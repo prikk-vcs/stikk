@@ -1,6 +1,15 @@
 # RFC 070 — `stikk-gui`: the crate and its reading screens
 
-**Status.** **Accepted by the project owner 2026-11-28** (*"Accepted."*); [Handoff A](../handoffs/070-stikk-gui-the-crate-and-its-reading-screens/a-the-foundation-orientation-and-history-handoff-v1.md). **Proposed 2026-11-28** by the architect, as 0.23.0's increment 2 (`.git-exclude/release/0-23-0-scope.md`,
+**Status.** **Accepted by the project owner 2026-11-28** (*"Accepted."*); [Handoff A](../handoffs/070-stikk-gui-the-crate-and-its-reading-screens/a-the-foundation-orientation-and-history-handoff-v1.md) (approved 2026-11-29); [Handoff B](../handoffs/070-stikk-gui-the-crate-and-its-reading-screens/b-the-reading-screens-and-zoom-handoff-v1.md).
+**Amended 2026-11-29** by the architect, from Handoff A's review, under *What this RFC does not do*'s "unless a handoff
+finds" clause:
+- the two text rules move into `stikk-core`, which both front ends call, because the desktop's copy was the terminal's
+  line for line;
+- the desktop's zoom is kept in the shared config as a `zoom` key, beside the shared `theme`, through a one-line
+  writer in `stikk-state`;
+- zoom's three keys are catalog entries marked as the desktop's own.
+
+**Proposed 2026-11-28** by the architect, as 0.23.0's increment 2 (`.git-exclude/release/0-23-0-scope.md`,
 revision 2, authorized by the project owner 2026-11-25). **No open question.**
 **Measured** on `main` at `89a6bdc`, and on RFC 065's prototype (`.git-exclude/reports/065-gui-toolkit/snora/proto/`).
 **Tracks.**

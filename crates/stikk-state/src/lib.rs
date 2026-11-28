@@ -20,6 +20,6 @@ pub mod handle;
 pub mod paths;
 pub mod session;
 
-pub use config::Config;
+pub use config::{Config, Zoom};
 pub use handle::RepositoryHandle;
 pub use session::{LastView, SessionRecord};

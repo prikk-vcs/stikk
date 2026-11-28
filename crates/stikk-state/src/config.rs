@@ -7,7 +7,11 @@
 //! CF-02/HO-5): this type exposes no field that could turn off derived-marking, the loss boundary,
 //! `Unverifiable`, or the fidelity of a refusal — those are not settings.
 
+pub mod remember;
+
 use std::collections::BTreeMap;
+
+pub use remember::{Setting, remember, remember_in};
 
 /// The UI theme (external design GU-07; **RFC 059 decision 1**). `System` asks the terminal which way
 /// round it is; the explicit choices win, and send no query.
@@ -41,6 +45,73 @@ pub enum Locale {
     Nb,
 }
 
+/// **The desktop app's zoom** (RFC 069 rule 5; RFC 070 Handoff B §2 and §3).
+///
+/// Four steps, and 200 % is deliberately not one of them: rule 5 asks for text that grows without
+/// the layout breaking, and the matrix measures 100 % and 150 % as its two ends.
+///
+/// **Both front ends know this key**, which is why it is here and not in the desktop app: a key
+/// only one of them knew would raise *"unknown key, preserved"* in the other, and a warning on a
+/// terminal launch about a window's setting is a warning nobody can act on. **The terminal ignores
+/// the value**; it has no zoom, and a font size is its emulator's business.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Zoom {
+    /// No magnification: the window's own logical pixels.
+    #[default]
+    Hundred,
+    /// 115 %.
+    OneFifteen,
+    /// 130 %.
+    OneThirty,
+    /// 150 %, the largest step and the top of the H matrix.
+    OneFifty,
+}
+
+impl Zoom {
+    /// Every step, smallest first — the order the zoom keys walk.
+    pub const EVERY: &'static [Self] = &[
+        Self::Hundred,
+        Self::OneFifteen,
+        Self::OneThirty,
+        Self::OneFifty,
+    ];
+
+    /// This step as a percentage, which is how the file spells it.
+    #[must_use]
+    pub fn percent(self) -> u16 {
+        match self {
+            Self::Hundred => 100,
+            Self::OneFifteen => 115,
+            Self::OneThirty => 130,
+            Self::OneFifty => 150,
+        }
+    }
+
+    /// The step a percentage names, or `None` for a number that is not one of the four.
+    #[must_use]
+    pub fn from_percent(percent: u16) -> Option<Self> {
+        Self::EVERY
+            .iter()
+            .copied()
+            .find(|step| step.percent() == percent)
+    }
+
+    /// The next step up, or `None` at the top — so a caller can say *"that is as large as it
+    /// goes"* rather than silently doing nothing (rule 9).
+    #[must_use]
+    pub fn larger(self) -> Option<Self> {
+        let at = Self::EVERY.iter().position(|step| *step == self)?;
+        Self::EVERY.get(at + 1).copied()
+    }
+
+    /// The next step down, or `None` at the bottom.
+    #[must_use]
+    pub fn smaller(self) -> Option<Self> {
+        let at = Self::EVERY.iter().position(|step| *step == self)?;
+        Self::EVERY.get(at.checked_sub(1)?).copied()
+    }
+}
+
 /// Confirmation strictness (external design CF-03). May only *tighten* over the requirement's tiers
 /// (FR-121), never loosen below them — so there is no "off" value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -59,6 +130,9 @@ pub struct Config {
     pub theme: Theme,
     /// The chosen locale.
     pub locale: Locale,
+    /// **The desktop app's zoom** (§3). The terminal reads it and ignores it, so that neither front
+    /// end warns about the other's setting.
+    pub zoom: Zoom,
     /// Whether advanced view depth is on by default (external design TU-12/GU-09, NFR-U03).
     pub advanced_mode: bool,
     /// Confirmation strictness.
@@ -107,6 +181,17 @@ impl Config {
                 "plain" => self.theme = Theme::Plain,
                 other => self.warnings.push(format!(
                     "line {line}: unknown theme {other:?}, keeping default"
+                )),
+            },
+            "zoom" => match value.parse::<u16>().ok().and_then(Zoom::from_percent) {
+                Some(zoom) => self.zoom = zoom,
+                None => self.warnings.push(format!(
+                    "line {line}: zoom expects one of {}, got {value:?}",
+                    Zoom::EVERY
+                        .iter()
+                        .map(|z| z.percent().to_string())
+                        .collect::<Vec<_>>()
+                        .join("/")
                 )),
             },
             "locale" => match value {

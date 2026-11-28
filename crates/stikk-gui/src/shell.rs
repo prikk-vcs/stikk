@@ -98,6 +98,12 @@ fn footer<'a>(stikk: &'a Stikk, tokens: &Tokens, draws: Draws) -> Element<'a, Me
     if let Some(banner) = stikk.app().banner().filter(|_| draws.banner) {
         rows = rows.push(design::body(tokens, inert(banner)));
     }
+    // **The window's own notice**, in the same area and under the same switch: a zoom at the end
+    // of its range, or one that could not be remembered (rule 9, §2). Its words come from the
+    // template table, so they are already stikk's own and take neither text rule.
+    if let Some(notice) = stikk.notice().filter(|_| draws.banner) {
+        rows = rows.push(design::body(tokens, notice));
+    }
     rows = rows.push(design::line(tokens));
     rows = rows.push(key_line(stikk, tokens, draws.key_pairs));
     design::start(rows).padding(tokens.spacing.md).into()
@@ -110,7 +116,7 @@ fn footer<'a>(stikk: &'a Stikk, tokens: &Tokens, draws: Draws) -> Element<'a, Me
 /// and the next line's first action read as having no key. Each pair is its own text with
 /// `Wrapping::None`, so iced can only break the row **between** them.
 fn key_line<'a>(stikk: &'a Stikk, tokens: &Tokens, pairs: bool) -> Element<'a, Message> {
-    let here = stikk.app().keys_here();
+    let here = stikk.keys_here();
     if !pairs {
         // The shape before C2, which this guard's failing run draws.
         return design::meta(tokens, crate::words::key_line_as_one_string(&here)).into();

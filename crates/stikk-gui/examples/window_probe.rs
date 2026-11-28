@@ -218,7 +218,7 @@ fn main() -> std::process::ExitCode {
     }
 
     let settings = Settings {
-        zoom: scale,
+        scale: Some(scale),
         // **The Glossary, through the program's own intent** — the card rule 8's sequence needs,
         // opened with no keys sent.
         opening: vec![stikk_core::Key::Help],
@@ -242,7 +242,7 @@ fn main() -> std::process::ExitCode {
     .theme(|probe: &Probe| probe.stikk.theme())
     .scale_factor(|probe: &Probe| probe.stikk.scale_factor())
     .default_font(stikk_gui_design::interface_font())
-    .window(stikk_gui::window_settings())
+    .window(stikk_gui::window_settings(scale))
     .run();
 
     let _ = std::fs::remove_dir_all(&scratch);

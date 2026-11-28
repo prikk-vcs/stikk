@@ -73,6 +73,25 @@ pub enum Key {
     Palette,
     /// The space bar.
     Space,
+    /// **A zoom key, which only a window has** (RFC 069 rule 5; RFC 070 Handoff B §2): `Ctrl` and
+    /// one of three keys. Bound by [`desktops_own`]'s entries and by nothing a terminal offers.
+    Zoom(ZoomKey),
+}
+
+/// **Which zoom key** (§2): one variant of [`Key`] rather than three, because they are one
+/// kind of key and a reader meets them together.
+///
+/// There is no `Ctrl+=` here. It is a second key for [`ZoomKey::In`] — on a keyboard where `+`
+/// needs Shift, `Ctrl+=` is what a hand actually reaches for — and a second key for one action is
+/// what [`Key::tokens`] is for, not a second action.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ZoomKey {
+    /// Larger text: `Ctrl +`, or `Ctrl =`.
+    In,
+    /// Smaller text: `Ctrl −`.
+    Out,
+    /// Back to the usual size: `Ctrl 0`.
+    Reset,
 }
 
 impl Key {
@@ -89,6 +108,12 @@ impl Key {
             Self::Help => "?".to_string(),
             Self::Palette => ":".to_string(),
             Self::Space => "Space".to_string(),
+            // `Ctrl` and the key, with a space between: one token a reader can read aloud. The
+            // minus is U+2212, which is the character that matches the plus beside it — a hyphen
+            // beside a `+` reads as a dash.
+            Self::Zoom(ZoomKey::In) => "Ctrl +".to_string(),
+            Self::Zoom(ZoomKey::Out) => "Ctrl \u{2212}".to_string(),
+            Self::Zoom(ZoomKey::Reset) => "Ctrl 0".to_string(),
         }
     }
 
@@ -99,6 +124,9 @@ impl Key {
         match self {
             Self::Back => "\u{2190}, Esc or q".to_string(),
             Self::Move => "\u{2191} \u{2193} or k j".to_string(),
+            // `Ctrl+=` is the same action: on a keyboard where `+` needs Shift it is what a hand
+            // reaches for, and a reader being taught the key should be told both.
+            Self::Zoom(ZoomKey::In) => "Ctrl + or Ctrl =".to_string(),
             other => other.label(),
         }
     }
@@ -122,6 +150,9 @@ impl Key {
             Self::Help => vec!["?".to_string()],
             Self::Palette => vec![":".to_string()],
             Self::Space => vec!["Space".to_string()],
+            Self::Zoom(ZoomKey::In) => vec!["Ctrl +".to_string(), "Ctrl =".to_string()],
+            Self::Zoom(ZoomKey::Out) => vec!["Ctrl \u{2212}".to_string()],
+            Self::Zoom(ZoomKey::Reset) => vec!["Ctrl 0".to_string()],
         }
     }
 
@@ -820,10 +851,76 @@ static ACTIONS: &[Action] = &[
     },
 ];
 
-/// Every action, in the order a reader meets them.
+/// **The desktop app's own entries** (RFC 070 Handoff B §2, rule 7's *one catalog*).
+///
+/// **The marking is the list.** §2 asks for three catalog entries "marked as the desktop's own",
+/// and a second named table in this same module is the strongest marking there is: every surface
+/// the terminal draws — its key line, its action lists, its palette, its Glossary's *Keys*, and the
+/// guide's key reference, all of which read [`all`] or one of the functions below it — **cannot**
+/// show these, because they are not in the list those functions read. A boolean on [`Action`] would
+/// have put a filter in five places and left each one able to forget it.
+///
+/// They are found by key ([`by_key`]) and by id ([`by_id`]) like any other entry, because that is
+/// how the window dispatches them, and `no_desktop_entry_collides_with_a_shared_one` holds the two
+/// tables apart.
+///
+/// **Why the window and not the program.** A zoom changes the size of the text in a window; there
+/// is nothing for `stikk_app::App` to do about it and nothing for prikk to be asked. So these carry
+/// no [`Action::category`] and the program runs none of them — which is also why they are not in
+/// `ACTIONS`, where every entry is one `App::run_action` answers.
+static DESKTOPS_OWN: &[Action] = &[
+    Action {
+        id: "window.zoom-in",
+        name: "Larger text",
+        hint: Some("larger"),
+        key: Some(Key::Zoom(ZoomKey::In)),
+        applies: ANY,
+        operation: "zoom-in",
+        category: None,
+        needs_focused_ref: false,
+        // **Low, so they are the first entries the key line drops** (§2): what a reader came to the
+        // screen for outranks the size of its text.
+        rank: 12,
+    },
+    Action {
+        id: "window.zoom-out",
+        name: "Smaller text",
+        hint: Some("smaller"),
+        key: Some(Key::Zoom(ZoomKey::Out)),
+        applies: ANY,
+        operation: "zoom-out",
+        category: None,
+        needs_focused_ref: false,
+        rank: 11,
+    },
+    Action {
+        id: "window.zoom-reset",
+        name: "Usual text size",
+        hint: Some("usual size"),
+        key: Some(Key::Zoom(ZoomKey::Reset)),
+        applies: ANY,
+        operation: "zoom-reset",
+        category: None,
+        needs_focused_ref: false,
+        rank: 10,
+    },
+];
+
+/// Every action **both front ends offer**, in the order a reader meets them.
+///
+/// The desktop app's own three are [`desktops_own`], and deliberately not here: see that function
+/// for why the marking is the list it is in.
 #[must_use]
 pub fn all() -> &'static [Action] {
     ACTIONS
+}
+
+/// **The entries that belong to the window alone** — the zoom keys (§2).
+///
+/// A window draws [`all`] and then these; a terminal draws [`all`] and knows nothing about them.
+#[must_use]
+pub fn desktops_own() -> &'static [Action] {
+    DESKTOPS_OWN
 }
 
 /// The action a letter runs, **ignoring case** (RFC 061 decision 2) — `keys.rs`'s whole key map for
@@ -839,13 +936,19 @@ pub fn by_letter(letter: char) -> Option<&'static Action> {
 /// The action a named key runs.
 #[must_use]
 pub fn by_key(key: Key) -> Option<&'static Action> {
-    ACTIONS.iter().find(|action| action.key == Some(key))
+    ACTIONS
+        .iter()
+        .chain(DESKTOPS_OWN)
+        .find(|action| action.key == Some(key))
 }
 
 /// The one action with this id.
 #[must_use]
 pub fn by_id(id: &str) -> Option<&'static Action> {
-    ACTIONS.iter().find(|action| action.id == id)
+    ACTIONS
+        .iter()
+        .chain(DESKTOPS_OWN)
+        .find(|action| action.id == id)
 }
 
 /// Every action that applies in one place, in catalog order.

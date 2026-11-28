@@ -635,10 +635,19 @@ fn labels_in_the_bar(screen: &Screen, picture: Option<&harness::Picture>) -> Vec
         }
         // **Under the bar**: `visible_bounds` passes a glyph the bar is painted over (RFC 065 M5),
         // so the comparison is against the bar's own rectangle.
+        //
+        // **And the text has to be inside that scrollable to be under its bar.** A bar is painted
+        // over its own scrollable's content and nothing else, so a text that merely shares those
+        // coordinates — one on the page behind an opaque card, say — is beside or behind it.
+        // Measured, 2026-11-29: the three zoom entries made the key line one row taller, the body
+        // below it wrapped a line differently, and Orientation's `drawing` row then ended **0.34
+        // px** inside the Glossary's bar at `hc_light` 1280 × 720. It is behind the card there and
+        // drawn nowhere near the bar. Containment is what tells the two apart; the picture cannot,
+        // because that text runs well outside the card and so is not one flat colour.
         for (content, bar) in &bars {
-            if text.visible_bounds.is_some()
-                && overlaps(text.bounds, *content)
-                && overlaps(text.bounds, *bar)
+            if text
+                .visible_bounds
+                .is_some_and(|visible| under_the_bar(text.bounds, visible, *content, *bar))
             {
                 found.push(format!(
                     "{:?} runs under the scrollbar: text {:?}, bar {:?}",
@@ -648,6 +657,75 @@ fn labels_in_the_bar(screen: &Screen, picture: Option<&harness::Picture>) -> Vec
         }
     }
     found
+}
+
+/// **Whether a scrollable's bar is painted over this text**: the text is inside that scrollable's
+/// own area, and its laid-out rectangle reaches the bar's strip.
+///
+/// Both halves are needed. Without the overlap a text beside the bar would be reported; without
+/// the containment a text that merely shares the coordinates — one on the page behind an opaque
+/// card — would be. `the_bar_check_needs_the_text_to_be_inside_that_scrollable` puts both to the
+/// measured case.
+fn under_the_bar(
+    bounds: Rectangle,
+    visible: Rectangle,
+    scrollable: Rectangle,
+    bar: Rectangle,
+) -> bool {
+    covers(scrollable, visible) && overlaps(bounds, bar)
+}
+
+/// **The run that fails the bar check**, on the numbers it was measured with (2026-11-29).
+///
+/// Orientation's `drawing` row at `hc_light` 1280 × 720, which ends **0.34 px** inside the
+/// Glossary's own bar while being behind the card: reported by the check as it was, and not
+/// reported once the text has to be inside the scrollable whose bar it is. The same rectangle moved
+/// into the card's own scrolling surface still is.
+#[test]
+fn the_bar_check_needs_the_text_to_be_inside_that_scrollable() {
+    let behind = Rectangle {
+        x: 12.0,
+        y: 470.8,
+        width: 541.856,
+        height: 18.9,
+    };
+    let bar = Rectangle {
+        x: 553.52,
+        y: 28.0,
+        width: 10.0,
+        height: 577.1,
+    };
+    // The Glossary's own scrolling surface at that cell: the card, less its padding.
+    let card = Rectangle {
+        x: 376.0,
+        y: 28.0,
+        width: 187.52,
+        height: 577.1,
+    };
+    assert!(
+        overlaps(behind, bar),
+        "the premise: the row does reach the bar's strip, by {} px",
+        behind.x + behind.width - bar.x
+    );
+    assert!(
+        !under_the_bar(behind, behind, card, bar),
+        "and it is not inside the card's scrolling surface, so no bar of that card covers it"
+    );
+    // A text of the card's own, in the same strip, still is.
+    let inside = Rectangle {
+        x: 390.0,
+        y: 470.8,
+        width: 170.0,
+        height: 18.9,
+    };
+    assert!(
+        under_the_bar(inside, inside, card, bar),
+        "a text inside the card that reaches its bar is still a finding"
+    );
+    println!(
+        "rule 4's bar check: a row 0.34 px inside the bar's strip but outside its scrollable is \
+         not under it; one inside the scrollable is"
+    );
 }
 
 /// Whether `outer` holds all of `inner`, to a tenth of a pixel.
@@ -1175,7 +1253,7 @@ fn every_key_and_its_action_are_on_one_line() {
     for (name, fixture, open) in scenes() {
         for (preset, zoom, window) in harness::matrix() {
             let screen = scene(fixture, open, preset, zoom, window);
-            let here = screen.stikk().app().keys_here();
+            let here = screen.stikk().keys_here();
             let texts = screen.texts();
             for entry in crate::words::key_line_entries(&here) {
                 let drawn = texts.iter().find(|text| text.content == entry);
@@ -1220,7 +1298,7 @@ fn as_one_string_the_key_line_is_more_than_one_line() {
 
     let one_line = snora::design::Typography::default_roles().body_small;
     let one_line = one_line.size * one_line.line_height;
-    let joined = crate::words::key_line_as_one_string(&screen.stikk().app().keys_here());
+    let joined = crate::words::key_line_as_one_string(&screen.stikk().keys_here());
 
     let before = screen.texts_drawn_with(crate::shell::Draws {
         key_pairs: false,
@@ -1485,4 +1563,334 @@ fn the_card_guard_catches_a_frame_that_hangs_off_the_window() {
         stikk_gui_design::card_width(),
         size.width
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Rule 5 — the zoom: four steps, by key, remembered
+// ---------------------------------------------------------------------------------------------
+
+/// A screen with its viewport confirmed, which is what rule 8 needs before anything is read.
+fn confirmed(settings: &crate::Settings, size: iced::Size) -> Screen {
+    let mut screen = Screen::open(harness::on_orientation(), settings, size);
+    screen.window_says(size, 1.0);
+    assert!(
+        screen.stikk().viewport().confirmed(),
+        "the window has answered for itself"
+    );
+    screen
+}
+
+/// One zoom key, as a window sends it: `Ctrl` and the character.
+fn zoom_key(screen: &mut Screen, character: &str) {
+    screen.key_with(
+        harness::character(character),
+        iced::keyboard::Modifiers::CTRL,
+    );
+}
+
+/// **Rule 5, H: the four steps, by key, and the ends of the range are stated** (§2).
+///
+/// 200 % is deliberately not offered, so `Ctrl +` at 150 % does **not** silently do nothing: the
+/// window says it is as large as it goes (rule 9).
+#[test]
+fn the_zoom_keys_walk_the_four_steps_and_say_where_they_stop() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut screen = confirmed(&settings, size);
+    assert_eq!(screen.stikk().zoom(), stikk_state::Zoom::Hundred);
+
+    let mut walked = vec![screen.stikk().zoom().percent()];
+    for _ in 0..4 {
+        zoom_key(&mut screen, "+");
+        walked.push(screen.stikk().zoom().percent());
+    }
+    assert_eq!(
+        walked,
+        [100, 115, 130, 150, 150],
+        "four steps, and the fourth press does not invent a fifth"
+    );
+    assert_eq!(
+        screen.stikk().notice(),
+        Some(crate::words::Say::ZoomLargest.template()),
+        "and the window says so rather than doing nothing in silence"
+    );
+    assert!(
+        (screen.stikk().scale_factor() - 1.5).abs() < f32::EPSILON,
+        "150 % is iced's scale factor 1.5, not a font size"
+    );
+
+    // And back down, with the same answer at the bottom.
+    let mut walked = vec![screen.stikk().zoom().percent()];
+    for _ in 0..4 {
+        zoom_key(&mut screen, "-");
+        walked.push(screen.stikk().zoom().percent());
+    }
+    assert_eq!(walked, [150, 130, 115, 100, 100]);
+    assert_eq!(
+        screen.stikk().notice(),
+        Some(crate::words::Say::ZoomSmallest.template())
+    );
+
+    // `Ctrl 0` is the way back from anywhere, and is never refused.
+    zoom_key(&mut screen, "+");
+    zoom_key(&mut screen, "+");
+    assert_eq!(screen.stikk().zoom().percent(), 130);
+    zoom_key(&mut screen, "0");
+    assert_eq!(screen.stikk().zoom().percent(), 100);
+    assert_eq!(screen.stikk().notice(), None, "it did what was asked");
+    // `Ctrl =` is the second key for larger text, for a keyboard where `+` needs Shift.
+    zoom_key(&mut screen, "=");
+    assert_eq!(screen.stikk().zoom().percent(), 115);
+    println!("rule 5: the zoom walked 100 -> 150 -> 100 by key, and said so at both ends");
+}
+
+/// **Rule 8 through a zoom change** (§2): a zoom changes the viewport, so nothing may be reported
+/// as read between the change and the window's next confirmation — **and a card already read stays
+/// read**, because that latch is the program's.
+#[test]
+fn no_reading_is_reported_between_a_zoom_and_the_windows_next_answer() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut screen = confirmed(&settings, size);
+    screen.press(stikk_core::Key::Help);
+    let surface = screen
+        .stikk()
+        .app()
+        .top_card()
+        .map(|(_, surface)| surface)
+        .expect("the Glossary is open");
+    screen.stikk_mut().offer_reading(stikk_app::Reading {
+        surface,
+        more_above: true,
+        at_end: true,
+    });
+    assert!(
+        screen.stikk().app().seen_whole_card(),
+        "the card was read at 100 %"
+    );
+
+    zoom_key(&mut screen, "+");
+    assert!(
+        !screen.stikk().viewport().confirmed(),
+        "the zoom withdrew the confirmation: the app lays out against a size the window has not \
+         answered for"
+    );
+    assert!(
+        screen.stikk().app().seen_whole_card(),
+        "and the card stays read — the latch is the program's, and a zoom is not an unreading"
+    );
+
+    // A reading offered now is refused, and nothing reaches the program.
+    screen.stikk_mut().offer_reading(stikk_app::Reading {
+        surface,
+        more_above: false,
+        at_end: false,
+    });
+    assert_eq!(
+        screen.stikk().state_line().contains("measured none"),
+        true,
+        "nothing was measured: {}",
+        screen.stikk().state_line()
+    );
+
+    // Once the window has answered at the new scale, readings flow again.
+    screen.window_answers_again();
+    assert!(
+        screen.stikk().viewport().confirmed(),
+        "the window answered for itself at the new scale: {}",
+        screen.stikk().state_line()
+    );
+    screen.stikk_mut().offer_reading(stikk_app::Reading {
+        surface,
+        more_above: true,
+        at_end: true,
+    });
+    assert!(
+        !screen.stikk().state_line().contains("measured none"),
+        "and a reading is taken again: {}",
+        screen.stikk().state_line()
+    );
+    println!("rule 8: a zoom withdrew the confirmation, and the card stayed read");
+}
+
+/// **The run that fails it:** the same offer with rule 8's condition taken out.
+///
+/// `Stikk::report_reading_without_the_condition` is the shape a front end that reports at once
+/// has — the shape RFC 065's W2 measured on Windows — and it reaches the program even with the
+/// viewport unconfirmed, which is exactly what the condition is for.
+#[test]
+fn without_the_condition_a_zoom_lets_a_stale_reading_through() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut screen = confirmed(&settings, size);
+    screen.press(stikk_core::Key::Help);
+    let surface = screen
+        .stikk()
+        .app()
+        .top_card()
+        .map(|(_, surface)| surface)
+        .expect("the Glossary is open");
+    zoom_key(&mut screen, "+");
+    assert!(!screen.stikk().viewport().confirmed());
+
+    screen
+        .stikk_mut()
+        .report_reading_without_the_condition(stikk_app::Reading {
+            surface,
+            more_above: true,
+            at_end: true,
+        });
+    assert!(
+        screen.stikk().app().seen_whole_card(),
+        "with no condition, a measurement of a layout the window has not confirmed is believed"
+    );
+    println!(
+        "rule 8's failing run: with the condition removed, a reading taken between the zoom and \
+         the window's answer was taken as read"
+    );
+}
+
+/// **The zoom persists across a restart** (§2), through §3's writer and a fresh read — and the
+/// window it reopens is still 1280 × 720.
+#[test]
+fn the_zoom_survives_a_restart_and_the_window_keeps_its_size() {
+    let dir = std::env::temp_dir().join(format!("stikk-gui-zoom-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("the scratch directory");
+    let path = dir.join("config");
+    std::fs::write(&path, "# mine\ntheme = dark\n").expect("the user's file");
+
+    // The window, with somewhere to remember.
+    let settings = crate::Settings {
+        config: Some(path.clone()),
+        ..harness::drawing(Preset::LightAaa)
+    };
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut screen = confirmed(&settings, size);
+    zoom_key(&mut screen, "+");
+    zoom_key(&mut screen, "+");
+    assert_eq!(screen.stikk().zoom().percent(), 130);
+    assert_eq!(screen.stikk().notice(), None, "it was remembered");
+
+    // What is on disk: their file, and one line more.
+    let written = std::fs::read_to_string(&path).expect("read it back");
+    assert_eq!(written, "# mine\ntheme = dark\nzoom = 130\n");
+
+    // The restart: a fresh read, a fresh launch.
+    let config = stikk_state::Config::parse(&written);
+    assert_eq!(config.zoom, stikk_state::Zoom::OneThirty);
+    assert!(
+        config.warnings.is_empty(),
+        "and no warning about it: {:?}",
+        config.warnings
+    );
+    let reopened = crate::Settings {
+        zoom: config.zoom,
+        ..harness::drawing(Preset::LightAaa)
+    };
+    let stikk = crate::Stikk::for_test(harness::on_orientation(), &reopened);
+    assert!((stikk.scale_factor() - 1.3).abs() < 0.0001);
+
+    // **And the window it asks for is still 1280 × 720 physical** (§2): iced multiplies the size by
+    // the scale factor, so the app divides.
+    let window = crate::window_settings(stikk.scale_factor());
+    let asked = window.size;
+    assert!(
+        (asked.width * 1.3 - 1280.0).abs() <= 1.0 && (asked.height * 1.3 - 720.0).abs() <= 1.0,
+        "a 130 % launch asks for {asked:?}, which iced multiplies to 1280 x 720"
+    );
+    let minimum = window.min_size.expect("a minimum");
+    assert!(
+        (minimum.width * 1.3 - 800.0).abs() <= 1.0 && (minimum.height * 1.3 - 600.0).abs() <= 1.0,
+        "and the smallest window stays 800 x 600 physical: {minimum:?}"
+    );
+    println!(
+        "rule 5: 130 % remembered, re-read, and the window asks for {:.1}x{:.1} logical — \
+         1280x720 physical",
+        asked.width, asked.height
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// **A zoom that cannot be remembered still applies, and the window says so** (§3, rule 9).
+#[test]
+fn a_zoom_that_cannot_be_remembered_still_applies_and_is_said() {
+    let dir = std::env::temp_dir().join(format!("stikk-gui-zoom-fail-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    // A path whose parent is a *file*, so no directory can be created there: a write that fails
+    // for a reason that is nobody's fault and has to be said rather than swallowed.
+    std::fs::create_dir_all(&dir).expect("the scratch directory");
+    let blocker = dir.join("not-a-directory");
+    std::fs::write(&blocker, "").expect("the blocker");
+    let settings = crate::Settings {
+        config: Some(blocker.join("config")),
+        ..harness::drawing(Preset::LightAaa)
+    };
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut screen = confirmed(&settings, size);
+    zoom_key(&mut screen, "+");
+
+    assert_eq!(
+        screen.stikk().zoom().percent(),
+        115,
+        "the size a reader asked for applies whatever the file did"
+    );
+    let notice = screen.stikk().notice().expect("the window says so");
+    assert!(
+        notice.starts_with("The text is 115 % now."),
+        "in plain words, with the size it did apply: {notice:?}"
+    );
+    assert!(
+        !notice.contains('{'),
+        "and every placeholder filled: {notice:?}"
+    );
+    // It is drawn, in the status area, where every other banner is (rule 9).
+    let drawn: Vec<String> = screen
+        .texts()
+        .into_iter()
+        .map(|text| text.content)
+        .collect();
+    assert!(
+        drawn.iter().any(|text| text == notice),
+        "the notice is on the screen, not only in the state: {drawn:#?}"
+    );
+    println!("rule 9: {notice}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// **The run that fails it:** the same window with the status area's banner drawing removed, which
+/// is where rule 9's own failing run lives — the notice is in the state and on no screen.
+#[test]
+fn without_the_status_area_the_zooms_notice_is_drawn_nowhere() {
+    let dir = std::env::temp_dir().join(format!("stikk-gui-zoom-mute-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("the scratch directory");
+    let blocker = dir.join("not-a-directory");
+    std::fs::write(&blocker, "").expect("the blocker");
+    let settings = crate::Settings {
+        config: Some(blocker.join("config")),
+        ..harness::drawing(Preset::LightAaa)
+    };
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut screen = confirmed(&settings, size);
+    zoom_key(&mut screen, "+");
+    let notice = screen
+        .stikk()
+        .notice()
+        .expect("the state holds it")
+        .to_string();
+
+    let muted: Vec<String> = screen
+        .texts_without_the_banner_row()
+        .into_iter()
+        .map(|text| text.content)
+        .collect();
+    assert!(
+        !muted.iter().any(|text| *text == notice),
+        "with the status area's drawing removed the reader is told nothing: {muted:#?}"
+    );
+    println!(
+        "rule 9's failing run: the zoom could not be remembered and the window drew no notice"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }

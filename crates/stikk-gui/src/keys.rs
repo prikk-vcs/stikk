@@ -16,15 +16,45 @@
 //!   parameter is already shaped for the second source rather than discovered later.
 //! - **Snora's `Shortcuts` and `Escape` routing, F6 and Tab, come first** (rule 6), handled by
 //!   `snora::keyboard::traverse` before this function is asked. stikk adds no key model beside it.
+//! - **The zoom keys are the window's own** (rule 5, RFC 070 Handoff B §2), so they do not resolve
+//!   to an [`Intent`]: there is nothing for the program to do about the size of the text in a
+//!   window. [`zoom`] answers them, and `Stikk::key` asks it first.
 
 use iced::keyboard::{self, Key as IcedKey, Modifiers, key::Named};
 use stikk_app::Intent;
-use stikk_core::{Key, actions};
+use stikk_core::{Key, ZoomKey, actions};
 
 /// The catalog action a [`Key`] runs, or [`Intent::None`] when the catalog binds that key to
 /// nothing.
 fn run(key: Key) -> Intent {
     actions::by_key(key).map_or(Intent::None, Intent::Run)
+}
+
+/// **Which zoom key this is, if it is one** (rule 5, §2).
+///
+/// `Ctrl` and `+`, `-` or `0`, from the catalog's own [`Key::Zoom`] entries — asked before
+/// everything else, because `Ctrl+0` would otherwise reach [`character`] as `0` and `Ctrl+-` as
+/// `-`, and the catalog could one day bind either as a letter.
+///
+/// **`Ctrl+=` is `ZoomKey::In` too.** On a keyboard where `+` needs Shift, `=` is the key under the
+/// finger; browsers and editors have bound both for thirty years. It is the same action and the
+/// same catalog entry, which is why the catalog spells both in `Key::tokens` and neither is a
+/// second entry.
+///
+/// **`Shift` is not looked at.** `Ctrl+Shift+=` *is* `Ctrl++` on most layouts, and a reader
+/// pressing it means the same thing either way.
+#[must_use]
+pub fn zoom(key: &IcedKey, modifiers: Modifiers) -> Option<ZoomKey> {
+    if !modifiers.control() {
+        return None;
+    }
+    match key.as_ref() {
+        keyboard::Key::Character("+" | "=") => Some(ZoomKey::In),
+        // The hyphen-minus a keyboard sends, not the typographic minus the label shows.
+        keyboard::Key::Character("-" | "_") => Some(ZoomKey::Out),
+        keyboard::Key::Character("0") => Some(ZoomKey::Reset),
+        _ => None,
+    }
 }
 
 /// **Resolve a key press into an [`Intent`].**

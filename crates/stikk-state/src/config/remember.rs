@@ -86,16 +86,17 @@ impl Setting {
 /// choice over.
 pub fn remember(setting: Setting, repo_root: Option<&Path>) -> Result<()> {
     let path = crate::paths::config_file()?;
-    crate::paths::ensure_outside_repository(&path, repo_root)?;
-    remember_in(&path, setting)
+    remember_in(&path, setting, repo_root)
 }
 
 /// [`remember`], with the file named — the whole of the logic, so every rule above has a test that
-/// needs no home directory and no environment.
+/// needs no home directory and no environment, and so that a front end which read its own
+/// configuration path at launch does not have to resolve it again.
 ///
 /// # Errors
-/// Whatever the read, the write or the rename reported.
-pub fn remember_in(path: &Path, setting: Setting) -> Result<()> {
+/// A repository-internal path (INV-2), or whatever the read, the write or the rename reported.
+pub fn remember_in(path: &Path, setting: Setting, repo_root: Option<&Path>) -> Result<()> {
+    crate::paths::ensure_outside_repository(path, repo_root)?;
     // **Re-read here, not at launch.** The user may have edited the file while the app was open,
     // and their edit is not ours to drop.
     let existing = match std::fs::read_to_string(path) {

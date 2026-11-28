@@ -87,6 +87,13 @@ fn every_key_the_catalog_binds_is_dispatched() {
             Key::Help => vec![KeyCode::Char('?')],
             Key::Palette => vec![KeyCode::Char(':')],
             Key::Space => vec![KeyCode::Char(' ')],
+            // **The terminal's catalog binds no zoom key** (RFC 070 Handoff B §2): the three are
+            // `actions::desktops_own`, which `all()` does not list, so this arm cannot be reached
+            // — and if a release ever moved one into the shared table, this is where it would say
+            // so rather than a terminal quietly binding a key it has nothing to do with.
+            Key::Zoom(which) => unreachable!(
+                "the terminal's catalog listed a zoom key ({which:?}), which belongs to the window"
+            ),
         };
         for code in codes {
             assert_eq!(id(code), Some(action.id), "{:?} -> {}", code, action.id);

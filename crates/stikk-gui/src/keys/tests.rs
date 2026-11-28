@@ -146,8 +146,42 @@ fn every_action_offered_here_is_reachable_by_its_key() {
         let settings = harness::drawing(Preset::LightAaa);
         let size = harness::logical(harness::WINDOW, 1.0);
         let screen = Screen::open(fixture(), &settings, size);
-        for action in screen.stikk().app().keys_here() {
+        for action in screen.stikk().keys_here() {
             let Some(key) = action.key else { continue };
+            // **The window's own keys reach the window, not the program** (rule 5, §2): a zoom is
+            // nothing `stikk_app` can be asked for, so what must answer them is `keys::zoom`.
+            if let Key::Zoom(wanted) = key {
+                for pressed in [
+                    character(match wanted {
+                        stikk_core::ZoomKey::In => "+",
+                        stikk_core::ZoomKey::Out => "-",
+                        stikk_core::ZoomKey::Reset => "0",
+                    }),
+                    // The second key `Ctrl+=` is `In`'s, and nothing else answers it.
+                    character(match wanted {
+                        stikk_core::ZoomKey::In => "=",
+                        stikk_core::ZoomKey::Out => "_",
+                        stikk_core::ZoomKey::Reset => "0",
+                    }),
+                ] {
+                    assert_eq!(
+                        super::zoom(&pressed, Modifiers::CTRL),
+                        Some(wanted),
+                        "{:?} is offered here and Ctrl+{pressed:?} reaches nothing",
+                        action.name
+                    );
+                    assert_eq!(
+                        super::zoom(&pressed, Modifiers::empty()),
+                        None,
+                        "without Ctrl it is not a zoom key"
+                    );
+                    // **And it never becomes an intent of the program's**, which is the half of
+                    // this that matters: `dispatch` answering `Intent::None` is what keeps a zoom
+                    // key out of `App`, where there is nothing for it to do.
+                    assert_eq!(dispatch(&pressed, Modifiers::CTRL, false), Intent::None);
+                }
+                continue;
+            }
             let pressed = match key {
                 Key::Letter(c) => character(&c.to_string()),
                 Key::Enter => named(Named::Enter),
@@ -157,6 +191,7 @@ fn every_action_offered_here_is_reachable_by_its_key() {
                 Key::Help => character("?"),
                 Key::Palette => character(":"),
                 Key::Space => named(Named::Space),
+                Key::Zoom(_) => unreachable!("answered above"),
             };
             let intent = dispatch(&pressed, Modifiers::empty(), false);
             assert_ne!(

@@ -92,6 +92,12 @@ pub enum Say {
     CardWayOut,
     /// How much of a card is still below the window.
     CardMoreBelow,
+    /// The text is as large as the window offers (rule 5's four steps, rule 9's *say so*).
+    ZoomLargest,
+    /// The text is as small as the window offers.
+    ZoomSmallest,
+    /// The zoom applies, and could not be written to the configuration file (§3).
+    ZoomNotRemembered,
 }
 
 impl Say {
@@ -159,6 +165,17 @@ impl Say {
             Self::KeyLineSeparator => "·",
             Self::CardWayOut => "Esc closes this",
             Self::CardMoreBelow => "↓ scrolls — there is more below",
+            // **Rule 5 offers four steps and no more**, so the end of the range is a fact to state
+            // rather than a key that quietly does nothing (rule 9).
+            Self::ZoomLargest => "The text is as large as it goes here.",
+            Self::ZoomSmallest => "The text is as small as it goes here.",
+            // **The size applies either way** (§3): the file is a convenience, and one that cannot
+            // be written is no reason to refuse the size a reader asked for. prikk's and the
+            // system's own words come through `{reason}` under the prose rule.
+            Self::ZoomNotRemembered => {
+                "The text is {percent} % now. stikk could not remember that for next time: \
+                 {reason}"
+            }
         }
     }
 
@@ -234,6 +251,9 @@ impl Say {
             Self::KeyLineSeparator,
             Self::CardWayOut,
             Self::CardMoreBelow,
+            Self::ZoomLargest,
+            Self::ZoomSmallest,
+            Self::ZoomNotRemembered,
         ]
     }
 }

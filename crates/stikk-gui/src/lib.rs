@@ -50,7 +50,7 @@ use iced::widget::scrollable;
 use iced::{Element, Subscription, Task};
 use stikk_app::{App, Direction, Effect, Intent, Reading, Request, Response, Session, Surface};
 use stikk_core::Key as CatalogKey;
-use stikk_core::text::identifier;
+use stikk_core::text::{identifier, inert};
 use stikk_gui_design::{Overrides, Preset};
 
 use crate::answers::{Answers, bridge};
@@ -64,6 +64,13 @@ pub const CARD_EXIT: &str = "card-exit";
 pub const CARD_SCROLL: &str = "card-scroll";
 /// The widget id of the scrollable a screen's body is drawn in.
 pub const BODY_SCROLL: &str = "body-scroll";
+
+/// **The scale factor the app draws at**: the measurement instrument when a run set one, and
+/// otherwise the zoom step (rule 5).
+#[must_use]
+fn scale_of(zoom: stikk_state::Zoom, scale: Option<f32>) -> f32 {
+    scale.unwrap_or_else(|| f32::from(zoom.percent()) / 100.0)
+}
 
 /// **How far one `Effect::Scroll` moves a card**, in logical pixels: one line of `body` text at its
 /// own line height, which is the terminal's one row.
@@ -84,9 +91,24 @@ pub struct Settings {
     pub session: Option<Session>,
     /// The preset choice the user's configuration asked for.
     pub theme: stikk_state::config::Theme,
-    /// iced's scale factor: stikk's zoom. **Handoff A has no key that changes it** (the zoom keys
-    /// are Handoff B's); the tests and the probe set it to lay out at 150 % or 250 %.
-    pub zoom: f32,
+    /// **stikk's zoom** (rule 5, §2): the step the user's configuration remembered, which the zoom
+    /// keys then move.
+    pub zoom: stikk_state::Zoom,
+    /// **Where a setting may be remembered** (§3), or `None` for a launch that remembers nothing.
+    ///
+    /// Read once, by whoever launches: the program value resolves no path and reads no
+    /// environment, which is what lets a test state a whole launch in one literal — and what keeps
+    /// `cargo test` from writing the user's own configuration file. `None` is not a failure and
+    /// says nothing to the reader; a path that cannot be written is (rule 9).
+    pub config: Option<PathBuf>,
+    /// **`STIKK_GUI_SCALE`, the measurement instrument**, or `None` for an ordinary launch.
+    ///
+    /// A measured run needs a scale rule 5 does not offer a user — Handoff A's reading sequence is
+    /// at 250 %, where the Glossary overflows the window — so the run states it instead of pressing
+    /// a key nobody has. **It wins over [`Self::zoom`] until the first zoom key**, which takes the
+    /// app back to the four steps: the keys and the instrument cannot both own the number, and the
+    /// one a reader pressed is the one to obey.
+    pub scale: Option<f32>,
     /// stikk's overrides over Snora's defaults. A shipped build passes [`Overrides::stikk`]; a test
     /// turns one off to show the guard that rule names failing.
     pub overrides: Overrides,
@@ -109,7 +131,9 @@ impl Settings {
             repo: repo.into(),
             session: None,
             theme: stikk_state::config::Theme::default(),
-            zoom: 1.0,
+            zoom: stikk_state::Zoom::default(),
+            config: None,
+            scale: None,
             overrides: Overrides::stikk(),
             opening: Vec::new(),
         }
@@ -160,10 +184,19 @@ pub struct Stikk {
     worker_alive: bool,
     choice: theme::Choice,
     overrides: Overrides,
-    zoom: f32,
+    /// The zoom step the window is drawing at (rule 5), and what §3's writer remembers.
+    zoom: stikk_state::Zoom,
+    /// The measurement instrument, until the first zoom key clears it. See [`Settings::scale`].
+    scale: Option<f32>,
+    /// Where a setting is remembered, or `None` for a launch that remembers nothing (§3).
+    config: Option<PathBuf>,
     viewport: reading::Viewport,
     report: reading::Report,
     log: log::Log,
+    /// **The window's own word to the reader**, about the window (rule 9): the zoom is at its
+    /// largest, or it could not be remembered. The program's banner is the program's, and a zoom
+    /// is nothing `stikk_app::App` knows about, so this is the one notice the front end owns.
+    notice: Option<String>,
     /// Where focus is, by widget id — settled after every update and by nothing else (rule 6).
     focus: Option<&'static str>,
     /// Where focus was before the card on top opened, to return it when that card closes (rule 6).
@@ -198,11 +231,14 @@ impl Stikk {
             choice: theme::Choice::from_config(settings.theme),
             overrides: settings.overrides,
             zoom: settings.zoom,
-            viewport: reading::Viewport::new(settings.zoom),
+            scale: settings.scale,
+            config: settings.config,
+            viewport: reading::Viewport::new(scale_of(settings.zoom, settings.scale)),
             report: reading::Report::default(),
             log: log::Log::open(),
             focus: None,
             focus_before_card: Vec::new(),
+            notice: None,
             opening: settings.opening.into_iter().collect(),
         };
         (
@@ -270,6 +306,11 @@ impl Stikk {
     /// **One message.**
     pub fn update(&mut self, message: Message) -> Task<Message> {
         let label = log::label(&message, self.preset());
+        // **A notice is about the last thing the reader did**, so the next thing they do clears it
+        // — exactly as the program clears its own banner on the next action.
+        if matches!(message, Message::Key(..) | Message::Press(_)) {
+            self.notice = None;
+        }
         let layer_before = self.app.top_card().map(|(_, surface)| surface);
         let task = self.apply(message);
         // **Focus settles here, and nowhere else** (rule 6): one step, after the update, comparing
@@ -350,6 +391,11 @@ impl Stikk {
     /// Snora's own keyboard comes first and stikk adds no model beside it: Tab moves between
     /// controls, F6 between the frame's zones. What is left is a catalog key.
     fn key(&mut self, key: &keyboard::Key, modifiers: Modifiers) -> Task<Message> {
+        // **The window's own keys first** (rule 5, §2). `Ctrl+0` would otherwise reach the
+        // catalog's letter map as `0`, and `Ctrl+-` as `-`.
+        if let Some(zoom) = keys::zoom(key, modifiers) {
+            return self.zoom_to(zoom);
+        }
         if let Some(task) = snora::keyboard::traverse(key.clone(), modifiers) {
             return task;
         }
@@ -375,6 +421,72 @@ impl Stikk {
             }
             _ => Task::none(),
         }
+    }
+
+    /// **One zoom key** (rule 5, §2): the next step, applied, remembered, and said when it cannot
+    /// be either.
+    ///
+    /// **The viewport's confirmation is withdrawn** (rule 8): a zoom changes the size the app lays
+    /// out against, so until the window has answered for itself again nothing may be reported as
+    /// read. A card the program has already seen whole **stays** seen — that latch is the
+    /// program's, and this touches only what the front end knows.
+    ///
+    /// **The window keeps its size**: iced's scale factor changes the viewport inside the window
+    /// and not the window, which is what rule 5 means by bigger text.
+    fn zoom_to(&mut self, key: stikk_core::ZoomKey) -> Task<Message> {
+        let wanted = match key {
+            stikk_core::ZoomKey::In => self.zoom.larger(),
+            stikk_core::ZoomKey::Out => self.zoom.smaller(),
+            // Reset is never refused: at 100 % already, it is simply 100 % again.
+            stikk_core::ZoomKey::Reset => Some(stikk_state::Zoom::default()),
+        };
+        let Some(wanted) = wanted else {
+            // **Nothing happened, so the window says so** (rule 9): a key that silently does
+            // nothing is the confusion this project exists to prevent.
+            self.notice = Some(
+                match key {
+                    stikk_core::ZoomKey::In => words::Say::ZoomLargest,
+                    _ => words::Say::ZoomSmallest,
+                }
+                .template()
+                .to_string(),
+            );
+            return Task::none();
+        };
+        if wanted == self.zoom && self.scale.is_none() {
+            return Task::none();
+        }
+        self.zoom = wanted;
+        // The instrument and the keys cannot both own the number; the key a reader pressed wins.
+        self.scale = None;
+        self.viewport = reading::Viewport::new(self.scale_factor());
+        self.report = reading::Report::default();
+        // **A launch that remembers nothing says nothing**: that is what it was asked for.
+        if let Some(path) = self.config.clone()
+            && let Err(error) = stikk_state::config::remember_in(
+                &path,
+                stikk_state::config::Setting::Zoom(wanted),
+                Some(self.app.repo()),
+            )
+        {
+            // **The zoom still applies** (§3): this is a convenience store, and a store that
+            // cannot be written is no reason to refuse a reader the size they asked for.
+            self.notice = Some(words::Say::ZoomNotRemembered.fill(&[
+                ("percent", &wanted.percent().to_string()),
+                // The system's own words, under the prose rule (threat model C-T2a).
+                ("reason", &inert(&error.to_string())),
+            ]));
+        }
+        // **Ask the window again**, because its logical size has changed under the new scale and
+        // rule 8 reports nothing until it has answered.
+        Task::batch([
+            iced::window::latest()
+                .and_then(iced::window::size)
+                .map(Message::WindowSize),
+            iced::window::latest()
+                .and_then(iced::window::scale_factor)
+                .map(Message::ScaleFactor),
+        ])
     }
 
     /// **The one place a `Reading` reaches the program** (rule 8).
@@ -509,7 +621,35 @@ impl Stikk {
     /// stikk's zoom, as iced's scale factor.
     #[must_use]
     pub fn scale_factor(&self) -> f32 {
+        scale_of(self.zoom, self.scale)
+    }
+
+    /// **The keys a reader has here** (rule 7, §2): the program's own, and then the window's.
+    ///
+    /// The program knows nothing about a zoom, so the three zoom entries cannot come through
+    /// `App::keys_here` — they are not in the catalog's shared table at all. They are read from the
+    /// catalog here (`actions::desktops_own`), not written out: this is still one catalog, and the
+    /// window keeps no list of its own.
+    ///
+    /// **Last, because they rank lowest** (§2): what a reader came to the screen for is read
+    /// first, and a short line drops the size of its text before it drops the work.
+    #[must_use]
+    pub fn keys_here(&self) -> Vec<&'static stikk_core::Action> {
+        let mut here = self.app.keys_here();
+        here.extend(stikk_core::actions::desktops_own());
+        here
+    }
+
+    /// The zoom step the window is drawing at (rule 5).
+    #[must_use]
+    pub fn zoom(&self) -> stikk_state::Zoom {
         self.zoom
+    }
+
+    /// **The window's own notice**, or `None` (rule 9). See [`Stikk::notice`].
+    #[must_use]
+    pub fn notice(&self) -> Option<&str> {
+        self.notice.as_deref()
     }
 
     /// The window's title.
@@ -536,11 +676,14 @@ impl Stikk {
             choice: theme::Choice::from_config(settings.theme),
             overrides: settings.overrides,
             zoom: settings.zoom,
-            viewport: reading::Viewport::new(settings.zoom),
+            scale: settings.scale,
+            config: settings.config.clone(),
+            viewport: reading::Viewport::new(scale_of(settings.zoom, settings.scale)),
             report: reading::Report::default(),
             log: log::Log::open(),
             focus: None,
             focus_before_card: Vec::new(),
+            notice: None,
             opening: settings.opening.iter().copied().collect(),
         }
     }
@@ -641,34 +784,43 @@ pub fn program(
     // **The interface font, named** (rule 2, the owner's ruling B). Unset, iced draws Open Sans
     // and not the user's own choice; `stikk_gui_design::interface_font` says why.
     .default_font(stikk_gui_design::interface_font())
-    .window(window_settings())
+    .window(window_settings(scale_of(settings.zoom, settings.scale)))
 }
 
 /// The window's settings, in one place.
 ///
-/// - **1280 × 720 logical at launch**, the owner's GUI rule, asked for through the app's own
+/// - **1280 × 720 physical at launch**, the owner's GUI rule, asked for through the app's own
 ///   setting and never by resizing a running window (RFC 070 decision 2).
 ///
-///   **A measured warning for the zoom** (RFC 070 Handoff B, rule 5): iced multiplies this size
-///   by the program's own scale factor when it creates the window —
-///   `settings.size.width * scale_factor` (`iced_winit-0.14.1/src/conversion.rs:38-41`). So the
-///   app at 150 % does not lay out 1280 × 720 at 150 %; it asks for a **1920 × 1080** window and
-///   lays out 1280 × 720 in it. Measured at 250 % on three runners, 2026-11-28: Xvfb and Windows
-///   gave the app the 3200 × 1800 window it asked for and the viewport stayed 1280 × 720, while
-///   macOS clamped the window to 1024 × 642 and the viewport became 409.6 × 256.8. **Zoom that
-///   enlarges the window is not what rule 5 means** — it means bigger text in the same window —
-///   so whatever builds the zoom has to divide this size by it, or set it once and leave it;
-/// - **a minimum size** at which rule 4's guard passes at 100 %, which is the smaller of the two
-///   sizes the H matrix runs;
+///   **Divided by the scale factor, because iced multiplies by it** (§2, and Handoff A's own
+///   warning): `settings.size.width * scale_factor`
+///   (`iced_winit-0.14.1/src/conversion.rs:38-41`). Asked for as 1280 × 720 at 150 %, the app
+///   would get a **1920 × 1080** window and lay out 1280 × 720 in it. Measured at 250 % on three
+///   runners, 2026-11-28: Xvfb and Windows gave the app the 3200 × 1800 window it asked for and
+///   the viewport stayed 1280 × 720, while macOS clamped the window to 1024 × 642 and the viewport
+///   became 409.6 × 256.8. **Zoom that enlarges the window is not what rule 5 means** — it means
+///   bigger text in the same window — so a remembered zoom opens a 1280 × 720 window with a
+///   853 × 480 viewport in it;
+/// - **a minimum size** at which rule 4's guard passes, **divided by the scale factor for the same
+///   reason**: 800 × 600 physical at every zoom, which is exactly the smaller cell of the H matrix
+///   (`harness::matrix` runs `logical(800 × 600, zoom)`, so at 150 % it measures 533 × 400 —
+///   the logical size this minimum leaves);
 /// - **the app id on Linux only.** It is a Wayland and X11 concept, and `PlatformSpecific` is a
 ///   different struct per platform: on Windows it has no `application_id` at all, so naming the
 ///   field unconditionally stops the Windows build (found by RFC 065's own cross build).
 #[must_use]
-pub fn window_settings() -> iced::window::Settings {
+pub fn window_settings(scale_factor: f32) -> iced::window::Settings {
+    // A scale factor of zero or less would divide the window to nothing; the launch contract
+    // already refuses one, and this is the second line rather than a panic.
+    let scale = if scale_factor > 0.0 {
+        scale_factor
+    } else {
+        1.0
+    };
     #[allow(unused_mut)]
     let mut settings = iced::window::Settings {
-        size: iced::Size::new(1280.0, 720.0),
-        min_size: Some(iced::Size::new(800.0, 600.0)),
+        size: iced::Size::new(1280.0 / scale, 720.0 / scale),
+        min_size: Some(iced::Size::new(800.0 / scale, 600.0 / scale)),
         ..Default::default()
     };
     #[cfg(target_os = "linux")]

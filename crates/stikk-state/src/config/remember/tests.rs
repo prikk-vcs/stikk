@@ -176,7 +176,7 @@ fn every_value_this_writer_can_spell_is_read_back_as_itself() {
 fn a_missing_file_is_created() {
     let dir = scratch("missing-file");
     let path = dir.join("nested").join("config");
-    remember_in(&path, Setting::Zoom(Zoom::OneFifty)).expect("a missing file is created");
+    remember_in(&path, Setting::Zoom(Zoom::OneFifty), None).expect("a missing file is created");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "zoom = 150\n");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -193,7 +193,7 @@ fn an_edit_between_the_launch_and_the_write_survives() {
     assert_eq!(read_at_launch.theme, Theme::Dark);
     std::fs::write(&path, "theme = dark\nlocale = nb\n# and a note\n").unwrap();
 
-    remember_in(&path, Setting::Zoom(Zoom::OneFifteen)).expect("the write succeeds");
+    remember_in(&path, Setting::Zoom(Zoom::OneFifteen), None).expect("the write succeeds");
 
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
@@ -219,7 +219,7 @@ fn a_failed_write_leaves_the_old_file_whole() {
     std::fs::write(&path, before).unwrap();
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o500)).unwrap();
 
-    let outcome = remember_in(&path, Setting::Zoom(Zoom::OneFifty));
+    let outcome = remember_in(&path, Setting::Zoom(Zoom::OneFifty), None);
 
     // Put the permission back before asserting, so a failed assertion still leaves a removable
     // directory behind.
@@ -251,7 +251,7 @@ fn a_write_that_changes_no_byte_does_not_touch_the_file() {
     let path = dir.join("config");
     std::fs::write(&path, "zoom = 150\n").unwrap();
     let before = std::fs::metadata(&path).unwrap().modified().unwrap();
-    remember_in(&path, Setting::Zoom(Zoom::OneFifty)).expect("the write succeeds");
+    remember_in(&path, Setting::Zoom(Zoom::OneFifty), None).expect("the write succeeds");
     assert_eq!(
         std::fs::metadata(&path).unwrap().modified().unwrap(),
         before,

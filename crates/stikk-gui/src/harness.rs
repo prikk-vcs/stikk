@@ -238,7 +238,13 @@ pub fn on_history() -> App {
 /// **The real app, drawn through a `Simulator` at one size.**
 pub struct Screen {
     stikk: Stikk,
-    size: Size,
+    /// **The window's own size, in physical pixels** — the thing that does not change when the app
+    /// zooms (RFC 070 Handoff B §2).
+    ///
+    /// The layout size is derived from it and the app's scale factor, exactly as iced derives the
+    /// viewport, so a zoom key here does what a zoom key does in a window: the window keeps its
+    /// size and the app lays out against less of it.
+    physical: Size,
 }
 
 impl Screen {
@@ -248,12 +254,29 @@ impl Screen {
     /// calls [`Screen::window_says`], and a test about rule 8's condition does not.
     #[must_use]
     pub fn open(app: App, settings: &Settings, size: Size) -> Self {
+        let stikk = Stikk::for_test(app, settings);
+        let scale = stikk.scale_factor();
         let mut screen = Self {
-            stikk: Stikk::for_test(app, settings),
-            size,
+            stikk,
+            physical: Size::new(size.width * scale, size.height * scale),
         };
         screen.draw();
         screen
+    }
+
+    /// **The size the app lays out against now**: the window's physical size over the app's zoom.
+    #[must_use]
+    pub fn size(&self) -> Size {
+        let scale = self.stikk.scale_factor();
+        let scale = if scale > 0.0 { scale } else { 1.0 };
+        Size::new(self.physical.width / scale, self.physical.height / scale)
+    }
+
+    /// **The window answering for itself again** (rule 8), at whatever the app lays out against
+    /// now — which is what a window does after a zoom has changed its viewport.
+    pub fn window_answers_again(&mut self) {
+        let size = self.size();
+        self.window_says(size, 1.0);
     }
 
     /// **What the window answers for itself** (rule 8): its own logical size, and its scale factor.
@@ -274,7 +297,7 @@ impl Screen {
         let reports: Vec<Message> = {
             let _one_at_a_time = rendering();
             let mut simulator =
-                Simulator::with_size(iced::Settings::default(), self.size, self.stikk.view());
+                Simulator::with_size(iced::Settings::default(), self.size(), self.stikk.view());
             let _ = simulator.simulate([iced::Event::Window(
                 iced::window::Event::RedrawRequested(Instant::now()),
             )]);
@@ -287,9 +310,12 @@ impl Screen {
 
     /// A key, as the message `keyboard::listen()` produces, then a draw.
     pub fn key(&mut self, key: IcedKey) {
-        let _ = self
-            .stikk
-            .update(Message::Key(key, Modifiers::empty(), false));
+        self.key_with(key, Modifiers::empty());
+    }
+
+    /// A key with modifiers held — the zoom keys, which are `Ctrl` and one of three (rule 5).
+    pub fn key_with(&mut self, key: IcedKey, modifiers: Modifiers) {
+        let _ = self.stikk.update(Message::Key(key, modifiers, false));
         self.draw();
     }
 
@@ -377,7 +403,7 @@ impl Screen {
             };
             let mut simulator = Simulator::with_size(
                 iced::Settings::default(),
-                self.size,
+                self.size(),
                 crate::shell::view_with(&self.stikk, draws),
             );
             let _ = simulator.find(collect);
@@ -447,7 +473,7 @@ impl Screen {
                 None
             };
             let mut simulator =
-                Simulator::with_size(iced::Settings::default(), self.size, self.stikk.view());
+                Simulator::with_size(iced::Settings::default(), self.size(), self.stikk.view());
             let _ = simulator.find(collect);
         }
         found

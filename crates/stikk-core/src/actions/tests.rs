@@ -469,3 +469,120 @@ fn every_focus_needing_action_gives_the_one_reason() {
     }
     assert_eq!(needed, 5, "five actions act on the focused ref");
 }
+
+// =============================================================================================
+// RFC 070 Handoff B §2 — the desktop's own entries, and the terminal that cannot see them
+// =============================================================================================
+
+/// **No terminal surface can show the desktop's own entries** (§2, the terminal's side).
+///
+/// Every list the terminal draws from — its key line ([`keys_here`]), its action lists
+/// ([`here`], [`applying_to`]), its palette ([`matching`]) and its Glossary's *Keys* ([`all`]) —
+/// reads `ACTIONS`, and the three zoom entries are not in it. This is that fact, asserted over
+/// every screen and every row kind rather than argued.
+#[test]
+fn no_terminal_surface_lists_the_desktops_own_entries() {
+    let desktops: Vec<&str> = desktops_own().iter().map(|action| action.id).collect();
+    assert_eq!(
+        desktops,
+        ["window.zoom-in", "window.zoom-out", "window.zoom-reset"],
+        "the whole of what the window adds"
+    );
+    let mut surfaces: Vec<(&str, Vec<&'static Action>)> = vec![
+        ("the catalog the terminal draws", all().iter().collect()),
+        ("the palette", matching("")),
+        ("the palette, filtered by `text`", matching("text")),
+        ("everywhere", applying_to(Where::Everywhere)),
+        ("a card", applying_to(Where::Card)),
+    ];
+    for screen in [
+        ScreenKind::Orientation,
+        ScreenKind::History,
+        ScreenKind::BlockDetail,
+        ScreenKind::Changes,
+        ScreenKind::Queue,
+        ScreenKind::PatchDetail,
+        ScreenKind::Compare,
+        ScreenKind::Verify,
+        ScreenKind::Trust,
+        ScreenKind::MergePlan,
+        ScreenKind::Bundle,
+    ] {
+        surfaces.push(("an action list", here(None, Some(screen))));
+        surfaces.push(("the key line", keys_here(None, Some(screen))));
+    }
+    for row in [
+        RowKind::Ref,
+        RowKind::Block,
+        RowKind::File,
+        RowKind::BlockPatch,
+        RowKind::QueuedPatch,
+        RowKind::TrustKey,
+    ] {
+        surfaces.push(("a row's action list", here(Some(row), None)));
+        surfaces.push(("a row's key line", keys_here(Some(row), None)));
+    }
+    for (what, listed) in surfaces {
+        for action in listed {
+            assert!(
+                !desktops.contains(&action.id),
+                "{what} lists {}, which belongs to the window alone",
+                action.id
+            );
+        }
+    }
+}
+
+/// **And the window finds them**, by the key it presses and by id — which is the other side.
+#[test]
+fn the_window_finds_its_own_entries_by_key_and_by_id() {
+    for (key, id, label) in [
+        (Key::Zoom(ZoomKey::In), "window.zoom-in", "Ctrl +"),
+        (Key::Zoom(ZoomKey::Out), "window.zoom-out", "Ctrl \u{2212}"),
+        (Key::Zoom(ZoomKey::Reset), "window.zoom-reset", "Ctrl 0"),
+    ] {
+        let found = by_key(key).unwrap_or_else(|| panic!("{id} is found by its key"));
+        assert_eq!(found.id, id);
+        assert_eq!(by_id(id).map(|action| action.id), Some(id));
+        assert_eq!(key.label(), label);
+        assert!(
+            found.hint.is_some(),
+            "{id} has a key-line hint, so a window's key line shows it"
+        );
+        assert!(
+            found.category.is_none(),
+            "{id} asks prikk for nothing: a zoom is the window's"
+        );
+    }
+    // `Ctrl+=` is a second key for the same action, not a second action.
+    assert_eq!(
+        Key::Zoom(ZoomKey::In).tokens(),
+        ["Ctrl +".to_string(), "Ctrl =".to_string()]
+    );
+    assert_eq!(Key::Zoom(ZoomKey::In).every(), "Ctrl + or Ctrl =");
+}
+
+/// **The two tables hold nothing in common** — no id, no key, no name — so a lookup by any of them
+/// is unambiguous and `by_key`/`by_id` searching both cannot shadow a shared entry.
+#[test]
+fn no_desktop_entry_collides_with_a_shared_one() {
+    for desktop in desktops_own() {
+        for shared in all() {
+            assert_ne!(desktop.id, shared.id, "{} is in both tables", desktop.id);
+            assert_ne!(desktop.name, shared.name, "{:?} is in both", desktop.name);
+            assert!(
+                desktop.key != shared.key,
+                "{:?} is bound in both tables",
+                desktop.key
+            );
+        }
+    }
+    // And no zoom key is a letter, so the terminal's letter map cannot reach one either.
+    for desktop in desktops_own() {
+        assert_eq!(desktop.key.and_then(Key::letter), None);
+    }
+    assert!(
+        desktops_own().iter().all(|action| action.rank < 20),
+        "they rank low, so a key line that is short drops them first"
+    );
+}

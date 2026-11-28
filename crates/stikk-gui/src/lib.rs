@@ -49,6 +49,7 @@ use iced::widget::scrollable;
 use iced::{Element, Subscription, Task};
 use stikk_app::{App, Direction, Effect, Intent, Reading, Request, Response, Session, Surface};
 use stikk_core::Key as CatalogKey;
+use stikk_core::text::identifier;
 use stikk_gui_design::{Overrides, Preset};
 
 /// The widget id of the card's own frame, so a measurement can tell the card from the page the
@@ -478,7 +479,7 @@ impl Stikk {
     pub fn title(&self) -> String {
         words::Say::Header.fill(&[(
             "repository",
-            &text::identifier(&self.app.repo().display().to_string()),
+            &identifier(&self.app.repo().display().to_string()),
         )])
     }
 

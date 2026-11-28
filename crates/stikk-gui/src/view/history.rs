@@ -11,11 +11,13 @@
 use iced::Element;
 use iced::widget::Column;
 use stikk_core::HistoryView;
+use stikk_core::text::compose;
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
 
+use crate::text::name;
 use crate::words::Say;
-use crate::{Message, Stikk, text};
+use crate::{Message, Stikk};
 
 /// How many characters of a block id a row shows: the same twelve the terminal shows.
 const SHORT_ID: usize = 12;
@@ -30,13 +32,13 @@ pub fn view<'a>(
     let mut rows = Column::new().spacing(tokens.spacing.sm);
     rows = rows.push(design::heading(
         tokens,
-        Say::HistoryHeading.fill(&[("ref", &design::isolate(&text::identifier(&view.reff)))]),
+        Say::HistoryHeading.fill(&[("ref", &name(&view.reff))]),
     ));
     // The "not yet history" tier, in core's words: whose queue it is, and **no line at all when
     // nothing is queued** (RFC 028 decision 5). Core composes a ref name into its own sentence, so
     // this is a string of both kinds and takes the composing rule.
     if let Some(tier) = view.queued_tier() {
-        rows = rows.push(design::body(tokens, text::compose(&tier)));
+        rows = rows.push(design::body(tokens, compose(&tier)));
     }
     rows = rows.push(design::line(tokens));
     if view.blocks.is_empty() {
@@ -46,9 +48,9 @@ pub fn view<'a>(
     for (at, block) in view.blocks.iter().enumerate() {
         let id: String = block.block_id.chars().take(SHORT_ID).collect();
         let row = Say::HistoryRow.fill(&[
-            ("id", &design::isolate(&text::identifier(&id))),
+            ("id", &name(&id)),
             ("seq", &block.update_seq.to_string()),
-            ("kind", &design::isolate(&text::identifier(&block.kind))),
+            ("kind", &name(&block.kind)),
             ("patches", &block.patches.to_string()),
         ]);
         // **The selection is the program's**, and it is shown by weight and never by colour alone

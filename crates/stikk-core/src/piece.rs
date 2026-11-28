@@ -10,8 +10,10 @@
 /// of it, and the rule it had to choose was prose, which cannot tell `a  b.txt` from `a b.txt`.
 ///
 /// So core returns the sentence's **structure** and keeps its words: `Said` for what stikk or prikk
-/// wrote, `Name` for what the repository did. The frontend renders each piece under its own rule and
-/// joins them. `stikk-tui`'s `text::compose` is that one function.
+/// wrote, `Name` for what the repository did. Each piece is rendered under its own rule and the
+/// results joined: [`crate::text::compose`] is that one function, and what a front end then does
+/// with the rendered sentence — wrap it to a terminal row, or isolate it in a window — is still
+/// the front end's (RFC 070 Handoff B §1.1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Piece {
     /// stikk's own words, or prikk's — rendered by the frontend's **prose** rule.
@@ -26,7 +28,7 @@ pub enum Piece {
 /// for a caller that genuinely only needs the bytes**.
 ///
 /// Never for rendering: it throws away which pieces are names, which is the whole point of
-/// [`Piece`]. A frontend renders with its own two rules (`stikk_tui::text::compose`).
+/// [`Piece`]. Rendering is [`crate::text::compose`].
 #[must_use]
 pub fn flatten(pieces: &[Piece]) -> String {
     pieces.iter().map(Piece::text).collect()

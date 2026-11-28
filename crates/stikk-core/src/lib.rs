@@ -36,6 +36,7 @@ pub mod refusal_history;
 pub mod seal;
 pub mod session;
 pub mod switch;
+pub mod text;
 pub mod trust;
 pub mod undo;
 pub mod verify;

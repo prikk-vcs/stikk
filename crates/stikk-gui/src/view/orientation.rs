@@ -3,8 +3,8 @@
 //! The same facts, in the same order, in the same words as the terminal's own Orientation (rule
 //! 11): prikk's version and support, the session's capability, signing readiness, the queue, a
 //! torn tail, prikk's current branch, and `heads/main`. **Every repository-sourced string goes
-//! through [`crate::text`]** (threat model C-T2a), and every id, ref and path is isolated by the
-//! design crate (rule 12).
+//! through [`stikk_core::text`]** (threat model C-T2a), and every id, ref and path is isolated
+//! by the design crate (rule 12).
 //!
 //! **One row is the desktop's own:** which preset is drawing, and who decided. It is the
 //! counterpart of the terminal's `colours` row (RFC 059 decision 10) — the one row that says
@@ -15,13 +15,15 @@ use iced::Element;
 use iced::widget::Column;
 use stikk_app::OrientationState;
 use stikk_core::OrientationView;
+use stikk_core::text::{identifier, inert};
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
 use stikk_model::{Binding, CurrentBranch, RoleReadiness};
 
+use crate::text::name;
 use crate::theme::Source;
 use crate::words::{Label, Say};
-use crate::{Message, Stikk, text, view};
+use crate::{Message, Stikk, view};
 
 /// The screen.
 pub fn view<'a>(
@@ -36,7 +38,7 @@ pub fn view<'a>(
         )
         .into(),
         // prikk's own message, verbatim (NFR-I03), under the prose rule.
-        OrientationState::Failed(said) => design::body(tokens, text::inert(said)).into(),
+        OrientationState::Failed(said) => design::body(tokens, inert(said)).into(),
         OrientationState::Loaded(loaded) => loaded_view(loaded, stikk, tokens),
     }
 }
@@ -54,7 +56,7 @@ fn loaded_view<'a>(
         tokens,
         Label::Prikk.word(),
         iced::widget::column![
-            design::body(tokens, text::inert(&loaded.prikk_version)),
+            design::body(tokens, inert(&loaded.prikk_version)),
             design::meta(tokens, support(loaded)),
         ]
         .spacing(tokens.spacing.xs)
@@ -84,7 +86,7 @@ fn loaded_view<'a>(
             Say::Interrupted.fill(&[("sentence", stikk_core::INTERRUPTED_MATERIALIZATION)]),
         ));
         for route in routes {
-            lines = lines.push(design::identifier(tokens, &text::identifier(route)));
+            lines = lines.push(design::identifier(tokens, &identifier(route)));
         }
         rows = rows.push(view::row(tokens, Label::Interrupted.word(), lines.into()));
     }
@@ -101,7 +103,7 @@ fn loaded_view<'a>(
     }
     rows = rows.push(branch(loaded, tokens));
     let main = match &loaded.main_ref_state {
-        Some(id) => design::identifier(tokens, &text::identifier(id)),
+        Some(id) => design::identifier(tokens, &identifier(id)),
         None => design::body(tokens, Say::Unpublished.template()),
     };
     rows = rows.push(view::row(tokens, Label::HeadsMain.word(), main.into()));
@@ -196,7 +198,7 @@ fn queued<'a>(loaded: &'a OrientationView, tokens: &Tokens) -> Element<'a, Messa
     if let Some(target) = &loaded.queued_target {
         lines = lines.push(design::meta(
             tokens,
-            Say::QueuedTargeting.fill(&[("ref", &design::isolate(&text::identifier(target)))]),
+            Say::QueuedTargeting.fill(&[("ref", &name(target))]),
         ));
     }
     lines.into()
@@ -208,13 +210,13 @@ fn branch<'a>(loaded: &'a OrientationView, tokens: &Tokens) -> Element<'a, Messa
         CurrentBranch::Unresolved(said) => view::row(
             tokens,
             Label::Branch.word(),
-            design::body(tokens, text::inert(said)).into(),
+            design::body(tokens, inert(said)).into(),
         ),
         CurrentBranch::Branch(branch) => view::row(
             tokens,
             Label::Branch.word(),
             iced::widget::column![
-                design::identifier(tokens, &text::identifier(branch.as_str())),
+                design::identifier(tokens, &identifier(branch.as_str())),
                 design::meta(tokens, Say::CurrentBranch.template()),
             ]
             .spacing(tokens.spacing.xs)

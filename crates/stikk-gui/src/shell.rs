@@ -8,11 +8,12 @@ use iced::widget::text::Wrapping;
 use iced::widget::{Column, Row, column, sensor};
 use iced::{Element, Length};
 use snora::AppLayout;
+use stikk_core::text::{identifier, inert};
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
 
 use crate::words::Say;
-use crate::{Message, Stikk, card, log, text, view};
+use crate::{Message, Stikk, card, log, view};
 
 /// The whole window.
 ///
@@ -70,7 +71,7 @@ pub fn view_with(stikk: &Stikk, draws: Draws) -> Element<'_, Message> {
 
 /// **One header line:** the repository, and the screen's name.
 fn header<'a>(stikk: &'a Stikk, tokens: &Tokens) -> Element<'a, Message> {
-    let repository = text::identifier(&stikk.app().repo().display().to_string());
+    let repository = identifier(&stikk.app().repo().display().to_string());
     let screen = log::screen_name(&stikk.app().focus());
     design::start(
         column![
@@ -92,10 +93,10 @@ fn header<'a>(stikk: &'a Stikk, tokens: &Tokens) -> Element<'a, Message> {
 fn footer<'a>(stikk: &'a Stikk, tokens: &Tokens, draws: Draws) -> Element<'a, Message> {
     let mut rows = Column::new().spacing(tokens.spacing.xs);
     if let Some(fault) = stikk.app().fault().filter(|_| draws.banner) {
-        rows = rows.push(design::body(tokens, text::inert(fault)));
+        rows = rows.push(design::body(tokens, inert(fault)));
     }
     if let Some(banner) = stikk.app().banner().filter(|_| draws.banner) {
-        rows = rows.push(design::body(tokens, text::inert(banner)));
+        rows = rows.push(design::body(tokens, inert(banner)));
     }
     rows = rows.push(design::line(tokens));
     rows = rows.push(key_line(stikk, tokens, draws.key_pairs));

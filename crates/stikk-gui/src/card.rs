@@ -14,11 +14,12 @@
 use iced::widget::Column;
 use iced::{Element, Length};
 use stikk_app::{Overlay, Surface};
+use stikk_core::text::{identifier, inert};
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
 
 use crate::words::Say;
-use crate::{CARD_EXIT, CARD_FRAME, CARD_SCROLL, Message, Stikk, shell, text};
+use crate::{CARD_EXIT, CARD_FRAME, CARD_SCROLL, Message, Stikk, shell};
 
 /// **One card.**
 ///
@@ -94,7 +95,7 @@ fn body<'a>(overlay: &'a Overlay, tokens: &Tokens) -> Element<'a, Message> {
         Overlay::Glossary => glossary(tokens),
         other => design::body(
             tokens,
-            Say::NotDrawnYet.fill(&[("screen", &text::inert(other.title().trim()))]),
+            Say::NotDrawnYet.fill(&[("screen", &inert(other.title().trim()))]),
         )
         .into(),
     }
@@ -141,7 +142,7 @@ fn glossary<'a>(tokens: &Tokens) -> Element<'a, Message> {
             Column::new()
                 .spacing(tokens.spacing.xs)
                 // prikk's own code, isolated: it is a name, not a word (rule 12).
-                .push(design::identifier(tokens, &text::identifier(entry.code)))
+                .push(design::identifier(tokens, &identifier(entry.code)))
                 .push(design::strong(tokens, entry.title))
                 .push(design::body(tokens, entry.explanation)),
         );

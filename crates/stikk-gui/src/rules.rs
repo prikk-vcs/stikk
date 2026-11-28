@@ -1248,3 +1248,140 @@ fn as_one_string_the_key_line_is_more_than_one_line() {
         "the shipped shape draws no joined key line"
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// §1.5 — the thumb's length is iced's, and cannot be set
+// ---------------------------------------------------------------------------------------------
+
+/// **How long the thumb is drawn, in logical pixels**, and the surface behind it.
+///
+/// The thumb is located by **the colour the design crate's own style gives it** rather than by
+/// coverage. `thumb_and_surface` above finds it by taking the colour that covers at least a
+/// twentieth of the bar — which is right for a contrast measurement, where the question is *which
+/// colour is the mark*, and wrong here, where the answer being measured is **how little of the bar
+/// the thumb covers**. At 200 % it covers about a thirtieth.
+fn thumb_length(
+    picture: &harness::Picture,
+    bar: Rectangle,
+    thumb: snora::design::Color,
+) -> Option<f32> {
+    let same = |a: snora::design::Color| {
+        let byte = |v: f32| (v * 255.0).round() as i32;
+        byte(a.r) == byte(thumb.r) && byte(a.g) == byte(thumb.g) && byte(a.b) == byte(thumb.b)
+    };
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let (x0, y0) = (bar.x.max(0.0) as u32, bar.y.max(0.0) as u32);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let (x1, y1) = (
+        (bar.x + bar.width).max(0.0).ceil() as u32,
+        (bar.y + bar.height).max(0.0).ceil() as u32,
+    );
+    let mut rows = 0_u32;
+    for y in y0..y1.min(picture.height) {
+        if (x0..x1.min(picture.width)).any(|x| picture.at(x, y).is_some_and(same)) {
+            rows += 1;
+        }
+    }
+    (rows > 0).then(|| rows as f32)
+}
+
+/// The colour the design crate's style gives an idle thumb, for a measurement that has to find it.
+fn idle_thumb_colour(preset: Preset) -> snora::design::Color {
+    let tokens = stikk_gui_design::tokens(preset, harness::stikk_overrides());
+    let theme = stikk_gui_design::theme(preset, harness::stikk_overrides());
+    let style = stikk_gui_design::scrollbar(
+        &tokens,
+        harness::stikk_overrides(),
+        &theme,
+        iced::widget::scrollable::Status::Active {
+            is_horizontal_scrollbar_disabled: true,
+            is_vertical_scrollbar_disabled: false,
+        },
+    );
+    match style.vertical_rail.scroller.background {
+        iced::Background::Color(colour) => snora::design::Color {
+            r: colour.r,
+            g: colour.g,
+            b: colour.b,
+            a: colour.a,
+        },
+        other => panic!("the thumb is a flat colour, not {other:?}"),
+    }
+}
+
+/// **§1.5: the thumb's length is iced's own, and iced 0.14 gives no way to set a minimum.**
+///
+/// Handoff A's review read the 200 % Glossary capture and found the thumb *"a square of about 10
+/// logical pixels"*: its contrast is right now, but a mark that small is hard to find, and a
+/// pointer has a 10-pixel target. **Where I looked, in `iced_widget-0.14.2`:**
+///
+/// - the length is computed inside `Scrollable`'s own layout —
+///   `(scrollbar_bounds.height * ratio).max(2.0)` (`src/scrollable.rs:1997-1998`), with iced's own
+///   comment *"min height for easier grabbing with super tall content"*. **2 logical pixels is the
+///   only floor there is**, and it is a literal;
+/// - the builder, `scrollable::Scrollbar`, has `width`, `margin`, `scroller_width`, `anchor` and
+///   `spacing` and nothing else (`src/scrollable.rs:300-387`). None of them touches the length;
+/// - the style types cannot either: `scrollable::Rail` carries a background, a border and a
+///   `Scroller`, and `Scroller` is a `background` and a `border`
+///   (`src/scrollable.rs:2286-2302`). Nothing in a style is geometry.
+///
+/// **So it is left**, as §1.5 says: it is iced's, not stikk's to fork. What this test does instead
+/// is **record the number at each zoom** and hold iced to the formula, so the day a release adds a
+/// minimum — or changes that 2.0 — this test says so rather than a reader having to re-read the
+/// source.
+#[test]
+fn the_thumbs_length_is_iceds_own_and_has_no_minimum_to_set() {
+    let preset = Preset::DarkAaa;
+    let thumb = idle_thumb_colour(preset);
+    let mut record = Vec::new();
+    for zoom in [1.0_f32, 1.5, 2.0] {
+        let size = harness::logical(harness::WINDOW, zoom);
+        let screen = scene(
+            harness::on_orientation,
+            Some(stikk_core::Key::Help),
+            preset,
+            zoom,
+            harness::WINDOW,
+        );
+        let picture = harness::picture(
+            harness::on_orientation,
+            &harness::drawing(preset),
+            size,
+            iced::theme::Mode::Dark,
+            Some(stikk_core::Key::Help),
+        );
+        let frame = screen.card_frame().expect("the card is open");
+        let card = screen
+            .scrollables()
+            .into_iter()
+            .filter(harness::ScrollBox::scrolls)
+            .find(|scrollable| covers(frame, scrollable.bounds))
+            .expect("the card's own scrolling surface");
+        let bar = Rectangle {
+            x: card.bounds.x + card.bounds.width - BAR_WIDTH,
+            y: card.bounds.y,
+            width: BAR_WIDTH,
+            height: card.bounds.height,
+        };
+        let drawn = thumb_length(&picture, bar, thumb).expect("the thumb is drawn");
+        // iced's own formula, from `src/scrollable.rs:1997-1998`.
+        let ratio = card.bounds.height / card.content.height;
+        let iceds = (bar.height * ratio).max(2.0);
+        assert!(
+            (drawn - iceds).abs() <= 2.0,
+            "at {zoom}x the thumb was drawn {drawn} long and iced's own formula gives {iceds} \
+             (bar {}, content {}) — if these have parted, iced has changed what §1.5 measured",
+            bar.height,
+            card.content.height,
+        );
+        record.push(format!(
+            "{zoom}x: {drawn:.0} px of a {:.0} px bar",
+            bar.height
+        ));
+    }
+    println!(
+        "§1.5: iced 0.14.2 has no scroller-length setting — the thumb measured {} (the only floor \
+         in iced is a 2 px literal, `scrollable.rs:1997`)",
+        record.join(", ")
+    );
+}

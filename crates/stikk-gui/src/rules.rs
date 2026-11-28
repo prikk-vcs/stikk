@@ -443,6 +443,7 @@ fn every_text_meets_the_contrast_floor() {
     let mut worst_where = String::new();
     let mut measured = 0;
     let mut covered = 0;
+    let mut outside = 0;
     for (name, fixture, open) in scenes() {
         for preset in Preset::every() {
             let zoom = 1.0;
@@ -477,7 +478,19 @@ fn every_text_meets_the_contrast_floor() {
                 if !covers(area, text.bounds) {
                     continue;
                 }
-                if frame.is_some_and(|frame| !overlaps(area, frame)) {
+                // **When a card is open, only what is inside its own frame is content**
+                // (rule 10's scrim). Overlapping was not enough, and the difference is a text
+                // that straddles the card's edge: part of it is painted over and part of it is
+                // the dimmed page, so its rectangle holds both and the measurement is of
+                // neither. Measured on GitHub's macOS runner, 2026-11-29 — where Helvetica Neue
+                // put Orientation's `signing` row across that edge and it read **2.25 : 1**,
+                // which is the scrim doing its job and not a mark anyone is meant to read.
+                //
+                // Whether a text straddles that edge depends on the font, so a guard that is
+                // right only for the font on this machine is not a guard. Containment does not
+                // depend on it.
+                if frame.is_some_and(|frame| !covers(frame, area)) {
+                    outside += 1;
                     continue;
                 }
                 // **Nothing was drawn here.** A card is opaque, so a text of the screen beneath it
@@ -508,8 +521,8 @@ fn every_text_meets_the_contrast_floor() {
     }
     println!(
         "rule 3: {measured} texts measured from the pixels; the worst was {worst:.2} : 1 \
-         ({worst_where}). {covered} more were behind an opaque card and drawn nowhere, so they \
-         were measured in the scenes with no card."
+         ({worst_where}). {outside} more were outside an open card's own frame and {covered} \
+         were behind it and drawn nowhere; both are measured in the scenes with no card."
     );
     assert!(measured > 100, "the suite measured {measured} texts");
 }
@@ -1198,11 +1211,12 @@ fn marks_below_their_floor(
             width: BAR_WIDTH,
             height: scrollable.bounds.height,
         };
-        // **The bar's own rectangle decides, not the scrollable's.** The body's scrollable is
-        // wider than the card and runs underneath it, so a card frame overlaps it while the
-        // body's bar is well outside — which is how the first version of this filter still
-        // measured a bar through the scrim.
-        if frame.is_some_and(|frame| !overlaps(bar, frame)) {
+        // **The bar's own rectangle decides, not the scrollable's** — and it has to be *inside*
+        // the card, not merely to touch it. The body's scrollable is wider than the card and runs
+        // underneath it, so a card frame overlaps it while the body's bar is well outside; and a
+        // bar that straddled the card's edge would be measured half through the scrim, which is
+        // the font-dependent mistake the text suite made on GitHub's macOS runner (2026-11-29).
+        if frame.is_some_and(|frame| !covers(frame, bar)) {
             continue;
         }
         let Some((thumb, surface)) = thumb_and_surface(picture, bar) else {

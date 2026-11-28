@@ -119,7 +119,7 @@ impl std::hash::Hash for Answers {
 /// recipe first appears; the `take_source` guard is what makes a second call harmless.
 ///
 /// **The concrete receiver, not an `impl Stream`**, so a test can ask it for what has arrived
-/// without an async executor: `UnboundedReceiver::try_next` is a plain method, and the stream iced
+/// without an async executor: `UnboundedReceiver::try_recv` is a plain method, and the stream iced
 /// runs is the same value.
 pub(crate) fn bridge(answers: &Answers) -> UnboundedReceiver<Message> {
     let (sender, receiver) = iced::futures::channel::mpsc::unbounded();

@@ -589,9 +589,11 @@ impl Stikk {
     /// not an event (RFC 031 §5).
     ///
     /// **The 50 ms beat survives in one place only:** while a test launch's opening script still
-    /// has steps. A shipped launch has no script, so it never has that subscription; a measured run
-    /// keeps the timing its evidence was taken at, and the program still reacts to one step — and
-    /// to whatever the worker answered — before the next arrives.
+    /// has steps, which today is the window probe and nothing else — a `session.sh` run has no
+    /// opening script, because the app has no environment variable that opens a screen. A shipped
+    /// launch has none either, so it never has that subscription; the probe keeps the timing its
+    /// evidence was taken at, and the program still reacts to one step — and to whatever the
+    /// worker answered — before the next arrives.
     pub fn subscription(&self) -> Subscription<Message> {
         let mut events = vec![
             keyboard::listen().map(|event| match event {

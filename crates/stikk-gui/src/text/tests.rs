@@ -34,3 +34,24 @@ fn isolating_a_name_keeps_two_different_names_different() {
     assert_ne!(name("a  b.txt"), name("a b.txt"));
     assert_ne!(name(""), name(" "));
 }
+
+/// **The two rules go on a value once, and the isolates go on last** — a trap worth pinning.
+///
+/// U+2066 and U+2069 are invisible formatting characters, which is exactly what the prose rule
+/// exists to make visible. Putting an already-isolated value through `inert` therefore **escapes
+/// the isolates themselves**, and what reaches the screen is `\u2066…\u2069` as text rather than a
+/// direction-isolated name. Measured while drawing the Bundle screen's effect rows, 2026-11-29.
+#[test]
+fn the_prose_rule_would_escape_the_isolates_so_they_go_on_last() {
+    let isolated = name("src/main.rs");
+    assert_eq!(isolated, "\u{2066}src/main.rs\u{2069}");
+    let escaped = stikk_core::text::inert(&isolated);
+    assert_eq!(
+        escaped, "\\u2066src/main.rs\\u2069",
+        "the prose rule makes the isolates visible, which is its whole job"
+    );
+    assert!(
+        !escaped.contains('\u{2066}'),
+        "and so there are none left to isolate anything: {escaped:?}"
+    );
+}

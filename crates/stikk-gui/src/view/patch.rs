@@ -10,12 +10,11 @@
 //! its own rule.
 
 use iced::Element;
-use iced::widget::text::Wrapping;
 use stikk_core::{OperationRow, PatchDetailView};
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
 
-use super::facts::{facts, heading, inside, lines, pieces, said, sentences};
+use super::facts::{content, facts, heading, inside, lines, pieces, said, sentences};
 use crate::words::{Label, Say};
 use crate::{Message, Stikk};
 
@@ -54,12 +53,9 @@ pub fn view<'a>(
         for row in &operation.rows {
             body = body.push(match row {
                 OperationRow::Said(text) => said(tokens, text),
-                // **Verbatim, and never re-wrapped** (RFC 035 review v1 §2.1). The content has
-                // already been quoted and escaped by core, so it carries no whitespace a layout
-                // could change — and `Wrapping::None` is what makes that true of the drawing too.
-                OperationRow::Content(text) => design::identifier(tokens, text)
-                    .wrapping(Wrapping::None)
-                    .into(),
+                // **Verbatim, and never re-wrapped** — and still under the prose rule on the way
+                // out, exactly as the terminal's `push_verbatim` does it (`crate::view::facts`).
+                OperationRow::Content(text) => content(tokens, text),
                 OperationRow::Named(row) => pieces(tokens, row),
             });
         }

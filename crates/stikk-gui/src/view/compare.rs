@@ -9,13 +9,14 @@
 //! Patch detail gives: a space the layout collapsed would render an edit invisible.
 
 use iced::Element;
-use iced::widget::text::Wrapping;
 use stikk_app::CompareFocus;
 use stikk_core::HunkRow;
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
 
-use super::facts::{fact, facts, inside, instead, lines, pieces, pieces_selected, said, sentences};
+use super::facts::{
+    content, fact, facts, inside, instead, lines, pieces, pieces_selected, said, sentences,
+};
 use crate::words::{Label, Say};
 use crate::{Message, Stikk};
 
@@ -88,17 +89,17 @@ pub fn view<'a>(
         }
         for row in &entry.rows {
             body = body.push(match row {
-                // prikk's own hunk header, and its lines: repository content, verbatim.
-                HunkRow::Header(text) => design::identifier(tokens, text)
-                    .wrapping(Wrapping::None)
-                    .into(),
-                HunkRow::Line { marker, content } => design::identifier(
+                // prikk's own `@@` line — **prose, not content**, so it is not quoted (§7 trap 4).
+                HunkRow::Header(text) => said(tokens, text),
+                // One body line: prikk's marker, then the line itself as repository content.
+                HunkRow::Line {
+                    marker,
+                    content: line,
+                } => content(
                     tokens,
                     &Say::CompareHunkLine
-                        .fill(&[("marker", &marker.to_string()), ("content", content)]),
-                )
-                .wrapping(Wrapping::None)
-                .into(),
+                        .fill(&[("marker", &marker.to_string()), ("content", line)]),
+                ),
                 // stikk's own words about the hunk, and prikk's about what it withheld.
                 HunkRow::Note(text) | HunkRow::Withheld(text) => said(tokens, text),
             });

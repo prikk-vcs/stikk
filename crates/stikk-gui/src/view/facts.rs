@@ -40,6 +40,21 @@ pub fn named<'a>(tokens: &Tokens, value: &str) -> Element<'a, Message> {
     design::identifier(tokens, &stikk_core::text::identifier(value)).into()
 }
 
+/// **Repository content, drawn as prikk reported it** (RFC 035 review v1 §2.1, threat model
+/// C-T2a).
+///
+/// Two rules at once, and both matter. **The prose rule** (`inert`) first, because content is text
+/// stikk did not write: core quotes and escapes a content row already, and the terminal still puts
+/// it through `inert` on the way out — so does this, and it is idempotent, since the prose rule
+/// leaves `"` and `\` exactly as they are. Then **`Wrapping::None`**, because a space the layout
+/// collapsed, a tab it turned into spaces or a trailing space it trimmed would render an edit as
+/// *no change at all*, which is `T-T4`'s confident-but-wrong picture.
+pub fn content<'a>(tokens: &Tokens, text: &str) -> Element<'a, Message> {
+    design::identifier(tokens, &inert(text))
+        .wrapping(Wrapping::None)
+        .into()
+}
+
 /// **One row core returned as pieces** (RFC 036 review v1 §2.3): each piece under its own rule,
 /// with every name between rule 12's isolates — see [`crate::text::composed`].
 pub fn pieces<'a>(tokens: &Tokens, row: &[Piece]) -> Element<'a, Message> {

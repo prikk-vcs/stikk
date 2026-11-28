@@ -103,6 +103,10 @@ fn read_view<'a>(read: &'a BundleView, tokens: &Tokens) -> Element<'a, Message> 
             .iter()
             .take(stikk_core::BUNDLE_EFFECTS_SHOWN)
         {
+            // **Not through `facts::content`**: this row already carries the path under the
+            // identifier rule and between rule 12's isolates, and the prose rule would escape the
+            // isolates themselves — they are invisible characters, which is exactly what it is for.
+            // The rules go on a value once, and the isolates go on last.
             listed = listed
                 .push(design::identifier(tokens, &effect_row(effect)).wrapping(Wrapping::None));
         }

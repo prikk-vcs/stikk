@@ -36,6 +36,10 @@ pub mod refusal_history;
 pub mod seal;
 pub mod session;
 pub mod switch;
+/// **One test helper, for the tests that write a stand-in prikk and then run it**
+/// (RFC 070 Handoff B §1.2). Not part of this crate's API: it is compiled only under `cfg(test)`.
+#[cfg(test)]
+mod test_support;
 pub mod text;
 pub mod trust;
 pub mod undo;

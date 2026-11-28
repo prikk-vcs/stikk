@@ -138,8 +138,8 @@ fn handshake_probes_the_program_at_most_once_per_backend() {
 
     let backend = CliBackend::with_program(&script);
     // Executing a script immediately after writing it is exactly the shape that can transiently race
-    // the kernel on a heavily loaded host (ETXTBSY / "text file busy": something else briefly held the
-    // inode open for reading right after creation) — observed under `cargo test --workspace`'s process
+    // the kernel on a heavily loaded host (ETXTBSY / "text file busy": a child forked by another test
+    // thread still held this file open for writing) — observed under `cargo test --workspace`'s process
     // churn, never in isolation, and never on a *second* attempt. This is a test-environment artifact
     // of dynamically writing-then-immediately-executing a file, not a `CliBackend` behavior worth
     // retrying in production (a real `prikk` binary has been on disk for a while by the time anyone
@@ -358,26 +358,119 @@ fn a_tag_leaking_into_branch_list_yields_the_same_token_as_appearing_in_tag_list
 /// Retry an operation against a just-written, just-made-executable script past a transient ETXTBSY
 /// ("text file busy") — see the call site's comment. Any other error returns immediately; this only
 /// absorbs the one specific, known-transient kernel race, never masks a real failure.
+///
+/// **What the race actually is** (corrected, RFC 070 Handoff B §1.2): `execve` refuses a file that
+/// any process has open **for writing**. `std::fs::write` closes its own descriptor before it
+/// returns, but a child forked by another test thread *during* that write inherits it until it
+/// reaches its own `exec` — and a start inside that window is refused. So it is a window of
+/// microseconds, which is why twenty starts ten milliseconds apart is generous.
 #[cfg(unix)]
-fn retrying_transient_exec_busy<T>(mut op: impl FnMut() -> Result<T>) -> Result<T> {
-    for attempt in 0..20 {
+fn retrying_transient_exec_busy<T>(op: impl FnMut() -> Result<T>) -> Result<T> {
+    retrying_within(STARTS, op)
+}
+
+/// How many starts [`retrying_transient_exec_busy`] will try. The same bound `stikk-core`'s own
+/// helper uses, so one answer covers both crates.
+#[cfg(unix)]
+const STARTS: usize = 20;
+
+/// [`retrying_transient_exec_busy`] with the bound named, so a test can reach it without sleeping
+/// for the real one.
+#[cfg(unix)]
+fn retrying_within<T>(starts: usize, mut op: impl FnMut() -> Result<T>) -> Result<T> {
+    let mut left = starts.saturating_sub(1);
+    loop {
         match op() {
-            Ok(value) => return Ok(value),
-            Err(err) if attempt < 19 && is_transient_exec_busy(&err) => {
+            Err(err) if left > 0 && is_transient_exec_busy(&err) => {
+                left -= 1;
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
-            other => return other,
+            outcome => return outcome,
         }
     }
-    unreachable!("loop always returns on its last iteration")
 }
+
+/// `ETXTBSY`, which is **26 on every Unix stikk runs on** — Linux, macOS and the BSDs all take it
+/// from the original V7 table. `std::io::ErrorKind::ExecutableFileBusy` is still unstable, and the
+/// message `strerror` gives is the host's language, so the number is the only portable thing to
+/// match on.
+#[cfg(unix)]
+const ETXTBSY: i32 = 26;
 
 #[cfg(unix)]
 fn is_transient_exec_busy(err: &stikk_model::StikkError) -> bool {
     std::error::Error::source(err)
         .and_then(|source| source.downcast_ref::<std::io::Error>())
         .and_then(std::io::Error::raw_os_error)
-        == Some(26) // ETXTBSY on Linux
+        == Some(ETXTBSY)
+}
+
+/// The error a refused start arrives as: [`CliBackend::run`]'s own shape, with the `io::Error` as
+/// the source.
+#[cfg(unix)]
+fn busy_error() -> stikk_model::StikkError {
+    stikk_model::StikkError::environment(
+        "could not launch prikk (fake-prikk.sh): is it installed and on PATH?",
+        std::io::Error::from_raw_os_error(ETXTBSY),
+    )
+}
+
+/// **The retry retries, and stops as soon as a start succeeds** (RFC 070 Handoff B §1.2).
+#[cfg(unix)]
+#[test]
+fn a_start_refused_as_busy_twice_is_retried_and_then_succeeds() {
+    let starts = std::cell::Cell::new(0);
+    let outcome = retrying_within(5, || {
+        starts.set(starts.get() + 1);
+        if starts.get() <= 2 {
+            return Err(busy_error());
+        }
+        Ok("the report")
+    });
+    assert_eq!(outcome.expect("the third start succeeds"), "the report");
+    assert_eq!(starts.get(), 3, "it stopped as soon as one succeeded");
+}
+
+/// **And it gives up at the bound, with the error it was retrying** — never silently.
+#[cfg(unix)]
+#[test]
+fn a_start_that_is_always_busy_gives_up_at_the_bound_with_the_error() {
+    let starts = std::cell::Cell::new(0);
+    let outcome: Result<()> = retrying_within(3, || {
+        starts.set(starts.get() + 1);
+        Err(busy_error())
+    });
+    let err = outcome.expect_err("it gives up");
+    assert_eq!(starts.get(), 3, "the bound is the number of starts");
+    assert!(
+        is_transient_exec_busy(&err),
+        "the error it gives up with is the one it was retrying: {err}"
+    );
+    assert_eq!(err.class(), "environment");
+}
+
+/// **The property that keeps this from masking a defect:** anything else comes back at once.
+#[cfg(unix)]
+#[test]
+fn any_other_failure_is_returned_on_the_first_start() {
+    let starts = std::cell::Cell::new(0);
+    let outcome: Result<()> = retrying_within(20, || {
+        starts.set(starts.get() + 1);
+        Err(stikk_model::StikkError::environment(
+            "could not launch prikk",
+            std::io::Error::from_raw_os_error(2),
+        ))
+    });
+    assert!(outcome.is_err());
+    assert_eq!(starts.get(), 1, "a real failure is not slept through");
+    // And an error with no `io::Error` behind it at all is not one either.
+    let starts = std::cell::Cell::new(0);
+    let outcome: Result<()> = retrying_within(20, || {
+        starts.set(starts.get() + 1);
+        Err(stikk_model::StikkError::environment_msg("prikk refused"))
+    });
+    assert!(outcome.is_err());
+    assert_eq!(starts.get(), 1);
 }
 
 /// The `prikk key` / `prikk setup` boundary (threat model C-I1e, RFC 017 §7): stikk never invokes

@@ -158,9 +158,11 @@ fn an_invented_kind_survives_the_parser_and_arrives_as_other() {
     let backend = stikk_prikk::CliBackend::with_program(&script);
     // The seam's prose reader into core's view-model, the path this test guards. `changes_view` also reads
     // `refs()` and Orientation since RFC 032, which this stand-in does not script and this test is not about.
+    //
+    // **Started through the retry** (RFC 070 Handoff B §1.2): a script written in the statement
+    // above and run in this one can be refused once with `ETXTBSY`.
     let view = from_status(
-        backend
-            .worktree_status(&dir, "heads/main")
+        crate::test_support::started(|| backend.worktree_status(&dir, "heads/main"))
             .expect("the view builds"),
     );
     let _ = std::fs::remove_dir_all(&dir);
@@ -798,8 +800,9 @@ note: use `prikk commit -m <message>` to author node-addressed worktree changes;
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("chmod");
 
     let backend = stikk_prikk::CliBackend::with_program(&script);
-    let status = backend
-        .worktree_status(&dir, "heads/main")
+    // **Started through the retry** (RFC 070 Handoff B §1.2). This is the test that failed once in
+    // CI with `ETXTBSY`, which is why the helper exists.
+    let status = crate::test_support::started(|| backend.worktree_status(&dir, "heads/main"))
         .expect("0.38 prose parses");
     let _ = std::fs::remove_dir_all(&dir);
     let view = from_status(status);

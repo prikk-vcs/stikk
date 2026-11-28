@@ -139,6 +139,23 @@ jobs:
           else
             cargo run -p stikk-gui --example window_probe --locked -- --scale 2.5 --seconds 30
           fi
+      - name: Rule 2's macOS question — is the system UI font in the database under another name? (macOS)
+        # **RFC 070 Handoff B §1.4.** Handoff A measured `.AppleSystemUIFont` resolving to nothing
+        # in the database iced draws with, so the app fell through to Helvetica Neue — a real face,
+        # but not the system's own. This asks the database itself: every family it lists whose name
+        # carries `SF` or `System`, whether each is honoured **by that name**, each of
+        # `MACOS_CANDIDATES` in order, and what this runner's app ends up naming.
+        #
+        # **Evidence, not a gate.** What it prints decides the order of the candidate list, and
+        # that decision is made by a reader of this log — it is not something a runner should
+        # assert, because the answer is what is being learned.
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          cargo test -p stikk-gui-design --locked -- --nocapture --test-threads=1 \
+            font::tests::the_system_families_this_database_lists
+          cargo test -p stikk-gui --locked -- --nocapture --test-threads=1 \
+            rules::naming_the_interface_font_resolves_to_that_face
       - name: Rule 2's Segoe UI, by name (C, Windows)
         # The database's own answer, printed by the probe and asserted here, beside the design
         # crate's own `windows_names_segoe_ui` test in the headless run above.

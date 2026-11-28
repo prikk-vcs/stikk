@@ -69,3 +69,55 @@ fn linux_takes_fontconfigs_own_answer() {
          machine with fontconfig this is a finding worth seeing"
     );
 }
+
+/// **Rule 2's macOS question, asked of the database rather than assumed** (RFC 070 Handoff B
+/// §1.4).
+///
+/// Handoff A measured `.AppleSystemUIFont` resolving to **nothing** on GitHub's macOS runner, so
+/// the app fell through to Helvetica Neue — a real face, but not the system's own. The question
+/// the review carried into this handoff is whether the system UI font is in that database under
+/// **another** name.
+///
+/// This prints the answer and asserts nothing about it: every family the database lists whose name
+/// carries `SF` or `System`, whether each is honoured **by that name** (a query that answers some
+/// other family is a fallback, not an answer), and the same for each of [`super::MACOS_CANDIDATES`]
+/// — on every platform, because the same question is worth a record on all three and the shape of
+/// the answer is what decides the list.
+#[test]
+fn the_system_families_this_database_lists() {
+    let mut families: Vec<String> = Vec::new();
+    {
+        let Ok(mut system) = iced_graphics::text::font_system().write() else {
+            println!("the font database could not be read; nothing to report");
+            return;
+        };
+        for face in system.raw().db().faces() {
+            for (family, _) in &face.families {
+                let upper = family.to_uppercase();
+                if upper.contains("SF") || upper.contains("SYSTEM") {
+                    families.push(family.clone());
+                }
+            }
+        }
+    }
+    families.sort_unstable();
+    families.dedup();
+    println!(
+        "rule 2 §1.4: {} family name(s) in this database carry `SF` or `System`",
+        families.len()
+    );
+    for family in &families {
+        println!(
+            "  {family:?} honoured by that name: {}",
+            super::honoured(family)
+        );
+    }
+    println!("rule 2 §1.4: the macOS candidates, in order, against this database:");
+    for candidate in super::MACOS_CANDIDATES {
+        println!("  {candidate:?} honoured: {}", super::honoured(candidate));
+    }
+    println!(
+        "rule 2 §1.4: this platform names the interface font {:?}",
+        interface_font_name()
+    );
+}

@@ -271,3 +271,92 @@ fn without_the_settle_step_focus_stays_on_a_closed_cards_control() {
          defect the step exists to prevent"
     );
 }
+
+/// **Rule 6: a key held down moves, and does nothing else** — found in the real window.
+///
+/// RFC 070 Handoff B §5.1's first run sent one `Enter` and the keyboard repeated it **thirty-five
+/// times**, which walked the app out of the action list, into History, into Block detail and into
+/// Patch detail before the session was stopped. Handoff A ignored the repeat flag altogether, and
+/// its 50 ms beat happened to hide this; with the beat gone (§1.3) the repeats reach the app.
+#[test]
+fn a_key_held_down_moves_and_does_nothing_else() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut screen = Screen::open(harness::on_history(), &settings, size);
+    screen.window_says(size, 1.0);
+    assert_eq!(cursor_of(&screen), Some(0));
+
+    // **Moving repeats**: a reader holding `↓` in a long list means *keep going*. This fixture's
+    // History has two rows, so one move is all there is to make — and the second ask below is the
+    // program's own clamp answering, not the repeat being refused.
+    screen.key_held(named(Named::ArrowDown));
+    assert_eq!(cursor_of(&screen), Some(1), "a held arrow moves");
+    screen.key_held(named(Named::ArrowDown));
+    assert_eq!(
+        cursor_of(&screen),
+        Some(1),
+        "and the program clamps at the last row"
+    );
+    screen.key_held(named(Named::ArrowUp));
+    assert_eq!(cursor_of(&screen), Some(0), "a held arrow moves back, too");
+
+    // **Opening does not.** One `Enter` opens the row's action list; holding it must not then run
+    // the list's first entry, open the next screen, and so on.
+    screen.key(named(Named::Enter));
+    let opened = screen
+        .stikk()
+        .app()
+        .top_overlay()
+        .map(|overlay| overlay.title().trim().to_string());
+    assert_eq!(opened.as_deref(), Some("What can be done here"));
+    for _ in 0..20 {
+        screen.key_held(named(Named::Enter));
+    }
+    assert_eq!(
+        screen
+            .stikk()
+            .app()
+            .top_overlay()
+            .map(|overlay| overlay.title().trim().to_string())
+            .as_deref(),
+        Some("What can be done here"),
+        "twenty repeats of a held Enter left the app exactly where one press put it"
+    );
+
+    // And the same for going back: holding `Esc` does not unwind the stack.
+    screen.key(named(Named::Escape));
+    assert!(screen.stikk().app().top_overlay().is_none());
+    let before = screen.stikk().state_line();
+    for _ in 0..20 {
+        screen.key_held(named(Named::Escape));
+    }
+    assert_eq!(
+        screen.stikk().state_line(),
+        before,
+        "twenty repeats of a held Esc changed nothing"
+    );
+
+    // **And a held zoom key does not walk the range**: four steps is a choice, not a slider.
+    screen.key_with(harness::character("+"), Modifiers::CTRL);
+    assert_eq!(screen.stikk().zoom().percent(), 115);
+    for _ in 0..10 {
+        let _ = screen.stikk_mut().update(crate::Message::Key(
+            harness::character("+"),
+            Modifiers::CTRL,
+            true,
+        ));
+    }
+    assert_eq!(
+        screen.stikk().zoom().percent(),
+        115,
+        "ten repeats of a held Ctrl+ left the zoom on the step one press chose"
+    );
+}
+
+/// The History cursor, for the repeat test.
+fn cursor_of(screen: &Screen) -> Option<usize> {
+    match screen.stikk().app().focus() {
+        stikk_app::Focus::History(_, cursor) => Some(cursor),
+        _ => None,
+    }
+}

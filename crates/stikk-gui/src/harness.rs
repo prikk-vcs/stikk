@@ -345,6 +345,14 @@ impl Screen {
         self.draw();
     }
 
+    /// **The same key, as the keyboard repeating one already held** (rule 6).
+    pub fn key_held(&mut self, key: IcedKey) {
+        let _ = self
+            .stikk
+            .update(Message::Key(key, Modifiers::empty(), true));
+        self.draw();
+    }
+
     /// A catalog key, as a pointer press on a control produces it, then a draw.
     pub fn press(&mut self, key: CatalogKey) {
         let _ = self.stikk.update(Message::Press(key));

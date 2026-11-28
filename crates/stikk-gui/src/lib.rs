@@ -329,7 +329,7 @@ impl Stikk {
     /// The message itself.
     fn apply(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::Key(key, modifiers, _repeat) => self.key(&key, modifiers),
+            Message::Key(key, modifiers, repeat) => self.key(&key, modifiers, repeat),
             // **The program's own clock, and nothing else** (§1.3): five seconds, for
             // `App::tick`'s silent change check (RFC 031 §5).
             Message::Tick => {
@@ -390,10 +390,15 @@ impl Stikk {
     ///
     /// Snora's own keyboard comes first and stikk adds no model beside it: Tab moves between
     /// controls, F6 between the frame's zones. What is left is a catalog key.
-    fn key(&mut self, key: &keyboard::Key, modifiers: Modifiers) -> Task<Message> {
+    fn key(&mut self, key: &keyboard::Key, modifiers: Modifiers, repeat: bool) -> Task<Message> {
         // **The window's own keys first** (rule 5, §2). `Ctrl+0` would otherwise reach the
         // catalog's letter map as `0`, and `Ctrl+-` as `-`.
         if let Some(zoom) = keys::zoom(key, modifiers) {
+            // **Held down, it does not walk the range**: four steps is a choice, not a slider, and
+            // a reader holding `Ctrl +` would be at 150 % before they let go.
+            if repeat {
+                return Task::none();
+            }
             return self.zoom_to(zoom);
         }
         if let Some(task) = snora::keyboard::traverse(key.clone(), modifiers) {
@@ -404,6 +409,12 @@ impl Stikk {
         }
         let intent = keys::dispatch(key, modifiers, self.app.wants_text_input());
         if matches!(intent, Intent::None) {
+            return Task::none();
+        }
+        // **A key held down moves, and does nothing else** (rule 6, and `keys::repeats`'s own
+        // documentation): the real window measured one `Enter` and thirty-five repeats of it
+        // walking the app through four screens.
+        if repeat && !keys::repeats(&intent) {
             return Task::none();
         }
         let scrolls = self.app.top_card().is_some();

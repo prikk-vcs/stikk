@@ -19,6 +19,8 @@
 //! - **The zoom keys are the window's own** (rule 5, RFC 070 Handoff B §2), so they do not resolve
 //!   to an [`Intent`]: there is nothing for the program to do about the size of the text in a
 //!   window. [`zoom`] answers them, and `Stikk::key` asks it first.
+//! - **A key held down moves, and does nothing else** ([`repeats`], rule 6). Found in the real
+//!   window, 2026-11-29.
 
 use iced::keyboard::{self, Key as IcedKey, Modifiers, key::Named};
 use stikk_app::Intent;
@@ -28,6 +30,25 @@ use stikk_core::{Key, ZoomKey, actions};
 /// nothing.
 fn run(key: Key) -> Intent {
     actions::by_key(key).map_or(Intent::None, Intent::Run)
+}
+
+/// **Whether holding this key down means doing it again** (rule 6).
+///
+/// **Moving, yes; anything else, no.** A reader holding `↓` in a long card means *keep going*, and
+/// that is how a card is read. A reader holding `Enter` does not mean *open the next thing, and the
+/// next, and the next* — and a reader holding `Esc` does not mean *unwind the whole stack*.
+///
+/// **Measured in the real window** (RFC 070 Handoff B §5.1, 2026-11-29): one `Enter` from the
+/// session's own script arrived, and then **thirty-five more as repeats**, which walked the app from
+/// the action list into History, into Block detail and into Patch detail before the run was stopped.
+/// Handoff A's shape ignored the repeat flag altogether, and its 50 ms beat happened to hide this;
+/// with the beat gone (§1.3) the repeats reach the app.
+///
+/// **Not a rule about which key it is, but about what the key does**: an intent that moves the
+/// selection repeats, and the catalog can bind any key to it.
+#[must_use]
+pub fn repeats(intent: &Intent) -> bool {
+    matches!(intent, Intent::Up | Intent::Down)
 }
 
 /// **Which zoom key this is, if it is one** (rule 5, §2).

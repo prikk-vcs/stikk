@@ -94,14 +94,29 @@ pub fn view<'a>(
 
     // Every entry prikk listed, in prikk's order. **The untracked filter is the program's**
     // (`UD-08`): it is told which rows to leave out, and computes nothing about them.
+    //
+    // **A paired rename's destination is not hidden by it**, because it is half of a rename and not
+    // an untracked file of its own.
+    let hidden_here = |entry: &ChangeEntry| {
+        hide_untracked
+            && entry.kind == ChangeKind::Untracked
+            && !entry
+                .rename
+                .as_ref()
+                .is_some_and(stikk_core::RenameHalf::is_destination)
+    };
+    let hidden = view
+        .entries
+        .iter()
+        .filter(|entry| hidden_here(entry))
+        .count();
     let listed: Vec<&ChangeEntry> = view
         .entries
         .iter()
-        .filter(|entry| !(hide_untracked && entry.kind == ChangeKind::Untracked))
+        .filter(|entry| !hidden_here(entry))
         .collect();
     if listed.is_empty() {
         rows = rows.push(design::body(tokens, Say::ScreenEmpty.template()));
-        return rows.into();
     }
     for entry in listed {
         let mut lines = lines(tokens);
@@ -118,6 +133,49 @@ pub fn view<'a>(
             lines = lines.push(design::meta(tokens, stikk_core::text::inert(&entry.note)));
         }
         rows = rows.push(lines);
+    }
+
+    // **One sentence per declaration** (RFC 032 decisions 1 and 2, RFC 034 §3-§4): what prikk will
+    // do with it instead of a rename, or what else a rename it resolves carries. A declaration
+    // prikk **refuses** says nothing here — commit is prevented instead, and prikk's own refusal is
+    // shown there.
+    let notices: Vec<String> = view
+        .declared_renames
+        .iter()
+        .filter_map(|declaration| {
+            declaration
+                .notice()
+                .or_else(|| declaration.content_sentence())
+        })
+        .collect();
+    let content_note = view.content_note();
+    if !notices.is_empty() || content_note.is_some() {
+        rows = rows.push(design::line(tokens));
+    }
+    for notice in &notices {
+        rows = rows.push(said(tokens, notice));
+    }
+    // **Withheld while prikk reports a refusal** — core decides, and this only draws.
+    if let Some(note) = content_note {
+        rows = rows.push(design::body(tokens, note));
+    }
+
+    // **The filter is display-only, and a screen that hid rows says so** (`UD-08`, rule 9). Its
+    // usual claim — *a commit still captures them* — is replaced while prikk's queued-elsewhere
+    // warning is present (RFC 009 decision 3): there that claim can be the opposite of true, since
+    // the files may be work already committed for another ref, and pointing at the warning is the
+    // only honest thing to say.
+    if hidden > 0 {
+        let say = if view.queued_elsewhere.is_some() {
+            Say::ChangesHiddenAfterAWarning
+        } else {
+            Say::ChangesHidden
+        };
+        rows = rows.push(design::line(tokens));
+        rows = rows.push(design::body(
+            tokens,
+            say.fill(&[("count", &hidden.to_string())]),
+        ));
     }
     rows.into()
 }

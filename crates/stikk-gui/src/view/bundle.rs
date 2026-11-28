@@ -8,6 +8,7 @@
 //! screen only reads.
 
 use iced::Element;
+use iced::widget::text::Wrapping;
 use stikk_core::{BundleOpened, BundleView, SealerTrust};
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
@@ -86,11 +87,68 @@ fn read_view<'a>(read: &'a BundleView, tokens: &Tokens) -> Element<'a, Message> 
     }
     rows = rows.push(design::line(tokens));
 
+    // **What an import would change, file by file** — and never a silent cut: what is not drawn
+    // is counted, with prikk's own rename note under it (a delete and a create in this list may be
+    // one move, and prikk says so itself rather than stikk paraphrasing the limit).
+    let total = read.preview.effects.len();
+    rows = rows.push(design::body(
+        tokens,
+        Say::BundleEffects.fill(&[("count", &total.to_string())]),
+    ));
+    if total > 0 {
+        let mut listed = lines(tokens);
+        for effect in read
+            .preview
+            .effects
+            .iter()
+            .take(stikk_core::BUNDLE_EFFECTS_SHOWN)
+        {
+            listed = listed
+                .push(design::identifier(tokens, &effect_row(effect)).wrapping(Wrapping::None));
+        }
+        if total > stikk_core::BUNDLE_EFFECTS_SHOWN {
+            listed = listed.push(design::meta(
+                tokens,
+                stikk_core::text::inert(&stikk_core::unshown_effects_line(
+                    total - stikk_core::BUNDLE_EFFECTS_SHOWN,
+                    total,
+                )),
+            ));
+        }
+        listed = listed.push(design::meta(
+            tokens,
+            stikk_core::text::inert(&read.preview.rename_note),
+        ));
+        rows = rows.push(fact(tokens, Label::Effects, listed.into()));
+    }
+
+    // **prikk says it would refuse this**, so its own sentences are shown and no import is
+    // offered (RFC 063 decision 6).
+    let refusals = read.preview.import_refusals.as_deref().unwrap_or_default();
+    if !refusals.is_empty() {
+        rows = rows.push(design::line(tokens));
+        rows = rows.push(design::body(tokens, Say::BundleWouldRefuse.template()));
+        let mut said_rows = lines(tokens);
+        for refusal in refusals {
+            said_rows = said_rows.push(said(tokens, &refusal.message));
+        }
+        rows = rows.push(fact(tokens, Label::WouldRefuse, said_rows.into()));
+    }
+    rows = rows.push(design::line(tokens));
+
     // Who sealed it, and what stikk can say about each id — **never a verdict** on the signature.
     rows = rows.push(design::title(tokens, Say::BundleSealers.template()));
     let judged = read.sealers.judged();
-    if judged.is_empty() {
-        rows = rows.push(design::body(tokens, Say::ScreenEmpty.template()));
+    if read.preview.sealed_by.is_empty() {
+        rows = rows.push(design::body(tokens, Say::BundleNoSealer.template()));
+    } else if judged.is_empty() {
+        // **Below the band there is no answer**, and prikk's own ids are drawn alone — never with
+        // a silence that could read as an assurance.
+        let mut ids = lines(tokens);
+        for id in &read.preview.sealed_by {
+            ids = ids.push(named(tokens, id));
+        }
+        rows = rows.push(fact(tokens, Label::Sealers, ids.into()));
     } else {
         let mut sealers = lines(tokens);
         for sealer in judged {
@@ -130,6 +188,35 @@ fn read_view<'a>(read: &'a BundleView, tokens: &Tokens) -> Element<'a, Message> 
         rows = rows.push(fact(tokens, Label::SecurityWarning, body.into()));
     }
     rows.into()
+}
+
+/// **One file an import would change**, as prikk reported it: its kind word, its path, and the
+/// sizes where prikk gave them.
+///
+/// Four whole sentences rather than one with a fragment stitched on (rule 13): `None` for a size is
+/// *not reported*, and each case is its own row in the template table — which is what the
+/// terminal's own `match` produces too.
+fn effect_row(effect: &stikk_prikk::BundleEffect) -> String {
+    let path = crate::text::name(&effect.path);
+    match (effect.current_bytes, effect.after_bytes) {
+        (Some(before), Some(after)) => Say::BundleEffectBoth.fill(&[
+            ("kind", effect.kind.name()),
+            ("path", &path),
+            ("before", &before.to_string()),
+            ("after", &after.to_string()),
+        ]),
+        (None, Some(after)) => Say::BundleEffectAfter.fill(&[
+            ("kind", effect.kind.name()),
+            ("path", &path),
+            ("after", &after.to_string()),
+        ]),
+        (Some(before), None) => Say::BundleEffectBefore.fill(&[
+            ("kind", effect.kind.name()),
+            ("path", &path),
+            ("before", &before.to_string()),
+        ]),
+        (None, None) => Say::BundleEffect.fill(&[("kind", effect.kind.name()), ("path", &path)]),
+    }
 }
 
 /// stikk's own sentence for what it can say about a sealer's id — core's, not this view's.

@@ -955,8 +955,26 @@ pub fn changes_view() -> stikk_core::ChangesView {
             ),
         ],
         queued_elsewhere: Some(stikk_prikk::QueuedElsewhere::Ref("heads/other".to_string())),
-        declarations: Vec::new(),
-        declared_renames: Vec::new(),
+        // **A declaration prikk resolved as something other than a rename** (RFC 034 §3): the
+        // worst case, because the screen then has a sentence to say about it that nothing else
+        // carries.
+        declarations: vec![stikk_prikk::RenameDeclaration {
+            old_path: "docs/old.md".to_string(),
+            new_path: "docs/new.md".to_string(),
+            resolution: Some(stikk_prikk::DeclarationResolution::Deletion),
+            refusal: None,
+            content_changed: None,
+            mode_changed: None,
+        }],
+        declared_renames: vec![stikk_core::DeclaredRename {
+            old_path: "docs/old.md".to_string(),
+            new_path: "docs/new.md".to_string(),
+            state: stikk_core::DeclarationState::DestinationAbsent,
+            resolution: Some(stikk_prikk::DeclarationResolution::Deletion),
+            refusal: None,
+            content_changed: None,
+            mode_changed: None,
+        }],
         renames: 0,
     }
 }
@@ -971,6 +989,26 @@ pub fn on_changes() -> App {
         &rx,
         ResponseKind::Changes(Ok(stikk_core::ChangesRead {
             view: changes_view(),
+            history: stikk_core::RefHistory::Published,
+        })),
+    );
+    app
+}
+
+/// **Changes with the same worst case and no queued-elsewhere warning**, which is what decides
+/// which of the two sentences the untracked filter says (RFC 009 decision 3).
+#[must_use]
+pub fn on_changes_without_the_warning() -> App {
+    let (mut app, rx) = loaded();
+    app.open_changes();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Changes(Ok(stikk_core::ChangesRead {
+            view: stikk_core::ChangesView {
+                queued_elsewhere: None,
+                ..changes_view()
+            },
             history: stikk_core::RefHistory::Published,
         })),
     );
@@ -1079,10 +1117,10 @@ pub fn block_detail_view() -> stikk_core::BlockDetailView {
             ref_state_id: long_id('d'),
             update_seq: 14,
             kind: "Merge".to_string(),
-            rollback_block: false,
+            rollback_block: true,
             parents: 2,
             patches: 2,
-            rollback_patches: 0,
+            rollback_patches: 1,
             required_attestations: 1,
             messages: Vec::new(),
             previous_ref_state: Some(long_id('9')),
@@ -1339,7 +1377,9 @@ pub fn merge_plan_view() -> stikk_core::MergePlanView {
         lines: (1..=12)
             .map(|n| format!("prikk says: pair {n} is confluent"))
             .collect(),
-        outcome: stikk_prikk::MergeOutcome::Confluent,
+        // **The worst case is the plan that cannot be merged**, because that is the one with a
+        // sentence to say about it (`not_confluent`).
+        outcome: stikk_prikk::MergeOutcome::Conflict,
     }
 }
 
@@ -1399,9 +1439,34 @@ pub fn bundle_view() -> stikk_core::BundleOpened {
             sealed_by: vec!["maintainer-1".to_string()],
             sealed_by_note: "prikk reports the sealing key ids only.".to_string(),
             seal_outcomes: None,
-            import_refusals: None,
-            effects: Vec::new(),
-            rename_note: String::new(),
+            import_refusals: Some(vec![stikk_prikk::ImportRefusal {
+                id: "received-ref-exists".to_string(),
+                message: "error: a received ref of that name is already here".to_string(),
+            }]),
+            // **Every shape of size prikk reports**, including the two it reports as one-sided:
+            // a file created has no *before*, and one removed has no *after* (`C-T2c′`).
+            effects: vec![
+                stikk_prikk::BundleEffect {
+                    path: LONG_PATH.to_string(),
+                    kind: stikk_prikk::EffectKind::Edited,
+                    current_bytes: Some(96),
+                    after_bytes: Some(98),
+                },
+                stikk_prikk::BundleEffect {
+                    path: "docs/new.md".to_string(),
+                    kind: stikk_prikk::EffectKind::Created,
+                    current_bytes: None,
+                    after_bytes: Some(12),
+                },
+                stikk_prikk::BundleEffect {
+                    path: "docs/old.md".to_string(),
+                    kind: stikk_prikk::EffectKind::Deleted,
+                    current_bytes: Some(40),
+                    after_bytes: None,
+                },
+            ],
+            rename_note: "note: a delete and a create above may be one move; prikk does not say."
+                .to_string(),
         },
         sentence: stikk_core::DIVERGED_UNDETERMINED,
         sealers: stikk_core::SealerTrustRead::Judged(vec![
@@ -1630,6 +1695,16 @@ fn changes_facts() -> Vec<String> {
         facts.push(entry.path.clone());
         facts.push(entry.note.clone());
     }
+    // One sentence per declaration, and the content note — both the view's own.
+    for declaration in &view.declared_renames {
+        if let Some(notice) = declaration
+            .notice()
+            .or_else(|| declaration.content_sentence())
+        {
+            facts.push(notice);
+        }
+    }
+    facts.extend(view.content_note().map(ToString::to_string));
     facts
 }
 
@@ -1656,8 +1731,12 @@ fn block_detail_facts() -> Vec<String> {
         view.row.patches.to_string(),
         view.row.parents.to_string(),
         view.row.required_attestations.to_string(),
-        view.row.ref_state_id.clone(),
     ];
+    if view.row.rollback_patches > 0 || view.row.rollback_block {
+        facts.push(view.row.rollback_patches.to_string());
+    }
+    facts.push(view.row.ref_state_id.clone());
+    facts.extend(view.row.previous_ref_state.clone());
     if let stikk_core::BlockState::Listed(state) = &view.state {
         for file in &state.files {
             facts.push(file.path.clone());
@@ -1724,8 +1803,11 @@ fn merge_plan_facts() -> Vec<String> {
         view.from.clone(),
         view.into.clone(),
         view.outcome.name().to_string(),
-        view.baseline.clone(),
     ];
+    if !view.outcome.is_confluent() {
+        facts.push(stikk_core::not_confluent(view.outcome));
+    }
+    facts.push(view.baseline.clone());
     facts.extend(view.lines.clone());
     facts
 }
@@ -1743,6 +1825,15 @@ fn bundle_facts() -> Vec<String> {
     ];
     facts.extend(read.preview.conflict_detail.clone());
     facts.extend(read.verified.clone());
+    facts.push(read.preview.effects.len().to_string());
+    for effect in &read.preview.effects {
+        facts.push(effect.path.clone());
+        facts.push(effect.kind.name().to_string());
+    }
+    facts.push(read.preview.rename_note.clone());
+    for refusal in read.preview.import_refusals.iter().flatten() {
+        facts.push(refusal.message.clone());
+    }
     for sealer in read.sealers.judged() {
         facts.push(sealer.key_id.clone());
         facts.push(sealer.trust.sentence().to_string());
@@ -1802,6 +1893,7 @@ pub fn names_of(screen: &str) -> Vec<String> {
                 view.row.kind.clone(),
                 view.row.ref_state_id.clone(),
             ];
+            names.extend(view.row.previous_ref_state.clone());
             if let stikk_core::BlockState::Listed(state) = &view.state {
                 names.extend(state.files.iter().map(|file| file.path.clone()));
             }
@@ -1844,6 +1936,7 @@ pub fn names_of(screen: &str) -> Vec<String> {
                 read.preview.bundle_ref.clone(),
                 read.preview.local_ref.clone(),
             ];
+            names.extend(read.preview.effects.iter().map(|e| e.path.clone()));
             names.extend(read.sealers.judged().iter().map(|s| s.key_id.clone()));
             names
         }

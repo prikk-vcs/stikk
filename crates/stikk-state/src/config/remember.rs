@@ -128,7 +128,7 @@ pub fn remember_in(path: &Path, setting: Setting, repo_root: Option<&Path>) -> R
 /// they chose and an app that did not do it. Earlier lines are left exactly as they are — they are
 /// the user's, and deleting a line is not this writer's business.
 #[must_use]
-pub fn with_setting(text: &str, setting: Setting) -> String {
+pub(crate) fn with_setting(text: &str, setting: Setting) -> String {
     let key = setting.key();
     let value = setting.value();
     let pieces: Vec<&str> = text.split_inclusive('\n').collect();

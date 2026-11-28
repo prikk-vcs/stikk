@@ -133,6 +133,12 @@ pub enum Say {
     ChangesRefusedUnreported,
     /// Changes: one entry's kind and path.
     ChangesEntry,
+    /// Changes: how many untracked rows the display filter is hiding, and that a commit still
+    /// captures them (`UD-08`).
+    ChangesHidden,
+    /// Changes: the same, where prikk's own warning says those files may be work already
+    /// committed elsewhere — the claim above would be the opposite of true (RFC 009 decision 3).
+    ChangesHiddenAfterAWarning,
     /// Queue: one queued patch's id.
     QueuePatch,
     /// Block detail: the block's own heading.
@@ -149,6 +155,28 @@ pub enum Say {
     BlockBytes,
     /// Block detail: the block's patches.
     BlockPatches,
+    /// Block detail: the rollback patches a block carries.
+    BlockRollback,
+    /// Block detail: the same, for a block that is itself a rollback.
+    BlockRollbackBlock,
+    /// Block detail: the block this block's ref state followed, where there is one.
+    BlockPreviousRefState,
+    /// Block detail: this block is the first on its ref, so there is no previous ref state.
+    BlockNoPreviousRefState,
+    /// Bundle: how many files an import would change.
+    BundleEffects,
+    /// Bundle: one file an import would change, where prikk reported no size.
+    BundleEffect,
+    /// Bundle: the same, with the bytes it would go from and to.
+    BundleEffectBoth,
+    /// Bundle: the same, for a file an import would create.
+    BundleEffectAfter,
+    /// Bundle: the same, for a file an import would remove.
+    BundleEffectBefore,
+    /// Bundle: stikk does not offer to import this, because prikk says it would refuse it.
+    BundleWouldRefuse,
+    /// Bundle: prikk records no author key material for it.
+    BundleNoSealer,
     /// Patch detail: the patch's own heading.
     PatchHeading,
     /// Compare: the two points being compared.
@@ -300,6 +328,13 @@ impl Say {
                 "refused: not reported by this prikk (commit's verdict needs prikk 0.39 or later)"
             }
             Self::ChangesEntry => "{kind}  {path}",
+            Self::ChangesHidden => {
+                "{count} untracked hidden (display only) — a commit still captures them"
+            }
+            Self::ChangesHiddenAfterAWarning => {
+                "{count} untracked hidden (display only) — read the warning above before assuming \
+                 these are safe to lose"
+            }
             Self::QueuePatch => "{id}",
             Self::BlockHeading => "Block {id}",
             Self::BlockFacts => {
@@ -311,6 +346,19 @@ impl Say {
             Self::BlockFile => "{mode}  {path}",
             Self::BlockBytes => "{bytes} content byte(s)",
             Self::BlockPatches => "Patches in this block",
+            Self::BlockRollback => "{count} rollback patch(es)",
+            Self::BlockRollbackBlock => "a rollback block · {count} rollback patch(es)",
+            Self::BlockPreviousRefState => "{id}",
+            Self::BlockNoPreviousRefState => "none — this is the first on its ref",
+            Self::BundleEffects => "{count} file(s) would change",
+            Self::BundleEffect => "{kind}  {path}",
+            Self::BundleEffectBoth => "{kind}  {path} ({before} → {after} bytes)",
+            Self::BundleEffectAfter => "{kind}  {path} ({after} bytes)",
+            Self::BundleEffectBefore => "{kind}  {path} (was {before} bytes)",
+            Self::BundleWouldRefuse => {
+                "stikk does not offer to import this: prikk says it would refuse it, below."
+            }
+            Self::BundleNoSealer => "No author key material is recorded.",
             Self::PatchHeading => "Patch {id}",
             Self::CompareHeading => "Compared",
             Self::CompareNoDifferences => "No differences.",
@@ -432,6 +480,8 @@ impl Say {
             Self::FactSeparator,
             Self::ChangesRefusedUnreported,
             Self::ChangesEntry,
+            Self::ChangesHidden,
+            Self::ChangesHiddenAfterAWarning,
             Self::QueuePatch,
             Self::BlockHeading,
             Self::BlockFacts,
@@ -440,6 +490,17 @@ impl Say {
             Self::BlockFile,
             Self::BlockBytes,
             Self::BlockPatches,
+            Self::BlockRollback,
+            Self::BlockRollbackBlock,
+            Self::BlockPreviousRefState,
+            Self::BlockNoPreviousRefState,
+            Self::BundleEffects,
+            Self::BundleEffect,
+            Self::BundleEffectBoth,
+            Self::BundleEffectAfter,
+            Self::BundleEffectBefore,
+            Self::BundleWouldRefuse,
+            Self::BundleNoSealer,
             Self::PatchHeading,
             Self::CompareHeading,
             Self::CompareNoDifferences,
@@ -533,6 +594,14 @@ pub enum Label {
     BundleRef,
     /// The ref in this repository the bundle would change.
     LocalRef,
+    /// A block's rollback patches.
+    Rollback,
+    /// The ref state a block followed.
+    PreviousRefState,
+    /// What prikk says an import would refuse.
+    WouldRefuse,
+    /// What an import would change, file by file.
+    Effects,
 }
 
 impl Label {
@@ -567,6 +636,10 @@ impl Label {
             Self::Selected => "selected",
             Self::BundleRef => "the bundle's ref",
             Self::LocalRef => "this repository's ref",
+            Self::Rollback => "rollback",
+            Self::PreviousRefState => "previous ref state",
+            Self::WouldRefuse => "prikk would refuse this",
+            Self::Effects => "what would change",
         }
     }
 }

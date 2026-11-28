@@ -2199,3 +2199,89 @@ fn without_the_isolates_a_composed_name_is_drawn_bare() {
     );
     println!("rule 12's failing run: core's compose draws {terminal:?}; a window draws {window:?}");
 }
+
+/// **`UD-08`, and rule 9: the untracked filter is display-only, and a screen that hid rows says
+/// so** — with the sentence prikk's own warning decides (RFC 009 decision 3).
+///
+/// The claim *"a commit still captures them"* can be the **opposite of true** while prikk reports
+/// queued work for another ref: those files may be work already committed there. Where that warning
+/// is on the screen, the sentence points at it instead.
+#[test]
+fn hiding_untracked_rows_says_so_and_says_the_right_thing() {
+    let untracked = harness::changes_view()
+        .entries
+        .iter()
+        .find(|entry| entry.kind == stikk_core::ChangeKind::Untracked)
+        .map(|entry| entry.path.clone())
+        .expect("the worst case has an untracked entry");
+
+    for (what, fixture, say) in [
+        (
+            "with prikk's queued-elsewhere warning",
+            harness::on_changes as fn() -> App,
+            crate::words::Say::ChangesHiddenAfterAWarning,
+        ),
+        (
+            "with no warning",
+            harness::on_changes_without_the_warning,
+            crate::words::Say::ChangesHidden,
+        ),
+    ] {
+        let mut screen = scene(fixture, None, Preset::LightAaa, 1.0, harness::WINDOW);
+        let shown = |screen: &Screen| -> Vec<String> {
+            screen
+                .survey()
+                .texts
+                .into_iter()
+                .map(|text| text.content.replace(['\u{2066}', '\u{2069}'], ""))
+                .collect()
+        };
+        assert!(
+            shown(&screen).iter().any(|text| text.contains(&untracked)),
+            "{what}: the untracked row is listed before the filter is on"
+        );
+
+        // `u` is the catalog's key for it, and the state is the program's.
+        screen.key(harness::character("u"));
+        let after = shown(&screen);
+        assert!(
+            !after.iter().any(|text| text.contains(&untracked)),
+            "{what}: the filter hid it: {after:#?}"
+        );
+        let sentence = say.fill(&[("count", "1")]);
+        assert!(
+            after.contains(&sentence),
+            "{what}: and the screen says so, in these words: {sentence:?}\n{after:#?}"
+        );
+        println!("UD-08, {what}: {sentence}");
+    }
+}
+
+/// **The run that fails it:** the same screen before the sentence existed — one row fewer and
+/// nothing said about it.
+///
+/// There is no switch for this one, and it does not need one: what the guard above asserts is that
+/// the count in the sentence is the number of rows that went. A drawing that hid a row and said
+/// nothing has no sentence to find, which is the assertion failing.
+#[test]
+fn the_untracked_filter_hides_a_row_which_is_why_it_has_to_be_said() {
+    let mut screen = scene(
+        harness::on_changes,
+        None,
+        Preset::LightAaa,
+        1.0,
+        harness::WINDOW,
+    );
+    let rows = |screen: &Screen| screen.survey().texts.len();
+    let before = rows(&screen);
+    screen.key(harness::character("u"));
+    let after = rows(&screen);
+    assert!(
+        after < before,
+        "the filter takes rows off the screen: {before} before, {after} after"
+    );
+    println!(
+        "UD-08's failing run: the filter took the screen from {before} texts to {after} — a \
+         screen that did that in silence is what the sentence prevents"
+    );
+}

@@ -43,7 +43,34 @@ pub fn view<'a>(
     if view.is_tip {
         rows = rows.push(design::meta(tokens, Say::BlockTip.template()));
     }
+    // **Only where there is one** (`C-T2c′`): `0 rollback patch(es)` on every ordinary block would
+    // be a fact about nothing, and the terminal says it on the same condition.
+    if row.rollback_patches > 0 || row.rollback_block {
+        let say = if row.rollback_block {
+            Say::BlockRollbackBlock
+        } else {
+            Say::BlockRollback
+        };
+        rows = rows.push(fact(
+            tokens,
+            Label::Rollback,
+            design::body(
+                tokens,
+                say.fill(&[("count", &row.rollback_patches.to_string())]),
+            )
+            .into(),
+        ));
+    }
     rows = rows.push(fact(tokens, Label::Reff, named(tokens, &row.ref_state_id)));
+    // **The ref state this one followed** — or stikk's own words, not an id, where there is none.
+    rows = rows.push(fact(
+        tokens,
+        Label::PreviousRefState,
+        match &row.previous_ref_state {
+            Some(id) => named(tokens, id),
+            None => design::body(tokens, Say::BlockNoPreviousRefState.template()).into(),
+        },
+    ));
     rows = rows.push(design::line(tokens));
 
     // The files at this block, or the one sentence that says why there is no list.

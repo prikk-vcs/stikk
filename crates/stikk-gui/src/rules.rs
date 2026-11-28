@@ -713,9 +713,9 @@ fn every_label_fits_and_is_clear_of_the_scrollbar() {
 /// a sentence fills the body's width and the bar is painted over its end. **Stated, not
 /// substituted silently.**
 ///
-/// It is the body's own scrollable rather than a card's for one measured reason: a card is 560
-/// logical pixels wide whatever the window is, so its longest sentence at 150 % is below the fold
-/// and a text below the fold is not drawn at all. The body fills the window, so its longest
+/// It is the body's own scrollable rather than a card's for one measured reason: a card is at most
+/// 560 logical pixels wide whatever the window is, so its longest sentence at 150 % is below the
+/// fold and a text below the fold is not drawn at all. The body fills the window, so its longest
 /// sentence is on screen and under the bar.
 #[test]
 fn without_the_scrollbar_room_the_guard_fails() {
@@ -1383,5 +1383,106 @@ fn the_thumbs_length_is_iceds_own_and_has_no_minimum_to_set() {
         "§1.5: iced 0.14.2 has no scroller-length setting — the thumb measured {} (the only floor \
          in iced is a 2 px literal, `scrollable.rs:1997`)",
         record.join(", ")
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Rule 4 — a card takes the room it is given, and never more
+// ---------------------------------------------------------------------------------------------
+
+/// By how much a rectangle hangs off a viewport of `size`, or `None` when it is inside it.
+fn hangs_off(frame: Rectangle, size: iced::Size) -> Option<f32> {
+    let over = (frame.x + frame.width - size.width).max(-frame.x);
+    (over > 0.1).then_some(over)
+}
+
+/// **Rule 4, H: the card's frame is inside the window at every cell of the matrix.**
+///
+/// `stikk_gui_design::card_width` says *"at most, not exactly"* and gives the reason: a fixed width
+/// is a layout that depends on the window being big enough for it. **The call site did not say the
+/// same thing.** `3820c75`'s message claimed the card had been changed to take the room it is
+/// given, and that edit was never in the commit: the card asked for a fixed 560 logical pixels in a
+/// viewport that is 533 wide at 800 × 600 at 150 %. It now asks to fill, up to 560.
+///
+/// **And the defect the message claimed was not there** (measured, both ways round, 2026-11-29):
+/// with the fixed width the narrowest card was **501** logical pixels and nothing hung off, because
+/// iced clamps a `Length::Fixed` to the limits it was given —
+/// `amount.min(self.max.width).max(self.min.width)`
+/// (`iced_core-0.14.0/src/layout/limits.rs:54-68`). With `Fill` and a maximum the number is the
+/// same 501. So this change says what the layout means instead of depending on that clamp, and
+/// changes no pixel.
+///
+/// **This guard cannot be failed by any width a container can be given**, for that same reason:
+/// `Fixed`, `min_width` and `max_width` are all clamped into the limits before a frame is laid out.
+/// Its falsifiable neighbour is [`every_label_fits_and_is_clear_of_the_scrollbar`], which measures
+/// the text rather than the frame and has a failing run of its own; what this one adds is the frame
+/// itself, so the day a layout **does** get past the limits — a `Row` of fixed children overflows
+/// its parent, which is iced's own documented behaviour — it is a finding and not a silent clip.
+/// Its own predicate is put to a frame that hangs off, below, so it is not vacuous.
+#[test]
+fn a_card_never_asks_for_more_width_than_the_window_gives_it() {
+    let mut narrowest = f32::INFINITY;
+    let mut cells = 0;
+    for (preset, zoom, window) in harness::matrix() {
+        let size = harness::logical(window, zoom);
+        let screen = scene(
+            harness::on_orientation,
+            Some(stikk_core::Key::Help),
+            preset,
+            zoom,
+            window,
+        );
+        let frame = screen.card_frame().expect("the card is open");
+        assert!(
+            hangs_off(frame, size).is_none(),
+            "{} at {zoom}x {}x{}: the card was laid out {:?} in a viewport {} wide — it hangs off \
+             the end by {:?}",
+            preset.name(),
+            window.width,
+            window.height,
+            frame,
+            size.width,
+            hangs_off(frame, size),
+        );
+        narrowest = narrowest.min(frame.width);
+        cells += 1;
+    }
+    println!(
+        "rule 4: {cells} cells of the matrix, every card inside its window; the narrowest was \
+         {narrowest:.0} logical pixels wide (at most {})",
+        stikk_gui_design::card_width()
+    );
+}
+
+/// **The run that fails it:** the same predicate, on the frame a fixed 560-pixel card *would* have
+/// had at 800 × 600 at 150 % if iced had honoured the width it was given.
+///
+/// This is the shape the claim in `3820c75` described. Measured against the real layout it never
+/// happened — which is the finding — so what is put to the guard here is the geometry itself.
+#[test]
+fn the_card_guard_catches_a_frame_that_hangs_off_the_window() {
+    let size = harness::logical(harness::SMALL, 1.5);
+    assert!(
+        size.width < stikk_gui_design::card_width(),
+        "the premise: at {}x{} at 150 % the viewport is {} wide, narrower than a card's {}",
+        harness::SMALL.width,
+        harness::SMALL.height,
+        size.width,
+        stikk_gui_design::card_width()
+    );
+    // Centred, as Snora's dialog slot centres it, at the width it asked for.
+    let unclamped = Rectangle {
+        x: (size.width - stikk_gui_design::card_width()) / 2.0,
+        y: 0.0,
+        width: stikk_gui_design::card_width(),
+        height: size.height,
+    };
+    let over = hangs_off(unclamped, size).expect("a 560-wide card in 533 hangs off");
+    assert!((over - 13.5).abs() <= 0.6, "it hangs off by {over}");
+    println!(
+        "rule 4's failing run: a {} px card centred in a {} px viewport hangs off by {over:.1} px \
+         each side — the shape iced's own clamp is what prevented",
+        stikk_gui_design::card_width(),
+        size.width
     );
 }

@@ -141,8 +141,14 @@ pub fn render<'a, Message: Clone + 'a>(
 ///
 /// **At most, not exactly.** A fixed width is a layout that depends on the window being big
 /// enough for it, and rule 4 forbids that: at 800 × 600 at 150 % the viewport is 533 logical
-/// pixels wide and a 560-wide card hangs off the end of it (measured, 2026-11-28). The card takes
-/// the room it is given, up to this.
+/// pixels wide, which is narrower than this.
+///
+/// **What a fixed width actually did** (measured both ways round, 2026-11-29, after RFC 070
+/// Handoff A's request claimed otherwise): nothing. iced clamps a `Length::Fixed` into the limits
+/// it was given — `amount.min(self.max.width).max(self.min.width)`
+/// (`iced_core-0.14.0/src/layout/limits.rs:54-68`) — so the card came out 501 logical pixels at
+/// that cell either way. The card says `Fill` with this as its maximum because that is the layout
+/// anyone reading it should see, not because the other one hung off the end.
 #[must_use]
 pub fn card_width() -> f32 {
     560.0

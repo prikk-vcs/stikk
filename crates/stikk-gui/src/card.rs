@@ -79,9 +79,15 @@ pub fn view<'a>(
             Some(Message::Press(stikk_core::Key::Back)),
         ));
     }
+    // **The room it is given, up to the card's width** — not that width exactly (rule 4, and
+    // `design::card_width`'s own words). A `Length::Fixed` here came to the same thing only
+    // because iced clamps a fixed width to the limits it was given
+    // (`iced_core-0.14.0/src/layout/limits.rs:54-68`), which is an implementation detail to depend
+    // on rather than a layout anyone wrote.
     design::start(inside)
         .id(CARD_FRAME)
-        .width(Length::Fixed(design::card_width()))
+        .width(Length::Fill)
+        .max_width(design::card_width())
         .padding(tokens.spacing.md)
         .into()
 }

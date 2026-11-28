@@ -279,6 +279,32 @@ impl Screen {
         self.window_says(size, 1.0);
     }
 
+    /// **Open `app` at `size`, with the window's own facts and the desktop's mode already in**
+    /// (§4): one draw rather than three.
+    ///
+    /// Rule 8's condition is what makes this safe: while the viewport is unconfirmed nothing is
+    /// reported as read, so the reports the first two draws produced were discarded — and the draw
+    /// that matters is the one after the window has answered, which is this one.
+    #[must_use]
+    pub fn opened_knowing(
+        app: App,
+        settings: &Settings,
+        size: Size,
+        mode: iced::theme::Mode,
+    ) -> Self {
+        let mut stikk = Stikk::for_test(app, settings);
+        let scale = stikk.scale_factor();
+        let _ = stikk.update(Message::SystemTheme(mode));
+        let _ = stikk.update(Message::WindowSize(size));
+        let _ = stikk.update(Message::ScaleFactor(1.0));
+        let mut screen = Self {
+            stikk,
+            physical: Size::new(size.width * scale, size.height * scale),
+        };
+        screen.draw();
+        screen
+    }
+
     /// **What the window answers for itself** (rule 8): its own logical size, and its scale factor.
     pub fn window_says(&mut self, size: Size, scale: f32) {
         let _ = self.stikk.update(Message::WindowSize(size));
@@ -453,6 +479,56 @@ impl Screen {
         })
     }
 
+    /// **Everything a guard asks about one drawing, from one draw** (RFC 070 Handoff B §4).
+    ///
+    /// `texts`, `controls`, `scrollables` and `card_frame` each lay the whole tree out again, and
+    /// a guard that wants three of them paid for three layouts. The matrix grew from four scenes to
+    /// thirteen in §4, which multiplied that cost by the same factor — measured: the label-fit
+    /// guard alone did seven layouts per cell over 208 cells. This does one.
+    #[must_use]
+    pub fn survey(&self) -> Survey {
+        use iced_test::selector::Candidate;
+        let wanted = iced::widget::Id::from(crate::CARD_FRAME);
+        let mut survey = Survey::default();
+        {
+            let _one_at_a_time = rendering();
+            let collect = |candidate: Candidate<'_>| -> Option<()> {
+                match candidate {
+                    Candidate::Text {
+                        bounds,
+                        visible_bounds,
+                        content,
+                        ..
+                    } => survey.texts.push(TextBox {
+                        content: content.to_string(),
+                        bounds,
+                        visible_bounds,
+                    }),
+                    Candidate::Focusable { bounds, .. } => survey.controls.push(bounds),
+                    Candidate::Scrollable {
+                        bounds,
+                        content_bounds,
+                        ..
+                    } => survey.scrollables.push(ScrollBox {
+                        bounds,
+                        content: content_bounds,
+                    }),
+                    Candidate::Container {
+                        id: Some(id),
+                        bounds,
+                        ..
+                    } if *id == wanted => survey.card_frame = Some(bounds),
+                    _ => {}
+                }
+                None
+            };
+            let mut simulator =
+                Simulator::with_size(iced::Settings::default(), self.size(), self.stikk.view());
+            let _ = simulator.find(collect);
+        }
+        survey
+    }
+
     /// **Walk the whole rendered tree**, collecting everything `pick` matches.
     ///
     /// `Simulator` has `find`, which stops at the first match, and no `find_all` — the operation
@@ -489,6 +565,31 @@ pub struct TextBox {
     pub bounds: Rectangle,
     /// How much of it is on screen, if any.
     pub visible_bounds: Option<Rectangle>,
+}
+
+/// **One drawing, as every guard reads it** — from one layout. See [`Screen::survey`].
+#[derive(Debug, Clone, Default)]
+pub struct Survey {
+    /// Every text, with what it says and where it was laid out.
+    pub texts: Vec<TextBox>,
+    /// Every control the keyboard can reach, with the area a pointer must hit.
+    pub controls: Vec<Rectangle>,
+    /// Every scrollable, with its own area and the height of what it holds.
+    pub scrollables: Vec<ScrollBox>,
+    /// The card's own frame, when one is open.
+    pub card_frame: Option<Rectangle>,
+}
+
+impl Survey {
+    /// Every scrollable that is actually scrolling, and so has a bar drawn on it.
+    #[must_use]
+    pub fn scrolling(&self) -> Vec<ScrollBox> {
+        self.scrollables
+            .iter()
+            .copied()
+            .filter(ScrollBox::scrolls)
+            .collect()
+    }
 }
 
 /// One scrollable in the rendered tree.
@@ -771,4 +872,1008 @@ pub fn character(c: &str) -> IcedKey {
 #[must_use]
 pub fn stikk_overrides() -> Overrides {
     Overrides::stikk()
+}
+
+// =================================================================================================
+// The nine reading screens (RFC 070 Handoff B §4)
+// =================================================================================================
+
+/// **Each screen's fixture is its worst case** (§4): the longest names, a ref with no word
+/// boundary, and the states that are sentences rather than lists. The empty state of each is a
+/// fixture of its own, because "nothing to list" is a different drawing from "a list".
+///
+/// They are shaped after `stikk-tui`'s own golden fixtures (`golden.rs`), which are the terminal's
+/// reference for the same twelve screens — written again here because `stikk-gui` cannot depend on
+/// `stikk-tui` (`deny.toml` keeps ratatui inside that one crate, RFC 067 decision 6).
+const LONG_PATH: &str =
+    "crates/the-whole-team-agreed-this-was-a-good-name/src/delivery/pipeline/rewrite/mod.rs";
+
+/// Answer the one request the program has just sent, with `kind`.
+fn answer(app: &mut App, requests: &mpsc::Receiver<Request>, kind: ResponseKind) {
+    let seq = requests
+        .try_recv()
+        .map(|request| request.seq)
+        .unwrap_or_default();
+    app.apply(Response { seq, kind });
+}
+
+/// A full-length object id, as prikk reports one, from one character.
+fn long_id(tag: char) -> String {
+    std::iter::repeat_n(tag, 64).collect()
+}
+
+// ------------------------------------------------------------------------------------------------
+// Changes
+
+/// One changed path.
+fn change_entry(path: &str, kind: stikk_core::ChangeKind, note: &str) -> stikk_core::ChangeEntry {
+    stikk_core::ChangeEntry {
+        kind,
+        path: path.to_string(),
+        note: note.to_string(),
+        authoring: stikk_prikk::Authoring::Authored,
+        rename: None,
+    }
+}
+
+/// **Changes at its worst case**: a ref with no word boundary, the longest path this app can be
+/// given, prikk's queued-elsewhere warning, a kind this release does not model, and a verdict.
+#[must_use]
+pub fn changes_view() -> stikk_core::ChangesView {
+    use stikk_core::ChangeKind;
+    stikk_core::ChangesView {
+        reff: LONG_REF.to_string(),
+        clean: false,
+        tracked: 9,
+        unchanged: 5,
+        missing: 1,
+        modified: 2,
+        untracked: 1,
+        unsupported: 1,
+        refused: Some(1),
+        refused_declarations: Some(0),
+        entries: vec![
+            change_entry(LONG_PATH, ChangeKind::Modified, "tracked file bytes differ"),
+            change_entry(
+                "docs/old.md",
+                ChangeKind::Missing,
+                "absent from the worktree",
+            ),
+            change_entry("notes.txt", ChangeKind::Untracked, "not in the baseline"),
+            change_entry(
+                "link",
+                ChangeKind::Other("typechange".to_string()),
+                "a kind prikk does not print today",
+            ),
+        ],
+        queued_elsewhere: Some(stikk_prikk::QueuedElsewhere::Ref("heads/other".to_string())),
+        declarations: Vec::new(),
+        declared_renames: Vec::new(),
+        renames: 0,
+    }
+}
+
+/// A program on Changes, reached the way a user reaches it.
+#[must_use]
+pub fn on_changes() -> App {
+    let (mut app, rx) = loaded();
+    app.open_changes();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Changes(Ok(stikk_core::ChangesRead {
+            view: changes_view(),
+            history: stikk_core::RefHistory::Published,
+        })),
+    );
+    app
+}
+
+/// **Changes with nothing in it**, and a ref with no published history — the two empty states at
+/// once, because they are drawn together.
+#[must_use]
+pub fn on_changes_with_nothing() -> App {
+    let (mut app, rx) = loaded();
+    app.open_changes();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Changes(Ok(stikk_core::ChangesRead {
+            view: stikk_core::ChangesView {
+                clean: true,
+                tracked: 0,
+                unchanged: 0,
+                missing: 0,
+                modified: 0,
+                untracked: 0,
+                unsupported: 0,
+                refused: None,
+                entries: Vec::new(),
+                queued_elsewhere: None,
+                ..changes_view()
+            },
+            history: stikk_core::RefHistory::Unpublished(stikk_core::UnpublishedQueue::Empty),
+        })),
+    );
+    app
+}
+
+// ------------------------------------------------------------------------------------------------
+// Queue
+
+/// **The Queue at its worst case**: the already-sealed head, prikk's thresholds, two patches with
+/// long ids and operations, and a foot.
+#[must_use]
+pub fn queue_view() -> stikk_core::QueueView {
+    stikk_core::QueueView {
+        head: Some(
+            "These patches are already in history — a seal was interrupted before it tidied up."
+                .to_string(),
+        ),
+        heading: format!("2 patch(es) queued for {LONG_REF}"),
+        thresholds: vec!["prikk seals at 64 patches; the queue holds 2".to_string()],
+        patches: vec![
+            stikk_core::QueuedPatchView {
+                id: long_id('a'),
+                message: Some("a queued change, and its first line is long enough to wrap once in the body it is drawn in…".to_string()),
+                detail_message: stikk_core::PatchMessageState::Text("the whole message".to_string()),
+                operations: vec![format!("modified {LONG_PATH}")],
+            },
+            stikk_core::QueuedPatchView {
+                id: long_id('b'),
+                message: None,
+                detail_message: stikk_core::PatchMessageState::NotReported,
+                operations: vec!["created notes.txt".to_string()],
+            },
+        ],
+        foot: Some("This prikk does not report a queued patch's message.".to_string()),
+    }
+}
+
+/// A program on the Queue.
+#[must_use]
+pub fn on_queue() -> App {
+    let (mut app, rx) = loaded();
+    app.open_queue();
+    answer(&mut app, &rx, ResponseKind::Queue(Ok(queue_view())));
+    app
+}
+
+/// **The Queue with nothing in it**, which is core's own sentence and no list.
+#[must_use]
+pub fn on_queue_with_nothing() -> App {
+    let (mut app, rx) = loaded();
+    app.open_queue();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Queue(Ok(stikk_core::QueueView {
+            heading: "Nothing is queued.".to_string(),
+            thresholds: Vec::new(),
+            patches: Vec::new(),
+            foot: None,
+            head: None,
+        })),
+    );
+    app
+}
+
+// ------------------------------------------------------------------------------------------------
+// Block detail
+
+/// **Block detail at its worst case**: a full-length id, the files listed with a long path and a
+/// mode prikk did not report, and the patches listed.
+#[must_use]
+pub fn block_detail_view() -> stikk_core::BlockDetailView {
+    stikk_core::BlockDetailView {
+        row: stikk_prikk::BlockRow {
+            block_id: long_id('1'),
+            ref_state_id: long_id('d'),
+            update_seq: 14,
+            kind: "Merge".to_string(),
+            rollback_block: false,
+            parents: 2,
+            patches: 2,
+            rollback_patches: 0,
+            required_attestations: 1,
+            messages: Vec::new(),
+            previous_ref_state: Some(long_id('9')),
+        },
+        is_tip: true,
+        state: stikk_core::BlockState::Listed(stikk_prikk::StateFiles {
+            target_block: long_id('1'),
+            files: vec![
+                stikk_prikk::StateFile {
+                    path: LONG_PATH.to_string(),
+                    kind: Some("file".to_string()),
+                    mode: Some(33188),
+                },
+                stikk_prikk::StateFile {
+                    path: "notes.txt".to_string(),
+                    kind: None,
+                    mode: None,
+                },
+            ],
+            total_bytes: 4096,
+        }),
+        patches: stikk_core::BlockPatches::Listed(vec![
+            stikk_core::BlockPatchRow {
+                patch: stikk_prikk::ShownPatch {
+                    patch_id: long_id('2'),
+                    queued: false,
+                    operations: Vec::new(),
+                },
+                message: stikk_core::PatchMessageState::Text(
+                    "a change, and a second line\nwhich the summary shows as an ellipsis"
+                        .to_string(),
+                ),
+            },
+            stikk_core::BlockPatchRow {
+                patch: stikk_prikk::ShownPatch {
+                    patch_id: long_id('3'),
+                    queued: false,
+                    operations: Vec::new(),
+                },
+                message: stikk_core::PatchMessageState::NotReported,
+            },
+        ]),
+    }
+}
+
+/// A program on Block detail, reached as a user reaches it: History, then the drill-in.
+#[must_use]
+pub fn on_block_detail() -> App {
+    let (mut app, rx) = loaded();
+    app.open_history();
+    answer(&mut app, &rx, ResponseKind::History(Ok(history_view())));
+    app.select_screen_or_row();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::BlockState {
+            reff: "heads/main".to_string(),
+            result: Ok(block_detail_view()),
+        },
+    );
+    app
+}
+
+/// **Block detail where neither list could be had**: both sentences, which is the state
+/// `C-T2c′` exists for — one from stikk's own band, one from a failed read.
+#[must_use]
+pub fn on_block_detail_unreported() -> App {
+    let (mut app, rx) = loaded();
+    app.open_history();
+    answer(&mut app, &rx, ResponseKind::History(Ok(history_view())));
+    app.select_screen_or_row();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::BlockState {
+            reff: "heads/main".to_string(),
+            result: Ok(stikk_core::BlockDetailView {
+                is_tip: false,
+                state: stikk_core::BlockState::Unreported(45),
+                patches: stikk_core::BlockPatches::Failed(
+                    "refusal: prikk refused to read this block".to_string(),
+                ),
+                ..block_detail_view()
+            }),
+        },
+    );
+    app
+}
+
+// ------------------------------------------------------------------------------------------------
+// Patch detail
+
+/// **Patch detail at its worst case**: a full-length id, every kind of row, and content whose
+/// whitespace must survive the drawing.
+#[must_use]
+pub fn patch_detail_view() -> stikk_core::PatchDetailView {
+    stikk_core::PatchDetailView {
+        patch_id: long_id('2'),
+        heading: vec![
+            "queued, not yet sealed".to_string(),
+            "a change, and its message".to_string(),
+        ],
+        operations: vec![stikk_core::OperationView {
+            title: vec![
+                stikk_core::Piece::said("text edit in "),
+                stikk_core::Piece::name(LONG_PATH),
+            ],
+            rows: vec![
+                stikk_core::OperationRow::Said("span 1, 12 byte(s) replaced".to_string()),
+                // **Two spaces inside the quotes**, which is what a verbatim row is for: a layout
+                // that collapsed them would draw an edit as no change at all (`T-T4`).
+                stikk_core::OperationRow::Content("\"    let n  =  1;\\n\"".to_string()),
+                stikk_core::OperationRow::Named(vec![
+                    stikk_core::Piece::said("node "),
+                    stikk_core::Piece::name(long_id('7')),
+                ]),
+            ],
+            raw: vec!["{\"op\":\"EditText\",\"node\":\"7777\"}".to_string()],
+        }],
+        unreported: false,
+        foot: Some("v shows prikk's own fields.".to_string()),
+    }
+}
+
+/// A program on Patch detail, reached through the Queue.
+#[must_use]
+pub fn on_patch_detail() -> App {
+    let (mut app, rx) = loaded();
+    app.open_queue();
+    answer(&mut app, &rx, ResponseKind::Queue(Ok(queue_view())));
+    app.select_screen_or_row();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::PatchDetail(Ok(patch_detail_view())),
+    );
+    app
+}
+
+/// **Patch detail where this prikk reports no content at all**: the foot carries the reason, and
+/// the operation list is empty because there was nothing to ask for.
+#[must_use]
+pub fn on_patch_detail_unreported() -> App {
+    let (mut app, rx) = loaded();
+    app.open_queue();
+    answer(&mut app, &rx, ResponseKind::Queue(Ok(queue_view())));
+    app.select_screen_or_row();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::PatchDetail(Ok(stikk_core::PatchDetailView {
+            operations: Vec::new(),
+            unreported: true,
+            foot: Some(
+                "stikk reads a patch's content from prikk 0.39 on; this is 0.38.".to_string(),
+            ),
+            ..patch_detail_view()
+        })),
+    );
+    app
+}
+
+// ------------------------------------------------------------------------------------------------
+// Compare
+
+/// **Compare at its worst case**: three entries, a hunk whose lines carry trailing whitespace, a
+/// withheld note, and a path prikk could not compare.
+#[must_use]
+pub fn compare_view() -> stikk_core::CompareView {
+    let side = |tag: char| stikk_core::ComparedSide {
+        point: long_id(tag),
+        target: stikk_prikk::DiffTarget::Block(long_id(tag)),
+        queued: stikk_prikk::QueuedOnSide::NotApplicable,
+    };
+    stikk_core::CompareView::Listed(stikk_core::Compared {
+        from: side('2'),
+        to: side('1'),
+        entries: vec![stikk_core::ComparedEntry {
+            status: "modified".to_string(),
+            title: vec![stikk_core::Piece::name(LONG_PATH)],
+            facts: vec![vec![stikk_core::Piece::said("text, 96 -> 98 byte(s)")]],
+            minimal_note: Some("prikk minimized this diff.".to_string()),
+            rows: vec![
+                stikk_core::HunkRow::Header("@@ -1 +1 @@".to_string()),
+                stikk_core::HunkRow::Line {
+                    marker: '-',
+                    content: "    println!(\"hello\");".to_string(),
+                },
+                // **Trailing whitespace, deliberately**: the change *is* the whitespace.
+                stikk_core::HunkRow::Line {
+                    marker: '+',
+                    content: "    println!(\"hello\");  ".to_string(),
+                },
+                stikk_core::HunkRow::Withheld(
+                    "prikk withheld the rest: it is longer than stikk shows.".to_string(),
+                ),
+            ],
+            raw: vec!["{\"path\":\"long\"}".to_string()],
+        }],
+        unsupported: vec![stikk_prikk::UnsupportedPath {
+            path: "a link".to_string(),
+            refusal: "unsupported-path: symlinks are not represented".to_string(),
+        }],
+    })
+}
+
+/// A program on Compare, reached from History.
+#[must_use]
+pub fn on_compare() -> App {
+    let (mut app, rx) = loaded();
+    app.open_history();
+    answer(&mut app, &rx, ResponseKind::History(Ok(history_view())));
+    app.compare();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Compare {
+            opened: stikk_app::CompareSource::PreviousInHistory,
+            result: Ok(compare_view()),
+        },
+    );
+    app
+}
+
+/// **Compare below the band**, where stikk asked for nothing and says so.
+#[must_use]
+pub fn on_compare_unreported() -> App {
+    let (mut app, rx) = loaded();
+    app.open_history();
+    answer(&mut app, &rx, ResponseKind::History(Ok(history_view())));
+    app.compare();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Compare {
+            opened: stikk_app::CompareSource::PreviousInHistory,
+            result: Ok(stikk_core::CompareView::Unreported(37)),
+        },
+    );
+    app
+}
+
+// ------------------------------------------------------------------------------------------------
+// Merge plan
+
+/// **The merge plan at its worst case**: two long ref names, a full-length baseline, and twelve of
+/// prikk's own lines.
+#[must_use]
+pub fn merge_plan_view() -> stikk_core::MergePlanView {
+    stikk_core::MergePlanView {
+        from: LONG_REF.to_string(),
+        into: "heads/main".to_string(),
+        baseline: long_id('b'),
+        lines: (1..=12)
+            .map(|n| format!("prikk says: pair {n} is confluent"))
+            .collect(),
+        outcome: stikk_prikk::MergeOutcome::Confluent,
+    }
+}
+
+/// A program on the Merge plan, reached by marking one ref and planning into another.
+#[must_use]
+pub fn on_merge_plan() -> App {
+    let (mut app, rx) = loaded();
+    app.open_ref_picker();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Refs(Ok(stikk_core::RefList {
+            refs: [("heads/main", '4'), (LONG_REF, '7')]
+                .into_iter()
+                .map(|(name, tag)| stikk_prikk::RefEntry {
+                    name: name.to_string(),
+                    id: long_id(tag),
+                    closed: false,
+                    received: false,
+                })
+                .collect(),
+            unpublished_current: stikk_prikk::UnpublishedBranch::None,
+        })),
+    );
+    app.mark_block();
+    app.nav_down();
+    app.begin_merge_plan();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::MergePlan(Ok(stikk_core::MergePlanRead::Read(Box::new(
+            merge_plan_view(),
+        )))),
+    );
+    app
+}
+
+// ------------------------------------------------------------------------------------------------
+// Bundle
+
+/// **A bundle prikk read, at its worst case**: `verify`'s lines, a conflict prikk did not
+/// determine, two sealers of different standing, and a security warning.
+#[must_use]
+pub fn bundle_view() -> stikk_core::BundleOpened {
+    stikk_core::BundleOpened::Read(Box::new(stikk_core::BundleView {
+        path: "shared/the-whole-team-agreed-this-was-a-good-name.bundle".to_string(),
+        verified: vec![
+            "bundle verify: ok".to_string(),
+            "note: a bundle's seal names a key; it does not prove the key signed it.".to_string(),
+        ],
+        preview: stikk_prikk::BundlePreviewRead {
+            bundle_ref: LONG_REF.to_string(),
+            local_ref: "heads/main".to_string(),
+            connectivity: stikk_prikk::Connectivity::Diverged,
+            conflict: None,
+            conflict_detail: Some("prikk could not determine whether it applies.".to_string()),
+            sealed_by: vec!["maintainer-1".to_string()],
+            sealed_by_note: "prikk reports the sealing key ids only.".to_string(),
+            seal_outcomes: None,
+            import_refusals: None,
+            effects: Vec::new(),
+            rename_note: String::new(),
+        },
+        sentence: stikk_core::DIVERGED_UNDETERMINED,
+        sealers: stikk_core::SealerTrustRead::Judged(vec![
+            stikk_core::Sealer {
+                key_id: "maintainer-1".to_string(),
+                trust: stikk_core::SealerTrust::NamesATrustedKey,
+                trusted_here: Some(long_id('5')),
+            },
+            stikk_core::Sealer {
+                key_id: "someone-else".to_string(),
+                trust: stikk_core::SealerTrust::NotTrusted,
+                trusted_here: None,
+            },
+        ]),
+        warning: None,
+    }))
+}
+
+/// A program on the Bundle screen, reached through the program's own intent.
+#[must_use]
+pub fn on_bundle() -> App {
+    let (mut app, rx) = loaded();
+    app.begin_open_bundle();
+    for ch in "shared/the-whole-team-agreed-this-was-a-good-name.bundle".chars() {
+        app.input_char(ch);
+    }
+    app.select();
+    answer(&mut app, &rx, ResponseKind::OpenBundle(Ok(bundle_view())));
+    app
+}
+
+/// **A bundle prikk refused**: its words, verbatim, and the path beside them.
+#[must_use]
+pub fn on_bundle_refused() -> App {
+    let (mut app, rx) = loaded();
+    app.begin_open_bundle();
+    for ch in "shared/feature.bundle".chars() {
+        app.input_char(ch);
+    }
+    app.select();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::OpenBundle(Ok(stikk_core::BundleOpened::Refused {
+            path: "shared/feature.bundle".to_string(),
+            message: "malformed persisted data: unexpected end of bundle".to_string(),
+        })),
+    );
+    app
+}
+
+// ------------------------------------------------------------------------------------------------
+// Trust
+
+/// **Trust at its worst case**: three keys with full-length public keys, one of them yours, and
+/// `key status` unread, so no row would be marked.
+#[must_use]
+pub fn trust_view() -> stikk_core::TrustView {
+    stikk_core::TrustView::Listed {
+        rows: vec![
+            stikk_core::TrustRow {
+                key_id: "the-maintainer-whose-id-is-long".to_string(),
+                public_key: long_id('5'),
+                yours: true,
+            },
+            stikk_core::TrustRow {
+                key_id: "someone-else".to_string(),
+                public_key: long_id('6'),
+                yours: false,
+            },
+        ],
+        own_key_unknown: None,
+    }
+}
+
+/// A program on Trust.
+#[must_use]
+pub fn on_trust() -> App {
+    let (mut app, rx) = loaded();
+    app.open_trust();
+    answer(&mut app, &rx, ResponseKind::TrustRead(Ok(trust_view())));
+    app
+}
+
+/// **Trust with no adopted key, and `key status` unread** — the list is prikk's and does not depend
+/// on that read, so it is still shown with one line saying why no row is marked.
+#[must_use]
+pub fn on_trust_with_nothing() -> App {
+    let (mut app, rx) = loaded();
+    app.open_trust();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::TrustRead(Ok(stikk_core::TrustView::Listed {
+            rows: Vec::new(),
+            own_key_unknown: Some(stikk_core::OWN_KEY_UNKNOWN.to_string()),
+        })),
+    );
+    app
+}
+
+// ------------------------------------------------------------------------------------------------
+// Verify
+
+/// **Verify at its worst case**: a failing verdict, two conditions, nine stages with details, and
+/// prikk's own fields.
+#[must_use]
+pub fn verify_view() -> stikk_core::VerifyView {
+    stikk_core::VerifyView::Checked(stikk_core::Checked {
+        ok: false,
+        conditions: vec![
+            stikk_core::ConditionRow {
+                id: "wal-replay".to_string(),
+                message: "the active WAL does not replay to the ref's tip".to_string(),
+            },
+            stikk_core::ConditionRow {
+                id: "object-connectivity".to_string(),
+                message: "an object is referenced and absent".to_string(),
+            },
+        ],
+        stages: [
+            ("objects", "ok", None),
+            ("refs", "ok", None),
+            ("wal-replay", "failed", Some("the WAL stops at record 12")),
+            ("wal-persistence", "blocked", Some("wal-replay")),
+            ("commit-witness", "evaluated", None),
+            ("commit-index", "ok", None),
+            ("wal-ordering", "ok", None),
+            ("received-refs", "ok", None),
+            (
+                "object-connectivity",
+                "failed",
+                Some("one object is absent"),
+            ),
+        ]
+        .into_iter()
+        .map(|(stage, status, detail)| stikk_core::StageRow {
+            stage: stage.to_string(),
+            status: status.to_string(),
+            detail: detail.map(ToString::to_string),
+        })
+        .collect(),
+        sessions: Some(stikk_prikk::ActiveSessions {
+            count: 2,
+            verified_count: 1,
+        }),
+        raw: vec!["{\"verdict\":{\"ok\":false}}".to_string()],
+    })
+}
+
+/// A program on Verify.
+#[must_use]
+pub fn on_verify() -> App {
+    let (mut app, rx) = loaded();
+    app.open_verify();
+    answer(&mut app, &rx, ResponseKind::Verify(Ok(verify_view())));
+    app
+}
+
+/// **Verify below the band**, where stikk asked for nothing and says so.
+#[must_use]
+pub fn on_verify_unreported() -> App {
+    let (mut app, rx) = loaded();
+    app.open_verify();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Verify(Ok(stikk_core::VerifyView::Unreported(39))),
+    );
+    app
+}
+
+// =================================================================================================
+// Rule 11 — what each screen's view-model supplies, in the view's order
+// =================================================================================================
+
+/// **The facts one screen must draw** (rule 11), listed from the view-model rather than from the
+/// drawing — which is the whole point: a drawing that drops one is caught by a list built the other
+/// way round.
+///
+/// Numbers are listed as the digits a reader sees, because a count the view supplies is as much a
+/// fact as a name it supplies, and a row core returned as pieces is listed as **core's own**
+/// `text::compose` renders it — the two text rules and no more.
+///
+/// **The isolates are not part of a fact.** Whether a name is wrapped in them is rule 12's
+/// question and has its own test; rule 11's guard strips them from the drawing before it looks, so
+/// neither test can pass or fail for the other's reason.
+#[must_use]
+pub fn facts_of(screen: &str) -> Vec<String> {
+    match screen {
+        "Changes" => changes_facts(),
+        "Queue" => queue_facts(),
+        "Block detail" => block_detail_facts(),
+        "Patch detail" => patch_detail_facts(),
+        "Compare" => compare_facts(),
+        "Merge plan" => merge_plan_facts(),
+        "Bundle" => bundle_facts(),
+        "Trust" => trust_facts(),
+        "Verify" => verify_facts(),
+        other => panic!("no fact list for {other}"),
+    }
+}
+
+fn changes_facts() -> Vec<String> {
+    let view = changes_view();
+    let mut facts = vec![
+        view.entries.len().to_string(),
+        view.reff.clone(),
+        view.tracked.to_string(),
+        view.unchanged.to_string(),
+        view.modified.to_string(),
+        view.missing.to_string(),
+        view.untracked.to_string(),
+        view.unsupported.to_string(),
+    ];
+    if let Some(refused) = view.refused {
+        facts.push(refused.to_string());
+    }
+    // prikk's queued-elsewhere warning, as core's four clauses flatten.
+    if let Some(stikk_prikk::QueuedElsewhere::Ref(queued)) = &view.queued_elsewhere {
+        for clause in stikk_core::queued_elsewhere_clauses(queued, &view.reff) {
+            facts.push(stikk_core::text::compose(&clause));
+        }
+    }
+    for entry in &view.entries {
+        facts.push(entry.path.clone());
+        facts.push(entry.note.clone());
+    }
+    facts
+}
+
+fn queue_facts() -> Vec<String> {
+    let view = queue_view();
+    let mut facts = vec![view.heading.clone()];
+    facts.extend(view.head.clone());
+    facts.extend(view.thresholds.clone());
+    for patch in &view.patches {
+        facts.push(patch.id.clone());
+        facts.extend(patch.message.clone());
+        facts.extend(patch.operations.clone());
+    }
+    facts.extend(view.foot.clone());
+    facts
+}
+
+fn block_detail_facts() -> Vec<String> {
+    let view = block_detail_view();
+    let mut facts = vec![
+        view.row.block_id.clone(),
+        view.row.update_seq.to_string(),
+        view.row.kind.clone(),
+        view.row.patches.to_string(),
+        view.row.parents.to_string(),
+        view.row.required_attestations.to_string(),
+        view.row.ref_state_id.clone(),
+    ];
+    if let stikk_core::BlockState::Listed(state) = &view.state {
+        for file in &state.files {
+            facts.push(file.path.clone());
+        }
+        facts.push(state.total_bytes.to_string());
+    }
+    for row in view.patches.rows() {
+        // The row is core's own summary, pieces and all.
+        facts.push(stikk_core::text::compose(&row.summary()));
+    }
+    facts
+}
+
+fn patch_detail_facts() -> Vec<String> {
+    let view = patch_detail_view();
+    let mut facts = vec![view.patch_id.clone()];
+    facts.extend(view.heading.clone());
+    for operation in &view.operations {
+        facts.push(stikk_core::text::compose(&operation.title));
+        for row in &operation.rows {
+            facts.push(match row {
+                stikk_core::OperationRow::Said(text) | stikk_core::OperationRow::Content(text) => {
+                    text.clone()
+                }
+                stikk_core::OperationRow::Named(pieces) => stikk_core::text::compose(pieces),
+            });
+        }
+    }
+    facts.extend(view.foot.clone());
+    facts
+}
+
+fn compare_facts() -> Vec<String> {
+    let stikk_core::CompareView::Listed(compared) = compare_view() else {
+        return Vec::new();
+    };
+    let mut facts = vec![stikk_core::text::compose(&compared.heading())];
+    for entry in &compared.entries {
+        facts.push(entry.status.clone());
+        facts.push(stikk_core::text::compose(&entry.title));
+        for row in &entry.facts {
+            facts.push(stikk_core::text::compose(row));
+        }
+        facts.extend(entry.minimal_note.clone());
+        for row in &entry.rows {
+            facts.push(match row {
+                stikk_core::HunkRow::Header(text)
+                | stikk_core::HunkRow::Note(text)
+                | stikk_core::HunkRow::Withheld(text) => text.clone(),
+                stikk_core::HunkRow::Line { content, .. } => content.clone(),
+            });
+        }
+    }
+    for path in &compared.unsupported {
+        facts.push(path.path.clone());
+        facts.push(path.refusal.clone());
+    }
+    facts
+}
+
+fn merge_plan_facts() -> Vec<String> {
+    let view = merge_plan_view();
+    let mut facts = vec![
+        view.from.clone(),
+        view.into.clone(),
+        view.outcome.name().to_string(),
+        view.baseline.clone(),
+    ];
+    facts.extend(view.lines.clone());
+    facts
+}
+
+fn bundle_facts() -> Vec<String> {
+    let stikk_core::BundleOpened::Read(read) = bundle_view() else {
+        return Vec::new();
+    };
+    let mut facts = vec![
+        read.path.clone(),
+        read.sentence.to_string(),
+        read.preview.bundle_ref.clone(),
+        read.preview.local_ref.clone(),
+        read.preview.connectivity.name().to_string(),
+    ];
+    facts.extend(read.preview.conflict_detail.clone());
+    facts.extend(read.verified.clone());
+    for sealer in read.sealers.judged() {
+        facts.push(sealer.key_id.clone());
+        facts.push(sealer.trust.sentence().to_string());
+    }
+    facts.push(stikk_core::NAMES_BUT_DOES_NOT_PROVE.to_string());
+    facts.push(read.preview.sealed_by_note.clone());
+    facts
+}
+
+fn trust_facts() -> Vec<String> {
+    let stikk_core::TrustView::Listed { rows, .. } = trust_view() else {
+        return Vec::new();
+    };
+    let mut facts = Vec::new();
+    for row in &rows {
+        facts.push(row.key_id.clone());
+        facts.push(row.public_key.clone());
+    }
+    facts
+}
+
+fn verify_facts() -> Vec<String> {
+    let view = verify_view();
+    let Some(checked) = view.checked() else {
+        return Vec::new();
+    };
+    let mut facts = vec![checked.verdict()];
+    facts.extend(checked.sessions_sentence());
+    for condition in &checked.conditions {
+        facts.push(stikk_core::text::compose(&condition.row()));
+    }
+    for stage in &checked.stages {
+        facts.push(stikk_core::text::compose(&stage.row()));
+    }
+    facts
+}
+
+/// **The names one screen draws** (rule 12): every id, ref, path and key id its view-model
+/// supplies, which the drawing must put between the isolates.
+///
+/// **Not every string the view supplies** — prikk's prose is not a name, and A's own rule 12 test
+/// says so about the version line. These are the values that go through the identifier rule.
+#[must_use]
+pub fn names_of(screen: &str) -> Vec<String> {
+    match screen {
+        "Changes" => {
+            let view = changes_view();
+            let mut names = vec![view.reff.clone()];
+            names.extend(view.entries.iter().map(|entry| entry.path.clone()));
+            names
+        }
+        "Queue" => queue_view().patches.iter().map(|p| p.id.clone()).collect(),
+        "Block detail" => {
+            let view = block_detail_view();
+            let mut names = vec![
+                view.row.block_id.clone(),
+                view.row.kind.clone(),
+                view.row.ref_state_id.clone(),
+            ];
+            if let stikk_core::BlockState::Listed(state) = &view.state {
+                names.extend(state.files.iter().map(|file| file.path.clone()));
+            }
+            names
+        }
+        "Patch detail" => {
+            let view = patch_detail_view();
+            let mut names = vec![view.patch_id.clone()];
+            for operation in &view.operations {
+                names.extend(piece_names(&operation.title));
+                for row in &operation.rows {
+                    if let stikk_core::OperationRow::Named(pieces) = row {
+                        names.extend(piece_names(pieces));
+                    }
+                }
+            }
+            names
+        }
+        "Compare" => {
+            let stikk_core::CompareView::Listed(compared) = compare_view() else {
+                return Vec::new();
+            };
+            let mut names = piece_names(&compared.heading());
+            for entry in &compared.entries {
+                names.extend(piece_names(&entry.title));
+            }
+            names.extend(compared.unsupported.iter().map(|path| path.path.clone()));
+            names
+        }
+        "Merge plan" => {
+            let view = merge_plan_view();
+            vec![view.from.clone(), view.into.clone(), view.baseline.clone()]
+        }
+        "Bundle" => {
+            let stikk_core::BundleOpened::Read(read) = bundle_view() else {
+                return Vec::new();
+            };
+            let mut names = vec![
+                read.path.clone(),
+                read.preview.bundle_ref.clone(),
+                read.preview.local_ref.clone(),
+            ];
+            names.extend(read.sealers.judged().iter().map(|s| s.key_id.clone()));
+            names
+        }
+        "Trust" => {
+            let stikk_core::TrustView::Listed { rows, .. } = trust_view() else {
+                return Vec::new();
+            };
+            rows.iter()
+                .flat_map(|row| [row.key_id.clone(), row.public_key.clone()])
+                .collect()
+        }
+        // **Verify draws no name of its own.** prikk's condition ids and stage names are names its
+        // own tooling chose, and core returns them as `Piece::Name` — so they are here through the
+        // pieces, like Compare's titles.
+        "Verify" => {
+            let view = verify_view();
+            let Some(checked) = view.checked() else {
+                return Vec::new();
+            };
+            let mut names = Vec::new();
+            for condition in &checked.conditions {
+                names.extend(piece_names(&condition.row()));
+            }
+            for stage in &checked.stages {
+                names.extend(piece_names(&stage.row()));
+            }
+            names
+        }
+        other => panic!("no name list for {other}"),
+    }
+}
+
+/// The `Name` pieces of one row core returned, which are the values rule 12 is about.
+fn piece_names(row: &[stikk_core::Piece]) -> Vec<String> {
+    row.iter()
+        .filter_map(|piece| match piece {
+            stikk_core::Piece::Name(value) => Some(value.clone()),
+            stikk_core::Piece::Said(_) => None,
+        })
+        .collect()
 }

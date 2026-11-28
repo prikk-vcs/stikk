@@ -26,5 +26,25 @@ pub fn name(value: &str) -> String {
     stikk_gui_design::isolate(&stikk_core::text::identifier(value))
 }
 
+/// **A sentence core returned as pieces, rendered for a window** (rules 12 and 13): each `Said`
+/// piece under the prose rule, each `Name` piece under [`name`] — the identifier rule **and the
+/// isolates**.
+///
+/// **This is not `stikk_core::text::compose`**, and the difference is rule 12. `compose` applies
+/// the two text rules and stops, which is all a terminal needs: there is no shaper in a terminal to
+/// reorder a run. A window has one, and RFC 065's R4 measured an id inside Arabic text breaking
+/// into pieces without the isolates — so a name inside a composed sentence needs them exactly as
+/// much as a name drawn on its own does.
+#[must_use]
+pub fn composed(pieces: &[stikk_core::Piece]) -> String {
+    pieces
+        .iter()
+        .map(|piece| match piece {
+            stikk_core::Piece::Said(text) => stikk_core::text::inert(text),
+            stikk_core::Piece::Name(value) => name(value),
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests;

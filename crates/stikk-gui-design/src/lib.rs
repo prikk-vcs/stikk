@@ -23,6 +23,8 @@
 //! | [`render`] — the card on its scrim, and the shell around it | 4, 10 |
 //! | [`scrollbar_spacing`] — every scrollable reserves its bar's room | 4 |
 //! | [`button_primary`], [`button_secondary`] — Snora's buttons, with the unavailable floors | 3 |
+//! | [`card_width`] — how wide a card is drawn, **at most**, so no layout needs a big window | 4 |
+//! | [`label_floor`], [`mark_floor`], [`text_floor`] — rule 3's three floors, as numbers a guard reads | 3 |
 //!
 //! **No animation or shadow token beyond the card's** (rule 10). The shadow that marks a floating
 //! card is Snora's own, applied by [`render`]; this crate exposes no other, and no duration.
@@ -38,8 +40,8 @@ mod text;
 pub use font::{MACOS_CANDIDATES, interface_font, interface_font_name};
 pub use preset::{Overrides, Preset, theme, tokens};
 pub use style::{
-    button_primary, button_secondary, card_width, line, mark_floor, render, scrollbar,
-    scrollbar_spacing, start, text_floor,
+    button_primary, button_secondary, card_width, is_high_contrast, label_floor, line, mark_floor,
+    render, scrollbar, scrollbar_spacing, start, text_floor,
 };
 pub use text::{
     body, control_label, heading, identifier, isolate, meta, meta_identifier, role_sizes, strong,

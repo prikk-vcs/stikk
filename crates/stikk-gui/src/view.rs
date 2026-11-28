@@ -1,11 +1,26 @@
 //! **The body: one screen at a time** (RFC 070 §4.4).
 //!
-//! Handoff A draws **Orientation** and **History**. Every other screen the program can focus says
-//! so in one sentence, from the template table, rather than drawing nothing — a screen that is
-//! blank for a reason nobody states is the confusion rule 9 exists to prevent.
+//! **Every screen `stikk_app::Focus` can hold is drawn** (RFC 070 decision 9): Handoff A drew
+//! Orientation and History, and Handoff B §4 draws the nine reading screens beside them. A screen
+//! that is loading says so, from the template table, rather than drawing nothing — a screen that
+//! is blank for a reason nobody states is the confusion rule 9 exists to prevent.
+//!
+//! **Every fact in them is the program's** (rule 11): each screen draws the strings its view-model
+//! supplies, in the view's order, and computes none of its own. What they have in common — the
+//! shape of a fact, which rule a value is rendered under — is [`facts`].
 
+pub mod block;
+pub mod bundle;
+pub mod changes;
+pub mod compare;
+pub mod facts;
 pub mod history;
+pub mod merge;
 pub mod orientation;
+pub mod patch;
+pub mod queue;
+pub mod trust;
+pub mod verify;
 
 use iced::Element;
 use stikk_app::Focus;
@@ -13,21 +28,29 @@ use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
 
 use crate::words::Say;
-use crate::{Message, Stikk, log, shell};
+use crate::{Message, Stikk, shell};
 
 /// The screen the program has focused.
-pub fn body<'a>(stikk: &'a Stikk, tokens: &Tokens) -> Element<'a, Message> {
+pub fn body<'a>(stikk: &'a Stikk, tokens: &Tokens, draws: shell::Draws) -> Element<'a, Message> {
     let content: Element<'a, Message> = match stikk.app().focus() {
         Focus::Orientation(state) => orientation::view(state, stikk, tokens),
         Focus::History(view, cursor) => history::view(view, cursor, stikk, tokens),
+        Focus::BlockDetail(view, cursor, _) => block::view(view, cursor, stikk, tokens),
+        Focus::PatchDetail(view, raw, _) => patch::view(view, raw, stikk, tokens),
+        Focus::Changes(view, hide_untracked, history, _) => {
+            changes::view(view, hide_untracked, history, stikk, tokens, draws)
+        }
+        Focus::Queue(view, _, cursor) => queue::view(view, cursor, stikk, tokens),
+        Focus::Compare(focus) => compare::view(focus, stikk, tokens),
+        Focus::MergePlan(view, _) => merge::view(view, stikk, tokens),
+        Focus::Bundle(opened, _) => bundle::view(opened, stikk, tokens),
+        Focus::Trust(view, cursor, _) => trust::view(view, cursor, stikk, tokens),
+        Focus::Verify(view, raw, rerunning, _) => verify::view(view, raw, rerunning, stikk, tokens),
+        // **A screen that has been asked for and not yet arrived** — the one state that is not a
+        // screen, and the one that has to say so (rule 9).
         Focus::Loading(what) => {
             design::body(tokens, Say::LoadingScreen.fill(&[("screen", what)])).into()
         }
-        other => design::body(
-            tokens,
-            Say::NotDrawnYet.fill(&[("screen", log::screen_name(&other))]),
-        )
-        .into(),
     };
     // **The page's padding is outside the scrollable, and the scrollable's content fills it.**
     //

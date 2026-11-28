@@ -33,7 +33,8 @@ fn run(key: Key) -> Intent {
 /// **Which zoom key this is, if it is one** (rule 5, §2).
 ///
 /// `Ctrl` and `+`, `-` or `0`, from the catalog's own [`Key::Zoom`] entries — asked before
-/// everything else, because `Ctrl+0` would otherwise reach [`character`] as `0` and `Ctrl+-` as
+/// everything else, because `Ctrl+0` would otherwise reach this module's own letter arm as `0`
+/// and `Ctrl+-` as
 /// `-`, and the catalog could one day bind either as a letter.
 ///
 /// **`Ctrl+=` is `ZoomKey::In` too.** On a keyboard where `+` needs Shift, `=` is the key under the

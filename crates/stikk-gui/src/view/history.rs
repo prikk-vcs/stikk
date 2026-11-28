@@ -11,7 +11,6 @@
 use iced::Element;
 use iced::widget::Column;
 use stikk_core::HistoryView;
-use stikk_core::text::compose;
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
 
@@ -38,7 +37,9 @@ pub fn view<'a>(
     // nothing is queued** (RFC 028 decision 5). Core composes a ref name into its own sentence, so
     // this is a string of both kinds and takes the composing rule.
     if let Some(tier) = view.queued_tier() {
-        rows = rows.push(design::body(tokens, compose(&tier)));
+        // **Composed for a window**: every name in core's sentence takes the identifier rule
+        // and rule 12's isolates (`crate::text::composed`).
+        rows = rows.push(design::body(tokens, crate::text::composed(&tier)));
     }
     rows = rows.push(design::line(tokens));
     if view.blocks.is_empty() {

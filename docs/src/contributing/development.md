@@ -41,14 +41,26 @@ the terminal does; `STIKK_PRIKK_BIN` points at a specific prikk build, as everyw
 - `stikk-gui` holds the views, the key mapping, the reading report and the binary, and imports
   neither `snora::design` nor `iced::Color` — which is a check over its source, not a convention.
 
-### The two instruments a measured run uses
+### The instruments a measured run uses
 
-Both are read by `stikk-gui` and **do nothing when unset**, which is every ordinary launch:
+Each is read by `stikk-gui` and **does nothing when unset**, which is every ordinary launch:
 
 | Variable | What it does |
 |---|---|
 | `STIKK_GUI_LOG=<file>` | writes the program's whole state after every message, one line each. That log is what a real-window run asserts — recorded state, not pixels. |
+| `STIKK_GUI_LOG_BEATS=1` | makes that log record **every** message, not only the ones that changed the state. The count of lines an idle window gains is then the count of times it woke up, which is what RFC 070 Handoff B §1.3 measures. Without it a message that changed nothing writes no line, which is what lets a session step assert that nothing was recorded. |
 | `STIKK_GUI_FONT=<family>` | names the interface font, for the label-fit guard's two bracketing fonts (RFC 069 rule 2). Unset, the font is the system's own. |
+| `STIKK_GUI_SCALE=<factor>` | lays the app out at a scale rule 5 does not offer a user — A's reading sequence is measured at 250 %. **The user's own zoom is not this**: it is the `zoom` key in the configuration file, and the four steps the zoom keys walk. The first zoom key pressed takes the app back to those steps. |
+
+### The zoom, and where it is kept
+
+`Ctrl +`, `Ctrl −` (or `Ctrl =`) and `Ctrl 0` walk four steps — 100, 115, 130 and 150 % — and the
+step is remembered in the user's own configuration file as `zoom = 130`. **Both front ends know
+that key**: the terminal reads it and ignores it, so neither warns about the other's setting.
+
+The three keys are catalog entries like every other (rule 7), in a table of their own —
+`stikk_core::actions::desktops_own()`, which `actions::all()` does not list. That is what keeps them
+off every surface the terminal draws.
 
 ### The window probe
 

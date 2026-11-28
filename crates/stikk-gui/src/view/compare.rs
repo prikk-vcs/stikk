@@ -1,0 +1,132 @@
+//! **The Compare screen** (design VW-07, FR-060; RFC 038, RFC 041), drawn to RFC 069's rules.
+//!
+//! Two points of the repository, and what differs between them. **The heading is core's pieces**,
+//! and which side is which is the entry point's own sentence: prikk's report names two points and
+//! says nothing about why they were chosen, so only the key that opened the screen knows (RFC 038
+//! decision 3).
+//!
+//! **A hunk's lines are repository content** and are drawn with `Wrapping::None`, for the reason
+//! Patch detail gives: a space the layout collapsed would render an edit invisible.
+
+use iced::Element;
+use iced::widget::text::Wrapping;
+use stikk_app::CompareFocus;
+use stikk_core::HunkRow;
+use stikk_gui_design as design;
+use stikk_gui_design::Tokens;
+
+use super::facts::{fact, facts, inside, instead, lines, pieces, pieces_selected, said, sentences};
+use crate::words::{Label, Say};
+use crate::{Message, Stikk};
+
+/// The screen.
+pub fn view<'a>(
+    focus: CompareFocus<'a>,
+    _stikk: &'a Stikk,
+    tokens: &Tokens,
+) -> Element<'a, Message> {
+    let mut rows = facts(tokens);
+    let Some(compared) = focus.view.listed() else {
+        // Below the band: stikk's own voice about stikk's own limit (`C-T4d`), from the view.
+        if let Some(reason) = focus.view.unreported_reason() {
+            rows = rows.push(instead(tokens, Label::Unreported, &reason));
+        }
+        return rows.into();
+    };
+
+    // **A pair of refs gets two rows rather than one heading** (RFC 041 decision 3): each ref with
+    // the block prikk resolved it to, under the label that says which of the two the reader chose.
+    //
+    // The terminal appends `  (marked)` to core's pieces, which is a fragment of a sentence — and
+    // rule 13 keeps whole sentences. In a window the role **is** a label, so it is one: the names
+    // stay core's pieces, and this is still the one layer that knows which key chose which side.
+    match focus.opened {
+        stikk_app::CompareSource::RefPair { .. } => {
+            rows = rows.push(fact(
+                tokens,
+                Label::Marked,
+                pieces(tokens, &compared.from.label_with_block()),
+            ));
+            rows = rows.push(fact(
+                tokens,
+                Label::Selected,
+                pieces(tokens, &compared.to.label_with_block()),
+            ));
+        }
+        _ => {
+            rows = rows.push(design::heading(
+                tokens,
+                crate::text::composed(&compared.heading()),
+            ));
+        }
+    }
+    rows = rows.push(design::meta(tokens, focus.opened.describe()));
+    rows = rows.push(design::line(tokens));
+
+    if compared.entries.is_empty() && compared.unsupported.is_empty() {
+        // **stikk's words, and true only here**: prikk listed no entry and no unsupported path.
+        rows = rows.push(design::body(tokens, Say::CompareNoDifferences.template()));
+        return rows.into();
+    }
+
+    for (at, entry) in compared.entries.iter().enumerate() {
+        let mut body = lines(tokens);
+        body = body.push(design::meta(
+            tokens,
+            Say::CompareEntry.fill(&[("status", &inside(&entry.status))]),
+        ));
+        body = body.push(if at == focus.cursor {
+            pieces_selected(tokens, &entry.title)
+        } else {
+            pieces(tokens, &entry.title)
+        });
+        for row in &entry.facts {
+            body = body.push(pieces(tokens, row));
+        }
+        if let Some(note) = &entry.minimal_note {
+            body = body.push(said(tokens, note));
+        }
+        for row in &entry.rows {
+            body = body.push(match row {
+                // prikk's own hunk header, and its lines: repository content, verbatim.
+                HunkRow::Header(text) => design::identifier(tokens, text)
+                    .wrapping(Wrapping::None)
+                    .into(),
+                HunkRow::Line { marker, content } => design::identifier(
+                    tokens,
+                    &Say::CompareHunkLine
+                        .fill(&[("marker", &marker.to_string()), ("content", content)]),
+                )
+                .wrapping(Wrapping::None)
+                .into(),
+                // stikk's own words about the hunk, and prikk's about what it withheld.
+                HunkRow::Note(text) | HunkRow::Withheld(text) => said(tokens, text),
+            });
+        }
+        if focus.raw
+            && let Some(fields) = sentences(tokens, Label::Raw, &entry.raw)
+        {
+            body = body.push(fields);
+        }
+        rows = rows.push(body);
+    }
+
+    if !compared.unsupported.is_empty() {
+        rows = rows.push(design::line(tokens));
+        rows = rows.push(design::body(
+            tokens,
+            Say::CompareUnsupportedHeading.template(),
+        ));
+        for path in &compared.unsupported {
+            rows = rows.push(design::body(
+                tokens,
+                Say::CompareUnsupported.fill(&[
+                    ("path", &inside(&path.path)),
+                    // prikk's refusal, verbatim and as prose (`ER-02`).
+                    ("refusal", &stikk_core::text::inert(&path.refusal)),
+                ]),
+            ));
+        }
+    }
+    rows.into()
+}

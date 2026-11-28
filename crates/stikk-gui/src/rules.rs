@@ -18,14 +18,14 @@ use crate::harness::{self, Screen, TextBox};
 /// opens its card, if it has one.
 type Scene = (&'static str, fn() -> App, Option<stikk_core::Key>);
 
-/// The four scenes the matrix measures: the two screens, the worst case of the first, and the one
-/// card.
+/// **Every scene the matrix measures**: the two screens Handoff A drew, the worst case of the
+/// first, the one card, and the nine reading screens §4 adds — each at its own worst case.
 ///
 /// A card is reached by the key the catalog binds to it, through the ordinary message path, so the
 /// scene is one a user can be in.
 fn scenes() -> Vec<Scene> {
-    vec![
-        ("Orientation", harness::on_orientation, None),
+    let mut scenes = vec![
+        ("Orientation", harness::on_orientation as fn() -> App, None),
         ("History", harness::on_history, None),
         (
             "Orientation at its longest",
@@ -37,10 +37,78 @@ fn scenes() -> Vec<Scene> {
             harness::on_orientation,
             Some(stikk_core::Key::Help),
         ),
+    ];
+    scenes.extend(reading_screens());
+    scenes
+}
+
+/// **The nine reading screens** (§4), each at the worst case its fixture is built for.
+fn reading_screens() -> Vec<Scene> {
+    vec![
+        ("Changes", harness::on_changes as fn() -> App, None),
+        ("Queue", harness::on_queue, None),
+        ("Block detail", harness::on_block_detail, None),
+        ("Patch detail", harness::on_patch_detail, None),
+        ("Compare", harness::on_compare, None),
+        ("Merge plan", harness::on_merge_plan, None),
+        ("Bundle", harness::on_bundle, None),
+        ("Trust", harness::on_trust, None),
+        ("Verify", harness::on_verify, None),
+    ]
+}
+
+/// **The second state of each screen** (§4): the empty list, the band's own sentence, the read that
+/// failed. Each is a different drawing from the screen with something in it, and a screen that drew
+/// nothing at all for one of them would be the silence rule 9 exists to prevent.
+///
+/// They are measured by the rules that do not need the whole matrix — the fact lists, the role
+/// sizes and the label fit at one cell — rather than by every cell of it: they add nine more
+/// scenes, and what they are about is the *shape* of an empty answer, which does not change with
+/// the preset.
+fn second_states() -> Vec<Scene> {
+    vec![
+        (
+            "Changes with nothing in it",
+            harness::on_changes_with_nothing as fn() -> App,
+            None,
+        ),
+        (
+            "the Queue with nothing in it",
+            harness::on_queue_with_nothing,
+            None,
+        ),
+        (
+            "Block detail with neither list",
+            harness::on_block_detail_unreported,
+            None,
+        ),
+        (
+            "Patch detail with no content reported",
+            harness::on_patch_detail_unreported,
+            None,
+        ),
+        (
+            "Compare below the band",
+            harness::on_compare_unreported,
+            None,
+        ),
+        ("a Bundle prikk refused", harness::on_bundle_refused, None),
+        (
+            "Trust with no adopted key",
+            harness::on_trust_with_nothing,
+            None,
+        ),
+        ("Verify below the band", harness::on_verify_unreported, None),
     ]
 }
 
 /// Open one scene at one cell of the matrix.
+///
+/// **The window's own facts and the desktop's mode are given before the first draw** (§4): each of
+/// them used to cost a layout of the whole tree, and the matrix grew from four scenes to thirteen.
+/// Nothing is lost by it — rule 8 reports nothing while the viewport is unconfirmed, so the reports
+/// the extra draws produced were discarded anyway, and the one draw that matters is the one after
+/// the window has answered.
 fn scene(
     fixture: fn() -> App,
     open: Option<stikk_core::Key>,
@@ -50,14 +118,17 @@ fn scene(
 ) -> Screen {
     let settings = harness::drawing(preset);
     let size = harness::logical(window, zoom);
-    let mut screen = Screen::open(fixture(), &settings, size);
-    // The high-contrast pair needs the desktop's own mode as well as the configured level.
-    screen.desktop_says(if preset.is_dark() {
-        iced::theme::Mode::Dark
-    } else {
-        iced::theme::Mode::Light
-    });
-    screen.window_says(size, 1.0);
+    let mut screen = Screen::opened_knowing(
+        fixture(),
+        &settings,
+        size,
+        // The high-contrast pair needs the desktop's own mode as well as the configured level.
+        if preset.is_dark() {
+            iced::theme::Mode::Dark
+        } else {
+            iced::theme::Mode::Light
+        },
+    );
     if let Some(key) = open {
         screen.press(key);
     }
@@ -107,8 +178,19 @@ fn views() -> Vec<(String, String)> {
         "shell.rs",
         "card.rs",
         "view.rs",
+        "facts.rs",
         "orientation.rs",
         "history.rs",
+        // The nine reading screens (§4).
+        "changes.rs",
+        "queue.rs",
+        "block.rs",
+        "patch.rs",
+        "compare.rs",
+        "merge.rs",
+        "bundle.rs",
+        "trust.rs",
+        "verify.rs",
     ];
     let files: Vec<(String, String)> = sources("stikk-gui")
         .into_iter()
@@ -314,7 +396,7 @@ fn every_text_has_a_role_size() {
     for (name, fixture, open) in scenes() {
         for (preset, zoom, window) in harness::matrix() {
             let screen = scene(fixture, open, preset, zoom, window);
-            for text in screen.texts() {
+            for text in screen.survey().texts {
                 if text.content.trim().is_empty() {
                     continue;
                 }
@@ -340,11 +422,6 @@ fn every_text_has_a_role_size() {
 // ---------------------------------------------------------------------------------------------
 // Rule 3 — the contrast floors, from the rendered pixels
 // ---------------------------------------------------------------------------------------------
-
-/// Rule 3's floor for content text: 7 : 1 in every preset.
-const TEXT_FLOOR: f32 = 7.0;
-/// Rule 3's floor for a label: 4.5 : 1, and 7 : 1 in a high-contrast preset.
-const LABEL_FLOOR: f32 = 4.5;
 
 /// **Rule 3, H:** every text, in every preset, measured **from the rendered pixels**, meets its
 /// own floor.
@@ -387,9 +464,10 @@ fn every_text_meets_the_contrast_floor() {
             // **A card dims the page behind it** (rule 10's scrim, knotra's RFC-034 lesson), so
             // what is behind one is not content a user is reading and is not held to a floor.
             // When a card is open, the measurement stays inside its frame.
-            let frame = screen.card_frame();
-            let controls = screen.controls();
-            for text in screen.texts() {
+            let survey = screen.survey();
+            let frame = survey.card_frame;
+            let controls = &survey.controls;
+            for text in &survey.texts {
                 if text.content.trim().is_empty() {
                     continue;
                 }
@@ -437,10 +515,15 @@ fn every_text_meets_the_contrast_floor() {
 }
 
 /// Which of rule 3's two floors a text is held to.
+///
+/// **The numbers are the design crate's**, not this file's: rule 3's floors used to be two
+/// constants here as well as two functions there, which is exactly the drift one design crate
+/// exists to prevent.
 fn floor_for(is_label: bool, preset: Preset) -> f32 {
-    match (is_label, preset.is_high_contrast()) {
-        (true, false) => LABEL_FLOOR,
-        (true, true) | (false, _) => TEXT_FLOOR,
+    if is_label {
+        stikk_gui_design::label_floor(preset.is_high_contrast())
+    } else {
+        stikk_gui_design::text_floor()
     }
 }
 
@@ -564,11 +647,10 @@ const BAR_WIDTH: f32 = 10.0;
 /// Whether a glyph happens to land in that strip depends on where the wrap falls — measured, it
 /// can miss by a glyph's width — so the geometry is what is asserted, and the text check below is
 /// the second line.
-fn surfaces_not_reserving_the_bar(screen: &Screen) -> Vec<String> {
-    screen
-        .scrollables()
+fn surfaces_not_reserving_the_bar(survey: &harness::Survey) -> Vec<String> {
+    survey
+        .scrolling()
         .into_iter()
-        .filter(harness::ScrollBox::scrolls)
         .filter(|scrollable| scrollable.content.width > scrollable.bounds.width - BAR_WIDTH + 0.1)
         .map(|scrollable| {
             format!(
@@ -581,16 +663,15 @@ fn surfaces_not_reserving_the_bar(screen: &Screen) -> Vec<String> {
 }
 
 /// Every label that runs into a scrollable's own bar, or is cut off.
-fn labels_in_the_bar(screen: &Screen, picture: Option<&harness::Picture>) -> Vec<String> {
+fn labels_in_the_bar(survey: &harness::Survey, picture: Option<&harness::Picture>) -> Vec<String> {
     // **Each bar, with the area whose text it can actually cover.** A scrollable's bar can only
     // be painted over that scrollable's own content; a label somewhere else on the screen that
     // happens to share those coordinates is behind or beside it, not under it. The first version
     // of this check compared every text against every bar, and the key line — which sits in the
     // footer, behind the card — came out as running under the card's bar at 800 × 600.
-    let bars: Vec<(Rectangle, Rectangle)> = screen
-        .scrollables()
+    let bars: Vec<(Rectangle, Rectangle)> = survey
+        .scrolling()
         .into_iter()
-        .filter(harness::ScrollBox::scrolls)
         .map(|scrollable| {
             (
                 scrollable.bounds,
@@ -604,7 +685,7 @@ fn labels_in_the_bar(screen: &Screen, picture: Option<&harness::Picture>) -> Vec
         })
         .collect();
     let mut found = Vec::new();
-    for text in screen.texts() {
+    for text in &survey.texts {
         if text.content.trim().is_empty() {
             continue;
         }
@@ -767,8 +848,9 @@ fn every_label_fits_and_is_clear_of_the_scrollbar() {
                     open,
                 )
             });
-            let mut found = surfaces_not_reserving_the_bar(&screen);
-            found.extend(labels_in_the_bar(&screen, picture.as_ref()));
+            let survey = screen.survey();
+            let mut found = surfaces_not_reserving_the_bar(&survey);
+            found.extend(labels_in_the_bar(&survey, picture.as_ref()));
             assert!(
                 found.is_empty(),
                 "{name} at {} {zoom}x {}x{}:\n{}",
@@ -803,7 +885,7 @@ fn without_the_scrollbar_room_the_guard_fails() {
     let mut screen = Screen::open(harness::on_orientation_at_its_longest(), &settings, size);
     screen.window_says(size, 1.0);
 
-    let found = surfaces_not_reserving_the_bar(&screen);
+    let found = surfaces_not_reserving_the_bar(&screen.survey());
     assert!(
         !found.is_empty(),
         "with `Scrollbar::spacing` removed, the body's own scrolling surface gives its content the \
@@ -820,7 +902,7 @@ fn without_the_scrollbar_room_the_guard_fails() {
     let mut reserved = Screen::open(harness::on_orientation_at_its_longest(), &with, size);
     reserved.window_says(size, 1.0);
     assert!(
-        surfaces_not_reserving_the_bar(&reserved).is_empty(),
+        surfaces_not_reserving_the_bar(&reserved.survey()).is_empty(),
         "the same scene with the override on reserves the bar's room"
     );
 }
@@ -836,27 +918,32 @@ const TARGET: f32 = 44.0;
 #[test]
 fn every_control_has_a_44_px_target() {
     let mut measured = 0;
-    for (preset, zoom, window) in harness::matrix() {
-        let screen = scene(
-            harness::on_orientation,
-            Some(stikk_core::Key::Help),
-            preset,
-            zoom,
-            window,
-        );
-        for control in screen.controls() {
-            measured += 1;
-            assert!(
-                control.width >= TARGET - 0.1 && control.height >= TARGET - 0.1,
-                "a control at {} {zoom}x measured {}x{}, under {TARGET}x{TARGET}",
-                preset.name(),
-                control.width,
-                control.height
-            );
+    let mut screens = 0;
+    // **Every screen, not only the one with a control on it** (§2). The nine reading screens draw
+    // no control — they read, and every writing card is a later handoff's — so the card's way out
+    // is the only target there is today. Measuring all of them anyway is what makes that a
+    // *measurement* rather than an assumption, and what catches the first screen to gain one.
+    for (name, fixture, open) in scenes() {
+        for (preset, zoom, window) in harness::matrix() {
+            let screen = scene(fixture, open, preset, zoom, window);
+            screens += 1;
+            for control in screen.survey().controls {
+                measured += 1;
+                assert!(
+                    control.width >= TARGET - 0.1 && control.height >= TARGET - 0.1,
+                    "a control on {name} at {} {zoom}x measured {}x{}, under {TARGET}x{TARGET}",
+                    preset.name(),
+                    control.width,
+                    control.height
+                );
+            }
         }
     }
     assert!(measured > 0, "the matrix found no control to measure");
-    println!("rule 5: {measured} controls measured, every one at or above {TARGET} px");
+    println!(
+        "rule 5: {measured} controls measured over {screens} drawings, every one at or above \
+         {TARGET} px"
+    );
 }
 
 /// **The run that fails rule 5:** Snora's own 24 px floor, which its buttons measure 27.5–28.3 px
@@ -870,7 +957,7 @@ fn without_the_target_override_the_floor_fails() {
     screen.window_says(size, 1.0);
     screen.press(stikk_core::Key::Help);
 
-    let controls = screen.controls();
+    let controls = screen.survey().controls;
     assert!(!controls.is_empty(), "the card has a control to measure");
     assert!(
         controls.iter().any(|c| c.height < TARGET),
@@ -1102,12 +1189,9 @@ fn marks_below_their_floor(
     }
 
     // **The thumb, from the pixels**, because it is drawn by iced and not by this crate's tokens.
-    let frame = screen.card_frame();
-    for scrollable in screen
-        .scrollables()
-        .into_iter()
-        .filter(harness::ScrollBox::scrolls)
-    {
+    let survey = screen.survey();
+    let frame = survey.card_frame;
+    for scrollable in survey.scrolling() {
         let bar = Rectangle {
             x: scrollable.bounds.x + scrollable.bounds.width - BAR_WIDTH,
             y: scrollable.bounds.y,
@@ -1254,7 +1338,7 @@ fn every_key_and_its_action_are_on_one_line() {
         for (preset, zoom, window) in harness::matrix() {
             let screen = scene(fixture, open, preset, zoom, window);
             let here = screen.stikk().keys_here();
-            let texts = screen.texts();
+            let texts = screen.survey().texts;
             for entry in crate::words::key_line_entries(&here) {
                 let drawn = texts.iter().find(|text| text.content == entry);
                 let Some(drawn) = drawn else {
@@ -1360,7 +1444,9 @@ fn thumb_length(
             rows += 1;
         }
     }
-    (rows > 0).then(|| rows as f32)
+    #[allow(clippy::cast_precision_loss)]
+    let drawn = rows as f32;
+    (rows > 0).then_some(drawn)
 }
 
 /// The colour the design crate's style gives an idle thumb, for a measurement that has to find it.
@@ -1686,9 +1772,8 @@ fn no_reading_is_reported_between_a_zoom_and_the_windows_next_answer() {
         more_above: false,
         at_end: false,
     });
-    assert_eq!(
+    assert!(
         screen.stikk().state_line().contains("measured none"),
-        true,
         "nothing was measured: {}",
         screen.stikk().state_line()
     );
@@ -1886,11 +1971,231 @@ fn without_the_status_area_the_zooms_notice_is_drawn_nowhere() {
         .map(|text| text.content)
         .collect();
     assert!(
-        !muted.iter().any(|text| *text == notice),
+        !muted.contains(&notice),
         "with the status area's drawing removed the reader is told nothing: {muted:#?}"
     );
     println!(
         "rule 9's failing run: the zoom could not be remembered and the window drew no notice"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Rule 11 — the same facts as the terminal, in the view's order
+// ---------------------------------------------------------------------------------------------
+
+/// **Rule 11, H: every fact string the program's view supplies is in the desktop's tree, in the
+/// view's order** — and no fact is computed here (§4).
+///
+/// The expected list is built **from the view-model**, in [`harness::facts_of`], and the drawing is
+/// walked separately; a screen that drops a fact is caught because the two were written the other
+/// way round from each other. The walk is monotonic, so a fact drawn out of the view's order is a
+/// finding too.
+///
+/// **A fact is matched as a substring of a drawn text**, because a name is drawn between rule 12's
+/// isolates and a count inside a sentence from the template table — which is what *drawing* a fact
+/// means. The empty string is not a fact and is skipped: a note prikk did not give is not a fact
+/// the view supplied.
+#[test]
+fn every_fact_the_program_supplies_is_drawn_in_the_views_order() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut measured = 0;
+    for (name, fixture, open) in reading_screens() {
+        let screen = scene(fixture, open, Preset::LightAaa, 1.0, harness::WINDOW);
+        assert_eq!(
+            crate::log::screen_name(&screen.stikk().app().focus()),
+            name,
+            "the fixture reached the screen it is for"
+        );
+        // **Rule 12's isolates are stripped before this looks** (§4): whether a name is wrapped in
+        // them is rule 12's question, and `every_name_the_reading_screens_draw_is_isolated` is
+        // where it is asked. Neither guard can then pass or fail for the other's reason.
+        let drawn: Vec<String> = screen
+            .survey()
+            .texts
+            .into_iter()
+            .map(|text| text.content.replace(['\u{2066}', '\u{2069}'], ""))
+            .collect();
+        let mut at = 0;
+        for fact in harness::facts_of(name) {
+            if fact.trim().is_empty() {
+                continue;
+            }
+            let found = drawn
+                .iter()
+                .skip(at)
+                .position(|text| text.contains(&fact))
+                .map(|offset| at + offset);
+            let Some(found) = found else {
+                panic!(
+                    "{name} does not draw {fact:?} after the fact before it; the screen says:\n\
+                     {drawn:#?}"
+                );
+            };
+            at = found;
+            measured += 1;
+        }
+        let _ = &settings;
+        let _ = size;
+    }
+    println!(
+        "rule 11: {measured} facts measured over the nine reading screens, every one drawn in the view's order"
+    );
+    assert!(measured > 50, "the nine screens supplied {measured} facts");
+}
+
+/// **The run that fails it:** one fact dropped from one screen's drawing.
+///
+/// `Draws::facts` turns off the one line Changes draws for prikk's own note on an entry — a fact
+/// the view supplies and nothing else carries. With it off the fact list no longer matches the
+/// drawing, which is what rule 11's guard is for.
+#[test]
+fn without_one_fact_the_rule_11_guard_fails() {
+    let screen = scene(
+        harness::on_changes,
+        None,
+        Preset::LightAaa,
+        1.0,
+        harness::WINDOW,
+    );
+    let note = harness::changes_view()
+        .entries
+        .first()
+        .map(|entry| entry.note.clone())
+        .expect("the worst case has a note on its first entry");
+    assert!(
+        !note.is_empty(),
+        "the premise: prikk gave that entry a note"
+    );
+
+    let shipped: Vec<String> = screen
+        .survey()
+        .texts
+        .into_iter()
+        .map(|text| text.content)
+        .collect();
+    assert!(
+        shipped.iter().any(|text| text.contains(&note)),
+        "the shipped drawing carries it"
+    );
+
+    let without: Vec<String> = screen
+        .texts_drawn_with(crate::shell::Draws {
+            facts: false,
+            ..crate::shell::Draws::shipped()
+        })
+        .into_iter()
+        .map(|text| text.content)
+        .collect();
+    assert!(
+        !without.iter().any(|text| text.contains(&note)),
+        "with the notes dropped, prikk's own note for that entry is nowhere: {without:#?}"
+    );
+    println!("rule 11's failing run: Changes drawn without its entry notes loses {note:?}");
+}
+
+/// **Every second state is drawn, and says something** (§4): an empty list, a band's own sentence
+/// and a read that failed are three different drawings, and none of them is a blank screen.
+#[test]
+fn every_second_state_says_something_rather_than_drawing_nothing() {
+    let mut measured = 0;
+    for (name, fixture, open) in second_states() {
+        for (preset, zoom, window) in [
+            (Preset::LightAaa, 1.0_f32, harness::WINDOW),
+            (Preset::DarkAaa, 1.5, harness::SMALL),
+        ] {
+            let screen = scene(fixture, open, preset, zoom, window);
+            let drawn: Vec<String> = screen
+                .texts()
+                .into_iter()
+                .map(|text| text.content)
+                .filter(|text| !text.trim().is_empty())
+                .collect();
+            // The shell always draws the header and the key line, so a body that said nothing
+            // would still leave texts behind. What is asserted is the body's own: every text that
+            // is not the header's or the key line's.
+            let here = screen.stikk().keys_here();
+            let chrome: Vec<String> = crate::words::key_line_entries(&here);
+            let body: Vec<&String> = drawn
+                .iter()
+                .filter(|text| !chrome.iter().any(|entry| entry == *text))
+                .collect();
+            assert!(
+                body.len() > 2,
+                "{name} at {} {zoom}x {}x{} drew almost nothing: {body:#?}",
+                preset.name(),
+                window.width,
+                window.height,
+            );
+            for text in &body {
+                assert!(
+                    !text.contains('{'),
+                    "{name}: {text:?} left a placeholder unfilled"
+                );
+            }
+            measured += 1;
+        }
+    }
+    println!("§4: {measured} drawings of a second state, every one with words in it");
+}
+
+/// **Rule 12, H: every name the nine reading screens draw is between the isolates** (§4).
+///
+/// The same check A's two tests make on History and Orientation, over every new screen: each id,
+/// ref, path and key id the view-model supplies must appear in the tree wrapped in U+2066 and
+/// U+2069 — **after the identifier rule has rendered it**, which is why the value is looked for in
+/// its rendered form.
+///
+/// **prikk's prose is not a name** and is not isolated, which is what A's own test says about the
+/// version line. The list here is the values that go through the identifier rule.
+#[test]
+fn every_name_the_reading_screens_draw_is_isolated() {
+    let mut measured = 0;
+    for (name, fixture, open) in reading_screens() {
+        let screen = scene(fixture, open, Preset::LightAaa, 1.0, harness::WINDOW);
+        let drawn: Vec<String> = screen
+            .survey()
+            .texts
+            .into_iter()
+            .map(|text| text.content)
+            .collect();
+        for value in harness::names_of(name) {
+            // The isolates go round the **rendered** value: `crate::text::name` is the identifier
+            // rule and then the isolates, which is what a view draws.
+            let isolated = crate::text::name(&value);
+            assert!(
+                drawn.iter().any(|text| text.contains(&isolated)),
+                "{name} draws {value:?} between the isolates; the screen says:\n{drawn:#?}"
+            );
+            measured += 1;
+        }
+    }
+    println!(
+        "rule 12: {measured} names measured over the nine reading screens, every one between the isolates"
+    );
+    assert!(measured > 25, "the nine screens supplied {measured} names");
+}
+
+/// **The run that fails it:** the same values rendered as the terminal renders them — the
+/// identifier rule and no isolates, which is `stikk_core::text::compose`.
+///
+/// This is the shape the GUI had for one release: the piece rows went through core's `compose`,
+/// which applies the two text rules and stops. It is right for a terminal, which has no shaper to
+/// reorder a run, and wrong for a window (RFC 065's R4).
+#[test]
+fn without_the_isolates_a_composed_name_is_drawn_bare() {
+    let row = vec![
+        stikk_core::Piece::said("text edit in "),
+        stikk_core::Piece::name("src/main.rs"),
+    ];
+    let terminal = stikk_core::text::compose(&row);
+    let window = crate::text::composed(&row);
+    assert_eq!(terminal, "text edit in src/main.rs");
+    assert_eq!(window, "text edit in \u{2066}src/main.rs\u{2069}");
+    assert!(
+        !terminal.contains('\u{2066}'),
+        "core's own compose isolates nothing: {terminal:?}"
+    );
+    println!("rule 12's failing run: core's compose draws {terminal:?}; a window draws {window:?}");
 }

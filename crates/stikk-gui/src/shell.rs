@@ -39,6 +39,10 @@ pub struct Draws {
     /// only. **Off is that guard's failing run**: the key line as one string, which is the shape
     /// a real window broke between `v` and `Verify the repository`.
     pub key_pairs: bool,
+    /// Rule 11: every fact the program's view supplies is drawn. **Off is rule 11's failing run**:
+    /// Changes drops prikk's own note on each entry, which is a fact the view supplies and nothing
+    /// else carries (§4).
+    pub facts: bool,
 }
 
 impl Draws {
@@ -48,6 +52,7 @@ impl Draws {
         Self {
             banner: true,
             key_pairs: true,
+            facts: true,
         }
     }
 }
@@ -55,7 +60,7 @@ impl Draws {
 /// The whole window, with one of [`Draws`]'s parts turned off for a guard's failing run.
 pub fn view_with(stikk: &Stikk, draws: Draws) -> Element<'_, Message> {
     let tokens = stikk.tokens();
-    let mut layout = AppLayout::new(view::body(stikk, &tokens))
+    let mut layout = AppLayout::new(view::body(stikk, &tokens, draws))
         .header(header(stikk, &tokens))
         .footer(footer(stikk, &tokens, draws));
     if let Some((overlay, surface)) = stikk.app().top_card() {

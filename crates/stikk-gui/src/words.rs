@@ -98,6 +98,113 @@ pub enum Say {
     ZoomSmallest,
     /// The zoom applies, and could not be written to the configuration file (§3).
     ZoomNotRemembered,
+
+    // ----- the nine reading screens (§4). Every fact in them is the view's; these are the
+    // ----- labels and the two or three sentences that are stikk's own.
+    /// Changes: the worktree matches its baseline.
+    ChangesClean,
+    /// Changes: how many entries are listed. **The count is the view's list**, not a sum.
+    ChangesCount,
+    /// Changes: one of the counts, each a whole text of its own.
+    ///
+    /// **Eight templates rather than two rows of `format!`** (rule 13, and C2's own lesson): the
+    /// terminal joins its counts into two long strings, and a long string is a string that wraps
+    /// where the layout chooses — which is how `unsupported N` came to be clipped at 80 columns
+    /// there. Each count is drawn as its own unbreakable text in a wrapping row, so the row can
+    /// only break **between** counts and no count is ever half on a line.
+    ChangesTracked,
+    /// Changes: files unchanged from the baseline.
+    ChangesUnchanged,
+    /// Changes: tracked files whose bytes differ.
+    ChangesModified,
+    /// Changes: tracked files absent from the worktree.
+    ChangesMissing,
+    /// Changes: worktree files not in the baseline.
+    ChangesUntracked,
+    /// Changes: paths prikk cannot represent.
+    ChangesUnsupported,
+    /// Changes: entries prikk says a commit would refuse, where prikk reports a verdict.
+    ChangesRefused,
+    /// Changes: paired rename declarations, where prikk reports them.
+    ChangesRenames,
+    /// What stands between two facts on one row.
+    FactSeparator,
+    /// Changes: this prikk reports no verdict on what a commit would refuse.
+    ChangesRefusedUnreported,
+    /// Changes: one entry's kind and path.
+    ChangesEntry,
+    /// Queue: one queued patch's id.
+    QueuePatch,
+    /// Block detail: the block's own heading.
+    BlockHeading,
+    /// Block detail: the block's own facts, in one row.
+    BlockFacts,
+    /// Block detail: this block is the ref's tip.
+    BlockTip,
+    /// Block detail: the files at this block.
+    BlockFiles,
+    /// Block detail: one file at this block — prikk's mode and the path.
+    BlockFile,
+    /// Block detail: the content bytes prikk summed for the block.
+    BlockBytes,
+    /// Block detail: the block's patches.
+    BlockPatches,
+    /// Patch detail: the patch's own heading.
+    PatchHeading,
+    /// Compare: the two points being compared.
+    CompareHeading,
+    /// Compare: prikk listed no entry and no unsupported path.
+    CompareNoDifferences,
+    /// Compare: one line of one hunk, as prikk reported it.
+    CompareHunkLine,
+    /// Compare: the heading above the paths prikk could not compare.
+    CompareUnsupportedHeading,
+    /// Compare: one entry's status.
+    CompareEntry,
+    /// Compare: a path prikk cannot represent.
+    CompareUnsupported,
+    /// Merge plan: the two branches and the baseline.
+    MergeHeading,
+    /// Merge plan: prikk's own outcome word.
+    MergeOutcome,
+    /// Bundle: the file this is about.
+    BundleHeading,
+    /// Bundle: what prikk verified about it.
+    BundleVerified,
+    /// Bundle: what an import would bring.
+    BundlePreview,
+    /// Bundle: who sealed it.
+    BundleSealers,
+    /// Bundle: who sealed it, and whether this repository trusts them.
+    BundleSealer,
+    /// Trust: the keys this repository has adopted.
+    TrustHeading,
+    /// Trust: one adopted key.
+    TrustKey,
+    /// Trust: this row is the key that would sign here.
+    TrustYours,
+    /// Verify: prikk's verdict.
+    VerifyHeading,
+    /// Verify: one condition prikk reported.
+    VerifyCondition,
+    /// Verify: one stage of prikk's own run.
+    VerifyStage,
+    /// Verify: a re-run is in flight.
+    VerifyRerunning,
+    /// Verify: prikk reported no failed condition.
+    VerifyNoConditions,
+    /// Bundle: prikk's connectivity word.
+    BundleConnectivity,
+    /// Bundle: prikk's conflict word, where prikk gave one.
+    BundleConflict,
+    /// One labelled row of a security warning.
+    WarningRow,
+    /// A screen whose answer this prikk does not report, in the view's own words.
+    ScreenUnreported,
+    /// A read that failed, in prikk's own words.
+    ScreenFailed,
+    /// A list the view supplied as empty, said rather than drawn as nothing.
+    ScreenEmpty,
 }
 
 impl Say {
@@ -176,6 +283,64 @@ impl Say {
                 "The text is {percent} % now. stikk could not remember that for next time: \
                  {reason}"
             }
+
+            // ----- the nine reading screens (§4) -----
+            Self::ChangesClean => "Clean against the baseline",
+            Self::ChangesCount => "{count} change(s) against the baseline",
+            Self::ChangesTracked => "tracked {count}",
+            Self::ChangesUnchanged => "unchanged {count}",
+            Self::ChangesModified => "modified {count}",
+            Self::ChangesMissing => "missing {count}",
+            Self::ChangesUntracked => "untracked {count}",
+            Self::ChangesUnsupported => "unsupported {count}",
+            Self::ChangesRefused => "refused {count}",
+            Self::ChangesRenames => "renames {count}",
+            Self::FactSeparator => "·",
+            Self::ChangesRefusedUnreported => {
+                "refused: not reported by this prikk (commit's verdict needs prikk 0.39 or later)"
+            }
+            Self::ChangesEntry => "{kind}  {path}",
+            Self::QueuePatch => "{id}",
+            Self::BlockHeading => "Block {id}",
+            Self::BlockFacts => {
+                "update {seq} · {kind} · {patches} patch(es) · {parents} parent(s) · \
+                 {attestations} attestation(s)"
+            }
+            Self::BlockTip => "the tip of this ref",
+            Self::BlockFiles => "Files at this block",
+            Self::BlockFile => "{mode}  {path}",
+            Self::BlockBytes => "{bytes} content byte(s)",
+            Self::BlockPatches => "Patches in this block",
+            Self::PatchHeading => "Patch {id}",
+            Self::CompareHeading => "Compared",
+            Self::CompareNoDifferences => "No differences.",
+            Self::CompareHunkLine => "{marker}{content}",
+            Self::CompareUnsupportedHeading => {
+                "Paths prikk could not compare — a commit would refuse them:"
+            }
+            Self::CompareEntry => "{status}",
+            Self::CompareUnsupported => "{path} — {refusal}",
+            Self::MergeHeading => "Merging {from} into {into}",
+            Self::MergeOutcome => "prikk says: {outcome}",
+            Self::BundleHeading => "Bundle {path}",
+            Self::BundleVerified => "Verified",
+            Self::BundlePreview => "What an import would bring",
+            Self::BundleSealers => "Who sealed it",
+            Self::BundleSealer => "{key} — {trust}",
+            Self::TrustHeading => "Keys this repository has adopted",
+            Self::TrustKey => "{id}",
+            Self::TrustYours => "this is the key that would sign here",
+            Self::VerifyHeading => "prikk says: {verdict}",
+            Self::VerifyCondition => "{id} — {message}",
+            Self::VerifyStage => "{stage}: {status}",
+            Self::VerifyRerunning => "Running it again…",
+            Self::VerifyNoConditions => "prikk reported no failed condition.",
+            Self::BundleConnectivity => "connectivity: {word}",
+            Self::BundleConflict => "conflict: {word}",
+            Self::WarningRow => "{label}: {value}",
+            Self::ScreenUnreported => "{sentence}",
+            Self::ScreenFailed => "prikk reported: {sentence}",
+            Self::ScreenEmpty => "Nothing to list here.",
         }
     }
 
@@ -254,6 +419,55 @@ impl Say {
             Self::ZoomLargest,
             Self::ZoomSmallest,
             Self::ZoomNotRemembered,
+            Self::ChangesClean,
+            Self::ChangesCount,
+            Self::ChangesTracked,
+            Self::ChangesUnchanged,
+            Self::ChangesModified,
+            Self::ChangesMissing,
+            Self::ChangesUntracked,
+            Self::ChangesUnsupported,
+            Self::ChangesRefused,
+            Self::ChangesRenames,
+            Self::FactSeparator,
+            Self::ChangesRefusedUnreported,
+            Self::ChangesEntry,
+            Self::QueuePatch,
+            Self::BlockHeading,
+            Self::BlockFacts,
+            Self::BlockTip,
+            Self::BlockFiles,
+            Self::BlockFile,
+            Self::BlockBytes,
+            Self::BlockPatches,
+            Self::PatchHeading,
+            Self::CompareHeading,
+            Self::CompareNoDifferences,
+            Self::CompareHunkLine,
+            Self::CompareUnsupportedHeading,
+            Self::CompareEntry,
+            Self::CompareUnsupported,
+            Self::MergeHeading,
+            Self::MergeOutcome,
+            Self::BundleHeading,
+            Self::BundleVerified,
+            Self::BundlePreview,
+            Self::BundleSealers,
+            Self::BundleSealer,
+            Self::TrustHeading,
+            Self::TrustKey,
+            Self::TrustYours,
+            Self::VerifyHeading,
+            Self::VerifyCondition,
+            Self::VerifyStage,
+            Self::VerifyRerunning,
+            Self::VerifyNoConditions,
+            Self::BundleConnectivity,
+            Self::BundleConflict,
+            Self::WarningRow,
+            Self::ScreenUnreported,
+            Self::ScreenFailed,
+            Self::ScreenEmpty,
         ]
     }
 }
@@ -281,6 +495,44 @@ pub enum Label {
     HeadsMain,
     /// Which preset is drawing.
     Drawing,
+
+    // ----- the nine reading screens (§4) -----
+    /// The ref a screen is about.
+    Reff,
+    /// The thresholds prikk reports for sealing.
+    Thresholds,
+    /// prikk's own note at the foot of a screen.
+    Foot,
+    /// The one line above a list that changes what the list means.
+    Head,
+    /// What a patch did, operation by operation.
+    Operations,
+    /// prikk's own fields, for the raw view.
+    Raw,
+    /// The baseline two branches share.
+    Baseline,
+    /// prikk's own lines, verbatim.
+    Lines,
+    /// What prikk reported about the sealing keys.
+    Sealers,
+    /// A security warning.
+    SecurityWarning,
+    /// prikk's conditions.
+    Conditions,
+    /// prikk's stages.
+    Stages,
+    /// The sessions prikk counted.
+    Sessions,
+    /// What this screen cannot say.
+    Unreported,
+    /// The side of a comparison the reader marked.
+    Marked,
+    /// The side of a comparison the reader selected.
+    Selected,
+    /// The ref a bundle carries.
+    BundleRef,
+    /// The ref in this repository the bundle would change.
+    LocalRef,
 }
 
 impl Label {
@@ -297,6 +549,24 @@ impl Label {
             Self::Branch => "branch",
             Self::HeadsMain => "heads/main",
             Self::Drawing => "drawing",
+            Self::Reff => "ref",
+            Self::Thresholds => "thresholds",
+            Self::Foot => "note",
+            Self::Head => "note",
+            Self::Operations => "operations",
+            Self::Raw => "prikk's own fields",
+            Self::Baseline => "baseline",
+            Self::Lines => "prikk's own lines",
+            Self::Sealers => "sealed by",
+            Self::SecurityWarning => "security warning",
+            Self::Conditions => "conditions",
+            Self::Stages => "stages",
+            Self::Sessions => "sessions",
+            Self::Unreported => "not reported",
+            Self::Marked => "marked",
+            Self::Selected => "selected",
+            Self::BundleRef => "the bundle's ref",
+            Self::LocalRef => "this repository's ref",
         }
     }
 }

@@ -10,6 +10,20 @@ All notable changes to stikk are recorded here. Dates are ISO-8601.
 ### Added
 
 - **stikk now validates prikk 0.59.** The whole real-binary suite runs against it.
+- **`stikk_core::text` is the two rules for text stikk did not write.** `inert` (prose) and
+  `identifier` (a path, a ref, an id) were `stikk-tui`'s, and the desktop app had written the same
+  two over the same escape table; one module is one answer. `stikk-tui` re-exports them, so its own
+  API is unchanged and no caller moves. `compose`, which renders a sentence core returns as pieces,
+  moved with them.
+- **A `zoom` setting, which both front ends know.** `zoom = 100 | 115 | 130 | 150` in the
+  configuration file: the desktop app's text size, remembered between launches. **The terminal reads
+  it and ignores it** — it has no zoom — which is the point of its being a key both know: neither
+  front end warns about the other's setting.
+- **stikk can write one setting back into the configuration file**, for the first time
+  (`stikk_state::config::remember`). It changes **one line** and keeps every other byte of a
+  user-authored file: comments, blank lines, spacing, order, and a key a newer stikk will know. The
+  write is atomic, the file is re-read immediately before it, and the set of keys it can touch is
+  closed (`theme` and `zoom`).
 - **At prikk 0.59 and above, switching to a branch whose queued work the switch would overwrite is
   refused with prikk's own words — and stikk offers to seal that work first.** prikk 0.59 refuses
   that switch itself, before anything is written, and names the seal that keeps the files; stikk
@@ -19,6 +33,15 @@ All notable changes to stikk are recorded here. Dates are ISO-8601.
   worktree).
 - **The same for merging and importing** into the branch the repository is on: prikk's refusal
   names the branch whose queue holds the work, and the offered seal is for that branch.
+
+### Breaking
+
+- **`stikk_state::Config` has a new public field, `zoom`.** Code that builds one with a struct
+  literal naming every field will not compile; `..Config::default()` is unaffected.
+- **`stikk_core::Key` has a new variant, `Zoom(ZoomKey)`** — the desktop app's three zoom keys. An
+  exhaustive `match` over `Key` will not compile. The three catalog entries behind it are
+  `stikk_core::actions::desktops_own()`, which is **not** in `actions::all()`, so nothing a terminal
+  lists changes.
 
 ### Changed
 

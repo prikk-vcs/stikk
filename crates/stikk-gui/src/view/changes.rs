@@ -1,0 +1,136 @@
+//! **The Changes screen** (design VW-04, FR-020; RFC 027), drawn to RFC 069's rules.
+//!
+//! What the worktree holds against the ref's replay baseline: the headline, the counts, prikk's
+//! queued-elsewhere warning where there is one, and then every changed path with the note prikk
+//! gave it.
+//!
+//! **Every fact is the view's** (rule 11). The headline is `RefHistory::changes_headline`'s where
+//! the ref has no published history and stikk's own count where it has; the counts are the view's
+//! numbers; every path and every note is prikk's.
+
+use iced::Element;
+use stikk_core::{ChangeEntry, ChangeKind, ChangesView, QueuedElsewhere, RefHistory};
+use stikk_gui_design as design;
+use stikk_gui_design::Tokens;
+
+use super::facts::{counts, fact, facts, heading, inside, lines, named, pieces, said};
+use crate::words::{Label, Say};
+use crate::{Message, Stikk};
+
+/// The screen.
+pub fn view<'a>(
+    view: &'a ChangesView,
+    hide_untracked: bool,
+    history: &'a RefHistory,
+    _stikk: &'a Stikk,
+    tokens: &Tokens,
+    draws: crate::shell::Draws,
+) -> Element<'a, Message> {
+    let mut rows = facts(tokens);
+
+    // **The headline is the view's** (RFC 032 A2): a ref with no published history has no baseline
+    // to be clean against, and core says so in its own words, with the ref name inside them.
+    rows = rows.push(
+        match history.changes_headline(&inside(&view.reff), view.clean) {
+            Some(headline) => design::heading(tokens, headline).into(),
+            None if view.clean => heading(tokens, Say::ChangesClean, &[]),
+            // **The count is the list's length, which is the view's own list** — not the sum of the
+            // kinds stikk names, so the number always matches the rows below it (RFC 027 §5).
+            None => heading(
+                tokens,
+                Say::ChangesCount,
+                &[("count", &view.entries.len().to_string())],
+            ),
+        },
+    );
+    rows = rows.push(fact(tokens, Label::Reff, named(tokens, &view.reff)));
+
+    rows = rows.push(counts(
+        tokens,
+        &[
+            (Say::ChangesTracked, view.tracked),
+            (Say::ChangesUnchanged, view.unchanged),
+            (Say::ChangesModified, view.modified),
+            (Say::ChangesMissing, view.missing),
+        ],
+    ));
+    // **The second row's last two counts are conditional facts, not zeros** (`C-T2c′`): below
+    // prikk 0.39 there is no verdict on what a commit would refuse, and `None` is not `Some(0)`.
+    let mut second = vec![
+        (Say::ChangesUntracked, view.untracked),
+        (Say::ChangesUnsupported, view.unsupported),
+    ];
+    if let Some(refused) = view.refused {
+        second.push((Say::ChangesRefused, refused));
+    }
+    if !view.declarations.is_empty() || view.renames > 0 {
+        second.push((Say::ChangesRenames, view.renames));
+    }
+    rows = rows.push(counts(tokens, &second));
+    if view.refused.is_none() && !view.clean {
+        rows = rows.push(design::meta(
+            tokens,
+            Say::ChangesRefusedUnreported.template(),
+        ));
+    }
+    rows = rows.push(design::line(tokens));
+
+    // **prikk's queued-elsewhere warning** (RFC 009 F4): core's four clauses, each a row of pieces,
+    // so the two ref names take the identifier rule and stikk's words around them do not.
+    if let Some(elsewhere) = &view.queued_elsewhere {
+        let mut clauses = lines(tokens);
+        match elsewhere {
+            // Below prikk 0.39 it is prikk's own sentence, verbatim (`ER-02`).
+            QueuedElsewhere::Note(note) => clauses = clauses.push(said(tokens, note)),
+            QueuedElsewhere::Ref(queued) => {
+                for clause in stikk_core::queued_elsewhere_clauses(queued, &view.reff) {
+                    clauses = clauses.push(pieces(tokens, &clause));
+                }
+            }
+        }
+        rows = rows.push(fact(tokens, Label::Warning, clauses.into()));
+        rows = rows.push(design::line(tokens));
+    }
+
+    // Every entry prikk listed, in prikk's order. **The untracked filter is the program's**
+    // (`UD-08`): it is told which rows to leave out, and computes nothing about them.
+    let listed: Vec<&ChangeEntry> = view
+        .entries
+        .iter()
+        .filter(|entry| !(hide_untracked && entry.kind == ChangeKind::Untracked))
+        .collect();
+    if listed.is_empty() {
+        rows = rows.push(design::body(tokens, Say::ScreenEmpty.template()));
+        return rows.into();
+    }
+    for entry in listed {
+        let mut lines = lines(tokens);
+        lines = lines.push(design::body(
+            tokens,
+            Say::ChangesEntry.fill(&[
+                ("kind", kind_word(&entry.kind)),
+                ("path", &inside(&entry.path)),
+            ]),
+        ));
+        // prikk's own note for the row, where prikk gave one. **`Draws::facts` off is rule 11's
+        // failing run** (§4): a fact the view supplies and nothing else carries.
+        if draws.facts && !entry.note.is_empty() {
+            lines = lines.push(design::meta(tokens, stikk_core::text::inert(&entry.note)));
+        }
+        rows = rows.push(lines);
+    }
+    rows.into()
+}
+
+/// **prikk's own kind word, verbatim** — and stikk's for the four it models, which are the words
+/// the terminal writes.
+fn kind_word(kind: &ChangeKind) -> &str {
+    match kind {
+        ChangeKind::Modified => "modified",
+        ChangeKind::Missing => "missing",
+        ChangeKind::Untracked => "untracked",
+        ChangeKind::Unsupported => "unsupported",
+        // A kind this release does not model: prikk's word, as prikk printed it (RFC 027 F0).
+        ChangeKind::Other(word) => word,
+    }
+}

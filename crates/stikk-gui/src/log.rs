@@ -6,6 +6,12 @@
 //! headless tests read, so a step there checks what a step here checks.
 //!
 //! **Unset, it writes nothing**, opens no file and formats no line.
+//!
+//! **`STIKK_GUI_LOG_BEATS=1` records every message, state change or not** — the instrument
+//! RFC 070 Handoff B §1.3's idle count needs. Without it a message that changed nothing writes no
+//! line, which is what lets a session's `quiet` step assert *"nothing was recorded"*; with it, a
+//! thirty-second idle window writes one line per wake-up and the count is the measurement. One
+//! session sets it, and no other run does.
 
 use std::io::Write as _;
 
@@ -19,6 +25,7 @@ use crate::reading::{Report, Viewport};
 pub struct Log {
     file: Option<std::fs::File>,
     last: String,
+    beats: bool,
 }
 
 impl Log {
@@ -32,6 +39,7 @@ impl Log {
             file: std::env::var_os("STIKK_GUI_LOG")
                 .and_then(|path| std::fs::File::create(path).ok()),
             last: String::new(),
+            beats: std::env::var_os("STIKK_GUI_LOG_BEATS").is_some(),
         }
     }
 
@@ -46,9 +54,12 @@ impl Log {
     /// `label` names what arrived. When it is empty the line is written only if the state changed,
     /// which is how an answer the worker brought — a screen that finished loading — is recorded
     /// too, rather than only the keys.
+    ///
+    /// **Unless `STIKK_GUI_LOG_BEATS` is set**, in which case every message writes a line and the
+    /// count of them is §1.3's idle measurement.
     pub fn record(&mut self, label: &str, app: &App, viewport: &Viewport, report: &Report) {
         let line = state_line(app, viewport, report);
-        if label.is_empty() && line == self.last {
+        if label.is_empty() && line == self.last && !self.beats {
             self.last = line;
             return;
         }
@@ -141,6 +152,11 @@ pub fn label(message: &Message, preset: stikk_gui_design::Preset) -> String {
         Message::SystemTheme(mode) => {
             format!("system theme: {mode:?} -> drawing {}", preset.name())
         }
-        Message::Tick | Message::Ignored => String::new(),
+        // **Nameless on purpose**: a beat, an answer and the opening script's own step are not
+        // things a reader does, so they leave a line only when they changed the state (see
+        // `Log::record`) -- which is how a screen the worker finished loading is still recorded.
+        Message::Tick | Message::Answered | Message::OpeningStep | Message::Ignored => {
+            String::new()
+        }
     }
 }

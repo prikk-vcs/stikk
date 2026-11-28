@@ -30,6 +30,7 @@ pub mod harness;
 #[cfg(test)]
 mod rules;
 
+pub mod answers;
 pub mod card;
 pub mod keys;
 pub mod log;
@@ -51,6 +52,8 @@ use stikk_app::{App, Direction, Effect, Intent, Reading, Request, Response, Sess
 use stikk_core::Key as CatalogKey;
 use stikk_core::text::identifier;
 use stikk_gui_design::{Overrides, Preset};
+
+use crate::answers::{Answers, bridge};
 
 /// The widget id of the card's own frame, so a measurement can tell the card from the page the
 /// scrim covers behind it.
@@ -118,9 +121,18 @@ impl Settings {
 pub enum Message {
     /// A key press, from iced's own event loop.
     Key(keyboard::Key, Modifiers, bool),
-    /// The program's clock, for its silent change check (RFC 031 §5), and the beat on which the
-    /// worker's answers are taken up.
+    /// The program's clock, for its silent change check (RFC 031 §5) — **and nothing else**
+    /// (RFC 070 Handoff B §1.3). The worker's answers arrive on [`Message::Answered`].
     Tick,
+    /// **The worker has answered**, and the bridging thread has put the answer in the inbox.
+    ///
+    /// The answer itself does not travel in the message: `stikk_app::ResponseKind` is not `Clone`
+    /// and `Message` must be, so the bridge leaves it in [`Answers`] and this says *go and look*.
+    /// One message per answer either way, which is the whole point of §1.3.
+    Answered,
+    /// The next step of a test launch's opening script. A shipped launch has no script and this
+    /// never arrives.
+    OpeningStep,
     /// A card's or a screen's viewport moved, for the surface it was drawn for.
     Scrolled(Surface, scrollable::Viewport),
     /// A surface's first line was laid out: it is on screen.
@@ -144,7 +156,7 @@ pub enum Message {
 /// **The desktop app's own state**: the program, the worker, and what the drawing has learned.
 pub struct Stikk {
     app: App,
-    responses: mpsc::Receiver<Response>,
+    answers: Answers,
     worker_alive: bool,
     choice: theme::Choice,
     overrides: Overrides,
@@ -181,7 +193,7 @@ impl Stikk {
         let app = App::open(settings.repo, settings.session, req_tx);
         let stikk = Self {
             app,
-            responses: res_rx,
+            answers: Answers::waiting_on(res_rx),
             worker_alive: true,
             choice: theme::Choice::from_config(settings.theme),
             overrides: settings.overrides,
@@ -277,16 +289,23 @@ impl Stikk {
     fn apply(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Key(key, modifiers, _repeat) => self.key(&key, modifiers),
+            // **The program's own clock, and nothing else** (§1.3): five seconds, for
+            // `App::tick`'s silent change check (RFC 031 §5).
             Message::Tick => {
                 self.app.tick(Instant::now());
-                self.drain();
-                // One step per beat, so each is applied to a program that has reacted to the one
-                // before it.
-                match self.opening.pop_front() {
-                    Some(key) => Task::done(Message::Press(key)),
-                    None => Task::none(),
-                }
+                Task::none()
             }
+            // **An answer, taken up when it arrives** (§1.3).
+            Message::Answered => {
+                self.drain();
+                Task::none()
+            }
+            // One step per beat, so each is applied to a program that has reacted to the one
+            // before it — and to whatever the worker answered in between.
+            Message::OpeningStep => match self.opening.pop_front() {
+                Some(key) => Task::done(Message::Press(key)),
+                None => Task::none(),
+            },
             Message::Scrolled(surface, viewport) => {
                 let above = viewport.absolute_offset().y > 0.5;
                 self.measure(surface, None, Some(above));
@@ -412,32 +431,46 @@ impl Stikk {
         }
     }
 
-    /// Take up whatever the worker has answered.
+    /// **Take up whatever the worker has answered**, from the inbox the bridging thread fills.
+    ///
+    /// Called when [`Message::Answered`] says there is something there, and not on a beat. The
+    /// lock is taken once per answer and released before the program is given it, because
+    /// `App::apply` can send the next request and must never run under this crate's lock.
     fn drain(&mut self) {
         if !self.worker_alive {
             return;
         }
         loop {
-            match self.responses.try_recv() {
-                Ok(response) => self.app.apply(response),
-                Err(mpsc::TryRecvError::Empty) => break,
-                Err(mpsc::TryRecvError::Disconnected) => {
-                    self.app.worker_stopped();
-                    self.worker_alive = false;
-                    break;
-                }
+            let next = self.answers.next_answer();
+            match next {
+                Some(response) => self.app.apply(response),
+                None => break,
             }
+        }
+        if self.answers.worker_has_stopped() {
+            self.app.worker_stopped();
+            self.worker_alive = false;
         }
     }
 
     /// The events the app listens to.
     ///
-    /// **The clock is the prototype's** (RFC 065 M9), and so is its reason: `stikk_app::run` answers
-    /// on a `std::sync::mpsc` channel, which is not a stream, so the answers are taken up on a beat
-    /// rather than woken by the channel. 50 ms is what RFC 065 measured as a window that feels
-    /// immediate; it is also the beat `App::tick` needs for its own 5-second change check.
+    /// **Woken, not beaten** (RFC 070 Handoff B §1.3). RFC 065's prototype took the worker's
+    /// answers up on a 50 ms beat, because `stikk_app::run` answers on a `std::sync::mpsc`
+    /// channel, which is not a stream. The beat is gone: one bridging thread blocks on that
+    /// channel and sends [`Message::Answered`] when an answer arrives, so an idle window wakes six
+    /// times in thirty seconds instead of six hundred — and an answer is taken up the moment it
+    /// lands rather than up to 50 ms later.
+    ///
+    /// **The five-second timer stays**, because `App::tick`'s silent change check is a clock and
+    /// not an event (RFC 031 §5).
+    ///
+    /// **The 50 ms beat survives in one place only:** while a test launch's opening script still
+    /// has steps. A shipped launch has no script, so it never has that subscription; a measured run
+    /// keeps the timing its evidence was taken at, and the program still reacts to one step — and
+    /// to whatever the worker answered — before the next arrives.
     pub fn subscription(&self) -> Subscription<Message> {
-        Subscription::batch([
+        let mut events = vec![
             keyboard::listen().map(|event| match event {
                 keyboard::Event::KeyPressed {
                     key,
@@ -447,13 +480,18 @@ impl Stikk {
                 } => Message::Key(key, modifiers, repeat),
                 _ => Message::Ignored,
             }),
-            iced::time::every(Duration::from_millis(50)).map(|_| Message::Tick),
+            Subscription::run_with(self.answers.clone(), bridge),
+            iced::time::every(Duration::from_secs(5)).map(|_| Message::Tick),
             // Every resize, so no record can quote a size the window no longer had — and so rule
             // 8's confirmation is withdrawn the moment the window changes under it.
             iced::window::resize_events().map(|(_, size)| Message::WindowSize(size)),
             // **While the app is open, too** (rule 3, amended 2026-11-28).
             iced::system::theme_changes().map(Message::SystemTheme),
-        ])
+        ];
+        if !self.opening.is_empty() {
+            events.push(iced::time::every(Duration::from_millis(50)).map(|_| Message::OpeningStep));
+        }
+        Subscription::batch(events)
     }
 
     /// The whole window.
@@ -493,7 +531,7 @@ impl Stikk {
     pub fn for_test(app: App, settings: &Settings) -> Self {
         Self {
             app,
-            responses: mpsc::channel().1,
+            answers: Answers::for_test(),
             worker_alive: false,
             choice: theme::Choice::from_config(settings.theme),
             overrides: settings.overrides,
@@ -505,6 +543,26 @@ impl Stikk {
             focus_before_card: Vec::new(),
             opening: settings.opening.iter().copied().collect(),
         }
+    }
+
+    /// **The app with a worker channel the test owns** (§1.3's bridge test).
+    ///
+    /// The one difference from [`Stikk::for_test`] is that the worker is held to be alive, so
+    /// [`Message::Answered`] is acted on rather than ignored.
+    #[cfg(test)]
+    #[must_use]
+    pub fn for_test_with_answers(app: App, settings: &Settings, answers: Answers) -> Self {
+        Self {
+            worker_alive: true,
+            answers,
+            ..Self::for_test(app, settings)
+        }
+    }
+
+    /// The program itself, for a test that drives it rather than the drawing.
+    #[cfg(test)]
+    pub fn app_mut_for_test(&mut self) -> &mut App {
+        &mut self.app
     }
 
     /// **A reading offered to the program with no condition at all** — the shape a front end that

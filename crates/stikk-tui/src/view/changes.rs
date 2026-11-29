@@ -258,16 +258,22 @@ pub fn render(
     // the warning is in.
     if hide_untracked && untracked_hidden > 0 {
         lines.push(Line::from(""));
-        let text = match &view.queued_elsewhere {
-            Some(QueuedElsewhere::Note(_)) => format!(
-                "{untracked_hidden} untracked hidden (display only) — see prikk's warning above \
-                 before assuming these are safe to lose",
-            ),
-            Some(QueuedElsewhere::Ref(_)) => format!(
-                "{untracked_hidden} untracked hidden (display only) — see the queued-work warning \
-                 above before assuming these are safe to lose",
-            ),
-            None => format!(
+        // **The claim is core's** (Handoff C §3, A2); these are the terminal's words for it, and
+        // the count of hidden rows is this view's. No `_` arm.
+        let text = match view.hidden_untracked_claim() {
+            stikk_core::HiddenUntracked::ReadTheWarning(stikk_core::WarningVoice::Prikks) => {
+                format!(
+                    "{untracked_hidden} untracked hidden (display only) — see prikk's warning \
+                     above before assuming these are safe to lose",
+                )
+            }
+            stikk_core::HiddenUntracked::ReadTheWarning(stikk_core::WarningVoice::Stikks) => {
+                format!(
+                    "{untracked_hidden} untracked hidden (display only) — see the queued-work \
+                     warning above before assuming these are safe to lose",
+                )
+            }
+            stikk_core::HiddenUntracked::ACommitCapturesThem => format!(
                 "{untracked_hidden} untracked hidden (display only) — a commit still captures them",
             ),
         };

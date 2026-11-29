@@ -1101,3 +1101,72 @@ fn a_zero_count_and_no_count_are_different_claims() {
         "the same report makes two different claims on two prikk versions"
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// Whose warning is above, and what the filter may claim (Handoff C §3, A2 and B7)
+// ---------------------------------------------------------------------------------------------
+
+/// **prikk's sentence and stikk's clauses are two voices**, and which one is above is the same
+/// question on both lines that read it.
+#[test]
+fn a_queued_elsewhere_report_has_a_voice() {
+    assert_eq!(
+        warning_voice(&QueuedElsewhere::Note("warning: …".to_string())),
+        WarningVoice::Prikks
+    );
+    assert_eq!(
+        warning_voice(&QueuedElsewhere::Ref("heads/other".to_string())),
+        WarningVoice::Stikks
+    );
+}
+
+/// **With no warning above, the plain claim holds.**
+#[test]
+fn the_filter_claims_a_commit_captures_them_where_nothing_warns() {
+    let view = from_status(report(Vec::new(), Vec::new()));
+    assert!(view.queued_elsewhere.is_none());
+    assert_eq!(
+        view.hidden_untracked_claim(),
+        HiddenUntracked::ACommitCapturesThem
+    );
+}
+
+/// **With a warning above, the claim is replaced — and it names which warning.**
+///
+/// A reader told to read *the* warning, on a screen that can carry either voice, has to work out
+/// which; that is the part the window used to leave out.
+#[test]
+fn the_filter_points_at_the_warning_it_means() {
+    for (elsewhere, voice) in [
+        (
+            QueuedElsewhere::Note("warning: …".to_string()),
+            WarningVoice::Prikks,
+        ),
+        (
+            QueuedElsewhere::Ref("heads/other".to_string()),
+            WarningVoice::Stikks,
+        ),
+    ] {
+        let mut view = from_status(report(Vec::new(), Vec::new()));
+        view.queued_elsewhere = Some(elsewhere.clone());
+        assert_eq!(
+            view.hidden_untracked_claim(),
+            HiddenUntracked::ReadTheWarning(voice),
+            "{elsewhere:?} points at its own warning"
+        );
+    }
+}
+
+/// **The three claims are three**, which is what a front end with two wordings could not say.
+#[test]
+fn the_filter_makes_three_claims_not_two() {
+    let mut view = from_status(report(Vec::new(), Vec::new()));
+    let plain = view.hidden_untracked_claim();
+    view.queued_elsewhere = Some(QueuedElsewhere::Note("warning: …".to_string()));
+    let prikks = view.hidden_untracked_claim();
+    view.queued_elsewhere = Some(QueuedElsewhere::Ref("heads/other".to_string()));
+    let stikks = view.hidden_untracked_claim();
+    assert_ne!(plain, prikks);
+    assert_ne!(prikks, stikks);
+    assert_ne!(plain, stikks);
+}

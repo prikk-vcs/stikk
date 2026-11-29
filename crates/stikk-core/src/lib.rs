@@ -61,9 +61,10 @@ pub use bundle::{
 pub use change_token::{change_token, staleness_notice};
 pub use changes::{
     Authoring, ChangeEntry, ChangeKind, ChangesRead, ChangesView, DeclarationResolution,
-    DeclarationState, DeclaredRename, QueuedElsewhere, RENAME_CONTENT_NOTE, RENAMES_ALSO_COUNTED,
-    RENAMES_FROM_MINOR, RefHistory, RenameDeclaration, RenameHalf, RenamesClaim, UnpublishedQueue,
-    changes_view, queued_elsewhere_clauses,
+    DeclarationState, DeclaredRename, HiddenUntracked, QueuedElsewhere, RENAME_CONTENT_NOTE,
+    RENAMES_ALSO_COUNTED, RENAMES_FROM_MINOR, RefHistory, RenameDeclaration, RenameHalf,
+    RenamesClaim, UnpublishedQueue, WarningVoice, changes_view, queued_elsewhere_clauses,
+    warning_voice,
 };
 pub use commit::{
     COMMIT_OPERATION, CommitPreview, CommitPreviewOutcome, CommitToken, RefusedDeclaration,

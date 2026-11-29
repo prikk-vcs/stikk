@@ -275,7 +275,52 @@ pub const RENAME_CONTENT_NOTE: &str = "a declared rename is authored as a rename
 pub const RENAMES_ALSO_COUNTED: &str =
     "each rename is also counted above as one missing and one untracked path";
 
-/// **The first prikk minor that can declare a rename** (RFC 032): below it `declarations` is empty
+/// **Whose warning is above the entries** (Handoff C §3, A2 and B7).
+///
+/// The same distinction decided in two places on Changes: which warning the untracked filter's
+/// line points a reader at, and whose words the warning itself is. Both front ends read
+/// [`QueuedElsewhere`]'s two variants for it, and each read them differently — the terminal named
+/// which warning in both lines, and the window named neither.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WarningVoice {
+    /// **prikk's own sentence, verbatim** (`ER-02`, below prikk 0.39): stikk did not write it and
+    /// does not paraphrase it.
+    Prikks,
+    /// **stikk's own clauses**, written from the ref prikk reported as holding the queued work
+    /// ([`queued_elsewhere_clauses`], prikk ≥ 0.39).
+    Stikks,
+}
+
+/// Whose warning a queued-elsewhere report becomes (Handoff C §3, A2 and B7).
+#[must_use]
+pub fn warning_voice(elsewhere: &QueuedElsewhere) -> WarningVoice {
+    match elsewhere {
+        QueuedElsewhere::Note(_) => WarningVoice::Prikks,
+        QueuedElsewhere::Ref(_) => WarningVoice::Stikks,
+    }
+}
+
+/// **What the untracked filter says about the rows it hid** (Handoff C §3, A2).
+///
+/// The filter is display-only (`UD-08`), so a screen that hid rows says so — and **its usual
+/// claim can be the opposite of true**. While prikk reports work queued for another ref, hidden
+/// untracked files may be work already committed there, so *"a commit still captures them"* would
+/// contradict prikk's own warning and prikk's fact is the true one (RFC 009 decision 3).
+///
+/// **Which warning it points at is part of the claim**, not a wording: a reader told to read *the*
+/// warning above, on a screen that can carry either prikk's sentence or stikk's, has to work out
+/// which. The terminal said which; the window did not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HiddenUntracked {
+    /// No queued-elsewhere warning is present, so the plain claim holds: a commit captures the
+    /// hidden files whether they are listed or not.
+    ACommitCapturesThem,
+    /// **A warning is above, and it is the true account** — read it before assuming the hidden
+    /// files are safe to lose. Carries whose warning it is.
+    ReadTheWarning(WarningVoice),
+}
+
+/// **The first prikk minor that can declare a rename**/// **The first prikk minor that can declare a rename** (RFC 032): below it `declarations` is empty
 /// as a version fact, and no count of renames is a fact at all.
 pub const RENAMES_FROM_MINOR: u32 = 38;
 
@@ -445,6 +490,18 @@ pub struct ChangesView {
 }
 
 impl ChangesView {
+    /// **What the untracked filter's line claims about the rows it hid** (Handoff C §3, A2).
+    ///
+    /// The count of hidden rows is the front end's: the program decides which rows the filter
+    /// leaves out (`UD-08`), and this says what may be claimed about them once it has.
+    #[must_use]
+    pub fn hidden_untracked_claim(&self) -> HiddenUntracked {
+        match &self.queued_elsewhere {
+            None => HiddenUntracked::ACommitCapturesThem,
+            Some(elsewhere) => HiddenUntracked::ReadTheWarning(warning_voice(elsewhere)),
+        }
+    }
+
     /// **Whether the renames count is a fact here** (Handoff C §3, A6).
     ///
     /// `prikk_minor` is the version fact both front ends already hold — the terminal's shell read

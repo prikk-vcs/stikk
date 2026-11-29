@@ -1032,8 +1032,31 @@ pub fn on_changes() -> App {
     app
 }
 
+/// **Changes with the same worst case and prikk's own queued-elsewhere note** (Handoff C §3, A2):
+/// below prikk 0.39 the warning is prikk's sentence, verbatim, and the filter's line points at
+/// prikk's warning rather than at stikk's.
+#[must_use]
+pub fn on_changes_with_prikks_note() -> App {
+    let (mut app, rx) = loaded();
+    app.open_changes();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Changes(Ok(stikk_core::ChangesRead {
+            view: stikk_core::ChangesView {
+                queued_elsewhere: Some(stikk_prikk::QueuedElsewhere::Note(
+                    "warning: the active WAL holds patches queued for another ref".to_string(),
+                )),
+                ..changes_view()
+            },
+            history: stikk_core::RefHistory::Published,
+        })),
+    );
+    app
+}
+
 /// **Changes with the same worst case and no queued-elsewhere warning**, which is what decides
-/// which of the two sentences the untracked filter says (RFC 009 decision 3).
+/// which of the three sentences the untracked filter says (RFC 009 decision 3).
 #[must_use]
 pub fn on_changes_without_the_warning() -> App {
     let (mut app, rx) = loaded();

@@ -132,3 +132,19 @@ fn the_row_labels_are_the_terminals() {
         ]
     );
 }
+
+/// **Changes' warning band is labelled by whose words it is** (Handoff C §3, B7), in the
+/// terminal's own words for each.
+#[test]
+fn the_warning_bands_label_says_whose_words_it_is() {
+    assert_eq!(Label::PrikkReported.word(), "prikk reported");
+    assert_eq!(
+        Label::StikksWarning.word(),
+        "stikk's warning, from prikk's queued-work report"
+    );
+    assert_ne!(
+        Label::PrikkReported.word(),
+        Label::StikksWarning.word(),
+        "the two voices are never the same label, which is what `ER-02` is about"
+    );
+}

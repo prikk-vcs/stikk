@@ -158,9 +158,12 @@ pub enum Say {
     /// Changes: how many untracked rows the display filter is hiding, and that a commit still
     /// captures them (`UD-08`).
     ChangesHidden,
-    /// Changes: the same, where prikk's own warning says those files may be work already
+    /// Changes: the same, where **prikk's own warning** says those files may be work already
     /// committed elsewhere — the claim above would be the opposite of true (RFC 009 decision 3).
-    ChangesHiddenAfterAWarning,
+    ChangesHiddenAfterPrikksWarning,
+    /// Changes: the same, where the warning above is **stikk's** queued-work one, written from
+    /// the ref prikk reported (`stikk_core::WarningVoice::Stikks`).
+    ChangesHiddenAfterTheQueuedWorkWarning,
     /// Queue: one queued patch's id.
     QueuePatch,
     /// Block detail: the block's own heading.
@@ -376,9 +379,16 @@ impl Say {
             Self::ChangesHidden => {
                 "{count} untracked hidden (display only) — a commit still captures them"
             }
-            Self::ChangesHiddenAfterAWarning => {
-                "{count} untracked hidden (display only) — read the warning above before assuming \
-                 these are safe to lose"
+            // **Which warning, not *the* warning** (Handoff C §3, A2): this screen can carry
+            // prikk's own sentence or stikk's clauses, and a reader told to read "the warning"
+            // has to work out which. The terminal said which; now so does this.
+            Self::ChangesHiddenAfterPrikksWarning => {
+                "{count} untracked hidden (display only) — see prikk's warning above before \
+                 assuming these are safe to lose"
+            }
+            Self::ChangesHiddenAfterTheQueuedWorkWarning => {
+                "{count} untracked hidden (display only) — see the queued-work warning above \
+                 before assuming these are safe to lose"
             }
             Self::QueuePatch => "{id}",
             Self::BlockHeading => "Block {id}",
@@ -546,7 +556,8 @@ impl Say {
             Self::ChangesRefusedUnreported,
             Self::ChangesEntry,
             Self::ChangesHidden,
-            Self::ChangesHiddenAfterAWarning,
+            Self::ChangesHiddenAfterPrikksWarning,
+            Self::ChangesHiddenAfterTheQueuedWorkWarning,
             Self::QueuePatch,
             Self::BlockHeading,
             Self::BlockFacts,
@@ -618,6 +629,12 @@ pub enum Label {
     Interrupted,
     /// A torn tail.
     Warning,
+    /// **prikk reported it** — the band holds prikk's own sentence, verbatim (`ER-02`,
+    /// `stikk_core::WarningVoice::Prikks`).
+    PrikkReported,
+    /// **stikk's warning, from prikk's queued-work report** — the band holds stikk's own clauses
+    /// (`stikk_core::WarningVoice::Stikks`).
+    StikksWarning,
     /// prikk's current branch.
     Branch,
     /// What `heads/main` points at.
@@ -685,6 +702,10 @@ impl Label {
             Self::Queued => "queued",
             Self::Interrupted => "interrupted",
             Self::Warning => "warning",
+            // **Whose words the band is, in its label** (Handoff C §3, B7): the terminal said so
+            // and this screen labelled both the same, on the one band that can be either.
+            Self::PrikkReported => "prikk reported",
+            Self::StikksWarning => "stikk's warning, from prikk's queued-work report",
             Self::Branch => "branch",
             Self::HeadsMain => "heads/main",
             Self::Drawing => "drawing",

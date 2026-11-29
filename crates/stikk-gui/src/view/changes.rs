@@ -9,7 +9,10 @@
 //! numbers; every path and every note is prikk's.
 
 use iced::Element;
-use stikk_core::{ChangeEntry, ChangeKind, ChangesView, QueuedElsewhere, RefHistory, RenamesClaim};
+use stikk_core::{
+    ChangeEntry, ChangeKind, ChangesView, HiddenUntracked, QueuedElsewhere, RefHistory,
+    RenamesClaim, WarningVoice,
+};
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
 
@@ -92,7 +95,15 @@ pub fn view<'a>(
                 }
             }
         }
-        rows = rows.push(fact(tokens, Label::Warning, clauses.into()));
+        // **Whose warning this is, in its label** (Handoff C §3, B7): the terminal says so, and
+        // this screen labelled prikk's own sentence and stikk's clauses the same word. `ER-02` is
+        // about exactly that distinction. The voice is core's, from the same decision the
+        // filter's line reads. No `_` arm.
+        let label = match stikk_core::warning_voice(elsewhere) {
+            WarningVoice::Prikks => Label::PrikkReported,
+            WarningVoice::Stikks => Label::StikksWarning,
+        };
+        rows = rows.push(fact(tokens, label, clauses.into()));
         rows = rows.push(design::line(tokens));
     }
 
@@ -170,10 +181,17 @@ pub fn view<'a>(
     // the files may be work already committed for another ref, and pointing at the warning is the
     // only honest thing to say.
     if hidden > 0 {
-        let say = if view.queued_elsewhere.is_some() {
-            Say::ChangesHiddenAfterAWarning
-        } else {
-            Say::ChangesHidden
+        // **The claim is core's, and it names which warning** (Handoff C §3, A2). This screen
+        // said "the warning above" for both, on a screen that can carry either prikk's own
+        // sentence or stikk's clauses. No `_` arm.
+        let say = match view.hidden_untracked_claim() {
+            HiddenUntracked::ACommitCapturesThem => Say::ChangesHidden,
+            HiddenUntracked::ReadTheWarning(WarningVoice::Prikks) => {
+                Say::ChangesHiddenAfterPrikksWarning
+            }
+            HiddenUntracked::ReadTheWarning(WarningVoice::Stikks) => {
+                Say::ChangesHiddenAfterTheQueuedWorkWarning
+            }
         };
         rows = rows.push(design::line(tokens));
         rows = rows.push(design::body(

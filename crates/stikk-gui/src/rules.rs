@@ -2307,9 +2307,14 @@ fn hiding_untracked_rows_says_so_and_says_the_right_thing() {
 
     for (what, fixture, say) in [
         (
-            "with prikk's queued-elsewhere warning",
+            "with stikk's queued-work warning, from the ref prikk reported",
             harness::on_changes as fn() -> App,
-            crate::words::Say::ChangesHiddenAfterAWarning,
+            crate::words::Say::ChangesHiddenAfterTheQueuedWorkWarning,
+        ),
+        (
+            "with prikk's own note, verbatim",
+            harness::on_changes_with_prikks_note,
+            crate::words::Say::ChangesHiddenAfterPrikksWarning,
         ),
         (
             "with no warning",
@@ -2806,5 +2811,85 @@ fn without_the_history_rows_two_facts_the_rule_11_guard_fails() {
     );
     println!(
         "rule 11's History failing run: both facts drawn with the switch on, neither with it off"
+    );
+}
+
+/// **A2 and B7, H: Changes names which warning is above, on both lines that mention one.**
+///
+/// One decision, read twice on one screen: the filter's line points at a warning, and the warning
+/// itself is labelled. The window used to say *"the warning above"* and *"warning"* whichever
+/// voice it was, on the one band that can be either prikk's sentence or stikk's clauses.
+#[test]
+fn the_window_names_which_warning_is_above() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    for (what, fixture, label, line) in [
+        (
+            "prikk's own note",
+            harness::on_changes_with_prikks_note as fn() -> App,
+            "prikk reported",
+            "see prikk's warning above",
+        ),
+        (
+            "stikk's clauses",
+            harness::on_changes,
+            "stikk's warning, from prikk's queued-work report",
+            "see the queued-work warning above",
+        ),
+    ] {
+        let mut screen = Screen::open(fixture(), &settings, size);
+        screen.window_says(size, 1.0);
+        // **The filter's line is drawn only once the filter has hidden something**, and `u` is
+        // the catalog's key for it (`UD-08`): the state is the program's, so the key is pressed
+        // rather than the state set.
+        screen.key(harness::character("u"));
+        let drawn: Vec<String> = screen
+            .survey()
+            .texts
+            .into_iter()
+            .map(|text| text.content)
+            .collect();
+        for expected in [label, line] {
+            assert!(
+                drawn.iter().any(|text| text.contains(expected)),
+                "{what}: {expected:?} is drawn; the screen drew:\n{drawn:#?}"
+            );
+        }
+    }
+    println!("A2 and B7: both lines name which warning is above, in both voices");
+}
+
+/// **The run that fails A2 and B7: one wording for two voices.**
+///
+/// The shapes the window had — *is there a warning at all?* for the filter's line, and one label
+/// for the band — cannot tell prikk's own sentence from stikk's clauses, and both fixtures answer
+/// them identically while the claims differ.
+#[test]
+fn one_wording_for_two_voices_cannot_tell_them_apart() {
+    let mut claims = Vec::new();
+    let mut old_answers = Vec::new();
+    for fixture in [
+        harness::on_changes_with_prikks_note as fn() -> App,
+        harness::on_changes,
+    ] {
+        let app = fixture();
+        let stikk_app::Focus::Changes(view, ..) = app.focus() else {
+            panic!("the fixture is on Changes");
+        };
+        claims.push(view.hidden_untracked_claim());
+        // The old condition: a warning is present, or it is not.
+        old_answers.push(view.queued_elsewhere.is_some());
+    }
+    assert_eq!(
+        old_answers[0], old_answers[1],
+        "the old condition answers the same for both voices"
+    );
+    assert_ne!(
+        claims[0], claims[1],
+        "while the claims differ, which is the finding"
+    );
+    println!(
+        "A2 and B7's failing run: one condition, two voices, and the two claims it cannot tell \
+         apart"
     );
 }

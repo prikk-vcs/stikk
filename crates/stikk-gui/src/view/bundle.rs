@@ -9,7 +9,7 @@
 
 use iced::Element;
 use iced::widget::text::Wrapping;
-use stikk_core::{BundleOpened, BundleView, SealerTrust};
+use stikk_core::{BundleOpened, BundleView, ImportOffer, SealerTrust};
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
 
@@ -126,17 +126,32 @@ fn read_view<'a>(read: &'a BundleView, tokens: &Tokens) -> Element<'a, Message> 
         rows = rows.push(fact(tokens, Label::Effects, listed.into()));
     }
 
-    // **prikk says it would refuse this**, so its own sentences are shown and no import is
-    // offered (RFC 063 decision 6).
-    let refusals = read.preview.import_refusals.as_deref().unwrap_or_default();
-    if !refusals.is_empty() {
-        rows = rows.push(design::line(tokens));
-        rows = rows.push(design::body(tokens, Say::BundleWouldRefuse.template()));
-        let mut said_rows = lines(tokens);
-        for refusal in refusals {
-            said_rows = said_rows.push(said(tokens, &refusal.message));
+    // **Which of the three import claims this bundle makes is core's decision** (Handoff C §3,
+    // B3). This screen drew only the first of them, and said nothing in the other two cases —
+    // including the one where stikk cannot tell whether the bundle predates work already
+    // received, which is a safety claim. No `_` arm.
+    rows = rows.push(design::line(tokens));
+    match read.import_offer() {
+        ImportOffer::WouldRefuse => {
+            rows = rows.push(design::body(tokens, Say::BundleWouldRefuse.template()));
+            // prikk's own sentences, verbatim, under it (`ER-02`).
+            let refusals = read.preview.import_refusals.as_deref().unwrap_or_default();
+            let mut said_rows = lines(tokens);
+            for refusal in refusals {
+                said_rows = said_rows.push(said(tokens, &refusal.message));
+            }
+            rows = rows.push(fact(tokens, Label::WouldRefuse, said_rows.into()));
         }
-        rows = rows.push(fact(tokens, Label::WouldRefuse, said_rows.into()));
+        // **The ref is a name**, so it takes the identifier rule and rule 12's isolates.
+        ImportOffer::WouldLandAs(reff) => {
+            rows = rows.push(design::body(
+                tokens,
+                Say::BundleWouldLandAs.fill(&[("ref", &inside(&reff))]),
+            ));
+        }
+        ImportOffer::TipUnreadable => {
+            rows = rows.push(design::body(tokens, Say::BundleTipUnreadable.template()));
+        }
     }
     rows = rows.push(design::line(tokens));
 

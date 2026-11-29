@@ -1228,3 +1228,78 @@ fn below_0_56_a_refused_trust_list_is_still_unknown_for_every_id() {
         view.sealers
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// Which import claim a bundle makes (Handoff C §3, B3)
+// ---------------------------------------------------------------------------------------------
+
+/// The read view of a bundle whose preview carries `refusals` and whose verification is `verified`.
+fn read_with(
+    verified: Vec<String>,
+    refusals: Option<Vec<stikk_prikk::ImportRefusal>>,
+) -> BundleView {
+    let mut preview = preview(Connectivity::FastForward, None, None, edited_a());
+    preview.import_refusals = refusals;
+    BundleView {
+        path: "/tmp/v1.bundle".to_string(),
+        verified,
+        preview,
+        sentence: WOULD_BRING_FORWARD,
+        sealers: crate::trust::SealerTrustRead::Unavailable,
+        warning: None,
+    }
+}
+
+/// **prikk's refusal comes first**: where it would refuse, where the work would land is beside the
+/// point and no key is offered.
+#[test]
+fn a_refused_import_claims_the_refusal_whatever_the_tip_says() {
+    let refusals = Some(vec![stikk_prikk::ImportRefusal {
+        id: "received-ref-exists".to_string(),
+        message: "error: a received ref of that name is already here".to_string(),
+    }]);
+    // With a readable tip, which on its own would be `WouldLandAs`.
+    let read = read_with(verified_with_tip(&id("a")), refusals.clone());
+    assert!(read.received_branch().is_some(), "the tip reads");
+    assert_eq!(read.import_offer(), ImportOffer::WouldRefuse);
+    // And with none, which on its own would be `TipUnreadable`.
+    let read = read_with(vec!["bundle verifies: heads/main".to_string()], refusals);
+    assert_eq!(read.import_offer(), ImportOffer::WouldRefuse);
+}
+
+/// Nothing refused and a tip prikk printed: the claim names where the work would land.
+#[test]
+fn a_bundle_nothing_refuses_claims_where_it_would_land() {
+    let read = read_with(verified_with_tip(&id("a")), None);
+    assert_eq!(
+        read.import_offer(),
+        ImportOffer::WouldLandAs(format!("{RECEIVED_PREFIX}heads/main"))
+    );
+}
+
+/// **No `tip block:` line, no older-bundle guard** — and the claim says so rather than leaving a
+/// missing key to be read as a judgement.
+#[test]
+fn a_bundle_with_no_tip_line_claims_that_stikk_cannot_tell() {
+    let read = read_with(vec!["bundle verifies: heads/main".to_string()], None);
+    assert_eq!(read.import_offer(), ImportOffer::TipUnreadable);
+}
+
+/// **The three claims are distinct**, which is what a front end drawing only one of them lost.
+#[test]
+fn the_three_import_claims_are_three() {
+    let refusals = Some(vec![stikk_prikk::ImportRefusal {
+        id: "received-ref-exists".to_string(),
+        message: "error".to_string(),
+    }]);
+    let every = [
+        read_with(verified_with_tip(&id("a")), refusals).import_offer(),
+        read_with(verified_with_tip(&id("a")), None).import_offer(),
+        read_with(Vec::new(), None).import_offer(),
+    ];
+    for (at, one) in every.iter().enumerate() {
+        for other in &every[at + 1..] {
+            assert_ne!(one, other, "each claim is its own");
+        }
+    }
+}

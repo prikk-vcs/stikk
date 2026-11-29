@@ -172,6 +172,53 @@ impl BundleView {
         bundle_tip(&self.verified).ok()?;
         Some(format!("{RECEIVED_PREFIX}{}", self.preview.bundle_ref))
     }
+
+    /// **Which of the three import claims this bundle makes** (Handoff C §3, B3).
+    ///
+    /// prikk's refusal comes first: where it would refuse, where the work would land is beside
+    /// the point and no key is offered.
+    #[must_use]
+    pub fn import_offer(&self) -> ImportOffer {
+        if !self
+            .preview
+            .import_refusals
+            .as_deref()
+            .unwrap_or_default()
+            .is_empty()
+        {
+            return ImportOffer::WouldRefuse;
+        }
+        match self.received_branch() {
+            Some(reff) => ImportOffer::WouldLandAs(reff),
+            None => ImportOffer::TipUnreadable,
+        }
+    }
+}
+
+/// **Whether an import is offered for this bundle, and when it is not, why** (Handoff C §3, B3).
+///
+/// Chosen in three places before this: the terminal picked between all three sentences, and the
+/// window drew only the first — so in the other two cases the window said nothing at all,
+/// including the one where stikk **cannot tell whether this bundle is older than work already
+/// received**. That is a safety claim, and silence is the worst wording of it.
+///
+/// **The claim, not the offer.** Whether a front end can import at all is its own fact: the
+/// terminal has the key and names it, and the desktop app has no import card yet, so it words the
+/// same claim as the fact it is. What neither decides any more is *which* of the three holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImportOffer {
+    /// **prikk says it would refuse this import**, and its own sentences are listed below (RFC 063
+    /// decision 6). No key is offered: a key whose preview could only withhold is worse than no
+    /// key.
+    WouldRefuse,
+    /// An import would store this bundle's work under this ref — `remotes/<bundle_ref>`, measured
+    /// at prikk 0.53 — after a confirmation.
+    WouldLandAs(String),
+    /// **The tip line could not be read** from prikk's verification, so there is no older-bundle
+    /// guard and stikk cannot tell whether this bundle is older than work already received (RFC
+    /// 050 Handoff B §3b). Nothing is offered, and the reason is said rather than left to be
+    /// inferred from a missing key.
+    TipUnreadable,
 }
 
 /// stikk's sentence for prikk's connectivity and conflict.

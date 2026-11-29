@@ -1573,6 +1573,50 @@ pub fn on_bundle_refused() -> App {
     app
 }
 
+/// **A bundle nothing refuses, whose tip prikk printed** (Handoff C §3, B3): the one case where
+/// an import would be offered, so the claim is where the work would land.
+#[must_use]
+pub fn on_bundle_that_would_land() -> App {
+    bundle_with(|read| {
+        read.verified = vec![
+            "bundle verify: ok".to_string(),
+            format!("tip block: {}", "a3".repeat(32)),
+        ];
+        read.preview.import_refusals = None;
+    })
+}
+
+/// **A bundle nothing refuses, whose verification carries no `tip block:` line** (Handoff C §3,
+/// B3): without it there is no older-bundle guard, and stikk says so rather than offering an
+/// import it cannot guard.
+#[must_use]
+pub fn on_bundle_with_no_tip() -> App {
+    bundle_with(|read| {
+        read.verified = vec!["bundle verify: ok".to_string()];
+        read.preview.import_refusals = None;
+    })
+}
+
+/// The worst-case bundle with one thing about it changed.
+fn bundle_with(change: impl FnOnce(&mut stikk_core::BundleView)) -> App {
+    let stikk_core::BundleOpened::Read(mut read) = bundle_view() else {
+        panic!("the fixture is a bundle prikk read");
+    };
+    change(&mut read);
+    let (mut app, rx) = loaded();
+    app.begin_open_bundle();
+    for ch in "shared/feature.bundle".chars() {
+        app.input_char(ch);
+    }
+    app.select();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::OpenBundle(Ok(stikk_core::BundleOpened::Read(read))),
+    );
+    app
+}
+
 // ------------------------------------------------------------------------------------------------
 // Trust
 

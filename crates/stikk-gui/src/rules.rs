@@ -2555,3 +2555,92 @@ fn the_old_renames_guess_says_nothing_where_the_claim_says_zero() {
         stikk_core::RENAMES_FROM_MINOR
     );
 }
+
+/// **B3, H: the window words all three of the bundle's import claims.**
+///
+/// It drew only the first before, so in the other two cases it said nothing — including the one
+/// where stikk cannot tell whether the bundle is older than work already received.
+#[test]
+fn the_window_words_every_import_claim() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let cases: [(&str, fn() -> App, &str); 3] = [
+        (
+            "would refuse",
+            harness::on_bundle,
+            "stikk does not offer to import this: prikk says it would refuse it, below.",
+        ),
+        (
+            "would land as",
+            harness::on_bundle_that_would_land,
+            "An import would store this as",
+        ),
+        (
+            "no tip",
+            harness::on_bundle_with_no_tip,
+            "stikk could not read a tip block from prikk's verification above, so it cannot tell \
+             whether this bundle is older than work you have already received.",
+        ),
+    ];
+    for (name, fixture, expected) in cases {
+        let mut screen = Screen::open(fixture(), &settings, size);
+        screen.window_says(size, 1.0);
+        let drawn: Vec<String> = screen
+            .survey()
+            .texts
+            .into_iter()
+            .map(|text| text.content)
+            .collect();
+        assert!(
+            drawn.iter().any(|text| text.contains(expected)),
+            "the {name} claim is drawn; the screen drew:\n{drawn:#?}"
+        );
+    }
+    println!(
+        "B3: {} import claims, each worded by the window",
+        cases.len()
+    );
+}
+
+/// **The run that fails B3: the window's old condition, on the two fixtures it said nothing on.**
+///
+/// What it asked was *are there import refusals?* — and on a bundle nothing refuses the answer is
+/// no, whether its tip was readable or not. Both cases drew nothing, and the second of them is a
+/// safety claim.
+#[test]
+fn the_old_import_condition_drew_nothing_for_two_of_the_three_claims() {
+    for (name, fixture, expected) in [
+        (
+            "a bundle that would land",
+            harness::on_bundle_that_would_land as fn() -> App,
+            "WouldLandAs",
+        ),
+        (
+            "a bundle with no tip",
+            harness::on_bundle_with_no_tip as fn() -> App,
+            "TipUnreadable",
+        ),
+    ] {
+        let app = fixture();
+        let stikk_app::Focus::Bundle(stikk_core::BundleOpened::Read(read), ..) = app.focus() else {
+            panic!("{name} is a bundle prikk read");
+        };
+        let refusals = read.preview.import_refusals.as_deref().unwrap_or_default();
+        assert!(
+            refusals.is_empty(),
+            "{name}: the old condition is false, so the window drew nothing"
+        );
+        assert_eq!(
+            format!("{:?}", read.import_offer())
+                .split('(')
+                .next()
+                .unwrap_or_default(),
+            expected,
+            "{name}: and the claim is one the window now words"
+        );
+    }
+    println!(
+        "B3's failing run: the old condition drew nothing for both non-refusal claims, one of \
+         them the older-bundle warning"
+    );
+}

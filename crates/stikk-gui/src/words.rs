@@ -193,6 +193,12 @@ pub enum Say {
     BundleEffectBefore,
     /// Bundle: stikk does not offer to import this, because prikk says it would refuse it.
     BundleWouldRefuse,
+    /// Bundle: where an import would store this bundle's work
+    /// (`stikk_core::ImportOffer::WouldLandAs`).
+    BundleWouldLandAs,
+    /// Bundle: the tip line could not be read, so whether this bundle is older than work already
+    /// received is unknown (`stikk_core::ImportOffer::TipUnreadable`).
+    BundleTipUnreadable,
     /// Bundle: prikk records no author key material for it.
     BundleNoSealer,
     /// Patch detail: the patch's own heading.
@@ -385,6 +391,14 @@ impl Say {
             Self::BundleWouldRefuse => {
                 "stikk does not offer to import this: prikk says it would refuse it, below."
             }
+            // **The claim without the offer** (Handoff C §3, B3): the terminal names the key that
+            // imports, and this app has no import card yet, so it says where the work would land
+            // and promises nothing it cannot do.
+            Self::BundleWouldLandAs => "An import would store this as {ref}.",
+            Self::BundleTipUnreadable => {
+                "stikk could not read a tip block from prikk's verification above, so it cannot \
+                 tell whether this bundle is older than work you have already received."
+            }
             Self::BundleNoSealer => "No author key material is recorded.",
             Self::PatchHeading => "Patch {id}",
             Self::CompareHeading => "Compared",
@@ -536,6 +550,8 @@ impl Say {
             Self::BundleEffectAfter,
             Self::BundleEffectBefore,
             Self::BundleWouldRefuse,
+            Self::BundleWouldLandAs,
+            Self::BundleTipUnreadable,
             Self::BundleNoSealer,
             Self::PatchHeading,
             Self::CompareHeading,

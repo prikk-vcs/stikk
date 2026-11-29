@@ -265,50 +265,55 @@ fn read_lines<'a>(view: &BundleView, palette: &Palette, width: usize) -> Vec<Lin
     // same `received_branch()` answers both, so a bundle whose tip line stikk could not read
     // shows no key rather than a key whose preview would only block.
     lines.push(Line::from(""));
-    let refusals = view.preview.import_refusals.as_deref().unwrap_or_default();
-    if !refusals.is_empty() {
+    // **Which of the three claims holds is core's decision** (Handoff C §3, B3); these are the
+    // terminal's words for each, and this front end has the key, so it names it. No `_` arm.
+    match view.import_offer() {
         // **prikk says it would refuse this, so the key is not offered** (RFC 063 decision 6).
         // The section below says so and lists prikk's own sentences; a key advertised here
         // would be a key whose preview could only withhold.
-        for row in wrap_indented(
-            "stikk does not offer to import this: prikk says it would refuse it, below.",
-            width,
-            TOP,
-        ) {
-            lines.push(Line::from(Span::styled(
-                row,
-                Style::default().fg(palette.warn),
-            )));
+        stikk_core::ImportOffer::WouldRefuse => {
+            for row in wrap_indented(
+                "stikk does not offer to import this: prikk says it would refuse it, below.",
+                width,
+                TOP,
+            ) {
+                lines.push(Line::from(Span::styled(
+                    row,
+                    Style::default().fg(palette.warn),
+                )));
+            }
         }
-    } else if let Some(received) = view.received_branch() {
-        for row in crate::view::wrap_hanging(
-            &format!(
-                "I imports this as {}, after a confirmation.",
-                identifier(&received)
-            ),
-            width,
-            TOP,
-            "    ",
-        ) {
-            lines.push(Line::from(Span::styled(
-                row,
-                Style::default().fg(palette.accent),
-            )));
+        stikk_core::ImportOffer::WouldLandAs(received) => {
+            for row in crate::view::wrap_hanging(
+                &format!(
+                    "I imports this as {}, after a confirmation.",
+                    identifier(&received)
+                ),
+                width,
+                TOP,
+                "    ",
+            ) {
+                lines.push(Line::from(Span::styled(
+                    row,
+                    Style::default().fg(palette.accent),
+                )));
+            }
         }
-    } else {
         // **Why there is no key**, rather than its silent absence: prikk's verification is on
         // screen above, and a reader comparing the two should not have to infer the link.
-        for row in wrap_indented(
-            "stikk could not read a tip block from prikk's verification above, so it cannot \
-             tell whether this bundle is older than work you have already received — and does \
-             not offer to import it.",
-            width,
-            TOP,
-        ) {
-            lines.push(Line::from(Span::styled(
-                row,
-                Style::default().fg(palette.warn),
-            )));
+        stikk_core::ImportOffer::TipUnreadable => {
+            for row in wrap_indented(
+                "stikk could not read a tip block from prikk's verification above, so it cannot \
+                 tell whether this bundle is older than work you have already received — and does \
+                 not offer to import it.",
+                width,
+                TOP,
+            ) {
+                lines.push(Line::from(Span::styled(
+                    row,
+                    Style::default().fg(palette.warn),
+                )));
+            }
         }
     }
 
@@ -401,6 +406,7 @@ fn read_lines<'a>(view: &BundleView, palette: &Palette, width: usize) -> Vec<Lin
     // reason the key above is not offered, and a sentence cut mid-clause would leave a reader
     // with a refusal they cannot act on. The refusal **ids** are not drawn: they are prikk's
     // vocabulary, and stikk keyed on them rather than showing them.
+    let refusals = view.preview.import_refusals.as_deref().unwrap_or_default();
     if !refusals.is_empty() {
         lines.push(Line::from(""));
         lines.push(Line::from(Span::styled(

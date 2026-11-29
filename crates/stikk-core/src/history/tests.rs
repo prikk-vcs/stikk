@@ -519,3 +519,66 @@ fn a_branch_that_is_also_published_loses_its_extra_row() {
         "and the row that would have said the opposite is not offered"
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// Where a block's patch messages belong (Handoff C §3, B8)
+// ---------------------------------------------------------------------------------------------
+
+/// A Block detail view with `messages` on its row and `patches` in the given state.
+fn detail_with(messages: Vec<stikk_prikk::PatchMessage>, patches: BlockPatches) -> BlockDetailView {
+    let mut row = block("bb", 2, "Normal", 1);
+    row.messages = messages;
+    BlockDetailView {
+        row,
+        is_tip: true,
+        state: BlockState::Unreported(45),
+        patches,
+    }
+}
+
+/// One message, for the tests below.
+fn message() -> stikk_prikk::PatchMessage {
+    stikk_prikk::PatchMessage {
+        patch_id: "p1".to_string(),
+        message: "the message a reader is here for".to_string(),
+    }
+}
+
+/// **A block sealed below prikk 0.32 carries no message**, which is normal rather than an error.
+#[test]
+fn a_block_with_no_message_records_none() {
+    let detail = detail_with(Vec::new(), BlockPatches::Unreported(38));
+    assert_eq!(detail.messages(), BlockMessages::NotRecorded);
+}
+
+/// **Where the patches are listed, each message is already beside its own patch** — joined by id,
+/// which is the stronger join — so the block's own list would be a second account of it.
+#[test]
+fn a_listed_patch_carries_its_own_message() {
+    let detail = detail_with(vec![message()], BlockPatches::Listed(Vec::new()));
+    assert_eq!(detail.messages(), BlockMessages::WithTheirPatches);
+}
+
+/// **Below the floor, and after a failed read, these are the only messages there are.**
+#[test]
+fn an_unlisted_patch_leaves_the_blocks_messages_the_only_ones() {
+    for patches in [
+        BlockPatches::Unreported(38),
+        BlockPatches::Failed("refusal: prikk refused to read this block".to_string()),
+    ] {
+        let detail = detail_with(vec![message()], patches.clone());
+        assert_eq!(
+            detail.messages(),
+            BlockMessages::Only(&detail.row.messages),
+            "{patches:?} leaves the block's own messages the only ones"
+        );
+    }
+}
+
+/// **An empty patch list is not the same as no list** (`C-T2c′`): prikk reported the patches and
+/// there are none, so a message still belongs beside its patch and not in a list of its own.
+#[test]
+fn an_empty_patch_list_is_still_a_list() {
+    let detail = detail_with(vec![message()], BlockPatches::Listed(Vec::new()));
+    assert_ne!(detail.messages(), BlockMessages::Only(&detail.row.messages));
+}

@@ -173,6 +173,9 @@ pub enum Say {
     BlockBytes,
     /// Block detail: the block's patches.
     BlockPatches,
+    /// Block detail: the heading over this block's own patch messages
+    /// (`stikk_core::BlockMessages::Only`).
+    BlockMessages,
     /// Block detail: the rollback patches a block carries.
     BlockRollback,
     /// Block detail: the same, for a block that is itself a rollback.
@@ -379,6 +382,7 @@ impl Say {
             Self::BlockFile => "{mode}  {path}",
             Self::BlockBytes => "{bytes} content byte(s)",
             Self::BlockPatches => "Patches in this block",
+            Self::BlockMessages => "Messages in this block",
             Self::BlockRollback => "{count} rollback patch(es)",
             Self::BlockRollbackBlock => "a rollback block · {count} rollback patch(es)",
             Self::BlockPreviousRefState => "{id}",
@@ -540,6 +544,7 @@ impl Say {
             Self::BlockFile,
             Self::BlockBytes,
             Self::BlockPatches,
+            Self::BlockMessages,
             Self::BlockRollback,
             Self::BlockRollbackBlock,
             Self::BlockPreviousRefState,
@@ -648,6 +653,8 @@ pub enum Label {
     LocalRef,
     /// A block's rollback patches.
     Rollback,
+    /// A block's own patch messages, where nothing else carries them.
+    Messages,
     /// The ref state a block followed.
     PreviousRefState,
     /// What prikk says an import would refuse.
@@ -689,6 +696,7 @@ impl Label {
             Self::BundleRef => "the bundle's ref",
             Self::LocalRef => "this repository's ref",
             Self::Rollback => "rollback",
+            Self::Messages => "messages",
             Self::PreviousRefState => "previous ref state",
             Self::WouldRefuse => "prikk would refuse this",
             Self::Effects => "what would change",

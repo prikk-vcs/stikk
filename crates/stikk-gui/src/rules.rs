@@ -2564,7 +2564,9 @@ fn the_old_renames_guess_says_nothing_where_the_claim_says_zero() {
 fn the_window_words_every_import_claim() {
     let settings = harness::drawing(Preset::LightAaa);
     let size = harness::logical(harness::WINDOW, 1.0);
-    let cases: [(&str, fn() -> App, &str); 3] = [
+    /// A fixture, and the sentence the claim it makes must reach the screen as.
+    type Case = (&'static str, fn() -> App, &'static str);
+    let cases: [Case; 3] = [
         (
             "would refuse",
             harness::on_bundle,
@@ -2643,4 +2645,98 @@ fn the_old_import_condition_drew_nothing_for_two_of_the_three_claims() {
         "B3's failing run: the old condition drew nothing for both non-refusal claims, one of \
          them the older-bundle warning"
     );
+}
+
+/// **B8, H: the window draws a block's patch messages where nothing else carries them.**
+///
+/// Below stikk's JSON floor — or after a failed patch read — the Patches section has nothing to
+/// list, and each patch's message is the only text there is about it. The terminal drew these and
+/// this screen drew none.
+#[test]
+fn the_window_draws_a_blocks_messages_where_the_patches_are_not_listed() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut screen = Screen::open(harness::on_block_detail_unreported(), &settings, size);
+    screen.window_says(size, 1.0);
+    let drawn: Vec<String> = screen
+        .survey()
+        .texts
+        .into_iter()
+        .map(|text| text.content)
+        .collect();
+    for expected in [
+        "Messages in this block",
+        "the message a reader is here for",
+        "a second patch, a second message",
+    ] {
+        assert!(
+            drawn.iter().any(|text| text.contains(expected)),
+            "{expected:?} is drawn; the screen drew:\n{drawn:#?}"
+        );
+    }
+
+    // **And not twice**: where the patches are listed, each message is already beside its own
+    // patch, so this screen draws no second list of them.
+    let mut listed = Screen::open(harness::on_block_detail(), &settings, size);
+    listed.window_says(size, 1.0);
+    let drawn: Vec<String> = listed
+        .survey()
+        .texts
+        .into_iter()
+        .map(|text| text.content)
+        .collect();
+    assert!(
+        !drawn
+            .iter()
+            .any(|text| text.contains("Messages in this block")),
+        "no second account of the same text; the screen drew:\n{drawn:#?}"
+    );
+    println!(
+        "B8: the window draws a block's messages where the patches are not listed, and not where \
+         they are"
+    );
+}
+
+/// **The run that fails B8: the window's old shape, which drew `row.messages` nowhere.**
+///
+/// The fixture carries two messages and no patch list, so the claim is `Only` — and the old
+/// screen had no match on it at all, which is why below the floor the terminal showed every
+/// message and the window showed none.
+#[test]
+fn the_window_used_to_draw_a_blocks_messages_nowhere() {
+    let app = harness::on_block_detail_unreported();
+    let stikk_app::Focus::BlockDetail(view, ..) = app.focus() else {
+        panic!("the fixture is on Block detail");
+    };
+    assert!(
+        !view.row.messages.is_empty(),
+        "the fixture carries messages the old screen never read"
+    );
+    assert!(
+        view.patches.rows().is_empty(),
+        "and no patch list to carry them instead"
+    );
+    assert!(
+        matches!(view.messages(), stikk_core::BlockMessages::Only(_)),
+        "so the claim is that these are the only messages there are"
+    );
+    // The old screen's whole reading of `row`: every field it drew, and `messages` is not among
+    // them.
+    let old_shape = [
+        view.row.block_id.clone(),
+        view.row.update_seq.to_string(),
+        view.row.kind.clone(),
+        view.row.patches.to_string(),
+        view.row.parents.to_string(),
+        view.row.required_attestations.to_string(),
+        view.row.rollback_patches.to_string(),
+        view.row.ref_state_id.clone(),
+    ];
+    for patch in &view.row.messages {
+        assert!(
+            !old_shape.contains(&patch.message),
+            "the old screen drew no message of this block"
+        );
+    }
+    println!("B8's failing run: the old screen read every field of the row except `messages`");
 }

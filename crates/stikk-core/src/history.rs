@@ -72,6 +72,46 @@ pub struct BlockDetailView {
     pub patches: BlockPatches,
 }
 
+impl BlockDetailView {
+    /// **Where this block's patch messages belong** (Handoff C §3, B8).
+    #[must_use]
+    pub fn messages(&self) -> BlockMessages<'_> {
+        if self.row.messages.is_empty() {
+            return BlockMessages::NotRecorded;
+        }
+        match &self.patches {
+            BlockPatches::Listed(_) => BlockMessages::WithTheirPatches,
+            BlockPatches::Unreported(_) | BlockPatches::Failed(_) => {
+                BlockMessages::Only(&self.row.messages)
+            }
+        }
+    }
+}
+
+/// **Whether a block's patch messages are shown here, and why** (Handoff C §3, B8).
+///
+/// RFC 015 F1 gives each patch's message on the block row, and RFC 035 §4.1 gives each patch its
+/// own row in the Patches section with its message beside its operation count. **Both carry the
+/// same text**, so a view that drew both would say it twice, the second time by a weaker join —
+/// the block's list has only the patch id to join on.
+///
+/// The terminal decided this for itself and the desktop app did not draw the messages at all, so
+/// **below stikk's JSON floor the terminal showed every message and the window showed none**.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockMessages<'a> {
+    /// This block carries no patch message: every patch in it was sealed below prikk 0.32, which
+    /// is normal rather than an error.
+    NotRecorded,
+    /// **Each message is already beside its own patch** in the Patches section, joined by id, so
+    /// this list would be a second account of the same text.
+    WithTheirPatches,
+    /// **The Patches section has nothing to list** — this prikk reports no patch content, or the
+    /// read failed — so these are the only messages there are, and the only place one appears at
+    /// all.
+    Only(&'a [stikk_prikk::PatchMessage]),
+}
+
+/// The files present at one block, as Block detail has them (RFC 037 decisions 1, 2 and 5).
 /// The files present at one block, as Block detail has them (RFC 037 decisions 1, 2 and 5).
 ///
 /// **Three variants, and the first two are not the same fact** (`C-T2c′`). This used to be an

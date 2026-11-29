@@ -202,13 +202,16 @@ fn block_lines<'a>(
     // each row already carries its own message, joined by id, beside the operation count — and this
     // list would say the same thing a second time, by a weaker join. Below stikk's JSON floor the
     // Patches section has nothing to list, and this is the only place a message appears at all.
-    if detail.patches.unreported_reason().is_some() && !row.messages.is_empty() {
+    //
+    // **Which of the three holds is core's decision** (Handoff C §3, B8), and the other two draw
+    // nothing here.
+    if let stikk_core::BlockMessages::Only(messages) = detail.messages() {
         lines.push(Line::from(""));
         lines.push(Line::from(Span::styled(
             "  messages:",
             Style::default().fg(palette.dim),
         )));
-        for patch in &row.messages {
+        for patch in messages {
             // The id and message are separate lines, not one — a 64-hex id plus a message routinely
             // exceeds a normal terminal's width, and wrapping one long line can split a message's own
             // text across two rows (caught while testing this exact rendering).

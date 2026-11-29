@@ -1177,7 +1177,21 @@ pub fn block_detail_view() -> stikk_core::BlockDetailView {
             patches: 2,
             rollback_patches: 1,
             required_attestations: 1,
-            messages: Vec::new(),
+            // **Two patch messages** (RFC 015 F1), which Block detail draws **only where the
+            // Patches section is not** (Handoff C §3, B8). This fixture lists its patches, so the
+            // messages belong beside them and no second list is drawn; `on_block_detail_unreported`
+            // is the same block with its patches unread, where these are the only messages there
+            // are.
+            messages: vec![
+                stikk_prikk::PatchMessage {
+                    patch_id: long_id('2'),
+                    message: "the message a reader is here for".to_string(),
+                },
+                stikk_prikk::PatchMessage {
+                    patch_id: long_id('3'),
+                    message: "a second patch, a second message".to_string(),
+                },
+            ],
             previous_ref_state: Some(long_id('9')),
         },
         is_tip: true,
@@ -1845,6 +1859,15 @@ fn block_detail_facts() -> Vec<String> {
     for row in view.patches.rows() {
         // The row is core's own summary, pieces and all.
         facts.push(stikk_core::text::compose(&row.summary()));
+    }
+    // **The block's own patch messages, where nothing else carries them** (Handoff C §3, B8). On
+    // this fixture the patches are listed, so each message is already beside its own patch and
+    // this screen draws no second list — which is why they are not facts *here*.
+    if let stikk_core::BlockMessages::Only(messages) = view.messages() {
+        for patch in messages {
+            facts.push(patch.patch_id.clone());
+            facts.push(patch.message.clone());
+        }
     }
     facts
 }

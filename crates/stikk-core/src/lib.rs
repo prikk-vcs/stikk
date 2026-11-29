@@ -93,8 +93,8 @@ pub use files::{
 };
 pub use glossary::{GlossaryEntry, TermMapping};
 pub use history::{
-    BlockDetailView, BlockPatchRow, BlockPatches, BlockState, HistoryView, RefList, block_detail,
-    history_view, list_refs,
+    BlockDetailView, BlockMessages, BlockPatchRow, BlockPatches, BlockState, HistoryView, RefList,
+    block_detail, history_view, list_refs,
 };
 pub use merge::{
     CLOSED_IS_NOT_MERGED, INTO_THE_CURRENT_BRANCH, IntoCurrentBranch, LINEAGE_TRUNCATED,

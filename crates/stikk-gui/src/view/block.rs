@@ -6,7 +6,7 @@
 //! for each, so this screen never shows an empty list as a stand-in.
 
 use iced::Element;
-use stikk_core::{BlockDetailView, BlockPatches, BlockState};
+use stikk_core::{BlockDetailView, BlockMessages, BlockPatches, BlockState};
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
 
@@ -146,6 +146,31 @@ pub fn view<'a>(
                 rows = rows.push(failed(tokens, Label::Unreported, &sentence));
             }
         }
+    }
+
+    // **This block's own patch messages, where nothing else carries them** (Handoff C §3, B8).
+    //
+    // Where the Patches section lists each patch, its message is already beside it, joined by id
+    // (RFC 035 §4.1) — so a list here would say the same text a second time, by a weaker join.
+    // Below stikk's JSON floor there is no such section, and this is the only place a message
+    // appears at all. **The terminal drew this and this screen did not.** No `_` arm.
+    match view.messages() {
+        BlockMessages::Only(messages) => {
+            rows = rows.push(design::line(tokens));
+            rows = rows.push(design::title(tokens, Say::BlockMessages.template()));
+            let mut said = lines(tokens);
+            for patch in messages {
+                // **The id and its message are separate rows**, as the terminal draws them: a
+                // 64-hex id beside prose would push the message off the width at every zoom.
+                said = said.push(named(tokens, &patch.patch_id));
+                said = said.push(design::body(
+                    tokens,
+                    stikk_core::text::inert(&patch.message),
+                ));
+            }
+            rows = rows.push(fact(tokens, Label::Messages, said.into()));
+        }
+        BlockMessages::NotRecorded | BlockMessages::WithTheirPatches => {}
     }
     rows.into()
 }

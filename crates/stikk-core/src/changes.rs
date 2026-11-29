@@ -275,7 +275,39 @@ pub const RENAME_CONTENT_NOTE: &str = "a declared rename is authored as a rename
 pub const RENAMES_ALSO_COUNTED: &str =
     "each rename is also counted above as one missing and one untracked path";
 
-/// **stikk's standing sentence about what a commit takes** (Handoff C §3, B4; `UD-06`).
+/// **The headline of a Changes screen** (Handoff C §3, A4).
+///
+/// Core already decided the first of the three — a ref with no published history has no baseline
+/// to be clean against, and [`RefHistory::changes_headline`] says so in its own words. **The
+/// other two were each front end's**, and both asked `clean` the same way; the decision is which
+/// of the three, and that is here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Headline {
+    /// Core's own sentence for a ref with no published history, with the ref's rendered name
+    /// inside it.
+    NoPublishedHistory(String),
+    /// Clean against the baseline.
+    Clean,
+    /// This many changes against the baseline.
+    Changes(usize),
+}
+
+/// **Whether prikk reported what a commit would refuse** (Handoff C §3, A5).
+///
+/// Three facts, and `None` is not `Some(0)` (`C-T2c′`): below prikk 0.39 there is no verdict on
+/// what a commit would refuse, which is not the same as a verdict of none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefusedCount {
+    /// prikk reported this many refusals.
+    Reported(u64),
+    /// **This prikk does not report a verdict**, and the worktree is not clean, so the absence is
+    /// worth saying.
+    NotReported,
+    /// prikk reported nothing to refuse and the worktree is clean: there is nothing to say.
+    NothingToRefuse,
+}
+
+/// **stikk's standing sentence about what a commit takes** (Handoff C §3, B4; `UD-06`)./// **stikk's standing sentence about what a commit takes** (Handoff C §3, B4; `UD-06`).
 ///
 /// Said under Changes' entries, always: a reader who has just used the untracked filter is
 /// looking at a screen that hides rows a commit would still take, and prikk has no staging area
@@ -519,6 +551,29 @@ pub struct ChangesView {
 }
 
 impl ChangesView {
+    /// **The headline of this screen** (Handoff C §3, A4).
+    ///
+    /// `reff` is the ref's name as the front end renders it — core's sentence carries it, and how
+    /// a name is drawn is the front end's (RFC 036).
+    #[must_use]
+    pub fn headline(&self, history: &RefHistory, reff: &str) -> Headline {
+        match history.changes_headline(reff, self.clean) {
+            Some(sentence) => Headline::NoPublishedHistory(sentence),
+            None if self.clean => Headline::Clean,
+            None => Headline::Changes(self.entries.len()),
+        }
+    }
+
+    /// **Whether prikk reported what a commit would refuse** (Handoff C §3, A5).
+    #[must_use]
+    pub fn refused_claim(&self) -> RefusedCount {
+        match (self.refused, self.clean) {
+            (Some(refused), _) => RefusedCount::Reported(refused),
+            (None, false) => RefusedCount::NotReported,
+            (None, true) => RefusedCount::NothingToRefuse,
+        }
+    }
+
     /// **What this screen may say where it has no row to draw** (Handoff C §3, B6), or `None`
     /// where it has one.
     ///

@@ -256,3 +256,31 @@ fn a_stale_seed_variable_is_claimed_last() {
         ]
     );
 }
+
+/// **Whether stikk validated this prikk, and the order the two flags are asked in** (Handoff C
+/// §3, A3).
+///
+/// Asking `prikk_validated` first would report a prikk below the floor as merely unvalidated,
+/// which is the order both front ends wrote out for themselves.
+#[test]
+fn the_support_claim_asks_the_floor_before_the_ceiling() {
+    let backend = NullBackend::supported();
+    let mut view = orient(&backend, Path::new("/repo")).expect("orients");
+    view.prikk_supported = true;
+    view.prikk_validated = true;
+    assert_eq!(view.support(), PrikkSupport::Supported);
+
+    view.prikk_validated = false;
+    view.validated_through = "0.59".to_string();
+    assert_eq!(
+        view.support(),
+        PrikkSupport::NotValidated("0.59".to_string()),
+        "above the ceiling it runs, and carries the ceiling it did validate through"
+    );
+
+    // **Below the floor it is unsupported, whatever the other flag says.**
+    view.prikk_supported = false;
+    assert_eq!(view.support(), PrikkSupport::OutsideTheRange);
+    view.prikk_validated = true;
+    assert_eq!(view.support(), PrikkSupport::OutsideTheRange);
+}

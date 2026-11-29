@@ -34,26 +34,25 @@ pub fn render(
     // RFC 009 decisions 6–7: the range has two ends that behave differently. Below the floor stikk
     // degrades to read-only; above the validated ceiling it still runs, but says so rather than
     // silently asserting a validation it has not done (text-first, NFR-A03 — never colour alone).
-    let (support_text, support_style) = if !view.prikk_supported {
-        (
+    // **Whether stikk validated this prikk is core's claim** (Handoff C §3, A3); these are the
+    // terminal's words for each, and the ceiling's number comes from the claim rather than from a
+    // copy here — it drifted silently once already (still said "0.30" after RFC 012 F-e had
+    // raised the real ceiling to 31). No `_` arm.
+    let (support_text, support_style) = match view.support() {
+        stikk_core::PrikkSupport::OutsideTheRange => (
             "outside stikk's validated range — read-only".to_string(),
             Style::default().fg(palette.warn),
-        )
-    } else if !view.prikk_validated {
-        (
-            // `validated_through` comes from `stikk_prikk::validated_ceiling_display` (RFC 015) —
-            // never hardcode this number here again: it drifted silently once already (still said
-            // "0.30" after RFC 012 F-e had raised the real ceiling to 31, caught only while re-basing
-            // to 0.32) precisely because nothing forced this copy to move with the constant.
+        ),
+        stikk_core::PrikkSupport::NotValidated(through) => (
             format!(
-                "validated through {} — this prikk is newer; its output shapes have not been checked \
-                 against stikk",
-                view.validated_through
+                "validated through {through} — this prikk is newer; its output shapes have not \
+                 been checked against stikk"
             ),
             Style::default().fg(palette.warn),
-        )
-    } else {
-        ("supported".to_string(), Style::default().fg(palette.dim))
+        ),
+        stikk_core::PrikkSupport::Supported => {
+            ("supported".to_string(), Style::default().fg(palette.dim))
+        }
     };
     lines.push(field(
         palette,

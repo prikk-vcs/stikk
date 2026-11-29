@@ -1309,7 +1309,7 @@ fn screens() -> Vec<Screen> {
         },
         Screen {
             name: "changes",
-            marker: "2 change(s) against baseline",
+            marker: "2 change(s) against the baseline",
             first_read: true,
             backend: stocked,
             reach: |app, rx, backend| {
@@ -2664,7 +2664,7 @@ fn capture_rfc060c_block_detail_reaches_every_row_at_60x15() {
     // The rows that were out of reach before this handoff.
     for row in [
         "prev-ref-state",
-        "state at tip",
+        "state at the tip of this ref",
         "Patches not shown",
         "Enter on a file saves it",
     ] {

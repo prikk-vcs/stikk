@@ -74,7 +74,16 @@ pub fn view<'a>(
     rows = rows.push(design::line(tokens));
 
     // The files at this block, or the one sentence that says why there is no list.
-    rows = rows.push(design::title(tokens, Say::BlockFiles.template()));
+    // **Which block these files are at** (Handoff C §3, A9): the heading says it, as the
+    // terminal's row does, rather than leaving it to the tip line above.
+    rows = rows.push(design::title(
+        tokens,
+        if view.is_tip {
+            Say::BlockFilesAtTip.template()
+        } else {
+            Say::BlockFiles.template()
+        },
+    ));
     match &view.state {
         BlockState::Listed(state) => {
             let mut files = lines(tokens);

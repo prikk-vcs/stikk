@@ -439,8 +439,8 @@ fn a_patch_summarys_id_is_rendered_as_an_identifier() {
 }
 
 /// **An older block lists its own files, and the heading says which block** (RFC 037 §3). The
-/// heading used to say "state at tip" for the only block it could show; saying that over an older
-/// block's correct file list would be stikk mislabelling a right answer.
+/// heading named the tip for the only block it could show; saying that over an older block's
+/// correct file list would be stikk mislabelling a right answer.
 #[test]
 fn an_older_block_lists_its_files_under_its_own_heading() {
     let detail = BlockDetailView {
@@ -458,7 +458,7 @@ fn an_older_block_lists_its_files_under_its_own_heading() {
     };
     let text = draw(&detail);
     assert!(text.contains("state at this block"), "{text}");
-    assert!(!text.contains("state at tip"), "{text}");
+    assert!(!text.contains("state at the tip of this ref"), "{text}");
     assert!(text.contains("2 file(s), 9 byte(s)"), "{text}");
     assert!(
         text.contains("a.txt") && text.contains("src/bin/tool.rs"),
@@ -594,7 +594,7 @@ fn the_save_actions_are_one_whole_row_at_80_columns() {
     // The state line is the one RFC 037 shipped: no keys on it.
     let state_row = text
         .lines()
-        .find(|line| line.contains("state at tip"))
+        .find(|line| line.contains("state at the tip of this ref"))
         .unwrap_or_else(|| panic!("the state line: {text}"));
     assert!(
         state_row.contains("2 file(s), 9 byte(s):"),
@@ -683,7 +683,7 @@ fn capture_rfc037_block_detail_at_80_columns() {
     }
 
     assert!(draw(&older).contains("state at this block"));
-    assert!(draw(&tip).contains("state at tip"));
+    assert!(draw(&tip).contains("state at the tip of this ref"));
     assert!(draw(&below).contains("replays only to the ref tip"));
 }
 

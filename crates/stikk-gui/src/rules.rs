@@ -3132,3 +3132,66 @@ fn the_window_says_a_mark_is_set_and_whether_trust_can_be_written() {
     );
     println!("B9 and B10: the read-only claim and the mark are both on screen");
 }
+
+/// **Order 14, H: the claims both front ends already agreed on, now worded from one decision.**
+///
+/// Each was read from the view by both front ends and worded by each; the claim is core's now,
+/// and three of them had two wordings that §2 asks to be one.
+#[test]
+fn the_window_words_the_agreed_claims_the_same_way_as_the_terminal() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+
+    // A3: an unvalidated prikk names the ceiling it did validate through, from the view.
+    let mut longest = Screen::open(harness::on_orientation_at_its_longest(), &settings, size);
+    longest.window_says(size, 1.0);
+    let drawn = texts_of(&longest);
+    assert!(
+        drawn
+            .iter()
+            .any(|text| text.contains("validated through 0.59")),
+        "A3: the ceiling comes from the view, never a copy: {drawn:#?}"
+    );
+
+    // A4 and A5: the headline counts the listed rows, and the refusal verdict is three facts.
+    let mut changes = Screen::open(harness::on_changes(), &settings, size);
+    changes.window_says(size, 1.0);
+    let drawn = texts_of(&changes);
+    assert!(
+        drawn
+            .iter()
+            .any(|text| text == "4 change(s) against the baseline"),
+        "A4: the count is the list's own length: {drawn:#?}"
+    );
+    assert!(
+        drawn.iter().any(|text| text.contains("refused 1")),
+        "A5: a reported verdict is a count: {drawn:#?}"
+    );
+    assert!(
+        !drawn
+            .iter()
+            .any(|text| text.contains("not reported by this prikk")),
+        "A5: and the unreported sentence is not said beside it: {drawn:#?}"
+    );
+
+    // A8: the plainer wording for an import that would change nothing.
+    let mut bundle = Screen::open(harness::on_bundle_with_no_effects(), &settings, size);
+    bundle.window_says(size, 1.0);
+    let drawn = texts_of(&bundle);
+    assert!(
+        drawn.iter().any(|text| text == "No files would change."),
+        "A8: the terminal's sentence, not `0 file(s) would change`: {drawn:#?}"
+    );
+
+    // A9: the heading says which block the files are at.
+    let mut block = Screen::open(harness::on_block_detail(), &settings, size);
+    block.window_says(size, 1.0);
+    let drawn = texts_of(&block);
+    assert!(
+        drawn
+            .iter()
+            .any(|text| text == "Files at the tip of this ref"),
+        "A9: the heading names the tip, as the terminal's row does: {drawn:#?}"
+    );
+    println!("order 14: A3, A4, A5, A8 and A9 worded from one decision each");
+}

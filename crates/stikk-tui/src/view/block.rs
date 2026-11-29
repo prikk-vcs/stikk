@@ -258,8 +258,11 @@ fn block_lines<'a>(
                 width,
                 &format!(
                     "state {} — {} file(s), {} byte(s):",
+                    // **One wording for one claim** (Handoff C §2 and §3, A9): the window's
+                    // "the tip of this ref" is the plainer of the two, and "at tip" was this
+                    // view's own shortening of it.
                     if detail.is_tip {
-                        "at tip"
+                        "at the tip of this ref"
                     } else {
                         "at this block"
                     },

@@ -9,7 +9,7 @@
 
 use iced::Element;
 use iced::widget::text::Wrapping;
-use stikk_core::{BundleOpened, BundleView, ImportOffer, SealerTrust};
+use stikk_core::{BundleOpened, BundleView, EffectCount, ImportOffer, SealerTrust};
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
 
@@ -90,10 +90,17 @@ fn read_view<'a>(read: &'a BundleView, tokens: &Tokens) -> Element<'a, Message> 
     // **What an import would change, file by file** — and never a silent cut: what is not drawn
     // is counted, with prikk's own rename note under it (a delete and a create in this list may be
     // one move, and prikk says so itself rather than stikk paraphrasing the limit).
+    // **How many files would change is core's claim** (Handoff C §3, A8), and the words are the
+    // terminal's three — this screen said "0 file(s) would change" where the terminal said "No
+    // files would change.". No `_` arm.
     let total = read.preview.effects.len();
     rows = rows.push(design::body(
         tokens,
-        Say::BundleEffects.fill(&[("count", &total.to_string())]),
+        match read.effect_count() {
+            EffectCount::Nothing => Say::BundleEffectsNone.template().to_string(),
+            EffectCount::One => Say::BundleEffectsOne.template().to_string(),
+            EffectCount::Many(many) => Say::BundleEffectsMany.fill(&[("count", &many.to_string())]),
+        },
     ));
     if total > 0 {
         let mut listed = lines(tokens);

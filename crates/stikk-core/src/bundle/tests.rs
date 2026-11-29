@@ -1303,3 +1303,23 @@ fn the_three_import_claims_are_three() {
         }
     }
 }
+
+/// **How many files an import would change** (Handoff C §3, A8): three claims, so the empty case
+/// is a sentence of its own rather than a zero in a template.
+#[test]
+fn the_effect_count_is_three_claims() {
+    let read = read_with(verified_with_tip(&id("a")), None);
+    assert_eq!(
+        read.effect_count(),
+        EffectCount::One,
+        "one effect is listed"
+    );
+
+    let mut none = read_with(verified_with_tip(&id("a")), None);
+    none.preview.effects = Vec::new();
+    assert_eq!(none.effect_count(), EffectCount::Nothing);
+
+    let mut many = read_with(verified_with_tip(&id("a")), None);
+    many.preview.effects = created_two();
+    assert_eq!(many.effect_count(), EffectCount::Many(2));
+}

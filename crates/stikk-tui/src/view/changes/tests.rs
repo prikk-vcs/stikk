@@ -77,7 +77,7 @@ fn renders_the_changed_headline_counts_and_paths() {
     let text = draw(&dirty_view(), false);
     assert!(text.contains("Changes"));
     assert!(text.contains("heads/main"));
-    assert!(text.contains("change(s) against baseline"));
+    assert!(text.contains("change(s) against the baseline"));
     assert!(text.contains("readme.txt"));
     assert!(text.contains("src/main.rs"));
     assert!(text.contains("notes.tmp"));
@@ -140,7 +140,7 @@ fn a_clean_worktree_says_so() {
         renames: 0,
     };
     let text = draw(&view, false);
-    assert!(text.contains("clean against baseline"));
+    assert!(text.contains("clean against the baseline"));
 }
 
 #[test]
@@ -375,7 +375,7 @@ fn the_headline_counts_what_is_listed_and_an_unmodelled_kind_shows_its_word() {
     });
     let text = draw_80(&view, false);
     println!("{text}");
-    assert!(text.contains("4 change(s) against baseline"), "{text}");
+    assert!(text.contains("4 change(s) against the baseline"), "{text}");
     let row = text
         .lines()
         .find(|row| row.contains("link.txt"))
@@ -771,7 +771,7 @@ fn rfc032_a_ref_with_no_published_history_says_so_in_place_of_against_baseline()
         joined(&text).contains("heads/main has no published history — every file is listed as untracked, and a commit would be its first"),
         "{text}"
     );
-    assert!(!text.contains("against baseline"), "{text}");
+    assert!(!text.contains("against the baseline"), "{text}");
 
     let text = draw_032(
         &view,

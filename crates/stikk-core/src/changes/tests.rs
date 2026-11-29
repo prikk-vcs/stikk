@@ -1229,3 +1229,65 @@ fn an_empty_report_that_is_not_clean_claims_only_that_nothing_was_listed() {
         Some(NothingListed::NothingWasListed)
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// The headline, and whether a verdict was reported (Handoff C §3, A4 and A5)
+// ---------------------------------------------------------------------------------------------
+
+/// **Core's own sentence comes first**: a ref with no published history has no baseline to be
+/// clean against, so neither of the other two claims is true of it.
+#[test]
+fn an_unpublished_ref_takes_cores_own_headline() {
+    let mut view = from_status(report(Vec::new(), Vec::new()));
+    view.clean = true;
+    let unpublished = RefHistory::Unpublished(UnpublishedQueue::Empty);
+    let Headline::NoPublishedHistory(sentence) = view.headline(&unpublished, "heads/new") else {
+        panic!("an unpublished ref takes core's sentence");
+    };
+    assert!(
+        sentence.contains("heads/new"),
+        "with the ref's rendered name inside it: {sentence}"
+    );
+}
+
+/// **Clean and the count are the other two**, and the count is the listed rows' own length.
+#[test]
+fn a_published_ref_is_clean_or_counted() {
+    let mut view = from_status(report(Vec::new(), Vec::new()));
+    view.clean = true;
+    assert_eq!(
+        view.headline(&RefHistory::Published, "heads/main"),
+        Headline::Clean
+    );
+
+    let view = from_status(report(vec![untracked_entry()], Vec::new()));
+    assert_eq!(
+        view.headline(&RefHistory::Published, "heads/main"),
+        Headline::Changes(1),
+        "the count is the list's own length, so it matches the rows below it"
+    );
+}
+
+/// **`None` is not `Some(0)`** (`C-T2c′`): a prikk that reports no verdict is not a prikk that
+/// found nothing to refuse — and on a clean worktree there is nothing to say either way.
+#[test]
+fn whether_a_refusal_verdict_was_reported_is_three_facts() {
+    let mut view = from_status(report(vec![untracked_entry()], Vec::new()));
+    view.refused = Some(2);
+    assert_eq!(view.refused_claim(), RefusedCount::Reported(2));
+    view.refused = Some(0);
+    assert_eq!(
+        view.refused_claim(),
+        RefusedCount::Reported(0),
+        "a verdict of none is a verdict"
+    );
+    view.refused = None;
+    view.clean = false;
+    assert_eq!(view.refused_claim(), RefusedCount::NotReported);
+    view.clean = true;
+    assert_eq!(
+        view.refused_claim(),
+        RefusedCount::NothingToRefuse,
+        "on a clean worktree the absence is not worth saying"
+    );
+}

@@ -1680,7 +1680,14 @@ pub fn on_bundle_refused() -> App {
     app
 }
 
-/// **A bundle nothing refuses, whose tip prikk printed** (Handoff C §3, B3): the one case where
+/// **A bundle an import would change nothing in** (Handoff C §3, A8): the claim that reads worst
+/// as a zero in a template.
+#[must_use]
+pub fn on_bundle_with_no_effects() -> App {
+    bundle_with(|read| read.preview.effects = Vec::new())
+}
+
+/// **A bundle nothing refuses, whose tip prikk printed**/// **A bundle nothing refuses, whose tip prikk printed** (Handoff C §3, B3): the one case where
 /// an import would be offered, so the claim is where the work would land.
 #[must_use]
 pub fn on_bundle_that_would_land() -> App {

@@ -10,8 +10,8 @@
 
 use iced::Element;
 use stikk_core::{
-    ChangeEntry, ChangeKind, ChangesView, ComparesHere, HiddenUntracked, NothingListed,
-    QueuedElsewhere, RefHistory, RenamesClaim, WarningVoice,
+    ChangeEntry, ChangeKind, ChangesView, ComparesHere, Headline, HiddenUntracked, NothingListed,
+    QueuedElsewhere, RefHistory, RefusedCount, RenamesClaim, WarningVoice,
 };
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
@@ -33,19 +33,17 @@ pub fn view<'a>(
 
     // **The headline is the view's** (RFC 032 A2): a ref with no published history has no baseline
     // to be clean against, and core says so in its own words, with the ref name inside them.
-    rows = rows.push(
-        match history.changes_headline(&inside(&view.reff), view.clean) {
-            Some(headline) => design::heading(tokens, headline).into(),
-            None if view.clean => heading(tokens, Say::ChangesClean, &[]),
-            // **The count is the list's length, which is the view's own list** — not the sum of the
-            // kinds stikk names, so the number always matches the rows below it (RFC 027 §5).
-            None => heading(
-                tokens,
-                Say::ChangesCount,
-                &[("count", &view.entries.len().to_string())],
-            ),
-        },
-    );
+    //
+    // **Which of the three is core's decision** (Handoff C §3, A4), and the count is the list's
+    // own length — not the sum of the kinds stikk names, so the number always matches the rows
+    // below it (RFC 027 §5). No `_` arm.
+    rows = rows.push(match view.headline(history, &inside(&view.reff)) {
+        Headline::NoPublishedHistory(headline) => design::heading(tokens, headline).into(),
+        Headline::Clean => heading(tokens, Say::ChangesClean, &[]),
+        Headline::Changes(count) => {
+            heading(tokens, Say::ChangesCount, &[("count", &count.to_string())])
+        }
+    });
     rows = rows.push(fact(tokens, Label::Reff, named(tokens, &view.reff)));
 
     rows = rows.push(counts(
@@ -63,8 +61,12 @@ pub fn view<'a>(
         (Say::ChangesUntracked, view.untracked),
         (Say::ChangesUnsupported, view.unsupported),
     ];
-    if let Some(refused) = view.refused {
-        second.push((Say::ChangesRefused, refused));
+    // **Whether prikk reported a verdict is core's claim** (Handoff C §3, A5): `None` is not
+    // `Some(0)` (`C-T2c′`). No `_` arm.
+    let refused_claim = view.refused_claim();
+    match refused_claim {
+        RefusedCount::Reported(refused) => second.push((Say::ChangesRefused, refused)),
+        RefusedCount::NotReported | RefusedCount::NothingToRefuse => {}
     }
     // **Whether renames are reported here is core's decision** (Handoff C §3, A6), banded on
     // prikk's version. This front end used to guess the band from the data — a declaration or a
@@ -74,7 +76,7 @@ pub fn view<'a>(
         RenamesClaim::NotReported => {}
     }
     rows = rows.push(counts(tokens, &second));
-    if view.refused.is_none() && !view.clean {
+    if refused_claim == RefusedCount::NotReported {
         rows = rows.push(design::meta(
             tokens,
             Say::ChangesRefusedUnreported.template(),

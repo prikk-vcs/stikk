@@ -78,25 +78,27 @@ pub fn render(
     //
     // RFC 032 decision 5, A2: a ref with no published history has no baseline to be "against", so core's
     // words replace the headline — chosen from `refs()` and the queue, in warn, wrapped.
-    if let Some(headline) = history.changes_headline(&identifier(&view.reff), view.clean) {
-        // The rule is applied **per piece, before formatting** (RFC 036 §3): the ref goes in as an
-        // identifier, and what comes back is that plus stikk's own words, which need neither rule.
-        for row in wrap_indented(&headline, text_width, "  ") {
-            lines.push(Line::from(Span::styled(
-                row,
-                crate::theme::heading(palette.warn),
-            )));
+    //
+    // **Which of the three is core's decision** (Handoff C §3, A4), and the rule is applied **per
+    // piece, before formatting** (RFC 036 §3): the ref goes in as an identifier, and what comes
+    // back is that plus stikk's own words, which need neither rule. No `_` arm.
+    match view.headline(history, &identifier(&view.reff)) {
+        stikk_core::Headline::NoPublishedHistory(headline) => {
+            for row in wrap_indented(&headline, text_width, "  ") {
+                lines.push(Line::from(Span::styled(
+                    row,
+                    crate::theme::heading(palette.warn),
+                )));
+            }
         }
-    } else if view.clean {
-        lines.push(Line::from(Span::styled(
-            "  clean against baseline",
+        stikk_core::Headline::Clean => lines.push(Line::from(Span::styled(
+            "  clean against the baseline",
             Style::default().fg(palette.ok),
-        )));
-    } else {
-        lines.push(Line::from(Span::styled(
-            format!("  {} change(s) against baseline", view.entries.len()),
+        ))),
+        stikk_core::Headline::Changes(count) => lines.push(Line::from(Span::styled(
+            format!("  {count} change(s) against the baseline"),
             crate::theme::heading(palette.warn),
-        )));
+        ))),
     }
 
     // Counts, on two rows (RFC 027 Handoff A's ask 2). On one row the counts clipped `unsupported N` at
@@ -108,15 +110,20 @@ pub fn render(
         ),
         dim,
     )));
-    let mut second = match view.refused {
-        Some(refused) => format!(
+    // **Whether prikk reported a verdict on what a commit would refuse is core's claim**
+    // (Handoff C §3, A5): `None` is not `Some(0)` (`C-T2c′`). No `_` arm.
+    let refused_claim = view.refused_claim();
+    let mut second = match refused_claim {
+        stikk_core::RefusedCount::Reported(refused) => format!(
             "  untracked {} · unsupported {} · refused {refused}",
             view.untracked, view.unsupported
         ),
-        None => format!(
-            "  untracked {} · unsupported {}",
-            view.untracked, view.unsupported
-        ),
+        stikk_core::RefusedCount::NotReported | stikk_core::RefusedCount::NothingToRefuse => {
+            format!(
+                "  untracked {} · unsupported {}",
+                view.untracked, view.unsupported
+            )
+        }
     };
     // **RFC 032 decision 1: paired renames only, and only where prikk can declare one** — the
     // claim is core's (Handoff C §3, A6), and this is the terminal's wording of it. No `_` arm.
@@ -129,9 +136,9 @@ pub fn render(
     lines.push(Line::from(Span::styled(second, dim)));
     // Below prikk 0.39 the verdict is unreported, which is not zero (`C-T2c′`). Said once, and only
     // where there are entries a verdict would be about.
-    if view.refused.is_none() && !view.clean {
+    if refused_claim == stikk_core::RefusedCount::NotReported {
         for row in wrap_indented(
-            "refused: not reported by this prikk (commit's verdict needs prikk ≥ 0.39)",
+            "refused: not reported by this prikk (commit's verdict needs prikk 0.39 or later)",
             text_width,
             "  ",
         ) {

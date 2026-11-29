@@ -126,7 +126,7 @@ authored as a rename, as a deletion, or refused, and stikk shows what prikk said
 it from which halves are listed; below 0.44 stikk still infers. **A declaration prikk says it would
 refuse makes commit unavailable**, with prikk's refusal in prikk's words, even on a worktree prikk
 otherwise calls clean. And when the ref has **no published history** — nothing sealed on it yet —
-stikk says so in place of "against baseline", since there is no baseline to compare against: a commit
+stikk says so in place of "against the baseline", since there is no baseline to compare against: a commit
 would be the ref's first, or, once patches are queued for it, those queued patches are its baseline.
 
 Run `stikk` piped or in CI (no terminal) and you get the same orientation as a one-shot print instead.

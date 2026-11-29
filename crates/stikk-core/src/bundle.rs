@@ -195,7 +195,34 @@ impl BundleView {
     }
 }
 
-/// **Whether an import is offered for this bundle, and when it is not, why** (Handoff C §3, B3).
+/// **How many files an import would change** (Handoff C §3, A8).
+///
+/// Three sentences in the terminal and one template in the window, which made the empty case read
+/// *"0 file(s) would change"* where the terminal said *"No files would change."* — the same claim,
+/// and the plainer wording is the terminal's (Handoff C §2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EffectCount {
+    /// **No file would change.** A whole sentence, because nothing follows it.
+    Nothing,
+    /// One file would change, and it is listed.
+    One,
+    /// This many files would change, and up to [`BUNDLE_EFFECTS_SHOWN`] of them are listed.
+    Many(usize),
+}
+
+impl BundleView {
+    /// **How many files an import would change** (Handoff C §3, A8).
+    #[must_use]
+    pub fn effect_count(&self) -> EffectCount {
+        match self.preview.effects.len() {
+            0 => EffectCount::Nothing,
+            1 => EffectCount::One,
+            many => EffectCount::Many(many),
+        }
+    }
+}
+
+/// **Whether an import is offered for this bundle, and when it is not, why** (Handoff C §3, B3)./// **Whether an import is offered for this bundle, and when it is not, why** (Handoff C §3, B3).
 ///
 /// Chosen in three places before this: the terminal picked between all three sentences, and the
 /// window drew only the first — so in the other two cases the window said nothing at all,

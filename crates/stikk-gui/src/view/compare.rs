@@ -64,7 +64,9 @@ pub fn view<'a>(
     rows = rows.push(design::meta(tokens, focus.opened.describe()));
     rows = rows.push(design::line(tokens));
 
-    if compared.entries.is_empty() && compared.unsupported.is_empty() {
+    // **Core's own question** (Handoff C §3, A7): this screen spelled the condition out again,
+    // which was right only while the copy matched `Compared::is_empty`.
+    if compared.is_empty() {
         // **stikk's words, and true only here**: prikk listed no entry and no unsupported path.
         rows = rows.push(design::body(tokens, Say::CompareNoDifferences.template()));
         return rows.into();

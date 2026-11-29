@@ -155,7 +155,39 @@ pub struct OrientationView {
     pub current_branch: stikk_model::CurrentBranch,
 }
 
-/// **What stikk can say about one role's signing readiness** (Handoff C §3, A1).
+/// **Whether stikk has validated this prikk** (Handoff C §3, A3).
+///
+/// The range has two ends that behave differently (RFC 009 decisions 6–7): below the floor stikk
+/// degrades to read-only; above the validated ceiling it still runs, and says so rather than
+/// asserting a validation it has not done. Both front ends read the two flags and wrote the same
+/// three sentences, so the **order** they are asked in was written twice — and asking
+/// `prikk_validated` first would report an unsupported prikk as merely unvalidated.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PrikkSupport {
+    /// **Below the floor**: outside stikk's validated range, and it degrades to read-only.
+    OutsideTheRange,
+    /// **Above the ceiling**: it runs, carrying the ceiling stikk did validate through, and says
+    /// the shapes above it have not been checked.
+    NotValidated(String),
+    /// Inside the range stikk validated its parsing against.
+    Supported,
+}
+
+impl OrientationView {
+    /// **Whether stikk has validated this prikk** (Handoff C §3, A3).
+    #[must_use]
+    pub fn support(&self) -> PrikkSupport {
+        if !self.prikk_supported {
+            PrikkSupport::OutsideTheRange
+        } else if !self.prikk_validated {
+            PrikkSupport::NotValidated(self.validated_through.clone())
+        } else {
+            PrikkSupport::Supported
+        }
+    }
+}
+
+/// **What stikk can say about one role's signing readiness** (Handoff C §3, A1)./// **What stikk can say about one role's signing readiness** (Handoff C §3, A1).
 ///
 /// The claim, not the words: a front end words each variant, and **the state this is derived from
 /// is read in one place** ([`OrientationView::signing_claims`]). Both front ends used to map

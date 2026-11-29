@@ -217,12 +217,14 @@ fn read_lines<'a>(view: &BundleView, palette: &Palette, width: usize) -> Vec<Lin
 
     // ---- the effects.
     lines.push(Line::from(""));
+    // **How many files would change is core's claim** (Handoff C §3, A8); these are its three
+    // sentences, which both front ends say now. No `_` arm.
     let total = view.preview.effects.len();
     lines.push(dim(
-        &match total {
-            0 => "No files would change.".to_string(),
-            1 => "One file would change:".to_string(),
-            n => format!("{n} files would change:"),
+        &match view.effect_count() {
+            stikk_core::EffectCount::Nothing => "No files would change.".to_string(),
+            stikk_core::EffectCount::One => "One file would change:".to_string(),
+            stikk_core::EffectCount::Many(many) => format!("{many} files would change:"),
         },
         palette,
         width,

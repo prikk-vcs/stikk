@@ -15,7 +15,7 @@ use iced::Element;
 use iced::widget::Column;
 use stikk_app::OrientationState;
 use stikk_core::text::{identifier, inert};
-use stikk_core::{OrientationView, SigningClaim, SigningWords};
+use stikk_core::{OrientationView, PrikkSupport, SigningClaim, SigningWords};
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
 use stikk_model::CurrentBranch;
@@ -122,12 +122,13 @@ fn loaded_view<'a>(
 /// asserting a validation it has not done. **The ceiling's number is never written here** — it
 /// comes from the view, which reads `stikk_prikk`'s own constant.
 fn support(loaded: &OrientationView) -> String {
-    if !loaded.prikk_supported {
-        Say::PrikkUnsupported.template().to_string()
-    } else if !loaded.prikk_validated {
-        Say::PrikkUnvalidated.fill(&[("through", &loaded.validated_through)])
-    } else {
-        Say::PrikkSupported.template().to_string()
+    // **The claim is core's** (Handoff C §3, A3), and the order the two flags are asked in with
+    // it: asking `prikk_validated` first would report a prikk below the floor as merely
+    // unvalidated. No `_` arm.
+    match loaded.support() {
+        PrikkSupport::OutsideTheRange => Say::PrikkUnsupported.template().to_string(),
+        PrikkSupport::NotValidated(through) => Say::PrikkUnvalidated.fill(&[("through", &through)]),
+        PrikkSupport::Supported => Say::PrikkSupported.template().to_string(),
     }
 }
 

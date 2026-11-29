@@ -50,7 +50,7 @@ pub use bundle::{
     ALREADY_HELD, ALREADY_RECEIVED, BUNDLE_EFFECTS_SHOWN, BUNDLE_FROM_MINOR, BUNDLE_LINEAGE_LIMIT,
     BundleOpened, BundleView, CLOSED_IS_NOT_EXPORTED, COMPARED_WITH_AFTER, COMPARED_WITH_BEFORE,
     DESTINATION_EXISTS, DIVERGED_CLEAN, DIVERGED_CONFLICT, DIVERGED_UNDETERMINED, EXPORT_OPERATION,
-    ExportPreview, ExportTarget, IMPORT_OPERATION, INSIDE_THE_REPOSITORY, ImportOffer,
+    EffectCount, ExportPreview, ExportTarget, IMPORT_OPERATION, INSIDE_THE_REPOSITORY, ImportOffer,
     ImportPreview, ImportTarget, LINEAGE_TOO_LONG_TO_TELL, NEW_TO_THIS_REPOSITORY,
     RECEIVED_IS_NOT_EXPORTED, RECEIVED_IS_READ_ONLY, RECEIVED_PREFIX, SHARES_NOTHING,
     TAGS_ARE_NOT_EXPORTED, UNPUBLISHED_IS_NOT_EXPORTED, WOULD_BRING_FORWARD,
@@ -61,10 +61,10 @@ pub use bundle::{
 pub use change_token::{change_token, staleness_notice};
 pub use changes::{
     Authoring, COMMITS_ARE_WHOLE_WORKTREE, ChangeEntry, ChangeKind, ChangesRead, ChangesView,
-    DeclarationResolution, DeclarationState, DeclaredRename, HiddenUntracked, NothingListed,
-    QueuedElsewhere, RENAME_CONTENT_NOTE, RENAMES_ALSO_COUNTED, RENAMES_FROM_MINOR, RefHistory,
-    RenameDeclaration, RenameHalf, RenamesClaim, UnpublishedQueue, WarningVoice, changes_view,
-    queued_elsewhere_clauses, warning_voice,
+    DeclarationResolution, DeclarationState, DeclaredRename, Headline, HiddenUntracked,
+    NothingListed, QueuedElsewhere, RENAME_CONTENT_NOTE, RENAMES_ALSO_COUNTED, RENAMES_FROM_MINOR,
+    RefHistory, RefusedCount, RenameDeclaration, RenameHalf, RenamesClaim, UnpublishedQueue,
+    WarningVoice, changes_view, queued_elsewhere_clauses, warning_voice,
 };
 pub use commit::{
     COMMIT_OPERATION, CommitPreview, CommitPreviewOutcome, CommitToken, RefusedDeclaration,
@@ -107,8 +107,8 @@ pub use merge::{
     not_confluent,
 };
 pub use orient::{
-    INTERRUPTED_MATERIALIZATION, OrientationView, SigningClaim, SigningRole, SigningWords,
-    active_patch_sentence, interrupted_sentence, orient,
+    INTERRUPTED_MATERIALIZATION, OrientationView, PrikkSupport, SigningClaim, SigningRole,
+    SigningWords, active_patch_sentence, interrupted_sentence, orient,
 };
 pub use patch::{
     AS_AT_BLOCK_END, CONTENT_DISPLAY_BYTES, CONTENT_FROM_MINOR, NO_PATH_REPORTED, OperationRow,

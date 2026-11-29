@@ -192,6 +192,9 @@ pub enum Say {
     BlockTip,
     /// Block detail: the files at this block.
     BlockFiles,
+    /// Block detail: the same heading, where this block is the ref's tip.
+    BlockFilesAtTip,
+
     /// Block detail: one file at this block — prikk's mode and the path.
     BlockFile,
     /// Block detail: the content bytes prikk summed for the block.
@@ -209,8 +212,13 @@ pub enum Say {
     BlockPreviousRefState,
     /// Block detail: this block is the first on its ref, so there is no previous ref state.
     BlockNoPreviousRefState,
-    /// Bundle: how many files an import would change.
-    BundleEffects,
+    /// Bundle: **no file** would change (`stikk_core::EffectCount::Nothing`).
+    BundleEffectsNone,
+    /// Bundle: one file would change, and it is listed.
+    BundleEffectsOne,
+    /// Bundle: this many files would change, and some of them are listed.
+    BundleEffectsMany,
+
     /// Bundle: one file an import would change, where prikk reported no size.
     BundleEffect,
     /// Bundle: the same, with the bytes it would go from and to.
@@ -432,7 +440,10 @@ impl Say {
                  {attestations} attestation(s)"
             }
             Self::BlockTip => "the tip of this ref",
+            // **Which block the files are at** (Handoff C §3, A9): one claim, one wording, and
+            // the terminal says the same two.
             Self::BlockFiles => "Files at this block",
+            Self::BlockFilesAtTip => "Files at the tip of this ref",
             Self::BlockFile => "{mode}  {path}",
             Self::BlockBytes => "{bytes} content byte(s)",
             Self::BlockPatches => "Patches in this block",
@@ -441,7 +452,12 @@ impl Say {
             Self::BlockRollbackBlock => "a rollback block · {count} rollback patch(es)",
             Self::BlockPreviousRefState => "{id}",
             Self::BlockNoPreviousRefState => "none — this is the first on its ref",
-            Self::BundleEffects => "{count} file(s) would change",
+            // **The terminal's three sentences, which are the plainer wording** (Handoff C §2 and
+            // §3, A8): this said "0 file(s) would change" where the terminal said "No files would
+            // change." — the same claim, worse words.
+            Self::BundleEffectsNone => "No files would change.",
+            Self::BundleEffectsOne => "One file would change:",
+            Self::BundleEffectsMany => "{count} files would change:",
             Self::BundleEffect => "{kind}  {path}",
             Self::BundleEffectBoth => "{kind}  {path} ({before} → {after} bytes)",
             Self::BundleEffectAfter => "{kind}  {path} ({after} bytes)",
@@ -607,6 +623,7 @@ impl Say {
             Self::BlockFacts,
             Self::BlockTip,
             Self::BlockFiles,
+            Self::BlockFilesAtTip,
             Self::BlockFile,
             Self::BlockBytes,
             Self::BlockPatches,
@@ -615,7 +632,9 @@ impl Say {
             Self::BlockRollbackBlock,
             Self::BlockPreviousRefState,
             Self::BlockNoPreviousRefState,
-            Self::BundleEffects,
+            Self::BundleEffectsNone,
+            Self::BundleEffectsOne,
+            Self::BundleEffectsMany,
             Self::BundleEffect,
             Self::BundleEffectBoth,
             Self::BundleEffectAfter,

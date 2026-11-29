@@ -160,9 +160,13 @@ fn lines<'a>(
                     // The id. prikk's id is repository text.
                     Span::styled(identifier(&key.key_id), Style::default().fg(palette.accent)),
                 ];
+                // **One wording for one claim** (Handoff C §2 and §3, A10): this row said
+                // `— yours`, and the desktop app's sentence says what that means. Measured at
+                // 60 and 72 columns — the widths `no_row_overflows_its_area_below_the_minimum`
+                // draws every screen at — and the row is whole at both.
                 if key.yours {
                     spans.push(Span::styled(
-                        "  \u{2014} yours",
+                        "  \u{2014} this is the key that would sign here",
                         Style::default().fg(palette.fg),
                     ));
                 }

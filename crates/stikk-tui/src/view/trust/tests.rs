@@ -84,10 +84,14 @@ fn capture_two_keys_with_yours_marked_at_80_columns() {
     assert!(text.contains(MINE_ID), "{text}");
     assert!(text.contains(THEIRS_ID), "{text}");
     // **One row marked, and only one.**
-    assert_eq!(text.matches("yours").count(), 1, "{text}");
+    assert_eq!(
+        text.matches("this is the key that would sign here").count(),
+        1,
+        "{text}"
+    );
     let marked = text
         .lines()
-        .find(|l| l.contains("yours"))
+        .find(|l| l.contains("this is the key that would sign here"))
         .unwrap_or_else(|| panic!("a marked row: {text}"));
     assert!(
         marked.contains(MINE_ID),
@@ -175,5 +179,8 @@ fn an_unknown_own_key_is_said_once_above_the_list() {
     println!("{text}");
     assert!(text.contains("could not read which key is yours"), "{text}");
     assert!(text.contains(MINE_ID), "the list is still shown: {text}");
-    assert!(!text.contains("— yours"), "and nothing is marked: {text}");
+    assert!(
+        !text.contains("this is the key that would sign here"),
+        "and nothing is marked: {text}"
+    );
 }

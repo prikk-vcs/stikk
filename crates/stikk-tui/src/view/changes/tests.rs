@@ -62,7 +62,7 @@ fn draw(view: &ChangesView, hide_untracked: bool) -> String {
                 &stikk_core::RefHistory::Published,
                 hide_untracked,
                 Bands {
-                    renames_reported: false,
+                    prikk_minor: 37,
                     compares: false,
                 },
                 &crate::overlay::Scroll::default(),
@@ -106,7 +106,7 @@ fn at_the_band_the_foot_offers_the_comparison_instead() {
                 &stikk_core::RefHistory::Published,
                 false,
                 Bands {
-                    renames_reported: false,
+                    prikk_minor: 37,
                     compares: true,
                 },
                 &crate::overlay::Scroll::default(),
@@ -246,7 +246,7 @@ fn draw_80(view: &ChangesView, hide_untracked: bool) -> String {
                 &stikk_core::RefHistory::Published,
                 hide_untracked,
                 Bands {
-                    renames_reported: false,
+                    prikk_minor: 37,
                     compares: false,
                 },
                 &crate::overlay::Scroll::default(),
@@ -559,7 +559,7 @@ fn draw_032(view: &ChangesView, history: &stikk_core::RefHistory, hide_untracked
                 history,
                 hide_untracked,
                 Bands {
-                    renames_reported: true,
+                    prikk_minor: 38,
                     compares: false,
                 },
                 &crate::overlay::Scroll::default(),

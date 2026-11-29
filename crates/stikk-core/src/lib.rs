@@ -62,8 +62,8 @@ pub use change_token::{change_token, staleness_notice};
 pub use changes::{
     Authoring, ChangeEntry, ChangeKind, ChangesRead, ChangesView, DeclarationResolution,
     DeclarationState, DeclaredRename, QueuedElsewhere, RENAME_CONTENT_NOTE, RENAMES_ALSO_COUNTED,
-    RefHistory, RenameDeclaration, RenameHalf, UnpublishedQueue, changes_view,
-    queued_elsewhere_clauses,
+    RENAMES_FROM_MINOR, RefHistory, RenameDeclaration, RenameHalf, RenamesClaim, UnpublishedQueue,
+    changes_view, queued_elsewhere_clauses,
 };
 pub use commit::{
     COMMIT_OPERATION, CommitPreview, CommitPreviewOutcome, CommitToken, RefusedDeclaration,

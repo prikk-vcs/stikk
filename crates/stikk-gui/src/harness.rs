@@ -1074,6 +1074,31 @@ pub fn on_changes_with_nothing() -> App {
     app
 }
 
+/// **Changes on a prikk that reports renames, with none declared** (Handoff C §3, A6).
+///
+/// The one shape where the window's old condition and core's claim disagree: `declarations` is
+/// empty and `renames` is 0, so *"a declaration or a paired rename is present"* is false while
+/// `renames 0` is a fact — prikk reports renames here and found none.
+#[must_use]
+pub fn on_changes_with_no_rename_declared() -> App {
+    let (mut app, rx) = loaded();
+    app.open_changes();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Changes(Ok(stikk_core::ChangesRead {
+            view: stikk_core::ChangesView {
+                declarations: Vec::new(),
+                declared_renames: Vec::new(),
+                renames: 0,
+                ..changes_view()
+            },
+            history: stikk_core::RefHistory::Published,
+        })),
+    );
+    app
+}
+
 // ------------------------------------------------------------------------------------------------
 // Queue
 

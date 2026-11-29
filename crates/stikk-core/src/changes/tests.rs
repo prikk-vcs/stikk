@@ -1056,3 +1056,48 @@ fn rfc032s_published_test_is_unchanged_when_prikk_names_the_unpublished_branch()
         "and Changes still says so"
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// Whether renames are reported (Handoff C §3, A6)
+// ---------------------------------------------------------------------------------------------
+
+/// **The band decides, not the data.** At or above prikk 0.38 the count is a fact, whatever it is;
+/// below it there is no count to report.
+#[test]
+fn the_renames_claim_bands_on_prikks_version() {
+    let view = from_status(report(Vec::new(), Vec::new()));
+    assert_eq!(view.renames, 0);
+    assert_eq!(
+        view.renames_claim(RENAMES_FROM_MINOR),
+        RenamesClaim::Reported(0),
+        "at the floor the count is a fact: prikk reports renames and found none"
+    );
+    assert_eq!(
+        view.renames_claim(RENAMES_FROM_MINOR - 1),
+        RenamesClaim::NotReported,
+        "one minor below it, no count is a fact"
+    );
+    assert_eq!(view.renames_claim(99), RenamesClaim::Reported(0));
+}
+
+/// A paired rename is counted, and the claim carries the number rather than a yes.
+#[test]
+fn the_renames_claim_carries_the_paired_count() {
+    let view = from_status(report(Vec::new(), vec![declared("a.txt", "b.txt")]));
+    assert_eq!(
+        view.renames_claim(RENAMES_FROM_MINOR),
+        RenamesClaim::Reported(view.renames)
+    );
+}
+
+/// **`renames 0` and silence are different facts**, which is the drift A6 removes: no report can
+/// tell the two apart, so a front end reading the data alone cannot choose between them.
+#[test]
+fn a_zero_count_and_no_count_are_different_claims() {
+    let view = from_status(report(Vec::new(), Vec::new()));
+    assert_ne!(
+        view.renames_claim(RENAMES_FROM_MINOR),
+        view.renames_claim(RENAMES_FROM_MINOR - 1),
+        "the same report makes two different claims on two prikk versions"
+    );
+}

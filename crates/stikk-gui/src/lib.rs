@@ -279,6 +279,19 @@ impl Stikk {
         &self.app
     }
 
+    /// **prikk's parsed minor version**, or 0 while Orientation has not arrived.
+    ///
+    /// A fact, not a claim: the decisions banded on it live in `stikk-core` (Handoff C §3), and
+    /// this is where the window reads the number they are computed from — as the terminal's shell
+    /// reads the same field for its own views.
+    #[must_use]
+    pub fn prikk_minor(&self) -> u32 {
+        match self.app.state() {
+            stikk_app::OrientationState::Loaded(view) => view.prikk_minor,
+            stikk_app::OrientationState::Loading | stikk_app::OrientationState::Failed(_) => 0,
+        }
+    }
+
     /// Where focus is, by widget id — what rule 6's focus-return test reads.
     #[must_use]
     pub fn focus(&self) -> Option<&'static str> {

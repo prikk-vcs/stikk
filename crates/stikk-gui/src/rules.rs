@@ -2494,3 +2494,64 @@ fn the_window_words_the_signing_lines_three_conditions() {
     }
     println!("A1: {} signing lines, each whole", cases.len());
 }
+
+/// **A6, H: the window says `renames 0` where this prikk reports renames and none are declared.**
+///
+/// The claim is `stikk_core::RenamesClaim`, banded on prikk's version in one place. Before it,
+/// this front end guessed the band from the data and said nothing here.
+#[test]
+fn the_window_says_the_renames_count_wherever_prikk_reports_renames() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut screen = Screen::open(
+        harness::on_changes_with_no_rename_declared(),
+        &settings,
+        size,
+    );
+    screen.window_says(size, 1.0);
+    let drawn: Vec<String> = screen
+        .survey()
+        .texts
+        .into_iter()
+        .map(|text| text.content)
+        .collect();
+    assert!(
+        drawn.iter().any(|text| text.contains("renames 0")),
+        "the window draws the count; it drew:\n{drawn:#?}"
+    );
+    println!("A6: the window draws `renames 0` where prikk reports renames and none are declared");
+}
+
+/// **The run that fails A6: the window's old guess, on this very fixture.**
+///
+/// The condition the view held before — *a declaration or a paired rename is present* — is
+/// **false** on a report where prikk declares renames and nothing is renamed, which is exactly
+/// where the terminal said `renames 0`. The claim is `Reported(0)`, and the two disagree.
+#[test]
+fn the_old_renames_guess_says_nothing_where_the_claim_says_zero() {
+    let app = harness::on_changes_with_no_rename_declared();
+    let stikk_app::Focus::Changes(view, ..) = app.focus() else {
+        panic!("the fixture is on Changes");
+    };
+    let guessed = !view.declarations.is_empty() || view.renames > 0;
+    assert!(
+        !guessed,
+        "the old condition draws nothing on this report, which is the defect"
+    );
+    assert_eq!(
+        view.renames_claim(59),
+        stikk_core::RenamesClaim::Reported(0),
+        "and the claim says the count is a fact: prikk reports renames here and found none"
+    );
+    // And below the band the claim is silent, which is what the old condition could not say.
+    assert_eq!(
+        view.renames_claim(37),
+        stikk_core::RenamesClaim::NotReported,
+        "below prikk 0.38 no count is a fact"
+    );
+    println!(
+        "A6's failing run: the old guess says nothing where the claim says `renames 0`, and the \
+         claim is silent below prikk 0.{}",
+        stikk_core::RENAMES_FROM_MINOR
+    );
+}

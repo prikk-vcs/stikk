@@ -275,6 +275,30 @@ pub const RENAME_CONTENT_NOTE: &str = "a declared rename is authored as a rename
 pub const RENAMES_ALSO_COUNTED: &str =
     "each rename is also counted above as one missing and one untracked path";
 
+/// **The first prikk minor that can declare a rename** (RFC 032): below it `declarations` is empty
+/// as a version fact, and no count of renames is a fact at all.
+pub const RENAMES_FROM_MINOR: u32 = 38;
+
+/// **Whether this prikk reports declared renames, and how many are paired** (Handoff C §3, A6).
+///
+/// The one decision in Handoff B's inventory that had **already drifted**: the terminal showed the
+/// count wherever prikk could declare a rename (`prikk_minor >= 38`), and the window guessed the
+/// band from the data — *"a declaration or a paired rename is present"* — so on prikk ≥ 0.38 with
+/// nothing renamed the terminal said `renames 0` and the window said nothing.
+///
+/// **`renames 0` is not silence** (RFC 032): it says prikk reports renames here and found none.
+/// Silence says nothing about whether renames are reported at all, and no amount of data can tell
+/// the two apart — which is why the band, and not the data, decides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RenamesClaim {
+    /// prikk declares renames on this version, and this many declarations are paired.
+    Reported(u64),
+    /// **This prikk cannot declare a rename**, so there is no count to report (below
+    /// [`RENAMES_FROM_MINOR`]).
+    NotReported,
+}
+
+/// Whether a ref has published history, and when not, what the queue holds for it (RFC 032 decision 5,
 /// Whether a ref has published history, and when not, what the queue holds for it (RFC 032 decision 5,
 /// amendment A2). **Never inside [`ChangesView`]**: commit's confirmation re-reads the worktree and
 /// requires an equal view, and this is not read from the worktree report (handoff §4, trap 1).
@@ -421,6 +445,20 @@ pub struct ChangesView {
 }
 
 impl ChangesView {
+    /// **Whether the renames count is a fact here** (Handoff C §3, A6).
+    ///
+    /// `prikk_minor` is the version fact both front ends already hold — the terminal's shell read
+    /// it to build its `Bands`, and the window's program carries the same Orientation view. **The
+    /// condition is here**, so neither front end can decide the band for itself again.
+    #[must_use]
+    pub fn renames_claim(&self, prikk_minor: u32) -> RenamesClaim {
+        if prikk_minor >= RENAMES_FROM_MINOR {
+            RenamesClaim::Reported(self.renames)
+        } else {
+            RenamesClaim::NotReported
+        }
+    }
+
     /// [`RENAME_CONTENT_NOTE`], when this report has a paired declared rename to say it about — and
     /// **`None` while prikk reports that `commit` would refuse something** (RFC 032 amendment A7).
     ///

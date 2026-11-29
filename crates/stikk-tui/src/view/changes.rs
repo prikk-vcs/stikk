@@ -43,15 +43,16 @@ const ENTRY_INDENT: &str = "              ";
 /// The refused marker, in stikk's words; prikk's reason follows it.
 const REFUSED_MARKER: &str = "refused — ";
 
-/// Render the Changes view for `view` into `area`. `hide_untracked` applies the UD-08 display filter.
-/// `history` says whether the ref has published history (RFC 032 decision 5), and `renames_reported` whether
-/// this prikk can declare a rename at all (≥ 0.38), which decides whether `renames N` is shown.
-/// The two prikk-version facts this view's wording depends on. One struct rather than two bare
-/// `bool`s side by side, which is a swap the compiler cannot catch.
+/// The prikk-version facts this view's wording depends on, in one struct rather than loose
+/// arguments side by side — a swap the compiler cannot catch.
+///
+/// **Neither is a claim.** Each is a fact a decision in `stikk-core` is computed from (Handoff C
+/// §3): `prikk_minor` by [`stikk_core::ChangesView::renames_claim`].
 #[derive(Debug, Clone, Copy)]
 pub struct Bands {
-    /// prikk ≥ 0.38: a rename can be declared, so the `renames` count is shown (RFC 032).
-    pub renames_reported: bool,
+    /// **prikk's parsed minor version**, which [`stikk_core::ChangesView::renames_claim`] bands on
+    /// (Handoff C §3, A6). This front end used to band on it itself.
+    pub prikk_minor: u32,
     /// prikk ≥ 0.46: `d` opens Compare, so the foot names it (RFC 038 F4).
     pub compares: bool,
 }
@@ -118,9 +119,13 @@ pub fn render(
             view.untracked, view.unsupported
         ),
     };
-    // RFC 032 decision 1: paired renames only, and only where prikk can declare one.
-    if bands.renames_reported {
-        second.push_str(&format!(" · renames {}", view.renames));
+    // **RFC 032 decision 1: paired renames only, and only where prikk can declare one** — the
+    // claim is core's (Handoff C §3, A6), and this is the terminal's wording of it. No `_` arm.
+    match view.renames_claim(bands.prikk_minor) {
+        stikk_core::RenamesClaim::Reported(renames) => {
+            second.push_str(&format!(" · renames {renames}"));
+        }
+        stikk_core::RenamesClaim::NotReported => {}
     }
     lines.push(Line::from(Span::styled(second, dim)));
     // Below prikk 0.39 the verdict is unreported, which is not zero (`C-T2c′`). Said once, and only

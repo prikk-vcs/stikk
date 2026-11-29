@@ -9,7 +9,7 @@
 //! numbers; every path and every note is prikk's.
 
 use iced::Element;
-use stikk_core::{ChangeEntry, ChangeKind, ChangesView, QueuedElsewhere, RefHistory};
+use stikk_core::{ChangeEntry, ChangeKind, ChangesView, QueuedElsewhere, RefHistory, RenamesClaim};
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
 
@@ -22,7 +22,7 @@ pub fn view<'a>(
     view: &'a ChangesView,
     hide_untracked: bool,
     history: &'a RefHistory,
-    _stikk: &'a Stikk,
+    stikk: &'a Stikk,
     tokens: &Tokens,
     draws: crate::shell::Draws,
 ) -> Element<'a, Message> {
@@ -63,8 +63,12 @@ pub fn view<'a>(
     if let Some(refused) = view.refused {
         second.push((Say::ChangesRefused, refused));
     }
-    if !view.declarations.is_empty() || view.renames > 0 {
-        second.push((Say::ChangesRenames, view.renames));
+    // **Whether renames are reported here is core's decision** (Handoff C §3, A6), banded on
+    // prikk's version. This front end used to guess the band from the data — a declaration or a
+    // paired rename present — which said nothing where the terminal said `renames 0`. No `_` arm.
+    match view.renames_claim(stikk.prikk_minor()) {
+        RenamesClaim::Reported(renames) => second.push((Say::ChangesRenames, renames)),
+        RenamesClaim::NotReported => {}
     }
     rows = rows.push(counts(tokens, &second));
     if view.refused.is_none() && !view.clean {

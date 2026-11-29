@@ -282,9 +282,12 @@ fn render_body(
             view::trust::render(trust, cursor, viewports.of(surface), palette, frame, area);
         }
         Focus::Changes(v, hide_untracked, history, surface) => {
-            // RFC 032: the `renames` count is shown at prikk ≥ 0.38, where a rename can be declared.
-            let renames_reported =
-                matches!(app.state(), OrientationState::Loaded(o) if o.prikk_minor >= 38);
+            // **prikk's minor version, as a fact** — what the `renames` count is banded on is
+            // core's decision now (Handoff C §3, A6), not this shell's.
+            let prikk_minor = match app.state() {
+                OrientationState::Loaded(o) => o.prikk_minor,
+                _ => 0,
+            };
             // RFC 038: `d` is offered only where prikk can answer it.
             let compares = matches!(
                 app.state(),
@@ -295,7 +298,7 @@ fn render_body(
                 history,
                 hide_untracked,
                 view::changes::Bands {
-                    renames_reported,
+                    prikk_minor,
                     compares,
                 },
                 viewports.of(surface),

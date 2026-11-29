@@ -86,8 +86,23 @@ fn honoured(family: &str) -> bool {
 ///
 /// There is no Mac in this project (RFC 069 rule 2 says so), so this is a list and not a claim:
 /// the first one the database honours is the one named, and a CI run's own log says which.
-/// `.AppleSystemUIFont` is first because it is the family the system UI font is enumerated under;
-/// it did not resolve on GitHub's runner, which is why the list has more than one entry.
+///
+/// **What the database actually holds** (RFC 070 Handoff B §1.4, measured on GitHub's
+/// `macos-latest` runner, 2026-11-29 — the listing is in that run's log):
+///
+/// - `.AppleSystemUIFont`, `SF Pro Text` and `SF Pro` are **not honoured**. The first is the
+///   family the system UI font is enumerated under and the obvious name to write; it resolves to
+///   nothing, which is what Handoff A measured and why this list has more than one entry;
+/// - **`System Font` is honoured**, and it is the system UI font's own family name in English.
+///   That is why it is here, ahead of Helvetica Neue;
+/// - the same listing showed `Czcionka systemowa`, `Systemfont`, `Systemschrift`, `Systemskrift`
+///   and `Systemtypsnitt` — **the same family's name in other languages** — and none of them was
+///   honoured *there*, because that runner is English. They are in the list below them: on a Mac
+///   in one of those languages one of them is what `System Font` is on an English one, and a name
+///   the database cannot honour is skipped rather than given to iced (`honoured`), so a wrong one
+///   can never be used;
+/// - `.SF NS` is listed and **not** honoured, while `.SF NS Mono` and `.SF NS Rounded` are. A name
+///   that resolves to a *different* family is a fallback, not an answer, and `honoured` refuses it.
 ///
 /// **Public, and named on every platform**, so a reader of this crate's API can see what the app
 /// would try on a Mac without having one, and a review can argue with the list. `candidates` is
@@ -96,6 +111,14 @@ pub const MACOS_CANDIDATES: &[&str] = &[
     ".AppleSystemUIFont",
     "SF Pro Text",
     "SF Pro",
+    // Measured as honoured on GitHub's runner; the five below it are the same family in other
+    // languages, which only a Mac in one of those languages will honour.
+    "System Font",
+    "Czcionka systemowa",
+    "Systemfont",
+    "Systemschrift",
+    "Systemskrift",
+    "Systemtypsnitt",
     "Helvetica Neue",
     "Helvetica",
 ];

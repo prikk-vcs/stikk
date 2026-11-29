@@ -133,6 +133,10 @@ fn compare_lines<'a>(
     // resolved it to, and which of the two the reader marked. The *names* are still core's
     // pieces; only the role words are added here, because only this layer knows which key chose
     // which side. `(marked)` and `(selected)` are stikk's own words, so they are `Said`.
+    //
+    // **Matched exhaustively, with no `_` arm** (Handoff C §7.1): the fall-through quietly gave
+    // core's heading to every source but a ref pair, so a fifth way of opening Compare would have
+    // taken it too — on a screen whose heading says *what is being compared*.
     let heading = match opened {
         stikk_app::CompareSource::RefPair { .. } => {
             let mut pieces = compared.from.label_with_block();
@@ -142,7 +146,10 @@ fn compare_lines<'a>(
             pieces.push(stikk_core::Piece::said("  (selected)"));
             pieces
         }
-        _ => compared.heading(),
+        // A lineage orders these three itself, so core's heading says the order it found.
+        stikk_app::CompareSource::MarkedPair
+        | stikk_app::CompareSource::PreviousInHistory
+        | stikk_app::CompareSource::WorktreeAgainstBaseline => compared.heading(),
     };
     // **Wrapped with a hanging indent**, because a two-ref heading is long: two names, two block
     // ids and two role words rarely fit 80 columns. Wrapped flat, the continuation starts at the

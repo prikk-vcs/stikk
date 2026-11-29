@@ -54,7 +54,11 @@ pub fn view<'a>(
                 pieces(tokens, &compared.to.label_with_block()),
             ));
         }
-        _ => {
+        // **Matched exhaustively, with no `_` arm** (Handoff C §7.1). A lineage orders these
+        // three itself, so core's heading says the order it found.
+        stikk_app::CompareSource::MarkedPair
+        | stikk_app::CompareSource::PreviousInHistory
+        | stikk_app::CompareSource::WorktreeAgainstBaseline => {
             rows = rows.push(design::heading(
                 tokens,
                 crate::text::composed(&compared.heading()),

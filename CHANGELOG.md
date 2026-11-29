@@ -34,7 +34,7 @@ All notable changes to stikk are recorded here. Dates are ISO-8601.
 - **The same for merging and importing** into the branch the repository is on: prikk's refusal
   names the branch whose queue holds the work, and the offered seal is for that branch.
 - **Every sentence whose choice is a claim about the repository is decided in `stikk-core`**, and
-  each front end only words it. Fourteen decisions moved: the signing line's thirteen claims,
+  each front end only words it. Fifteen decisions moved: the signing line's thirteen claims,
   whether this prikk reports renames, the bundle's three import claims, where a block's patch
   messages belong, which warning the untracked filter points at, what an empty Changes screen
   means, whose words the queued-elsewhere warning is, whether any verify condition failed, what a

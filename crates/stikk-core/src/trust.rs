@@ -138,7 +138,35 @@ pub enum TrustView {
     Failed(String),
 }
 
-/// Read the adopted keys, and mark your own.
+/// **Whether this repository's trust list can be written to** (Handoff C §3, B9).
+///
+/// The terminal said so in its title — `Trust` or `Trust · read only` — and the window said
+/// nothing. It **understates** today, because the desktop app has no writing card at all; it
+/// would **misstate** the first time one lands, which is why the claim moves now rather than with
+/// the card.
+///
+/// A claim about the list, not about a front end's keys: where prikk did not list the policy there
+/// is nothing to adopt from or remove, whichever front end is asking.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrustWriting {
+    /// prikk listed this repository's trust policy, so a key can be adopted or removed here.
+    Possible,
+    /// **Read only**: prikk reported no policy to change, or refused the list.
+    ReadOnly,
+}
+
+impl TrustView {
+    /// **Whether this list can be written to** (Handoff C §3, B9).
+    #[must_use]
+    pub fn writing(&self) -> TrustWriting {
+        match self {
+            Self::Listed { .. } => TrustWriting::Possible,
+            Self::Unavailable(_) | Self::Failed(_) => TrustWriting::ReadOnly,
+        }
+    }
+}
+
+/// Read the adopted keys, and mark your own./// Read the adopted keys, and mark your own.
 ///
 /// **A failed `key status` costs the marking and nothing else** (RFC 035 A3's rule): the list is
 /// prikk's and does not depend on it, so it is still shown, with one line saying why no row is

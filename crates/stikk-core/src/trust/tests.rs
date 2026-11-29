@@ -876,3 +876,30 @@ fn the_three_warnings_share_one_shape() {
     // **A list that was never read leaves the row out** rather than inventing one.
     assert_eq!(invalid_seal_warning(THEIRS_ID, None).rows.len(), 1);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Whether a trust list can be written to (Handoff C §3, B9)
+// ---------------------------------------------------------------------------------------------
+
+/// **A listed policy can be adopted from or removed from**, whichever front end is asking; a
+/// policy prikk did not report, or refused, cannot.
+#[test]
+fn whether_a_trust_list_can_be_written_follows_the_view() {
+    assert_eq!(
+        TrustView::Listed {
+            rows: Vec::new(),
+            own_key_unknown: None,
+        }
+        .writing(),
+        TrustWriting::Possible,
+        "an empty policy is still a policy to adopt into"
+    );
+    assert_eq!(
+        TrustView::Unavailable("below the band".to_string()).writing(),
+        TrustWriting::ReadOnly
+    );
+    assert_eq!(
+        TrustView::Failed("refusal: prikk refused the list".to_string()).writing(),
+        TrustWriting::ReadOnly
+    );
+}

@@ -144,11 +144,11 @@ pub use trust::{
     OWN_KEY_UNKNOWN, PRIKK_REFUSED_ADOPT, PUBLIC_KEY_SHAPE, REMOVE_CONSEQUENCE,
     REMOVE_MAY_FAIL_VERIFY, REMOVE_OPERATION, REMOVE_YOUR_OWN, REMOVED_SEE_VERIFY, RemovePreview,
     Sealer, SealerTrust, SealerTrustRead, SecurityWarning, TRUST_FROM_MINOR, TWO_KEYS_ONE_ID,
-    TWO_KEYS_ONE_ID_HEADING, TrustRow, TrustView, TrustWriteResult, TwoKeysOneId, WHAT_TRUST_MEANS,
-    WHERE_TO_GET_THE_KEY, WarningRow, adopt_confirm_and_execute, adopt_preview, adopted_line,
-    check_key_id, check_public_key, default_key_id, invalid_seal_warning, key_id_conflict_warning,
-    not_the_default_id, remove_confirm_and_execute, remove_preview, sealers, trust_unavailable,
-    two_keys_warning,
+    TWO_KEYS_ONE_ID_HEADING, TrustRow, TrustView, TrustWriteResult, TrustWriting, TwoKeysOneId,
+    WHAT_TRUST_MEANS, WHERE_TO_GET_THE_KEY, WarningRow, adopt_confirm_and_execute, adopt_preview,
+    adopted_line, check_key_id, check_public_key, default_key_id, invalid_seal_warning,
+    key_id_conflict_warning, not_the_default_id, remove_confirm_and_execute, remove_preview,
+    sealers, trust_unavailable, two_keys_warning,
 };
 pub use undo::{
     A_MERGE_BLOCK, DEEPER_THAN_STIKK_LOOKED, IGNORE_NOT_UTF8, INTERRUPTED, NOT_THE_CURRENT_BRANCH,

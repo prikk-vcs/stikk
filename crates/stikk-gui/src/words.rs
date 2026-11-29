@@ -78,6 +78,13 @@ pub enum Say {
     HistoryHeading,
     /// One block's row in History.
     HistoryRow,
+    /// History: **a block is marked**, which the marked row cannot say once it scrolls off
+    /// (`stikk_app::App::marked_block`).
+    HistoryMarked,
+    /// History: this row is the marked block.
+    HistoryTheMark,
+    /// Trust: **this list cannot be written to** (`stikk_core::TrustWriting::ReadOnly`).
+    TrustReadOnly,
     /// History: this block is itself a rollback (`rollback_block`).
     HistoryRollback,
     /// History: this block still needs attestations before it is final.
@@ -330,6 +337,12 @@ impl Say {
             // **Two facts the terminal's row carries and this one did not** (Handoff C §3, order
             // 5). Each is its own whole statement beside the row, not a fragment of it, as the
             // counts on Changes are.
+            // **A mark is set, said where the marked row cannot say it** (Handoff C §3, B10):
+            // it scrolls off, and the terminal's title says so for the same reason.
+            Self::HistoryMarked => "a block is marked",
+            Self::HistoryTheMark => "marked",
+            // **Whether the list can be written to** (Handoff C §3, B9).
+            Self::TrustReadOnly => "read only",
             Self::HistoryRollback => "a rollback block",
             Self::HistoryAttestations => "needs {count} attestation(s)",
             Self::HistoryEmpty => "No blocks on this ref yet.",
@@ -545,6 +558,9 @@ impl Say {
             Self::DrawingChosenLevel,
             Self::HistoryHeading,
             Self::HistoryRow,
+            Self::HistoryMarked,
+            Self::HistoryTheMark,
+            Self::TrustReadOnly,
             Self::HistoryRollback,
             Self::HistoryAttestations,
             Self::HistoryEmpty,

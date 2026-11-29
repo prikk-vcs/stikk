@@ -582,3 +582,16 @@ fn an_empty_patch_list_is_still_a_list() {
     let detail = detail_with(vec![message()], BlockPatches::Listed(Vec::new()));
     assert_ne!(detail.messages(), BlockMessages::Only(&detail.row.messages));
 }
+
+/// **A mark belongs to one ref's lineage** (Handoff C §3, B10): a screen showing another ref has
+/// nothing to mark, and both front ends used to decide that for themselves.
+#[test]
+fn a_mark_belongs_to_the_ref_it_was_made_on() {
+    let backend = NullBackend::supported().with_history(History {
+        reff: "heads/main".into(),
+        blocks: vec![block("bb", 2, "Normal", 1)],
+    });
+    let view = history_view(&backend, Path::new("/repo"), "heads/main", 10).expect("a view");
+    assert!(view.mark_belongs_here("heads/main"));
+    assert!(!view.mark_belongs_here("heads/other"));
+}

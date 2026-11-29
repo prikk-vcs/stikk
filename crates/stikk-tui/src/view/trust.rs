@@ -74,10 +74,11 @@ pub fn render(
     let position = Position::of(scroll, viewport, lines.len());
     // **The name says whether this list can be written to**, and the keys that write are found by
     // name in Enter's list (RFC 061 decision 2): `a` and `x` are gone.
-    let title = if adoptable(view) {
-        Title::of("Trust")
-    } else {
-        Title::of("Trust \u{00b7} read only")
+    // **Whether the list can be written to is core's claim** (Handoff C §3, B9), and this is the
+    // terminal's wording of it. No `_` arm.
+    let title = match view.writing() {
+        stikk_core::TrustWriting::Possible => Title::of("Trust"),
+        stikk_core::TrustWriting::ReadOnly => Title::of("Trust \u{00b7} read only"),
     }
     .position(position)
     .render(area.width);
@@ -97,11 +98,6 @@ pub fn render(
         position.is_some(),
     );
     frame.render_widget(Paragraph::new(lines).block(block).scroll((scroll, 0)), area);
-}
-
-/// Whether this view has keys to act on -- the title says `a`/`x` only where it does.
-fn adoptable(view: &TrustView) -> bool {
-    matches!(view, TrustView::Listed { .. })
 }
 
 /// The rows, and the index of the one the cursor is on -- `None` where nothing is selectable.

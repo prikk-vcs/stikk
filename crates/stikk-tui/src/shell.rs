@@ -265,10 +265,11 @@ fn render_body(
             centered_note(palette, frame, area, &format!("loading {what}…"), false)
         }
         Focus::History(v, cursor) => {
-            // A mark made in another lineage is not this view's to draw (RFC 038 decision 3).
+            // **A mark made in another lineage is not this view's to draw** (RFC 038 decision 3),
+            // and whether it belongs here is core's (Handoff C §3, B10).
             let marked = app
                 .marked_block()
-                .filter(|m| m.reff == v.reff)
+                .filter(|m| v.mark_belongs_here(&m.reff))
                 .map(|m| m.block_id.as_str());
             view::history::render(v, cursor, marked, palette, frame, area);
         }

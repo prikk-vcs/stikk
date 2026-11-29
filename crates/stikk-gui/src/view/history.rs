@@ -26,10 +26,18 @@ const SHORT_ID: usize = 12;
 pub fn view<'a>(
     view: &'a HistoryView,
     cursor: usize,
-    _stikk: &'a Stikk,
+    stikk: &'a Stikk,
     tokens: &Tokens,
     draws: crate::shell::Draws,
 ) -> Element<'a, Message> {
+    // **The mark is the program's, and whether it belongs on this screen is core's** (Handoff C
+    // §3, B10): a mark is one block of one ref, and another ref's lineage has nothing to mark
+    // (RFC 038 decision 3). This screen read no mark at all.
+    let marked = stikk
+        .app()
+        .marked_block()
+        .filter(|mark| view.mark_belongs_here(&mark.reff))
+        .map(|mark| mark.block_id.as_str());
     let mut rows = Column::new().spacing(tokens.spacing.sm);
     rows = rows.push(design::heading(
         tokens,
@@ -42,6 +50,11 @@ pub fn view<'a>(
         // **Composed for a window**: every name in core's sentence takes the identifier rule
         // and rule 12's isolates (`crate::text::composed`).
         rows = rows.push(design::body(tokens, crate::text::composed(&tier)));
+    }
+    // **A mark is set, said where the marked row cannot say it**: that row scrolls off, which is
+    // why the terminal's title says so too.
+    if marked.is_some() {
+        rows = rows.push(design::meta(tokens, Say::HistoryMarked.template()));
     }
     rows = rows.push(design::line(tokens));
     if view.blocks.is_empty() {
@@ -76,6 +89,9 @@ pub fn view<'a>(
             .push(drawn.wrapping(Wrapping::None));
         if block.rollback_block && draws.history_row {
             line = line.push(design::meta(tokens, Say::HistoryRollback.template()));
+        }
+        if marked == Some(block.block_id.as_str()) {
+            line = line.push(design::meta(tokens, Say::HistoryTheMark.template()));
         }
         if block.required_attestations > 0 && draws.history_row {
             line = line.push(design::meta(

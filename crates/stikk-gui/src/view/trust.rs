@@ -8,7 +8,7 @@
 //! The adopt and remove cards are writing cards, which the desktop app does not open yet.
 
 use iced::Element;
-use stikk_core::TrustView;
+use stikk_core::{TrustView, TrustWriting};
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
 
@@ -24,6 +24,16 @@ pub fn view<'a>(
     tokens: &Tokens,
 ) -> Element<'a, Message> {
     let mut rows = facts(tokens);
+    // **Whether this list can be written to is core's claim** (Handoff C §3, B9), and this screen
+    // made none: it understates today, since the desktop app has no writing card at all, and
+    // would misstate the first time one lands. Said above whatever follows, as the terminal's
+    // title says it above the rows. No `_` arm.
+    match view.writing() {
+        TrustWriting::ReadOnly => {
+            rows = rows.push(design::meta(tokens, Say::TrustReadOnly.template()));
+        }
+        TrustWriting::Possible => {}
+    }
     match view {
         TrustView::Listed {
             rows: keys,
@@ -57,8 +67,14 @@ pub fn view<'a>(
             rows.into()
         }
         // Below the band: stikk's own sentence, and nothing was spawned.
-        TrustView::Unavailable(sentence) => instead(tokens, Label::Unreported, sentence),
+        TrustView::Unavailable(sentence) => {
+            rows = rows.push(instead(tokens, Label::Unreported, sentence));
+            rows.into()
+        }
         // prikk refused the list. **Its words, verbatim** (`ER-02`), and nothing else is shown.
-        TrustView::Failed(sentence) => failed(tokens, Label::Unreported, sentence),
+        TrustView::Failed(sentence) => {
+            rows = rows.push(failed(tokens, Label::Unreported, sentence));
+            rows.into()
+        }
     }
 }

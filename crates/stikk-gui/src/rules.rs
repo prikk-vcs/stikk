@@ -3086,3 +3086,49 @@ fn the_window_says_what_a_commit_takes_and_what_compare_compares() {
     );
     println!("B4 and B5: both sentences, and the band chooses the second");
 }
+
+/// **B9 and B10, H: Trust says whether its list can be written to, and History says a mark is set.**
+///
+/// Neither claim was on screen in the window. The first understates today and would misstate the
+/// first time a writing card lands; the second is said because the marked row scrolls off.
+#[test]
+fn the_window_says_a_mark_is_set_and_whether_trust_can_be_written() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+
+    // A trust list prikk did not report: read only, and the claim is drawn.
+    let mut unavailable = Screen::open(harness::on_trust_with_nothing(), &settings, size);
+    unavailable.window_says(size, 1.0);
+    let drawn = texts_of(&unavailable);
+    let said_read_only = drawn.iter().any(|text| text == "read only");
+    assert_eq!(
+        said_read_only,
+        matches!(
+            unavailable.stikk().app().focus(),
+            stikk_app::Focus::Trust(view, ..)
+                if view.writing() == stikk_core::TrustWriting::ReadOnly
+        ),
+        "the note is drawn exactly where the claim is read only: {drawn:#?}"
+    );
+
+    // History with no mark says nothing about one; `m` marks the selected block, and then it does.
+    let mut history = Screen::open(harness::on_history(), &settings, size);
+    history.window_says(size, 1.0);
+    assert!(
+        !texts_of(&history)
+            .iter()
+            .any(|text| text == "a block is marked"),
+        "nothing is marked yet"
+    );
+    history.key(harness::character("m"));
+    let drawn = texts_of(&history);
+    assert!(
+        drawn.iter().any(|text| text == "a block is marked"),
+        "the window says a mark is set: {drawn:#?}"
+    );
+    assert!(
+        drawn.iter().any(|text| text == "marked"),
+        "and which row it is: {drawn:#?}"
+    );
+    println!("B9 and B10: the read-only claim and the mark are both on screen");
+}

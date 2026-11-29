@@ -58,7 +58,21 @@ impl HistoryView {
     }
 }
 
-/// A single block's detail (design FR-031/032 at block granularity).
+impl HistoryView {
+    /// **Whether a mark made elsewhere belongs on this screen** (Handoff C §3, B10).
+    ///
+    /// A mark is one block of one ref. A screen showing another ref's lineage has nothing to mark
+    /// (RFC 038 decision 3), and **both front ends had to decide that for themselves**: the
+    /// terminal's shell filtered the mark by ref, and the window read no mark at all. The program
+    /// holds the mark, so the ref it was made on is the front end's to pass; whether it belongs
+    /// here is decided once, here.
+    #[must_use]
+    pub fn mark_belongs_here(&self, marked_ref: &str) -> bool {
+        marked_ref == self.reff
+    }
+}
+
+/// A single block's detail (design FR-031/032 at block granularity)./// A single block's detail (design FR-031/032 at block granularity).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BlockDetailView {
     /// The block's metadata, from the history listing.

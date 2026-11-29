@@ -9,7 +9,7 @@
 
 use std::path::Path;
 
-use stikk_model::{Capability, Readiness, Result};
+use stikk_model::{Binding, Capability, Readiness, Result, RoleReadiness};
 use stikk_prikk::Prikk;
 
 /// The lowest prikk version where a commit message actually persists (schema 4, upstream RFC 123;
@@ -153,6 +153,123 @@ pub struct OrientationView {
     /// prikk's unresolved text verbatim, or a validated branch. **Carried through unrendered** — RFC 029
     /// Handoff B decides where it shows.
     pub current_branch: stikk_model::CurrentBranch,
+}
+
+/// **What stikk can say about one role's signing readiness** (Handoff C §3, A1).
+///
+/// The claim, not the words: a front end words each variant, and **the state this is derived from
+/// is read in one place** ([`OrientationView::signing_claims`]). Both front ends used to map
+/// `(RoleReadiness, Role)` to a sentence themselves, in two copies that agreed character for
+/// character — the shape a second copy of the text rules had before RFC 070 Handoff B §1.1, and
+/// the largest duplicated claim in the product: thirteen sentences about whether a key can sign.
+///
+/// **AUTHOR and MAINTAINER differ in exactly one state.** At prikk ≤ 0.39 `binding` does not
+/// exist, so what is unknown differs by role: for MAINTAINER it is trust-policy *adoption* (RFC
+/// 016 F3's wording, kept); for AUTHOR there is no adoption to speak of, and what is unknown is
+/// whether the key binds. Saying *"adoption unknown"* of an author key would name a mechanism
+/// that does not apply to it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SigningWords {
+    /// No key material this session can use.
+    NotReady,
+    /// Present, and this prikk cannot say whether it binds — AUTHOR at ≤ 0.39.
+    PresentUnverified,
+    /// Present, and whether the repository has adopted it is unanswerable here — MAINTAINER at
+    /// ≤ 0.39.
+    PresentAdoptionUnknown,
+    /// **stikk cannot see whether there is key material at all** — prikk 0.40 exactly, where
+    /// seeds moved to a key directory and nothing reports them. Never rendered as a pass
+    /// (`C-T2c′`), and [`SigningClaim::WhyUnknown`] names the cause and the fix.
+    CannotTell,
+    /// prikk answered, and the key binds.
+    Ready,
+    /// **Can sign, and is about to be bound for the first time.** *"ready"* alone would overstate
+    /// it, and the card that matters says what will happen (RFC 026 §5).
+    ReadyNotYetBound,
+    /// Present, and this repository has not adopted it.
+    PresentNotAdopted,
+    /// Present, and it does not match this repository's record.
+    PresentMismatch,
+}
+
+impl SigningWords {
+    /// The claim for one role, from the readiness prikk reported.
+    #[must_use]
+    pub fn of(readiness: RoleReadiness, role: SigningRole) -> Self {
+        match readiness {
+            RoleReadiness::NotReady | RoleReadiness::Known(Binding::Absent) => Self::NotReady,
+            RoleReadiness::Unknown => match role {
+                SigningRole::Author => Self::PresentUnverified,
+                SigningRole::Maintainer => Self::PresentAdoptionUnknown,
+            },
+            RoleReadiness::Unverifiable => Self::CannotTell,
+            RoleReadiness::Known(Binding::Matches) => Self::Ready,
+            RoleReadiness::Known(Binding::Unrecorded) => Self::ReadyNotYetBound,
+            RoleReadiness::Known(Binding::NotAdopted) => Self::PresentNotAdopted,
+            RoleReadiness::Known(Binding::Mismatch) => Self::PresentMismatch,
+        }
+    }
+}
+
+/// Which role a claim is being made about — the two differ in exactly one state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SigningRole {
+    /// The key that authors a patch.
+    Author,
+    /// The key that seals a block, and whose adoption a repository records.
+    Maintainer,
+}
+
+/// **One claim of the signing line, in the order it is said** (Handoff C §3, A1).
+///
+/// A front end words each variant and chooses how the row joins them; **which claims there are is
+/// decided here**, from the view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SigningClaim {
+    /// What can be said about the AUTHOR key.
+    Author(SigningWords),
+    /// What can be said about the MAINTAINER key.
+    Maintainer(SigningWords),
+    /// This session will not write, whatever the keys say.
+    ReadOnly,
+    /// **Why a role's claim is [`SigningWords::CannotTell`]**, with its remedy: prikk 0.40 moved
+    /// signing keys to a key directory and reports them nowhere; 0.41 answers directly. The band
+    /// is one version wide and has a fix, so saying only *unknown* would be honest and useless
+    /// (RFC 026 Q1(b)).
+    WhyUnknown,
+    /// **A `PRIKK_*_SEED` variable is set and this prikk ignores it** (RFC 026 §4). A user who
+    /// exported it has every reason to believe otherwise, so it is said rather than left out.
+    StaleSeed,
+}
+
+impl OrientationView {
+    /// **Every claim the signing line makes, in order** (Handoff C §3, A1).
+    ///
+    /// Always both roles, then the conditions that apply. A front end matches each variant
+    /// exhaustively, so a variant added here fails to compile in both — the guarantee two copies
+    /// of this `match` never had.
+    #[must_use]
+    pub fn signing_claims(&self) -> Vec<SigningClaim> {
+        let mut claims = vec![
+            SigningClaim::Author(SigningWords::of(self.readiness.author, SigningRole::Author)),
+            SigningClaim::Maintainer(SigningWords::of(
+                self.readiness.maintainer,
+                SigningRole::Maintainer,
+            )),
+        ];
+        if self.readiness.read_only {
+            claims.push(SigningClaim::ReadOnly);
+        }
+        if self.readiness.author == RoleReadiness::Unverifiable
+            || self.readiness.maintainer == RoleReadiness::Unverifiable
+        {
+            claims.push(SigningClaim::WhyUnknown);
+        }
+        if self.stale_seed_variables.any() {
+            claims.push(SigningClaim::StaleSeed);
+        }
+        claims
+    }
 }
 
 /// Produce the orientation view for the repository rooted at `repo`, driving `prikk` through the seam.

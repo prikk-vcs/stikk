@@ -106,8 +106,8 @@ pub use merge::{
     not_confluent,
 };
 pub use orient::{
-    INTERRUPTED_MATERIALIZATION, OrientationView, active_patch_sentence, interrupted_sentence,
-    orient,
+    INTERRUPTED_MATERIALIZATION, OrientationView, SigningClaim, SigningRole, SigningWords,
+    active_patch_sentence, interrupted_sentence, orient,
 };
 pub use patch::{
     AS_AT_BLOCK_END, CONTENT_DISPLAY_BYTES, CONTENT_FROM_MINOR, NO_PATH_REPORTED, OperationRow,

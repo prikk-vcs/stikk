@@ -340,3 +340,109 @@ fn capture_rfc059_the_colours_row_at_80_columns() {
         );
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// The signing line's claims (Handoff C §3, A1)
+// ---------------------------------------------------------------------------------------------
+
+/// The signing line, rendered wide enough that no sentence of it wraps.
+fn signing_row(readiness: Readiness, stale_seed: bool) -> String {
+    let mut v = view(readiness, true, 0, 0);
+    v.stale_seed_variables = stikk_prikk::env::StaleSeedVariables {
+        author: stale_seed,
+        maintainer: false,
+    };
+    let backend = TestBackend::new(240, 20);
+    let mut terminal = Terminal::new(backend).unwrap();
+    terminal
+        .draw(|f| render(&v, &colours(), &Palette::default(), f, f.area()))
+        .unwrap();
+    buffer_text(terminal.backend().buffer())
+        .lines()
+        .find(|line| line.contains("author "))
+        .map(str::to_string)
+        .expect("the signing row is drawn")
+}
+
+/// **A1: the terminal words every signing claim.**
+///
+/// The claim is [`stikk_core::SigningWords`], computed in `stikk-core`; these are this front
+/// end's words for each variant, written out so a change to them is deliberate. The window holds
+/// the same eight sentences against its own table (rule 11).
+#[test]
+fn every_signing_claim_has_its_words() {
+    use stikk_model::Binding;
+    let every: &[(RoleReadiness, &str, &str)] = &[
+        (RoleReadiness::NotReady, "not ready", "not ready"),
+        (
+            RoleReadiness::Unknown,
+            "present, unverified",
+            "present, adoption unknown",
+        ),
+        (RoleReadiness::Unverifiable, "unknown", "unknown"),
+        (RoleReadiness::Known(Binding::Matches), "ready", "ready"),
+        (
+            RoleReadiness::Known(Binding::Unrecorded),
+            "ready, not yet bound",
+            "ready, not yet bound",
+        ),
+        (
+            RoleReadiness::Known(Binding::NotAdopted),
+            "present, not adopted by this repository",
+            "present, not adopted by this repository",
+        ),
+        (
+            RoleReadiness::Known(Binding::Mismatch),
+            "present, does not match this repository's record",
+            "present, does not match this repository's record",
+        ),
+        (
+            RoleReadiness::Known(Binding::Absent),
+            "not ready",
+            "not ready",
+        ),
+    ];
+    for (readiness, author, maintainer) in every {
+        let row = signing_row(
+            Readiness {
+                author: *readiness,
+                maintainer: *readiness,
+                read_only: false,
+            },
+            false,
+        );
+        assert!(
+            row.contains(&format!("author {author} · maintainer {maintainer}")),
+            "{readiness:?} is worded {row:?}"
+        );
+    }
+}
+
+/// **A1: the three conditions, each in its place** — the same row the window draws.
+#[test]
+fn the_signing_lines_three_conditions_are_in_order() {
+    use stikk_model::Binding;
+    let ready = Readiness {
+        author: RoleReadiness::Known(Binding::Matches),
+        maintainer: RoleReadiness::Known(Binding::Matches),
+        read_only: true,
+    };
+    assert!(
+        signing_row(ready, false).contains("author ready · maintainer ready · read-only"),
+        "a read-only session joins the roles with the fact separator"
+    );
+    let unverifiable = Readiness {
+        author: RoleReadiness::Unverifiable,
+        maintainer: RoleReadiness::Unverifiable,
+        read_only: true,
+    };
+    assert!(
+        signing_row(unverifiable, true).contains(
+            "author unknown · maintainer unknown · read-only — prikk 0.40 moved signing keys to a \
+             key directory and does not report them; prikk 0.41 answers this directly — a \
+             PRIKK_*_SEED variable is set; this prikk ignores it"
+        ),
+        "the cause comes before the stale variable, and both follow the roles: {:?}",
+        signing_row(unverifiable, true)
+    );
+}

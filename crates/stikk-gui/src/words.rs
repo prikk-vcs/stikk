@@ -30,8 +30,26 @@ pub enum Say {
     PrikkUnsupported,
     /// prikk is newer than the ceiling stikk validated against.
     PrikkUnvalidated,
-    /// The signing summary's two roles.
-    Signing,
+    /// What can be said about the AUTHOR key (`stikk_core::SigningClaim::Author`).
+    SigningAuthor,
+    /// What can be said about the MAINTAINER key (`stikk_core::SigningClaim::Maintainer`).
+    SigningMaintainer,
+    /// No key material this session can use (`stikk_core::SigningWords::NotReady`).
+    SigningNotReady,
+    /// Present, and this prikk cannot say whether it binds.
+    SigningPresentUnverified,
+    /// Present, and whether the repository has adopted it is unanswerable here.
+    SigningPresentAdoptionUnknown,
+    /// stikk cannot see whether there is key material at all — prikk 0.40 exactly.
+    SigningCannotTell,
+    /// prikk answered, and the key binds.
+    SigningReady,
+    /// Can sign, and is about to be bound for the first time.
+    SigningReadyNotYetBound,
+    /// Present, and this repository has not adopted it.
+    SigningPresentNotAdopted,
+    /// Present, and it does not match this repository's record.
+    SigningPresentMismatch,
     /// The repository is read-only for this session.
     SigningReadOnly,
     /// prikk 0.40 cannot report its signing keys, and 0.41 can.
@@ -251,7 +269,16 @@ impl Say {
                 "validated through {through} — this prikk is newer; its output shapes have not \
                  been checked against stikk"
             }
-            Self::Signing => "author {author} · maintainer {maintainer}",
+            Self::SigningAuthor => "author {words}",
+            Self::SigningMaintainer => "maintainer {words}",
+            Self::SigningNotReady => "not ready",
+            Self::SigningPresentUnverified => "present, unverified",
+            Self::SigningPresentAdoptionUnknown => "present, adoption unknown",
+            Self::SigningCannotTell => "unknown",
+            Self::SigningReady => "ready",
+            Self::SigningReadyNotYetBound => "ready, not yet bound",
+            Self::SigningPresentNotAdopted => "present, not adopted by this repository",
+            Self::SigningPresentMismatch => "present, does not match this repository's record",
             Self::SigningReadOnly => "read-only",
             Self::SigningUnverifiable => {
                 "prikk 0.40 moved signing keys to a key directory and does not report them; prikk \
@@ -433,7 +460,16 @@ impl Say {
             Self::PrikkSupported,
             Self::PrikkUnsupported,
             Self::PrikkUnvalidated,
-            Self::Signing,
+            Self::SigningAuthor,
+            Self::SigningMaintainer,
+            Self::SigningNotReady,
+            Self::SigningPresentUnverified,
+            Self::SigningPresentAdoptionUnknown,
+            Self::SigningCannotTell,
+            Self::SigningReady,
+            Self::SigningReadyNotYetBound,
+            Self::SigningPresentNotAdopted,
+            Self::SigningPresentMismatch,
             Self::SigningReadOnly,
             Self::SigningUnverifiable,
             Self::SigningStaleSeed,

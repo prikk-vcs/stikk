@@ -87,3 +87,172 @@ fn a_prikk_at_or_above_0_32_persists_messages() {
     let view = orient(&newer, Path::new("/repo")).expect("orients");
     assert!(view.prikk_persists_messages);
 }
+
+// ---------------------------------------------------------------------------------------------
+// The signing line's claims (Handoff C §3, A1)
+// ---------------------------------------------------------------------------------------------
+
+/// An Orientation view with a given readiness and no stale seed variable, for the claim tests.
+fn with_readiness(readiness: stikk_model::Readiness) -> OrientationView {
+    let backend = NullBackend::supported();
+    let mut view = orient(&backend, Path::new("/repo")).expect("orients");
+    view.readiness = readiness;
+    view.stale_seed_variables = stikk_prikk::env::StaleSeedVariables {
+        author: false,
+        maintainer: false,
+    };
+    view
+}
+
+/// **Every state of [`RoleReadiness`] maps to a claim, for both roles** — and the two roles
+/// differ in exactly one state, which is the whole reason the role is a parameter.
+#[test]
+fn every_readiness_has_a_claim_for_each_role() {
+    use SigningWords as W;
+    let every = [
+        (RoleReadiness::NotReady, W::NotReady, W::NotReady),
+        (
+            RoleReadiness::Unknown,
+            W::PresentUnverified,
+            W::PresentAdoptionUnknown,
+        ),
+        (RoleReadiness::Unverifiable, W::CannotTell, W::CannotTell),
+        (RoleReadiness::Known(Binding::Matches), W::Ready, W::Ready),
+        (
+            RoleReadiness::Known(Binding::Unrecorded),
+            W::ReadyNotYetBound,
+            W::ReadyNotYetBound,
+        ),
+        (
+            RoleReadiness::Known(Binding::NotAdopted),
+            W::PresentNotAdopted,
+            W::PresentNotAdopted,
+        ),
+        (
+            RoleReadiness::Known(Binding::Mismatch),
+            W::PresentMismatch,
+            W::PresentMismatch,
+        ),
+        (
+            RoleReadiness::Known(Binding::Absent),
+            W::NotReady,
+            W::NotReady,
+        ),
+    ];
+    let mut differ = 0;
+    for (readiness, author, maintainer) in every {
+        assert_eq!(
+            SigningWords::of(readiness, SigningRole::Author),
+            author,
+            "the AUTHOR claim for {readiness:?}"
+        );
+        assert_eq!(
+            SigningWords::of(readiness, SigningRole::Maintainer),
+            maintainer,
+            "the MAINTAINER claim for {readiness:?}"
+        );
+        if author != maintainer {
+            differ += 1;
+        }
+    }
+    assert_eq!(
+        differ, 1,
+        "the two roles differ in exactly one state, and it is prikk <= 0.39's `Unknown`"
+    );
+}
+
+/// **Both roles are always claimed, in that order, and nothing else is claimed by default.**
+#[test]
+fn the_signing_line_always_claims_both_roles_and_no_more() {
+    let view = with_readiness(stikk_model::Readiness {
+        author: RoleReadiness::Known(Binding::Matches),
+        maintainer: RoleReadiness::Known(Binding::Matches),
+        read_only: false,
+    });
+    assert_eq!(
+        view.signing_claims(),
+        vec![
+            SigningClaim::Author(SigningWords::Ready),
+            SigningClaim::Maintainer(SigningWords::Ready),
+        ]
+    );
+}
+
+/// A read-only session says so, after both roles.
+#[test]
+fn a_read_only_session_is_claimed_after_the_roles() {
+    let view = with_readiness(stikk_model::Readiness {
+        author: RoleReadiness::NotReady,
+        maintainer: RoleReadiness::NotReady,
+        read_only: true,
+    });
+    assert_eq!(view.signing_claims().last(), Some(&SigningClaim::ReadOnly));
+}
+
+/// **`CannotTell` on either role carries its cause and its fix** — once, not twice.
+#[test]
+fn an_unverifiable_role_claims_why_once() {
+    for readiness in [
+        stikk_model::Readiness {
+            author: RoleReadiness::Unverifiable,
+            maintainer: RoleReadiness::NotReady,
+            read_only: false,
+        },
+        stikk_model::Readiness {
+            author: RoleReadiness::NotReady,
+            maintainer: RoleReadiness::Unverifiable,
+            read_only: false,
+        },
+        stikk_model::Readiness {
+            author: RoleReadiness::Unverifiable,
+            maintainer: RoleReadiness::Unverifiable,
+            read_only: false,
+        },
+    ] {
+        let claims = with_readiness(readiness).signing_claims();
+        assert_eq!(
+            claims
+                .iter()
+                .filter(|claim| **claim == SigningClaim::WhyUnknown)
+                .count(),
+            1,
+            "{readiness:?} claims the cause exactly once"
+        );
+    }
+}
+
+/// A readiness neither role can tell about claims no cause: there is nothing to explain.
+#[test]
+fn a_readiness_that_can_be_told_claims_no_cause() {
+    let claims = with_readiness(stikk_model::Readiness {
+        author: RoleReadiness::Known(Binding::Matches),
+        maintainer: RoleReadiness::Unknown,
+        read_only: false,
+    })
+    .signing_claims();
+    assert!(!claims.contains(&SigningClaim::WhyUnknown));
+}
+
+/// **A stale seed variable is claimed last**, after the roles and any cause.
+#[test]
+fn a_stale_seed_variable_is_claimed_last() {
+    let mut view = with_readiness(stikk_model::Readiness {
+        author: RoleReadiness::Unverifiable,
+        maintainer: RoleReadiness::Unverifiable,
+        read_only: true,
+    });
+    view.stale_seed_variables = stikk_prikk::env::StaleSeedVariables {
+        author: true,
+        maintainer: false,
+    };
+    assert_eq!(
+        view.signing_claims(),
+        vec![
+            SigningClaim::Author(SigningWords::CannotTell),
+            SigningClaim::Maintainer(SigningWords::CannotTell),
+            SigningClaim::ReadOnly,
+            SigningClaim::WhyUnknown,
+            SigningClaim::StaleSeed,
+        ]
+    );
+}

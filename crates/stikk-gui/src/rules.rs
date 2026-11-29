@@ -2360,3 +2360,137 @@ fn the_untracked_filter_hides_a_row_which_is_why_it_has_to_be_said() {
          screen that did that in silence is what the sentence prevents"
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// The decisions core makes and each front end words (Handoff C §3)
+// ---------------------------------------------------------------------------------------------
+
+/// The one text a screen draws that contains `needle`, or every text it drew.
+fn the_text_saying(screen: &Screen, needle: &str) -> String {
+    let texts = screen.survey().texts;
+    texts
+        .iter()
+        .map(|text| text.content.clone())
+        .find(|content| content.contains(needle))
+        .unwrap_or_else(|| {
+            panic!(
+                "no text contains {needle:?}; the screen drew:\n{:#?}",
+                texts.iter().map(|t| &t.content).collect::<Vec<_>>()
+            )
+        })
+}
+
+/// **A1, H: the window draws each signing claim's own words.**
+///
+/// The claim is `stikk_core::SigningWords`, computed in one place; this holds that each variant
+/// reaches the screen as the sentence this front end words it with. **The sentences are written
+/// out here**, rather than read back from the table, so a change to the table has to be made here
+/// too and is never silent.
+///
+/// The line *begins* with the two roles: `Unverifiable` also carries its cause, which
+/// [`the_window_words_the_signing_lines_three_conditions`] holds whole.
+#[test]
+fn the_window_words_every_signing_claim() {
+    use stikk_model::{Binding, RoleReadiness as R};
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let every: &[(R, &str, &str)] = &[
+        (R::NotReady, "not ready", "not ready"),
+        (
+            R::Unknown,
+            "present, unverified",
+            "present, adoption unknown",
+        ),
+        (R::Unverifiable, "unknown", "unknown"),
+        (R::Known(Binding::Matches), "ready", "ready"),
+        (
+            R::Known(Binding::Unrecorded),
+            "ready, not yet bound",
+            "ready, not yet bound",
+        ),
+        (
+            R::Known(Binding::NotAdopted),
+            "present, not adopted by this repository",
+            "present, not adopted by this repository",
+        ),
+        (
+            R::Known(Binding::Mismatch),
+            "present, does not match this repository's record",
+            "present, does not match this repository's record",
+        ),
+        (R::Known(Binding::Absent), "not ready", "not ready"),
+    ];
+    for (readiness, author, maintainer) in every {
+        let mut screen = Screen::open(
+            harness::on_orientation_signing(*readiness, *readiness, false, false),
+            &settings,
+            size,
+        );
+        screen.window_says(size, 1.0);
+        let drawn = the_text_saying(&screen, "author ");
+        let roles = format!("author {author} · maintainer {maintainer}");
+        assert!(
+            drawn.starts_with(&roles),
+            "the window's words for {readiness:?}: {drawn:?} does not begin {roles:?}"
+        );
+    }
+    println!(
+        "A1: {} signing claims, each worded by the window",
+        every.len()
+    );
+}
+
+/// **A1, H: the three conditions of the signing line, each in its place.**
+///
+/// A read-only session joins the roles with the fact separator; the cause and the stale variable
+/// follow on em dashes, in that order — the terminal's own row, which is what rule 11 asks.
+#[test]
+fn the_window_words_the_signing_lines_three_conditions() {
+    use stikk_model::{Binding, RoleReadiness as R};
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let cases: &[(R, bool, bool, &str)] = &[
+        (
+            R::Known(Binding::Matches),
+            true,
+            false,
+            "author ready · maintainer ready · read-only",
+        ),
+        (
+            R::Unverifiable,
+            false,
+            false,
+            "author unknown · maintainer unknown — prikk 0.40 moved signing keys to a key \
+             directory and does not report them; prikk 0.41 answers this directly",
+        ),
+        (
+            R::Known(Binding::Matches),
+            false,
+            true,
+            "author ready · maintainer ready — a PRIKK_*_SEED variable is set; this prikk ignores \
+             it",
+        ),
+        (
+            R::Unverifiable,
+            true,
+            true,
+            "author unknown · maintainer unknown · read-only — prikk 0.40 moved signing keys to a \
+             key directory and does not report them; prikk 0.41 answers this directly — a \
+             PRIKK_*_SEED variable is set; this prikk ignores it",
+        ),
+    ];
+    for (readiness, read_only, stale, expected) in cases {
+        let mut screen = Screen::open(
+            harness::on_orientation_signing(*readiness, *readiness, *read_only, *stale),
+            &settings,
+            size,
+        );
+        screen.window_says(size, 1.0);
+        assert_eq!(
+            the_text_saying(&screen, "author "),
+            *expected,
+            "{readiness:?}, read_only {read_only}, stale {stale}"
+        );
+    }
+    println!("A1: {} signing lines, each whole", cases.len());
+}

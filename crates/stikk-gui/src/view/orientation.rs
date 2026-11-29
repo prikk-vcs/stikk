@@ -14,11 +14,11 @@
 use iced::Element;
 use iced::widget::Column;
 use stikk_app::OrientationState;
-use stikk_core::OrientationView;
 use stikk_core::text::{identifier, inert};
+use stikk_core::{OrientationView, SigningClaim, SigningWords};
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
-use stikk_model::{Binding, CurrentBranch, RoleReadiness};
+use stikk_model::CurrentBranch;
 
 use crate::text::name;
 use crate::theme::Source;
@@ -132,61 +132,52 @@ fn support(loaded: &OrientationView) -> String {
 }
 
 /// **Signing readiness, presence only** — never key material (design C-I1).
+///
+/// **Each claim is core's and each wording is the table's** (Handoff C §3, A1): the roles and a
+/// read-only session join with the fact separator, as the terminal's row does, and each note
+/// follows on an em dash.
 fn signing(loaded: &OrientationView) -> String {
-    let mut text = Say::Signing.fill(&[
-        ("author", role_words(loaded.readiness.author, Role::Author)),
-        (
-            "maintainer",
-            role_words(loaded.readiness.maintainer, Role::Maintainer),
-        ),
-    ]);
-    if loaded.readiness.read_only {
-        text.push_str(" · ");
-        text.push_str(Say::SigningReadOnly.template());
+    let mut parts: Vec<String> = Vec::new();
+    let mut notes: Vec<&'static str> = Vec::new();
+    for claim in loaded.signing_claims() {
+        match claim {
+            SigningClaim::Author(words) => {
+                parts.push(Say::SigningAuthor.fill(&[("words", role_words(words))]));
+            }
+            SigningClaim::Maintainer(words) => {
+                parts.push(Say::SigningMaintainer.fill(&[("words", role_words(words))]));
+            }
+            SigningClaim::ReadOnly => parts.push(Say::SigningReadOnly.template().to_string()),
+            // Named cause, named fix. The band is one prikk version wide and has a remedy, so
+            // saying only "unknown" would be honest and useless.
+            SigningClaim::WhyUnknown => notes.push(Say::SigningUnverifiable.template()),
+            // RFC 026 §4: the variable is set, this prikk ignores it, and it is not what will sign.
+            SigningClaim::StaleSeed => notes.push(Say::SigningStaleSeed.template()),
+        }
     }
-    if loaded.readiness.author == RoleReadiness::Unverifiable
-        || loaded.readiness.maintainer == RoleReadiness::Unverifiable
-    {
-        // Named cause, named fix. The band is one prikk version wide and has a remedy, so saying
-        // only "unknown" would be honest and useless.
-        text.push_str(" — ");
-        text.push_str(Say::SigningUnverifiable.template());
-    }
-    if loaded.stale_seed_variables.any() {
-        // RFC 026 §4: the variable is set, this prikk ignores it, and it is not what will sign.
-        text.push_str(" — ");
-        text.push_str(Say::SigningStaleSeed.template());
+    let separator = format!(" {} ", Say::FactSeparator.template());
+    let mut text = parts.join(&separator);
+    for note in notes {
+        text.push_str(" \u{2014} ");
+        text.push_str(note);
     }
     text
 }
 
-/// Which role a word is being written for — the two differ in exactly one state.
-#[derive(Clone, Copy)]
-enum Role {
-    Author,
-    Maintainer,
-}
-
-/// One role's state, in words — the terminal's own, character for character (rule 11).
+/// **One role's claim, in this front end's words** (Handoff C §3, A1).
 ///
-/// **`Unknown` says different things for the two roles**, because the unanswerable question
-/// differs: for MAINTAINER it is trust-policy *adoption*, and for AUTHOR there is no adoption to
-/// speak of — what is unknown is whether the key binds.
-fn role_words(readiness: RoleReadiness, role: Role) -> &'static str {
-    match readiness {
-        RoleReadiness::NotReady => "not ready",
-        RoleReadiness::Unknown => match role {
-            Role::Author => "present, unverified",
-            Role::Maintainer => "present, adoption unknown",
-        },
-        RoleReadiness::Unverifiable => "unknown",
-        RoleReadiness::Known(Binding::Matches) => "ready",
-        RoleReadiness::Known(Binding::Unrecorded) => "ready, not yet bound",
-        RoleReadiness::Known(Binding::NotAdopted) => "present, not adopted by this repository",
-        RoleReadiness::Known(Binding::Mismatch) => {
-            "present, does not match this repository's record"
-        }
-        RoleReadiness::Known(Binding::Absent) => "not ready",
+/// The claim is core's ([`stikk_core::SigningWords`]); the words are the table's (rule 13).
+/// **Matched exhaustively, with no `_` arm**, so a claim added to core fails to compile here.
+fn role_words(words: SigningWords) -> &'static str {
+    match words {
+        SigningWords::NotReady => Say::SigningNotReady.template(),
+        SigningWords::PresentUnverified => Say::SigningPresentUnverified.template(),
+        SigningWords::PresentAdoptionUnknown => Say::SigningPresentAdoptionUnknown.template(),
+        SigningWords::CannotTell => Say::SigningCannotTell.template(),
+        SigningWords::Ready => Say::SigningReady.template(),
+        SigningWords::ReadyNotYetBound => Say::SigningReadyNotYetBound.template(),
+        SigningWords::PresentNotAdopted => Say::SigningPresentNotAdopted.template(),
+        SigningWords::PresentMismatch => Say::SigningPresentMismatch.template(),
     }
 }
 

@@ -161,6 +161,36 @@ pub fn orientation_view_at_its_longest() -> stikk_core::OrientationView {
     }
 }
 
+/// **Orientation with one signing readiness**, for the per-claim tests of the signing line
+/// (Handoff C §3, A1). Everything else is [`orientation_view`]'s baseline.
+#[must_use]
+pub fn on_orientation_signing(
+    author: stikk_model::RoleReadiness,
+    maintainer: stikk_model::RoleReadiness,
+    read_only: bool,
+    stale_seed: bool,
+) -> App {
+    let readiness = stikk_model::Readiness {
+        author,
+        maintainer,
+        read_only,
+    };
+    let (tx, _rx) = mpsc::channel();
+    App::from_state(
+        "/repo",
+        OrientationState::Loaded(stikk_core::OrientationView {
+            capability: stikk_model::Capability::derive(readiness),
+            readiness,
+            stale_seed_variables: stikk_prikk::env::StaleSeedVariables {
+                author: stale_seed,
+                maintainer: false,
+            },
+            ..orientation_view()
+        }),
+        tx,
+    )
+}
+
 /// A program focused on Orientation at its longest.
 #[must_use]
 pub fn on_orientation_at_its_longest() -> App {

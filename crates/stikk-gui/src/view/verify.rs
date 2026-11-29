@@ -56,7 +56,7 @@ pub fn view<'a>(
     // message is prikk's prose.
     // **Whether anything failed is core's claim** (Handoff C §3, B1), and never nothing: silence
     // under a verdict can read as *nothing was checked*. No `_` arm.
-    match checked.conditions() {
+    match checked.condition_claim() {
         Conditions::NoneFailed => {
             rows = rows.push(design::meta(tokens, Say::VerifyNoConditions.template()));
         }

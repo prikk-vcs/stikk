@@ -125,7 +125,7 @@ fn verify_lines<'a>(
     //
     // **And a sentence where there is none** (Handoff C §3, B1): this view was silent there, and
     // silence under a verdict can read as *nothing was checked*. The claim is core's. No `_` arm.
-    if let stikk_core::Conditions::NoneFailed = checked.conditions() {
+    if let stikk_core::Conditions::NoneFailed = checked.condition_claim() {
         lines.push(Line::from(""));
         say(
             &mut lines,

@@ -103,8 +103,11 @@ impl Checked {
     }
 
     /// **What the condition list says** (Handoff C §3, B1) — never nothing.
+    ///
+    /// Named `condition_claim` rather than `conditions`, which is the field beside it: the two
+    /// would be legal together and confusing to read.
     #[must_use]
-    pub fn conditions(&self) -> Conditions {
+    pub fn condition_claim(&self) -> Conditions {
         if self.conditions.is_empty() {
             Conditions::NoneFailed
         } else {

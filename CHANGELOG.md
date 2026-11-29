@@ -33,6 +33,15 @@ All notable changes to stikk are recorded here. Dates are ISO-8601.
   worktree).
 - **The same for merging and importing** into the branch the repository is on: prikk's refusal
   names the branch whose queue holds the work, and the offered seal is for that branch.
+- **Every sentence whose choice is a claim about the repository is decided in `stikk-core`**, and
+  each front end only words it. Fourteen decisions moved: the signing line's thirteen claims,
+  whether this prikk reports renames, the bundle's three import claims, where a block's patch
+  messages belong, which warning the untracked filter points at, what an empty Changes screen
+  means, whose words the queued-elsewhere warning is, whether any verify condition failed, what a
+  verify run in flight is showing, what Compare compares, whether a trust list can be written to,
+  which ref a History mark belongs to, the Changes headline, whether prikk reported a refusal
+  verdict, and how many files an import would change. **Each front end matches every decision
+  exhaustively**, so a claim added to one is drawn by both or compiles in neither.
 
 ### Breaking
 
@@ -45,6 +54,21 @@ All notable changes to stikk are recorded here. Dates are ISO-8601.
 
 ### Changed
 
+- **The terminal says four things it used to leave to silence or to a shorter phrase.** It now says
+  *"prikk reported no failed condition."* under a sound verify verdict, where a blank space could
+  read as *nothing was checked*; it says which of three things an empty Changes screen means, where
+  a display filter hiding every row used to leave the entries section silent; and two rows gain
+  words the desktop app had the better of — *"against the baseline"* over *"against baseline"*,
+  *"prikk 0.39 or later"* over *"prikk ≥ 0.39"*, and *"state at the tip of this ref"* over *"state
+  at tip"*.
+- **The desktop app says fourteen things the terminal already said**, each of them a claim about
+  the repository: `renames 0` where prikk reports renames and none are declared; the two import
+  claims a bundle can make besides a refusal, including that stikk could not tell whether it
+  predates work already received; a block's own patch messages below prikk's JSON floor; which
+  warning the untracked filter means; what a commit takes and what Compare compares; whether a
+  trust list can be written to; that a History mark is set, and which row it is; a rollback block
+  and the attestations one still needs; and that a verify verdict under a re-run is the previous
+  one.
 - **A refusal shows prikk's own message on every command.** Every reader asks whether prikk
   answered with a refusal document before it checks the report's own schema, so a refusal's words
   reach the reader whichever command printed it — where before, a refusal on a command that had

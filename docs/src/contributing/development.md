@@ -21,6 +21,23 @@ one operation layer both frontends drive) ← `stikk-app` (the program every fro
 front ends and the `stikk` launcher. Dependencies point strictly downward. The seam is the only door
 to prikk; the operation layer owns no I/O and no widgets.
 
+## One decision, one place
+
+**When the choice between two sentences changes what is claimed about the repository, prikk or
+stikk, the choice belongs in `stikk-core`** (RFC 070 Handoff C). Core computes it from the view and
+the view carries it as a decision type — `SigningWords`, `RenamesClaim`, `ImportOffer`,
+`HiddenUntracked`, `NothingListed`, `Conditions` and the rest — and **each front end only words
+it**, matching every variant with no `_` arm, so a claim added to core is drawn by both front ends
+or compiles in neither.
+
+What stays a front end's: layout, colour, emphasis, a terminal's typographic limits, and how a name
+is rendered. A sentence core returns whole (a verdict, a refusal, `COMMITS_ARE_WHOLE_WORKTREE`) is
+drawn as it is.
+
+Why: the same claim written twice drifts, and one of the two copies is then wrong about the
+repository. The inventory that prompted this found twenty-two such choices and one that had already
+drifted — the terminal said `renames 0` where the desktop app said nothing.
+
 ## Running the desktop app from source
 
 The desktop app is `stikk-gui` (RFC 070). It is **not published** and nothing in a release builds

@@ -259,7 +259,7 @@ fn a_run_with_nothing_failing_claims_so() {
         sessions: None,
         raw: Vec::new(),
     };
-    assert_eq!(checked.conditions(), Conditions::NoneFailed);
+    assert_eq!(checked.condition_claim(), Conditions::NoneFailed);
 }
 
 /// A run with failing conditions carries their count, which cannot drift from what is listed.
@@ -281,7 +281,7 @@ fn a_run_with_conditions_claims_their_count() {
         sessions: None,
         raw: Vec::new(),
     };
-    assert_eq!(checked.conditions(), Conditions::Failed(2));
+    assert_eq!(checked.condition_claim(), Conditions::Failed(2));
     assert!(
         checked.verdict().contains('2'),
         "and the verdict counts the same conditions"

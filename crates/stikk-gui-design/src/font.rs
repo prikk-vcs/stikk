@@ -96,13 +96,18 @@ fn honoured(family: &str) -> bool {
 /// - **`System Font` is honoured**, and it is the system UI font's own family name in English.
 ///   That is why it is here, ahead of Helvetica Neue;
 /// - the same listing showed `Czcionka systemowa`, `Systemfont`, `Systemschrift`, `Systemskrift`
-///   and `Systemtypsnitt` — **the same family's name in other languages** — and none of them was
-///   honoured *there*, because that runner is English. They are in the list below them: on a Mac
-///   in one of those languages one of them is what `System Font` is on an English one, and a name
-///   the database cannot honour is skipped rather than given to iced (`honoured`), so a wrong one
-///   can never be used;
+///   and `Systemtypsnitt` — **the same family's name in other languages**, and **not one of them
+///   can ever be honoured, on any Mac**. A face's family names come from the font file, not from
+///   the operating system, and `fontdb` puts the English (US) one first by construction: *"the
+///   first family is always English US"* (`fontdb-0.24.0/src/lib.rs:828`, and the swap at
+///   `:1071`). This module's own `honoured` reads that first family, so a localized name always
+///   resolves back to
+///   `System Font` and is refused. The runner's own listing says so already — those five are in
+///   its database and are not honoured there, on an English machine. They were in this list for
+///   one commit, on a premise that was wrong (RFC 070 Handoff B's review, C1);
 /// - `.SF NS` is listed and **not** honoured, while `.SF NS Mono` and `.SF NS Rounded` are. A name
-///   that resolves to a *different* family is a fallback, not an answer, and `honoured` refuses it.
+///   that resolves to a *different* family is a fallback, not an answer, and `honoured` refuses
+///   it — which is the same rule that refuses the five above.
 ///
 /// **Public, and named on every platform**, so a reader of this crate's API can see what the app
 /// would try on a Mac without having one, and a review can argue with the list. `candidates` is
@@ -111,14 +116,9 @@ pub const MACOS_CANDIDATES: &[&str] = &[
     ".AppleSystemUIFont",
     "SF Pro Text",
     "SF Pro",
-    // Measured as honoured on GitHub's runner; the five below it are the same family in other
-    // languages, which only a Mac in one of those languages will honour.
+    // Measured as honoured on GitHub's runner: the system UI font's own English family name,
+    // which is the one `fontdb` answers with on every machine (see above).
     "System Font",
-    "Czcionka systemowa",
-    "Systemfont",
-    "Systemschrift",
-    "Systemskrift",
-    "Systemtypsnitt",
     "Helvetica Neue",
     "Helvetica",
 ];

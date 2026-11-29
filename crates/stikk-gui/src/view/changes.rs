@@ -10,8 +10,8 @@
 
 use iced::Element;
 use stikk_core::{
-    ChangeEntry, ChangeKind, ChangesView, HiddenUntracked, QueuedElsewhere, RefHistory,
-    RenamesClaim, WarningVoice,
+    ChangeEntry, ChangeKind, ChangesView, HiddenUntracked, NothingListed, QueuedElsewhere,
+    RefHistory, RenamesClaim, WarningVoice,
 };
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
@@ -130,8 +130,21 @@ pub fn view<'a>(
         .iter()
         .filter(|entry| !hidden_here(entry))
         .collect();
-    if listed.is_empty() {
-        rows = rows.push(design::body(tokens, Say::ScreenEmpty.template()));
+    // **What an empty screen means is core's decision** (Handoff C §3, B6). This screen said
+    // *"Nothing to list here."* whenever the rows came to none — including where the filter had
+    // hidden every change on a worktree that does not match the baseline, which reads as *nothing
+    // changed*. No `_` arm.
+    match view.nothing_listed(listed.len()) {
+        Some(NothingListed::TheWorktreeMatchesTheBaseline) => {
+            rows = rows.push(design::body(tokens, Say::ChangesWorktreeMatches.template()));
+        }
+        Some(NothingListed::EveryRowIsHidden) => {
+            rows = rows.push(design::body(tokens, Say::ChangesEveryRowHidden.template()));
+        }
+        Some(NothingListed::NothingWasListed) => {
+            rows = rows.push(design::body(tokens, Say::ChangesNothingListed.template()));
+        }
+        None => {}
     }
     for entry in listed {
         let mut lines = lines(tokens);

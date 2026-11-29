@@ -155,10 +155,21 @@ fn signing(loaded: &OrientationView) -> String {
             SigningClaim::StaleSeed => notes.push(Say::SigningStaleSeed.template()),
         }
     }
-    let separator = format!(" {} ", Say::FactSeparator.template());
-    let mut text = parts.join(&separator);
+    // **Joined, never formatted** (rule 13's check): each part is a whole template and the
+    // separator is one too, so nothing here assembles a sentence.
+    let mut text = String::new();
+    for part in parts {
+        if !text.is_empty() {
+            text.push(' ');
+            text.push_str(Say::FactSeparator.template());
+            text.push(' ');
+        }
+        text.push_str(&part);
+    }
     for note in notes {
-        text.push_str(" \u{2014} ");
+        text.push(' ');
+        text.push_str(Say::NoteSeparator.template());
+        text.push(' ');
         text.push_str(note);
     }
     text

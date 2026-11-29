@@ -151,10 +151,21 @@ pub enum Say {
     ChangesRenames,
     /// What stands between two facts on one row.
     FactSeparator,
+    /// The separator between a row's facts and a note about them.
+    NoteSeparator,
     /// Changes: this prikk reports no verdict on what a commit would refuse.
     ChangesRefusedUnreported,
     /// Changes: one entry's kind and path.
     ChangesEntry,
+    /// **prikk listed no change and called the worktree clean** — it matches the baseline
+    /// (`stikk_core::NothingListed::TheWorktreeMatchesTheBaseline`).
+    ChangesWorktreeMatches,
+    /// **The filter is hiding every change prikk listed**, so the screen is empty and the worktree
+    /// is not (`stikk_core::NothingListed::EveryRowIsHidden`).
+    ChangesEveryRowHidden,
+    /// **prikk listed nothing and did not call the worktree clean**: stikk says only what it can
+    /// (`stikk_core::NothingListed::NothingWasListed`).
+    ChangesNothingListed,
     /// Changes: how many untracked rows the display filter is hiding, and that a commit still
     /// captures them (`UD-08`).
     ChangesHidden,
@@ -372,10 +383,21 @@ impl Say {
             Self::ChangesRefused => "refused {count}",
             Self::ChangesRenames => "renames {count}",
             Self::FactSeparator => "·",
+            // **The separator before a note**, so a row that carries one assembles nothing of its
+            // own (rule 13). An em dash, as the terminal's rows use.
+            Self::NoteSeparator => "\u{2014}",
             Self::ChangesRefusedUnreported => {
                 "refused: not reported by this prikk (commit's verdict needs prikk 0.39 or later)"
             }
             Self::ChangesEntry => "{kind}  {path}",
+            // **Three claims about an empty screen, not one** (Handoff C §3, B6): one is about
+            // the worktree, one about the filter, and one about what prikk listed.
+            Self::ChangesWorktreeMatches => "the worktree matches the baseline",
+            Self::ChangesEveryRowHidden => {
+                "every change prikk listed is hidden by the filter — the worktree does not match \
+                 the baseline"
+            }
+            Self::ChangesNothingListed => "nothing is listed",
             Self::ChangesHidden => {
                 "{count} untracked hidden (display only) — a commit still captures them"
             }
@@ -553,8 +575,12 @@ impl Say {
             Self::ChangesRefused,
             Self::ChangesRenames,
             Self::FactSeparator,
+            Self::NoteSeparator,
             Self::ChangesRefusedUnreported,
             Self::ChangesEntry,
+            Self::ChangesWorktreeMatches,
+            Self::ChangesEveryRowHidden,
+            Self::ChangesNothingListed,
             Self::ChangesHidden,
             Self::ChangesHiddenAfterPrikksWarning,
             Self::ChangesHiddenAfterTheQueuedWorkWarning,

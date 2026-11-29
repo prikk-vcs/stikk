@@ -275,7 +275,27 @@ pub const RENAME_CONTENT_NOTE: &str = "a declared rename is authored as a rename
 pub const RENAMES_ALSO_COUNTED: &str =
     "each rename is also counted above as one missing and one untracked path";
 
-/// **Whose warning is above the entries** (Handoff C §3, A2 and B7).
+/// **What a Changes screen with no rows on it means** (Handoff C §3, B6).
+///
+/// Three different facts, and the two front ends told two of them apart differently: the terminal
+/// said *"the worktree matches the baseline"* where prikk listed nothing and called the worktree
+/// clean, and said nothing at all otherwise; the window said *"Nothing to list here."* whenever
+/// the rows it had to draw came to none — **including where the display filter had hidden every
+/// one of them on a worktree that does not match the baseline**. One is a claim about the
+/// worktree; the other is a claim about a list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NothingListed {
+    /// **prikk listed no change and called the worktree clean**: it matches the baseline.
+    TheWorktreeMatchesTheBaseline,
+    /// **The display filter is hiding every change prikk listed** (`UD-08`), so the screen is
+    /// empty and the worktree is not. The filter's own line says how many it hid.
+    EveryRowIsHidden,
+    /// **prikk listed nothing and did not call the worktree clean.** stikk says only what it can:
+    /// nothing was listed. Neither of the other two claims would be true of this report.
+    NothingWasListed,
+}
+
+/// **Whose warning is above the entries** (Handoff C §3, A2 and B7)./// **Whose warning is above the entries** (Handoff C §3, A2 and B7).
 ///
 /// The same distinction decided in two places on Changes: which warning the untracked filter's
 /// line points a reader at, and whose words the warning itself is. Both front ends read
@@ -490,6 +510,23 @@ pub struct ChangesView {
 }
 
 impl ChangesView {
+    /// **What this screen may say where it has no row to draw** (Handoff C §3, B6), or `None`
+    /// where it has one.
+    ///
+    /// `shown` is how many rows the front end is drawing, which is the filter's business and so
+    /// the front end's; what an empty screen *means* is here.
+    #[must_use]
+    pub fn nothing_listed(&self, shown: usize) -> Option<NothingListed> {
+        if shown > 0 {
+            return None;
+        }
+        Some(match (self.entries.is_empty(), self.clean) {
+            (true, true) => NothingListed::TheWorktreeMatchesTheBaseline,
+            (true, false) => NothingListed::NothingWasListed,
+            (false, _) => NothingListed::EveryRowIsHidden,
+        })
+    }
+
     /// **What the untracked filter's line claims about the rows it hid** (Handoff C §3, A2).
     ///
     /// The count of hidden rows is the front end's: the program decides which rows the filter

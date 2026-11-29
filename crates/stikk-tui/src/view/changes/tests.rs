@@ -1108,3 +1108,63 @@ fn both_refs_in_stikks_warning_render_as_identifiers() {
     );
     assert!(flat.contains("not for"), "{text}");
 }
+
+/// **B6: an empty Changes screen says which of three things it means** (Handoff C §3).
+///
+/// This view said the first of them and nothing at all for the other two, so a filter hiding
+/// every row left the entries section silent.
+#[test]
+fn an_empty_screen_says_which_of_the_three_it_is() {
+    // Every listed change untracked, the filter on: the screen is empty, the worktree is not.
+    let view = ChangesView {
+        clean: false,
+        tracked: 0,
+        unchanged: 0,
+        missing: 0,
+        modified: 0,
+        untracked: 1,
+        unsupported: 0,
+        refused: Some(0),
+        refused_declarations: Some(0),
+        entries: vec![ChangeEntry {
+            kind: ChangeKind::Untracked,
+            path: "notes.txt".to_string(),
+            note: "worktree file is not in the baseline".to_string(),
+            rename: None,
+            authoring: Authoring::Unreported,
+        }],
+        queued_elsewhere: None,
+        declarations: Vec::new(),
+        declared_renames: Vec::new(),
+        renames: 0,
+        reff: "heads/main".to_string(),
+    };
+    let text = draw(&view, true);
+    assert!(
+        text.contains("every change prikk listed is hidden by the filter"),
+        "the filter says so rather than leaving the section silent: {text}"
+    );
+    assert!(
+        !text.contains("the worktree matches the baseline"),
+        "and never claims the worktree matches: {text}"
+    );
+
+    // The same report with the filter off has a row to draw, so it says nothing instead of one.
+    let text = draw(&view, false);
+    assert!(
+        !text.contains("every change prikk listed is hidden"),
+        "with the filter off there is a row on screen: {text}"
+    );
+
+    // prikk listed nothing and did not call the worktree clean.
+    let empty = ChangesView {
+        entries: Vec::new(),
+        untracked: 0,
+        ..view
+    };
+    let text = draw(&empty, false);
+    assert!(
+        text.contains("nothing is listed"),
+        "stikk says only what it can: {text}"
+    );
+}

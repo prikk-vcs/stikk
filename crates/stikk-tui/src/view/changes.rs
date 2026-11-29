@@ -199,6 +199,7 @@ pub fn render(
 
     // Entries, in prikk's order; untracked hidden when filtered (UD-08).
     let mut untracked_hidden = 0u64;
+    let mut shown = 0usize;
     for entry in &view.entries {
         // RFC 032 decision 3: a paired destination is half of a rename the commit will author, never an
         // ordinary untracked file, so the filter never hides it — and never counts it as hidden.
@@ -210,13 +211,26 @@ pub fn render(
             untracked_hidden += 1;
             continue;
         }
+        shown += 1;
         lines.extend(entry_lines(entry, palette, text_width));
     }
-    if view.entries.is_empty() && view.clean {
-        lines.push(Line::from(Span::styled(
-            "  the worktree matches the baseline",
-            dim,
-        )));
+    // **What an empty screen means is core's decision** (Handoff C §3, B6), and these are the
+    // terminal's words for each. It used to say the first of the three and nothing at all for the
+    // other two — so a filter that hid every row left the entries section silent. No `_` arm.
+    if let Some(nothing) = view.nothing_listed(shown) {
+        let said = match nothing {
+            stikk_core::NothingListed::TheWorktreeMatchesTheBaseline => {
+                "  the worktree matches the baseline"
+            }
+            stikk_core::NothingListed::EveryRowIsHidden => {
+                "  every change prikk listed is hidden by the filter — the worktree does not \
+                 match the baseline"
+            }
+            stikk_core::NothingListed::NothingWasListed => "  nothing is listed",
+        };
+        for row in wrap_indented(said, text_width, "  ") {
+            lines.push(Line::from(Span::styled(row, dim)));
+        }
     }
 
     // RFC 032 decisions 1 and 2, extended by RFC 034 §3–§4: under the entries, one sentence per

@@ -1170,3 +1170,62 @@ fn the_filter_makes_three_claims_not_two() {
     assert_ne!(prikks, stikks);
     assert_ne!(plain, stikks);
 }
+
+// ---------------------------------------------------------------------------------------------
+// What an empty Changes screen means (Handoff C §3, B6)
+// ---------------------------------------------------------------------------------------------
+
+/// One untracked entry, which the display filter is the only thing that hides.
+fn untracked_entry() -> WorktreeEntry {
+    WorktreeEntry {
+        kind: "untracked".into(),
+        path: "notes.txt".into(),
+        note: "worktree file is not in the baseline".into(),
+        authoring: Authoring::Unreported,
+    }
+}
+
+/// **With rows on screen there is nothing to say instead of them.**
+#[test]
+fn a_screen_with_rows_claims_nothing_about_being_empty() {
+    let view = from_status(report(vec![untracked_entry()], Vec::new()));
+    assert_eq!(view.nothing_listed(1), None);
+}
+
+/// **prikk listed nothing and called the worktree clean**: it matches the baseline.
+#[test]
+fn an_empty_clean_report_claims_the_worktree_matches() {
+    let mut view = from_status(report(Vec::new(), Vec::new()));
+    view.clean = true;
+    assert_eq!(
+        view.nothing_listed(0),
+        Some(NothingListed::TheWorktreeMatchesTheBaseline)
+    );
+}
+
+/// **A filter hiding every row is not a clean worktree** — the claim this told apart.
+#[test]
+fn a_filtered_list_claims_the_filter_and_not_the_worktree() {
+    let mut view = from_status(report(vec![untracked_entry()], Vec::new()));
+    view.clean = false;
+    assert_eq!(
+        view.nothing_listed(0),
+        Some(NothingListed::EveryRowIsHidden),
+        "the rows exist and none is shown, so it is the filter and not the worktree"
+    );
+    assert_ne!(
+        view.nothing_listed(0),
+        Some(NothingListed::TheWorktreeMatchesTheBaseline)
+    );
+}
+
+/// **prikk listed nothing and did not call the worktree clean**: stikk says only what it can.
+#[test]
+fn an_empty_report_that_is_not_clean_claims_only_that_nothing_was_listed() {
+    let mut view = from_status(report(Vec::new(), Vec::new()));
+    view.clean = false;
+    assert_eq!(
+        view.nothing_listed(0),
+        Some(NothingListed::NothingWasListed)
+    );
+}

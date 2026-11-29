@@ -2893,3 +2893,98 @@ fn one_wording_for_two_voices_cannot_tell_them_apart() {
          apart"
     );
 }
+
+/// **B6, H: an empty Changes screen says which of three things it means.**
+///
+/// A clean worktree, a filter hiding every row, and a report that listed nothing without calling
+/// the worktree clean are three facts. This screen said *"Nothing to list here."* for all three.
+#[test]
+fn the_window_says_what_an_empty_changes_screen_means() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+
+    // A clean worktree, with nothing listed and nothing hidden.
+    let mut clean = Screen::open(harness::on_changes_with_nothing(), &settings, size);
+    clean.window_says(size, 1.0);
+    let drawn = texts_of(&clean);
+    assert!(
+        drawn
+            .iter()
+            .any(|text| text == "the worktree matches the baseline"),
+        "a clean worktree says so; the screen drew:\n{drawn:#?}"
+    );
+
+    // Every row untracked, and the filter on: the screen is empty and the worktree is not.
+    let mut hidden = Screen::open(harness::on_changes_all_untracked(), &settings, size);
+    hidden.window_says(size, 1.0);
+    assert!(
+        texts_of(&hidden)
+            .iter()
+            .any(|text| text.contains("notes.txt")),
+        "the rows are listed before the filter is on"
+    );
+    hidden.key(harness::character("u"));
+    let drawn = texts_of(&hidden);
+    assert!(
+        drawn.iter().any(|text| text
+            == "every change prikk listed is hidden by the filter — the worktree does not match \
+                the baseline"),
+        "the filter says so, and does not claim the worktree matches; the screen drew:\n{drawn:#?}"
+    );
+    assert!(
+        !drawn
+            .iter()
+            .any(|text| text == "the worktree matches the baseline"),
+        "and never both: {drawn:#?}"
+    );
+    println!("B6: an empty Changes screen says which of the three it is");
+}
+
+/// Every text one screen drew, with rule 12's isolates stripped.
+fn texts_of(screen: &Screen) -> Vec<String> {
+    screen
+        .survey()
+        .texts
+        .into_iter()
+        .map(|text| text.content.replace(['\u{2066}', '\u{2069}'], ""))
+        .collect()
+}
+
+/// **The run that fails B6: one sentence for a clean worktree and a filtered list.**
+///
+/// The condition the window had — *are there rows to draw?* — answers the same on a clean
+/// worktree and on one whose every change the filter is hiding, and `Nothing to list here.` reads
+/// as *nothing changed* on the second.
+#[test]
+fn an_empty_list_and_a_clean_worktree_are_not_the_same_claim() {
+    let mut old_answers = Vec::new();
+    let mut claims = Vec::new();
+    for fixture in [
+        harness::on_changes_with_nothing as fn() -> App,
+        harness::on_changes_all_untracked,
+    ] {
+        let app = fixture();
+        let stikk_app::Focus::Changes(view, ..) = app.focus() else {
+            panic!("the fixture is on Changes");
+        };
+        // The old condition, with the filter hiding every untracked row.
+        let shown = view
+            .entries
+            .iter()
+            .filter(|entry| !entry.kind.is_untracked())
+            .count();
+        old_answers.push(shown == 0);
+        claims.push(view.nothing_listed(shown));
+    }
+    assert_eq!(
+        old_answers[0], old_answers[1],
+        "the old condition answers the same for both"
+    );
+    assert_ne!(claims[0], claims[1], "while the claims are different facts");
+    assert_eq!(
+        claims[0],
+        Some(stikk_core::NothingListed::TheWorktreeMatchesTheBaseline)
+    );
+    assert_eq!(claims[1], Some(stikk_core::NothingListed::EveryRowIsHidden));
+    println!("B6's failing run: one condition, two facts — a clean worktree and a hidden list");
+}

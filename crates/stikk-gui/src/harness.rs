@@ -1075,7 +1075,44 @@ pub fn on_changes_without_the_warning() -> App {
     app
 }
 
-/// **Changes with nothing in it**, and a ref with no published history — the two empty states at
+/// **Changes whose every listed change is untracked** (Handoff C §3, B6): with the filter on,
+/// the screen has no row to draw and the worktree does not match the baseline — the shape where
+/// *"Nothing to list here."* read as *nothing changed*.
+#[must_use]
+pub fn on_changes_all_untracked() -> App {
+    use stikk_core::ChangeKind;
+    let (mut app, rx) = loaded();
+    app.open_changes();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Changes(Ok(stikk_core::ChangesRead {
+            view: stikk_core::ChangesView {
+                clean: false,
+                tracked: 0,
+                unchanged: 0,
+                missing: 0,
+                modified: 0,
+                untracked: 2,
+                unsupported: 0,
+                refused: Some(0),
+                entries: vec![
+                    change_entry("notes.txt", ChangeKind::Untracked, "not in the baseline"),
+                    change_entry("scratch.md", ChangeKind::Untracked, "not in the baseline"),
+                ],
+                queued_elsewhere: None,
+                declarations: Vec::new(),
+                declared_renames: Vec::new(),
+                renames: 0,
+                ..changes_view()
+            },
+            history: stikk_core::RefHistory::Published,
+        })),
+    );
+    app
+}
+
+/// **Changes with nothing in it**, and a ref with no published history/// **Changes with nothing in it**, and a ref with no published history — the two empty states at
 /// once, because they are drawn together.
 #[must_use]
 pub fn on_changes_with_nothing() -> App {

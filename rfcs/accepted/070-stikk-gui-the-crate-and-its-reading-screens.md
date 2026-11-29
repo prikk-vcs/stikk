@@ -8,6 +8,9 @@ finds" clause:
 - the desktop's zoom is kept in the shared config as a `zoom` key, beside the shared `theme`, through a one-line
   writer in `stikk-state`;
 - zoom's three keys are catalog entries marked as the desktop's own.
+**Amended again 2026-11-29**, from Handoff B's inventory: **four handoffs, not three.** A new Handoff C puts each
+claim-bearing decision in one place, before any new card is built on the old pattern. The cards planned as C become
+Handoff D. Handoff B approved 2026-11-29; [Handoff C](../handoffs/070-stikk-gui-the-crate-and-its-reading-screens/c-one-decision-one-place-handoff-v1.md).
 
 **Proposed 2026-11-28** by the architect, as 0.23.0's increment 2 (`.git-exclude/release/0-23-0-scope.md`,
 revision 2, authorized by the project owner 2026-11-25). **No open question.**
@@ -34,10 +37,11 @@ decision 1).
 draws `stikk_app::App` (RFC 067). It adds no behaviour of its own. Everything it shows, every key it takes and every
 reading it reports goes through the program's own types, as the terminal does.
 
-**It's built in three handoffs, each reviewed before the next:**
+**It's built in four handoffs, each reviewed before the next** (three until the 2026-11-29 amendment):
 - **A:** the design crate, the shell, the reading contract, Orientation and History.
 - **B:** the other reading screens, and zoom.
-- **C:** the action list, the palette, help and the glossary, and the read-only cards.
+- **C:** one decision, one place: the claims both front ends make, decided once in `stikk-core`.
+- **D:** the action list, the palette, help and the glossary, and the read-only cards.
 
 The writing cards (the commit message, the confirmations that change the repository, the ref-name and path
 prompts) come in the release that publishes the app. Until then the desktop app opens no card that writes.
@@ -206,7 +210,8 @@ DejaVu Sans installed by name** (RFC 069 rule 2).
 |---|---|---|
 | **A** | both crates; the shell; the key function; the reading report; **Orientation and History**; the generic card frame, with **the Glossary** drawn through it (the long card rule 8's real-window sequence needs); theme, font and the design crate's presets and overrides; `deny.toml`; the CI job; **first, whether the Windows and macOS runners can open the window** | rules 1, 2, 3, 4 (the guard and its failing run), 6 (focus return, `Process`), 8 (the four Handoff C cases and the unconfirmed-viewport refusal), 9 and 12 at H; one R keyboard pass and one R reading sequence on a long read-only card; C as Handoff A's first question allows |
 | **B** | Block detail, Trust, Changes, Queue, Patch detail, Compare, Merge plan, Bundle, Verify; **zoom** | the H matrix over every new screen; rule 5's hit areas and zoom persistence |
-| **C** | the action list, the palette (its filter is the first text field), help and the glossary's navigation, Refusal, Refusals, Stale, the ref picker, the read-only result cards | rule 6's letter rule and its Escape-from-a-field case on the palette's field; rule 7's sheet test; rule 11's labels; rule 13's template check; the R keyboard pass extended |
+| **C** (added 2026-11-29) | **one decision, one place:** every choice between sentences that make different claims, which Handoff B's inventory found made twice or in one front end only, moved into `stikk-core` as a decision the view carries; each front end only words it. History's two missing fields. Rule 11's fact lists over Orientation and History. One shared survey for the suite | each decision's variants in core; each front end's wording per variant; A6's disagreement as the run that fails it; rule 11 over all eleven screens; the terminal's changed golden frames named |
+| **D** (was C) | the action list, the palette (its filter is the first text field), help and the glossary's navigation, Refusal, Refusals, Stale, the ref picker, the read-only result cards | rule 6's letter rule and its Escape-from-a-field case on the palette's field; rule 7's sheet test; rule 11's labels; rule 13's template check; the R keyboard pass extended |
 
 **The real-window reading sequence** (rule 8's R test) runs in A on a long read-only card (a Refusal or the
 Glossary), because the commit confirmation is a writing card. It moves to the confirmation when the writing cards

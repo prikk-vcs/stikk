@@ -7,6 +7,9 @@ interface font** (*"B"*). See Q1. [Handoff A](../handoffs/069-the-desktop-apps-d
 - **rule 3:** the default follows the desktop while the app is open, as well as at startup.
 **Clarified 2026-11-28** by the architect, from RFC 070 Handoff A's captures: rule 3's table names **the scrollbar's
 thumb** among the marks held to 3 : 1. It already fell under *"every mark"*. Snora's own thumb measured 1.45 : 1.
+**Amended 2026-11-29** by the architect, from RFC 070 Handoff B's measurements:
+- **rule 2:** macOS names `System Font`, measured on GitHub's runner, and still unverified on a Mac;
+- **rule 6:** a held key repeats only an intent that moves.
 **Proposed 2026-11-27** by the architect, as 0.23.0's increment 1 (`.git-exclude/release/0-23-0-scope.md`, revision 2,
 authorized by the project owner 2026-11-25).
 **Measured** on `main` at `7c77193`, against Snora 0.65.0 and iced 0.14.0 as RFC 065 measured them.
@@ -133,7 +136,9 @@ Snora style. The views live in `stikk-gui` and import from it. They never import
 - **The system's own interface font, named explicitly** (Q1, the owner's ruling B):
   - **Linux:** the face fontconfig resolves for `sans-serif`, which is the user's own choice.
   - **Windows:** Segoe UI.
-  - **macOS:** the system font. **Unverified:** there's no Mac here, and the documentation says so.
+  - **macOS:** the system font, which the font database holds as **`System Font`** (RFC 070 Handoff B, measured on
+    GitHub's runner). `.AppleSystemUIFont` and `SF Pro` aren't honoured there. **Still unverified on a real Mac,**
+    and the documentation says so.
   - The font is named, so iced can't substitute Open Sans (F1).
   - The system's fallback fonts cover the user's languages, so Japanese and Arabic need no bundled face later.
   - **No font is bundled.**
@@ -227,6 +232,9 @@ Snora style. The views live in `stikk-gui` and import from it. They never import
   have focus outside a text card. `App::wants_text_input` stays the program's answer for text cards.
 - **Focus settles after every update:** one step compares the top layer before and after, and puts focus on the new
   layer's entry, or back where it was when a card closes. **No open or close site touches focus.**
+- **A held key repeats only an intent that moves** (RFC 070 Handoff B: 35 repeats of one `Enter` walked the app four
+  screens deep). Holding `↓` keeps reading. Holding `Enter`, `Esc` or `Ctrl +` acts once per press. The rule is about
+  what the key does, not which key it is.
 - **A card's entry is never a control that starts a change.** On a result, it's the way out. On a confirmation, it's
   "Back", and the confirming control is reached deliberately.
 - **Tests:**
@@ -234,6 +242,7 @@ Snora style. The views live in `stikk-gui` and import from it. They never import
   - **(H) Focus return:** after every card closes, focus is where it was before it opened. **knotra never proved
     this.**
   - **(H)** The Escape-from-field case, which fails today. **That's the run that fails it.**
+  - **(H)** A held key: repeats of a moving intent move, and repeats of any other intent change nothing.
   - **(R)** One keyboard pass through the reading screens, on the real window: the keystroke from the OS to the
     message is the one step headless can't reach.
 

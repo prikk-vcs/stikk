@@ -136,6 +136,98 @@ fn scene(
 }
 
 // ---------------------------------------------------------------------------------------------
+// One survey of each cell, shared by every rule that measures the tree (Handoff C §1)
+// ---------------------------------------------------------------------------------------------
+
+/// **Which cell of the matrix a finding is in**, so every message names it the way it always did.
+struct Cell {
+    name: &'static str,
+    preset: Preset,
+    zoom: f32,
+    window: iced::Size,
+}
+
+impl std::fmt::Display for Cell {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} at {} {}x {}x{}",
+            self.name,
+            self.preset.name(),
+            self.zoom,
+            self.window.width,
+            self.window.height
+        )
+    }
+}
+
+/// **Four rules, one survey per cell** (Handoff C §1).
+///
+/// Rule 2's sizes, rule 4's label fit, rule 5's targets and C2's key line all ask about **the
+/// same rendered tree**. Each was its own test, and each laid the matrix's 208 cells out again:
+/// four scenes built and four surveys taken where one of each would do. This builds each cell
+/// once, surveys it once, and gives that survey to all four.
+///
+/// **Nothing measured changes.** Each rule keeps its own count, its own message and its own
+/// record line, and the counts are the ones the four tests printed before
+/// (`review-request-v1.md` §1): 8608 texts, 208 cells, 16 controls over 208 drawings, 3648 key
+/// pairs.
+///
+/// **Every finding is collected rather than asserted where it is found.** One run now reports
+/// every failing cell of every rule instead of stopping at the first, which is what made the
+/// font-dependent findings of Handoff B's §6 tedious to chase: each needed its own round.
+#[test]
+fn the_tree_rules_over_one_survey_of_each_cell() {
+    let mut texts = 0;
+    let mut cells = 0;
+    let mut controls = 0;
+    let mut pairs = 0;
+    let mut rule_2: Vec<String> = Vec::new();
+    let mut rule_4: Vec<String> = Vec::new();
+    let mut rule_5: Vec<String> = Vec::new();
+    let mut c2: Vec<String> = Vec::new();
+    for (name, fixture, open) in scenes() {
+        for (preset, zoom, window) in harness::matrix() {
+            let at = Cell {
+                name,
+                preset,
+                zoom,
+                window,
+            };
+            let screen = scene(fixture, open, preset, zoom, window);
+            let survey = screen.survey();
+            texts += role_sizes(&at, &survey, &mut rule_2);
+            label_fit(&at, &survey, fixture, open, &mut rule_4);
+            controls += targets(&at, &survey, &mut rule_5);
+            pairs += key_pairs(&at, &survey, &screen, &mut c2);
+            cells += 1;
+        }
+    }
+    for (rule, found) in [
+        ("rule 2", &rule_2),
+        ("rule 4", &rule_4),
+        ("rule 5", &rule_5),
+        ("C2", &c2),
+    ] {
+        assert!(
+            found.is_empty(),
+            "{rule}: {} finding(s) over {cells} cells:\n{}",
+            found.len(),
+            found.join("\n")
+        );
+    }
+    assert!(texts > 100, "the matrix measured {texts} texts");
+    assert!(controls > 0, "the matrix found no control to measure");
+    println!("rule 2: {texts} texts measured on the tree, every one at a role's size");
+    println!("rule 4: {cells} cells of the matrix, every label whole and clear of the bar");
+    println!(
+        "rule 5: {controls} controls measured over {cells} drawings, every one at or above \
+         {TARGET} px"
+    );
+    println!("C2: {pairs} key-and-action pairs measured, every one on one line");
+}
+
+// ---------------------------------------------------------------------------------------------
 // Rule 1 — one design crate, and the views import only from it
 // ---------------------------------------------------------------------------------------------
 
@@ -384,39 +476,29 @@ fn role_of(height: f32) -> Option<&'static str> {
 }
 
 /// **Rule 2, H:** every text in the rendered tree of every screen, at every zoom, has a size from
-/// the role table.
+/// the role table. Held by [`the_tree_rules_over_one_survey_of_each_cell`].
 ///
 /// **Measured on the tree, not by scanning names.** A text's laid-out height is its role's size
 /// times its line height, once per line, which is a fact about what was drawn and not about what
 /// the source says. knotra's 212 hand-written size sites had only a name scan, and a name scan
 /// cannot see a size composed at run time.
-#[test]
-fn every_text_has_a_role_size() {
+fn role_sizes(at: &Cell, survey: &harness::Survey, findings: &mut Vec<String>) -> usize {
     let mut measured = 0;
-    for (name, fixture, open) in scenes() {
-        for (preset, zoom, window) in harness::matrix() {
-            let screen = scene(fixture, open, preset, zoom, window);
-            for text in screen.survey().texts {
-                if text.content.trim().is_empty() {
-                    continue;
-                }
-                measured += 1;
-                assert!(
-                    role_of(text.bounds.height).is_some(),
-                    "{name} at {} {zoom}x {}x{}: {:?} was laid out {} high, which is no role's \
-                     line height ({:?})",
-                    preset.name(),
-                    window.width,
-                    window.height,
-                    text.content,
-                    text.bounds.height,
-                    role_line_heights(),
-                );
-            }
+    for text in &survey.texts {
+        if text.content.trim().is_empty() {
+            continue;
+        }
+        measured += 1;
+        if role_of(text.bounds.height).is_none() {
+            findings.push(format!(
+                "{at}: {:?} was laid out {} high, which is no role's line height ({:?})",
+                text.content,
+                text.bounds.height,
+                role_line_heights(),
+            ));
         }
     }
-    println!("rule 2: {measured} texts measured on the tree, every one at a role's size");
-    assert!(measured > 100, "the matrix measured {measured} texts");
+    measured
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -839,43 +921,37 @@ fn overlaps(a: Rectangle, b: Rectangle) -> bool {
 }
 
 /// **Rule 4, H — the label-fit guard:** every label is fully visible, and clear of the scrollbar's
-/// own rectangle, in all four presets, at both zooms and both window sizes.
-#[test]
-fn every_label_fits_and_is_clear_of_the_scrollbar() {
-    let mut cells = 0;
-    for (name, fixture, open) in scenes() {
-        for (preset, zoom, window) in harness::matrix() {
-            let screen = scene(fixture, open, preset, zoom, window);
-            // The picture is taken only where a card is open, which is the only place a text can
-            // be hidden behind an opaque surface.
-            let picture = open.map(|_| {
-                harness::picture(
-                    fixture,
-                    &harness::drawing(preset),
-                    harness::logical(window, zoom),
-                    if preset.is_dark() {
-                        iced::theme::Mode::Dark
-                    } else {
-                        iced::theme::Mode::Light
-                    },
-                    open,
-                )
-            });
-            let survey = screen.survey();
-            let mut found = surfaces_not_reserving_the_bar(&survey);
-            found.extend(labels_in_the_bar(&survey, picture.as_ref()));
-            assert!(
-                found.is_empty(),
-                "{name} at {} {zoom}x {}x{}:\n{}",
-                preset.name(),
-                window.width,
-                window.height,
-                found.join("\n")
-            );
-            cells += 1;
-        }
+/// own rectangle, in all four presets, at both zooms and both window sizes. Held by
+/// [`the_tree_rules_over_one_survey_of_each_cell`].
+///
+/// **The picture is taken only where a card is open**, which is the only place a text can be
+/// hidden behind an opaque surface — and it is the one measurement in this guard that needs a
+/// second drawing of its own, because it reads pixels rather than the tree.
+fn label_fit(
+    at: &Cell,
+    survey: &harness::Survey,
+    fixture: fn() -> App,
+    open: Option<stikk_core::Key>,
+    findings: &mut Vec<String>,
+) {
+    let picture = open.map(|_| {
+        harness::picture(
+            fixture,
+            &harness::drawing(at.preset),
+            harness::logical(at.window, at.zoom),
+            if at.preset.is_dark() {
+                iced::theme::Mode::Dark
+            } else {
+                iced::theme::Mode::Light
+            },
+            open,
+        )
+    });
+    let mut found = surfaces_not_reserving_the_bar(survey);
+    found.extend(labels_in_the_bar(survey, picture.as_ref()));
+    if !found.is_empty() {
+        findings.push(format!("{at}:\n{}", found.join("\n")));
     }
-    println!("rule 4: {cells} cells of the matrix, every label whole and clear of the bar");
 }
 
 /// **The run that fails rule 4:** the same tree with `Scrollbar::spacing` removed.
@@ -928,35 +1004,27 @@ fn without_the_scrollbar_room_the_guard_fails() {
 const TARGET: f32 = 44.0;
 
 /// **Rule 5, H:** every control's hit area is at least 44 × 44 logical pixels, at every zoom.
-#[test]
-fn every_control_has_a_44_px_target() {
+/// Held by [`the_tree_rules_over_one_survey_of_each_cell`], which draws **every screen, not only
+/// the one with a control on it** (RFC 070 Handoff B §2). The nine reading screens draw no
+/// control — they read, and every writing card is a later handoff's — so the card's way out is
+/// the only target there is today. Measuring all of them anyway is what makes that a
+/// *measurement* rather than an assumption, and what catches the first screen to gain one.
+fn targets(at: &Cell, survey: &harness::Survey, findings: &mut Vec<String>) -> usize {
     let mut measured = 0;
-    let mut screens = 0;
-    // **Every screen, not only the one with a control on it** (§2). The nine reading screens draw
-    // no control — they read, and every writing card is a later handoff's — so the card's way out
-    // is the only target there is today. Measuring all of them anyway is what makes that a
-    // *measurement* rather than an assumption, and what catches the first screen to gain one.
-    for (name, fixture, open) in scenes() {
-        for (preset, zoom, window) in harness::matrix() {
-            let screen = scene(fixture, open, preset, zoom, window);
-            screens += 1;
-            for control in screen.survey().controls {
-                measured += 1;
-                assert!(
-                    control.width >= TARGET - 0.1 && control.height >= TARGET - 0.1,
-                    "a control on {name} at {} {zoom}x measured {}x{}, under {TARGET}x{TARGET}",
-                    preset.name(),
-                    control.width,
-                    control.height
-                );
-            }
+    for control in &survey.controls {
+        measured += 1;
+        if control.width < TARGET - 0.1 || control.height < TARGET - 0.1 {
+            findings.push(format!(
+                "a control on {} at {} {}x measured {}x{}, under {TARGET}x{TARGET}",
+                at.name,
+                at.preset.name(),
+                at.zoom,
+                control.width,
+                control.height
+            ));
         }
     }
-    assert!(measured > 0, "the matrix found no control to measure");
-    println!(
-        "rule 5: {measured} controls measured over {screens} drawings, every one at or above \
-         {TARGET} px"
-    );
+    measured
 }
 
 /// **The run that fails rule 5:** Snora's own 24 px floor, which its buttons measure 27.5–28.3 px
@@ -1337,48 +1405,41 @@ fn without_the_thumbs_contrast_the_mark_floor_fails() {
 // C2 — a key and its action are one unit
 // ---------------------------------------------------------------------------------------------
 
-/// **C2, H: no key-and-action pair is laid out across two lines.**
+/// **C2, H: no key-and-action pair is laid out across two lines.** Held by
+/// [`the_tree_rules_over_one_survey_of_each_cell`].
 ///
 /// Each pair is its own text with `Wrapping::None`, so a pair that is one line tall **cannot**
 /// have its key on one line and its action on another: the row can only break between pairs. The
 /// assertion is therefore that every pair the catalog offers here is in the tree as one text,
 /// exactly one `meta` line high.
-#[test]
-fn every_key_and_its_action_are_on_one_line() {
+fn key_pairs(
+    at: &Cell,
+    survey: &harness::Survey,
+    screen: &Screen,
+    findings: &mut Vec<String>,
+) -> usize {
     let one_line = snora::design::Typography::default_roles().body_small;
     let one_line = one_line.size * one_line.line_height;
+    let here = screen.stikk().keys_here();
     let mut measured = 0;
-    for (name, fixture, open) in scenes() {
-        for (preset, zoom, window) in harness::matrix() {
-            let screen = scene(fixture, open, preset, zoom, window);
-            let here = screen.stikk().keys_here();
-            let texts = screen.survey().texts;
-            for entry in crate::words::key_line_entries(&here) {
-                let drawn = texts.iter().find(|text| text.content == entry);
-                let Some(drawn) = drawn else {
-                    panic!(
-                        "{name} at {} {zoom}x {}x{}: the key line does not draw {entry:?} as one \
-                         text; it draws:\n{:#?}",
-                        preset.name(),
-                        window.width,
-                        window.height,
-                        texts.iter().map(|t| &t.content).collect::<Vec<_>>()
-                    );
-                };
-                assert!(
-                    (drawn.bounds.height - one_line).abs() <= 0.1,
-                    "{name} at {} {zoom}x {}x{}: {entry:?} was laid out {} high, which is more \
-                     than one line — its key and its action are not together",
-                    preset.name(),
-                    window.width,
-                    window.height,
-                    drawn.bounds.height,
-                );
-                measured += 1;
-            }
+    for entry in crate::words::key_line_entries(&here) {
+        let Some(drawn) = survey.texts.iter().find(|text| text.content == entry) else {
+            findings.push(format!(
+                "{at}: the key line does not draw {entry:?} as one text; it draws:\n{:#?}",
+                survey.texts.iter().map(|t| &t.content).collect::<Vec<_>>()
+            ));
+            continue;
+        };
+        if (drawn.bounds.height - one_line).abs() > 0.1 {
+            findings.push(format!(
+                "{at}: {entry:?} was laid out {} high, which is more than one line — its key and \
+                 its action are not together",
+                drawn.bounds.height,
+            ));
         }
+        measured += 1;
     }
-    println!("C2: {measured} key-and-action pairs measured, every one on one line");
+    measured
 }
 
 /// **The run that fails it:** the key line as one string, which is the shape a real window broke

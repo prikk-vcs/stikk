@@ -78,6 +78,10 @@ pub enum Say {
     HistoryHeading,
     /// One block's row in History.
     HistoryRow,
+    /// History: this block is itself a rollback (`rollback_block`).
+    HistoryRollback,
+    /// History: this block still needs attestations before it is final.
+    HistoryAttestations,
     /// History has no blocks to show.
     HistoryEmpty,
     /// A screen that has been asked for and has not arrived.
@@ -309,6 +313,11 @@ impl Say {
             }
             Self::HistoryHeading => "History · {ref}",
             Self::HistoryRow => "{id}  #{seq}  {kind}  {patches} patch(es)",
+            // **Two facts the terminal's row carries and this one did not** (Handoff C §3, order
+            // 5). Each is its own whole statement beside the row, not a fragment of it, as the
+            // counts on Changes are.
+            Self::HistoryRollback => "a rollback block",
+            Self::HistoryAttestations => "needs {count} attestation(s)",
             Self::HistoryEmpty => "No blocks on this ref yet.",
             Self::LoadingScreen => "Loading {screen}…",
             Self::NotDrawnYet => {
@@ -502,6 +511,8 @@ impl Say {
             Self::DrawingChosenLevel,
             Self::HistoryHeading,
             Self::HistoryRow,
+            Self::HistoryRollback,
+            Self::HistoryAttestations,
             Self::HistoryEmpty,
             Self::LoadingScreen,
             Self::NotDrawnYet,

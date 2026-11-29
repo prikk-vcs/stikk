@@ -10,6 +10,7 @@
 
 use iced::Element;
 use iced::widget::Column;
+use iced::widget::text::Wrapping;
 use stikk_core::HistoryView;
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
@@ -27,6 +28,7 @@ pub fn view<'a>(
     cursor: usize,
     _stikk: &'a Stikk,
     tokens: &Tokens,
+    draws: crate::shell::Draws,
 ) -> Element<'a, Message> {
     let mut rows = Column::new().spacing(tokens.spacing.sm);
     rows = rows.push(design::heading(
@@ -57,11 +59,32 @@ pub fn view<'a>(
         // **The selection is the program's**, and it is shown by weight and never by colour alone
         // (rule 3's *colour never alone*): the selected row is bold, every row is the same size,
         // and nothing moves.
-        rows = rows.push(if at == cursor {
+        let drawn = if at == cursor {
             design::strong(tokens, row)
         } else {
             design::body(tokens, row)
-        });
+        };
+        // **Two facts of the row the terminal draws and this screen did not** (Handoff C §3,
+        // order 5): a block that is itself a rollback, and one that still needs attestations.
+        // Each is its own text beside the row, as the counts on Changes are, so the row's own
+        // template stays whole (rule 13).
+        //
+        // **Each only where there is one** (`C-T2c′`): `needs 0 attestation(s)` on every ordinary
+        // block would be a fact about nothing, which is the condition the terminal uses too.
+        let mut line = iced::widget::Row::new()
+            .spacing(tokens.spacing.sm)
+            .push(drawn.wrapping(Wrapping::None));
+        if block.rollback_block && draws.history_row {
+            line = line.push(design::meta(tokens, Say::HistoryRollback.template()));
+        }
+        if block.required_attestations > 0 && draws.history_row {
+            line = line.push(design::meta(
+                tokens,
+                Say::HistoryAttestations
+                    .fill(&[("count", &block.required_attestations.to_string())]),
+            ));
+        }
+        rows = rows.push(line.wrap());
     }
     rows.into()
 }

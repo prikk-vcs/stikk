@@ -42,6 +42,17 @@ fn scenes() -> Vec<Scene> {
     scenes
 }
 
+/// **Every screen both front ends draw** — the nine reading screens, and the two Handoff A drew
+/// (Handoff C §4). Rule 11's list reaches all eleven now.
+fn every_screen() -> Vec<Scene> {
+    let mut screens = vec![
+        ("Orientation", harness::on_orientation as fn() -> App, None),
+        ("History", harness::on_history, None),
+    ];
+    screens.extend(reading_screens());
+    screens
+}
+
 /// **The nine reading screens** (§4), each at the worst case its fixture is built for.
 fn reading_screens() -> Vec<Scene> {
     vec![
@@ -2076,7 +2087,7 @@ fn every_fact_the_program_supplies_is_drawn_in_the_views_order() {
     let settings = harness::drawing(Preset::LightAaa);
     let size = harness::logical(harness::WINDOW, 1.0);
     let mut measured = 0;
-    for (name, fixture, open) in reading_screens() {
+    for (name, fixture, open) in every_screen() {
         let screen = scene(fixture, open, Preset::LightAaa, 1.0, harness::WINDOW);
         assert_eq!(
             crate::log::screen_name(&screen.stikk().app().focus()),
@@ -2115,9 +2126,13 @@ fn every_fact_the_program_supplies_is_drawn_in_the_views_order() {
         let _ = size;
     }
     println!(
-        "rule 11: {measured} facts measured over the nine reading screens, every one drawn in the view's order"
+        "rule 11: {measured} facts measured over all eleven screens, every one drawn in the \
+         view's order"
     );
-    assert!(measured > 50, "the nine screens supplied {measured} facts");
+    assert!(
+        measured > 50,
+        "the eleven screens supplied {measured} facts"
+    );
 }
 
 /// **The run that fails it:** one fact dropped from one screen's drawing.
@@ -2739,4 +2754,57 @@ fn the_window_used_to_draw_a_blocks_messages_nowhere() {
         );
     }
     println!("B8's failing run: the old screen read every field of the row except `messages`");
+}
+
+/// **The run that fails rule 11 on History: §2.3's two fields drawn nowhere.**
+///
+/// `Draws::history_row` off is the shape this screen had before Handoff C — the row's four fields
+/// and nothing else — while the terminal's row said `[rollback]` and `needs N attestation(s)` in
+/// its warning colour. Both are facts of the view, so with the switch off the fact list no longer
+/// matches the drawing.
+#[test]
+fn without_the_history_rows_two_facts_the_rule_11_guard_fails() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut screen = Screen::open(harness::on_history(), &settings, size);
+    screen.window_says(size, 1.0);
+
+    // With the switch on, the attestations fact is drawn.
+    let drawn: Vec<String> = screen
+        .survey()
+        .texts
+        .into_iter()
+        .map(|text| text.content)
+        .collect();
+    assert!(
+        drawn.iter().any(|text| text.contains("a rollback block"))
+            && drawn
+                .iter()
+                .any(|text| text.contains("needs 2 attestation(s)")),
+        "the row's two facts are drawn; the screen drew:\n{drawn:#?}"
+    );
+
+    // With it off, neither is anywhere.
+    let without: Vec<String> = screen
+        .texts_drawn_with(crate::shell::Draws {
+            history_row: false,
+            ..crate::shell::Draws::shipped()
+        })
+        .into_iter()
+        .map(|text| text.content)
+        .collect();
+    for gone in ["a rollback block", "needs 2 attestation(s)"] {
+        assert!(
+            !without.iter().any(|text| text.contains(gone)),
+            "with the switch off {gone:?} is drawn nowhere, which is the shape this screen had"
+        );
+    }
+    // And the fact list still asks for one of them, which is what makes it a failure.
+    assert!(
+        harness::facts_of("History").iter().any(|fact| fact == "2"),
+        "the attestations count is a fact of the view"
+    );
+    println!(
+        "rule 11's History failing run: both facts drawn with the switch on, neither with it off"
+    );
 }

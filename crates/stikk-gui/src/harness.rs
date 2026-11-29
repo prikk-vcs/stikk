@@ -215,7 +215,14 @@ pub fn history_view() -> stikk_core::HistoryView {
         queued: 2,
         queued_target: Some("heads/main".to_string()),
         blocks: vec![
-            block("bbbb111122223333", 2, "Normal", 3),
+            // **The worst case a row can be** (Handoff C §3, order 5): a block that is itself a
+            // rollback and still needs attestations, which the terminal's row says and this
+            // screen's did not.
+            stikk_prikk::BlockRow {
+                rollback_block: true,
+                required_attestations: 2,
+                ..block("bbbb111122223333", 2, "Normal", 3)
+            },
             block("aaaa444455556666", 1, "Root", 1),
         ],
     }
@@ -1770,6 +1777,8 @@ pub fn on_verify_unreported() -> App {
 #[must_use]
 pub fn facts_of(screen: &str) -> Vec<String> {
     match screen {
+        "Orientation" => orientation_facts(),
+        "History" => history_facts(),
         "Changes" => changes_facts(),
         "Queue" => queue_facts(),
         "Block detail" => block_detail_facts(),
@@ -1832,6 +1841,71 @@ fn queue_facts() -> Vec<String> {
         facts.extend(patch.operations.clone());
     }
     facts.extend(view.foot.clone());
+    facts
+}
+
+/// **Orientation's facts**, in the order the screen draws them (Handoff C §4).
+///
+/// Handoff A drew this screen and rule 11's list never reached it; it was checked by hand for
+/// Handoff B's §2.3 inventory and every field was drawn in both front ends. This is that check,
+/// held by a test.
+fn orientation_facts() -> Vec<String> {
+    let view = orientation_view();
+    let mut facts = vec![
+        view.prikk_version.clone(),
+        view.capability.name().to_string(),
+    ];
+    // The signing line is the claims' words, which this crate's own view composes; the fact the
+    // *view* supplies is the readiness behind them, so each role's sentence is the fact here.
+    facts.push(role_words_of(view.readiness.author, true));
+    facts.push(role_words_of(view.readiness.maintainer, false));
+    facts.push(view.queued_patches.to_string());
+    facts.extend(view.queued_target.clone());
+    if let Some(routes) = &view.interrupted_materialization {
+        facts.extend(routes.iter().cloned());
+    }
+    if view.trailing_partial_wal_bytes != 0 {
+        facts.push(view.trailing_partial_wal_bytes.to_string());
+    }
+    match &view.current_branch {
+        stikk_model::CurrentBranch::Unresolved(said) => facts.push(said.clone()),
+        stikk_model::CurrentBranch::Branch(branch) => facts.push(branch.as_str().to_string()),
+        stikk_model::CurrentBranch::NotReported => {}
+    }
+    facts.extend(view.main_ref_state.clone());
+    facts
+}
+
+/// One role's claim in the window's words, for [`orientation_facts`].
+fn role_words_of(readiness: stikk_model::RoleReadiness, author: bool) -> String {
+    let role = if author {
+        stikk_core::SigningRole::Author
+    } else {
+        stikk_core::SigningRole::Maintainer
+    };
+    crate::view::orientation::words_for(stikk_core::SigningWords::of(readiness, role)).to_string()
+}
+
+/// **History's facts**, in the order the screen draws them (Handoff C §4).
+///
+/// The two the row carries and this screen did not draw — a rollback block, and the attestations
+/// one still needs — are facts here, which is what makes `the_window_draws_no_history_row_facts`
+/// a failing run and not a sentence in a request.
+fn history_facts() -> Vec<String> {
+    let view = history_view();
+    let mut facts: Vec<String> = vec![view.reff.clone()];
+    if let Some(tier) = view.queued_tier() {
+        facts.push(stikk_core::text::compose(&tier));
+    }
+    for block in &view.blocks {
+        facts.push(block.block_id.chars().take(12).collect());
+        facts.push(block.update_seq.to_string());
+        facts.push(block.kind.clone());
+        facts.push(block.patches.to_string());
+        if block.required_attestations > 0 {
+            facts.push(block.required_attestations.to_string());
+        }
+    }
     facts
 }
 

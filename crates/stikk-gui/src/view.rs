@@ -34,7 +34,7 @@ use crate::{Message, Stikk, shell};
 pub fn body<'a>(stikk: &'a Stikk, tokens: &Tokens, draws: shell::Draws) -> Element<'a, Message> {
     let content: Element<'a, Message> = match stikk.app().focus() {
         Focus::Orientation(state) => orientation::view(state, stikk, tokens),
-        Focus::History(view, cursor) => history::view(view, cursor, stikk, tokens),
+        Focus::History(view, cursor) => history::view(view, cursor, stikk, tokens, draws),
         Focus::BlockDetail(view, cursor, _) => block::view(view, cursor, stikk, tokens),
         Focus::PatchDetail(view, raw, _) => patch::view(view, raw, stikk, tokens),
         Focus::Changes(view, hide_untracked, history, _) => {

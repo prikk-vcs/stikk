@@ -168,6 +168,14 @@ fn signing(loaded: &OrientationView) -> String {
 ///
 /// The claim is core's ([`stikk_core::SigningWords`]); the words are the table's (rule 13).
 /// **Matched exhaustively, with no `_` arm**, so a claim added to core fails to compile here.
+///
+/// Reachable as `words_for` for rule 11's fact list, which builds what this screen must draw from
+/// the view and so needs the same mapping — read from here rather than written down twice.
+#[cfg(test)]
+pub(crate) fn words_for(words: SigningWords) -> &'static str {
+    role_words(words)
+}
+
 fn role_words(words: SigningWords) -> &'static str {
     match words {
         SigningWords::NotReady => Say::SigningNotReady.template(),

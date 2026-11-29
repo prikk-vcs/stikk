@@ -43,6 +43,10 @@ pub struct Draws {
     /// Changes drops prikk's own note on each entry, which is a fact the view supplies and nothing
     /// else carries (§4).
     pub facts: bool,
+    /// Rule 11 again, on History: a block that is itself a rollback, and one that still needs
+    /// attestations. **Off is the shape this screen had** before Handoff C §3's order 5 — the row
+    /// alone, with both facts drawn nowhere.
+    pub history_row: bool,
 }
 
 impl Draws {
@@ -53,6 +57,7 @@ impl Draws {
             banner: true,
             key_pairs: true,
             facts: true,
+            history_row: true,
         }
     }
 }

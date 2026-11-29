@@ -440,3 +440,35 @@ fn an_entrys_raw_fields_are_bounded_like_its_rows() {
         raw.len()
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// Whether this prikk compares (Handoff C §3, B5)
+// ---------------------------------------------------------------------------------------------
+
+/// **At the floor it compares; one minor below it, it does not** — and the claim carries the
+/// version so the sentence can name it.
+#[test]
+fn whether_this_prikk_compares_bands_on_its_version() {
+    assert_eq!(ComparesHere::of(COMPARE_FROM_MINOR), ComparesHere::Yes);
+    assert_eq!(
+        ComparesHere::of(COMPARE_FROM_MINOR - 1),
+        ComparesHere::NotUntil(COMPARE_FROM_MINOR - 1)
+    );
+    assert_eq!(ComparesHere::of(99), ComparesHere::Yes);
+}
+
+/// **One claim, one wording** (rule 11): the sentence is stikk's own in both cases, so both front
+/// ends say the same words rather than each keeping a copy.
+#[test]
+fn each_compare_claim_has_one_sentence() {
+    assert_eq!(ComparesHere::Yes.sentence(), COMPARE_SHOWS);
+    let below = ComparesHere::NotUntil(45).sentence();
+    assert!(
+        below.contains("stikk compares from prikk 0.") && below.contains("this is 0.45"),
+        "stikk's own limit, with this prikk's version in it: {below}"
+    );
+    assert!(
+        !below.contains("awaits prikk support"),
+        "and never the sentence RFC 038 F4 found false at the ceiling"
+    );
+}

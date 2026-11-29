@@ -288,19 +288,11 @@ fn render_body(
                 OrientationState::Loaded(o) => o.prikk_minor,
                 _ => 0,
             };
-            // RFC 038: `d` is offered only where prikk can answer it.
-            let compares = matches!(
-                app.state(),
-                OrientationState::Loaded(o) if o.prikk_minor >= stikk_core::COMPARE_FROM_MINOR
-            );
             view::changes::render(
                 v,
                 history,
                 hide_untracked,
-                view::changes::Bands {
-                    prikk_minor,
-                    compares,
-                },
+                view::changes::Bands { prikk_minor },
                 viewports.of(surface),
                 palette,
                 frame,

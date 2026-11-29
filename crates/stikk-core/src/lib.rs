@@ -60,10 +60,10 @@ pub use bundle::{
 };
 pub use change_token::{change_token, staleness_notice};
 pub use changes::{
-    Authoring, ChangeEntry, ChangeKind, ChangesRead, ChangesView, DeclarationResolution,
-    DeclarationState, DeclaredRename, HiddenUntracked, NothingListed, QueuedElsewhere,
-    RENAME_CONTENT_NOTE, RENAMES_ALSO_COUNTED, RENAMES_FROM_MINOR, RefHistory, RenameDeclaration,
-    RenameHalf, RenamesClaim, UnpublishedQueue, WarningVoice, changes_view,
+    Authoring, COMMITS_ARE_WHOLE_WORKTREE, ChangeEntry, ChangeKind, ChangesRead, ChangesView,
+    DeclarationResolution, DeclarationState, DeclaredRename, HiddenUntracked, NothingListed,
+    QueuedElsewhere, RENAME_CONTENT_NOTE, RENAMES_ALSO_COUNTED, RENAMES_FROM_MINOR, RefHistory,
+    RenameDeclaration, RenameHalf, RenamesClaim, UnpublishedQueue, WarningVoice, changes_view,
     queued_elsewhere_clauses, warning_voice,
 };
 pub use commit::{
@@ -72,8 +72,8 @@ pub use commit::{
     would_refuse_next_steps,
 };
 pub use compare::{
-    COMPARE_FROM_MINOR, CompareView, Compared, ComparedEntry, ComparedSide, HunkRow, compare,
-    compared,
+    COMPARE_FROM_MINOR, COMPARE_SHOWS, CompareView, Compared, ComparedEntry, ComparedSide,
+    ComparesHere, HunkRow, compare, compared,
 };
 pub use confirm::{
     Aside, ConfirmationSummary, ConfirmedToken, Evidence, FilePlan, FrozenPatches, Intent,

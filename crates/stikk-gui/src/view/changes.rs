@@ -10,8 +10,8 @@
 
 use iced::Element;
 use stikk_core::{
-    ChangeEntry, ChangeKind, ChangesView, HiddenUntracked, NothingListed, QueuedElsewhere,
-    RefHistory, RenamesClaim, WarningVoice,
+    ChangeEntry, ChangeKind, ChangesView, ComparesHere, HiddenUntracked, NothingListed,
+    QueuedElsewhere, RefHistory, RenamesClaim, WarningVoice,
 };
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
@@ -212,6 +212,18 @@ pub fn view<'a>(
             say.fill(&[("count", &hidden.to_string())]),
         ));
     }
+
+    // **Two sentences this screen never said** (Handoff C §3, B4 and B5), both core's and both
+    // the terminal's own:
+    //
+    // - what a commit takes, which a reader who has just hidden rows is owed (`UD-06`);
+    // - what Compare compares, or that this prikk cannot — stikk's own voice about its own band.
+    rows = rows.push(design::line(tokens));
+    rows = rows.push(design::meta(tokens, stikk_core::COMMITS_ARE_WHOLE_WORKTREE));
+    rows = rows.push(design::meta(
+        tokens,
+        ComparesHere::of(stikk.prikk_minor()).sentence(),
+    ));
     rows.into()
 }
 

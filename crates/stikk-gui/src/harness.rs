@@ -1075,7 +1075,33 @@ pub fn on_changes_without_the_warning() -> App {
     app
 }
 
-/// **Changes whose every listed change is untracked** (Handoff C §3, B6): with the filter on,
+/// **Changes on a prikk that cannot compare** (Handoff C §3, B5): below the band the screen says
+/// stikk's own limit in stikk's own voice, which no window test could reach before.
+#[must_use]
+pub fn on_changes_below_the_compare_band() -> App {
+    let (tx, rx) = mpsc::channel();
+    let mut app = App::from_state(
+        "/repo",
+        OrientationState::Loaded(stikk_core::OrientationView {
+            prikk_minor: stikk_core::COMPARE_FROM_MINOR - 1,
+            prikk_version: "prikk 0.45.0".to_string(),
+            ..orientation_view()
+        }),
+        tx,
+    );
+    app.open_changes();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Changes(Ok(stikk_core::ChangesRead {
+            view: changes_view(),
+            history: stikk_core::RefHistory::Published,
+        })),
+    );
+    app
+}
+
+/// **Changes whose every listed change is untracked**/// **Changes whose every listed change is untracked** (Handoff C §3, B6): with the filter on,
 /// the screen has no row to draw and the worktree does not match the baseline — the shape where
 /// *"Nothing to list here."* read as *nothing changed*.
 #[must_use]

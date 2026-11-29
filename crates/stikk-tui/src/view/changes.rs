@@ -43,18 +43,17 @@ const ENTRY_INDENT: &str = "              ";
 /// The refused marker, in stikk's words; prikk's reason follows it.
 const REFUSED_MARKER: &str = "refused — ";
 
-/// The prikk-version facts this view's wording depends on, in one struct rather than loose
-/// arguments side by side — a swap the compiler cannot catch.
+/// The prikk-version fact this view's wording depends on, in a struct rather than a loose
+/// argument beside the others.
 ///
-/// **Neither is a claim.** Each is a fact a decision in `stikk-core` is computed from (Handoff C
-/// §3): `prikk_minor` by [`stikk_core::ChangesView::renames_claim`].
+/// **Not a claim.** It is the number the decisions in `stikk-core` are computed from (Handoff C
+/// §3): [`stikk_core::ChangesView::renames_claim`] and [`stikk_core::ComparesHere::of`]. It
+/// carried a second field, `compares`, which this view banded on itself — that is core's now.
 #[derive(Debug, Clone, Copy)]
 pub struct Bands {
     /// **prikk's parsed minor version**, which [`stikk_core::ChangesView::renames_claim`] bands on
     /// (Handoff C §3, A6). This front end used to band on it itself.
     pub prikk_minor: u32,
-    /// prikk ≥ 0.46: `d` opens Compare, so the foot names it (RFC 038 F4).
-    pub compares: bool,
 }
 
 #[allow(clippy::too_many_arguments)] // one more: the scroll offset (RFC 060 Handoff C §2)
@@ -303,26 +302,13 @@ pub fn render(
     lines.push(Line::from(""));
     // **Wrapped to the view's own width** (RFC 060 decision 2): at 60 and at 72 columns these two
     // rows were cut at the border, which the structural check now catches.
-    for row in crate::text::wrap_indented(
-        "commits are whole-worktree — there is no staging, and untracked files can be hidden",
-        text_width,
-        "  ",
-    ) {
+    for row in crate::text::wrap_indented(stikk_core::COMMITS_ARE_WHOLE_WORKTREE, text_width, "  ")
+    {
         lines.push(Line::from(Span::styled(row, dim)));
     }
-    // **This row said `per-file content diff awaits prikk support (UD-09)`, and at the ceiling
-    // that is false** (RFC 038 F4, `C-T2b`): `prikk diff` with no arguments *is* that diff — the
-    // worktree against what `commit` would author against. Below the band the sentence is stikk's
-    // own, about stikk's own limit (`C-T4d`), and never prikk's.
-    let compare_hint = if bands.compares {
-        "Compare shows the worktree against what `commit` would author against, line by line"
-            .to_string()
-    } else {
-        format!(
-            "stikk compares from prikk 0.{} on",
-            stikk_core::COMPARE_FROM_MINOR
-        )
-    };
+    // **What Compare compares, by band** — core's claim and core's sentence (Handoff C §3, B5),
+    // because it is stikk's own voice in both cases and both front ends say it.
+    let compare_hint = stikk_core::ComparesHere::of(bands.prikk_minor).sentence();
     for row in crate::text::wrap_indented(&compare_hint, text_width, "  ") {
         lines.push(Line::from(Span::styled(row, dim)));
     }

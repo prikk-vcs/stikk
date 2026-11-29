@@ -275,7 +275,16 @@ pub const RENAME_CONTENT_NOTE: &str = "a declared rename is authored as a rename
 pub const RENAMES_ALSO_COUNTED: &str =
     "each rename is also counted above as one missing and one untracked path";
 
-/// **What a Changes screen with no rows on it means** (Handoff C §3, B6).
+/// **stikk's standing sentence about what a commit takes** (Handoff C §3, B4; `UD-06`).
+///
+/// Said under Changes' entries, always: a reader who has just used the untracked filter is
+/// looking at a screen that hides rows a commit would still take, and prikk has no staging area
+/// to explain it with. **A constant rather than a claim**, because it is true of every report —
+/// which is why it belongs in one place and not in each front end that says it.
+pub const COMMITS_ARE_WHOLE_WORKTREE: &str =
+    "commits are whole-worktree — there is no staging, and untracked files can be hidden";
+
+/// **What a Changes screen with no rows on it means** (Handoff C §3, B6)./// **What a Changes screen with no rows on it means** (Handoff C §3, B6).
 ///
 /// Three different facts, and the two front ends told two of them apart differently: the terminal
 /// said *"the worktree matches the baseline"* where prikk listed nothing and called the worktree

@@ -52,6 +52,52 @@ pub enum CompareView {
     Unreported(u32),
 }
 
+/// **What Compare compares, where it can** (Handoff C §3, B5).
+///
+/// Said under Changes' entries, because that is the screen a reader is on when they wonder what
+/// `d` would show them. **It used to say *"per-file content diff awaits prikk support"*, and at
+/// the band's ceiling that was false** (RFC 038 F4, `C-T2b`): `prikk diff` with no arguments *is*
+/// that diff.
+pub const COMPARE_SHOWS: &str = "Compare shows the worktree against what `commit` would author \
+                                 against, line by line";
+
+/// **Whether this prikk can compare at all** (Handoff C §3, B5).
+///
+/// The terminal chose between these two sentences from its own `bands.compares`; the window said
+/// neither, so a reader there was never told what `d` compares, nor that this prikk cannot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ComparesHere {
+    /// prikk compares on this version, and [`COMPARE_SHOWS`] says what against what.
+    Yes,
+    /// **Below the band, and this is stikk's own limit in stikk's own voice** (`C-T4d`), carrying
+    /// this prikk's minor.
+    NotUntil(u32),
+}
+
+impl ComparesHere {
+    /// Whether `prikk_minor` compares.
+    #[must_use]
+    pub fn of(prikk_minor: u32) -> Self {
+        if prikk_minor >= COMPARE_FROM_MINOR {
+            Self::Yes
+        } else {
+            Self::NotUntil(prikk_minor)
+        }
+    }
+
+    /// **The sentence, which is stikk's own in both cases** — one claim, one wording, drawn
+    /// as-is by each front end (rule 11).
+    #[must_use]
+    pub fn sentence(self) -> String {
+        match self {
+            Self::Yes => COMPARE_SHOWS.to_string(),
+            Self::NotUntil(minor) => {
+                format!("stikk compares from prikk 0.{COMPARE_FROM_MINOR} on; this is 0.{minor}.")
+            }
+        }
+    }
+}
+
 impl CompareView {
     /// The comparison, or `None` where there is none to show.
     #[must_use]

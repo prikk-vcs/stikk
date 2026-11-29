@@ -3042,3 +3042,47 @@ fn the_window_says_no_condition_failed_where_none_did() {
     );
     println!("B1: the window says no condition failed, where the terminal was silent");
 }
+
+/// **B4 and B5, H: Changes says what a commit takes, and what Compare compares.**
+///
+/// Two sentences the terminal said under its entries and this screen said nowhere: one is true of
+/// every report, the other depends on prikk's version — and below the band it is stikk's own limit
+/// in stikk's own voice, which is the half a silent screen loses.
+#[test]
+fn the_window_says_what_a_commit_takes_and_what_compare_compares() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut screen = Screen::open(harness::on_changes(), &settings, size);
+    screen.window_says(size, 1.0);
+    let drawn = texts_of(&screen);
+    assert!(
+        drawn
+            .iter()
+            .any(|text| text == stikk_core::COMMITS_ARE_WHOLE_WORKTREE),
+        "what a commit takes is said: {drawn:#?}"
+    );
+    assert!(
+        drawn.iter().any(|text| text == stikk_core::COMPARE_SHOWS),
+        "and what Compare compares, on a prikk that compares: {drawn:#?}"
+    );
+
+    // **Below the band it is the other sentence**, which is stikk's own limit and not prikk's.
+    let mut below = Screen::open(
+        harness::on_changes_below_the_compare_band(),
+        &settings,
+        size,
+    );
+    below.window_says(size, 1.0);
+    let drawn = texts_of(&below);
+    assert!(
+        drawn
+            .iter()
+            .any(|text| text.starts_with("stikk compares from prikk 0.")),
+        "below the band the screen says stikk cannot: {drawn:#?}"
+    );
+    assert!(
+        !drawn.iter().any(|text| text == stikk_core::COMPARE_SHOWS),
+        "and never both: {drawn:#?}"
+    );
+    println!("B4 and B5: both sentences, and the band chooses the second");
+}

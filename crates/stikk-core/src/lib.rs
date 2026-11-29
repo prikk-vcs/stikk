@@ -160,5 +160,6 @@ pub use undo::{
     undo_preview, undo_unavailable, unsafe_path,
 };
 pub use verify::{
-    Checked, ConditionRow, JSON_OMITS, StageRow, VERIFY_FROM_MINOR, VerifyView, checked, verify,
+    Checked, ConditionRow, Conditions, JSON_OMITS, Showing, StageRow, VERIFY_FROM_MINOR,
+    VerifyView, checked, verify,
 };

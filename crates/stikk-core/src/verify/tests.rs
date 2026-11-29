@@ -243,3 +243,56 @@ fn a_refusal_is_propagated_rather_than_carried() {
         "{err}"
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// What the condition list says, and what the reader is looking at (Handoff C §3, B1 and B2)
+// ---------------------------------------------------------------------------------------------
+
+/// **No failing condition is a claim**, not an empty list — silence under a verdict can read as
+/// *nothing was checked*.
+#[test]
+fn a_run_with_nothing_failing_claims_so() {
+    let checked = Checked {
+        ok: true,
+        conditions: Vec::new(),
+        stages: Vec::new(),
+        sessions: None,
+        raw: Vec::new(),
+    };
+    assert_eq!(checked.conditions(), Conditions::NoneFailed);
+}
+
+/// A run with failing conditions carries their count, which cannot drift from what is listed.
+#[test]
+fn a_run_with_conditions_claims_their_count() {
+    let checked = Checked {
+        ok: false,
+        conditions: vec![
+            ConditionRow {
+                id: "item-failure".to_string(),
+                message: "see item outcomes above".to_string(),
+            },
+            ConditionRow {
+                id: "wal-torn".to_string(),
+                message: "the active WAL has a torn tail".to_string(),
+            },
+        ],
+        stages: Vec::new(),
+        sessions: None,
+        raw: Vec::new(),
+    };
+    assert_eq!(checked.conditions(), Conditions::Failed(2));
+    assert!(
+        checked.verdict().contains('2'),
+        "and the verdict counts the same conditions"
+    );
+}
+
+/// **A run in flight means the verdict on screen is the previous one**, which is a claim about
+/// what the reader is looking at rather than about the repository.
+#[test]
+fn a_run_in_flight_is_showing_the_previous_verdict() {
+    assert_eq!(Showing::of(true), Showing::ThePreviousVerdict);
+    assert_eq!(Showing::of(false), Showing::ThisRun);
+    assert_ne!(Showing::of(true), Showing::of(false));
+}

@@ -7,7 +7,7 @@
 //! condition's id and message, each stage's status word. stikk adds the labels and nothing else.
 
 use iced::Element;
-use stikk_core::VerifyView;
+use stikk_core::{Conditions, Showing, VerifyView};
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
 
@@ -38,8 +38,14 @@ pub fn view<'a>(
         Say::VerifyHeading,
         &[("verdict", &stikk_core::text::inert(&checked.verdict()))],
     ));
-    if rerunning {
-        rows = rows.push(design::meta(tokens, Say::VerifyRerunning.template()));
+    // **What the reader is looking at is core's claim** (Handoff C §3, B2). This screen said only
+    // that a run was in flight and left the reader to guess whether the verdict above it was this
+    // run's — it is the one before. No `_` arm.
+    match Showing::of(rerunning) {
+        Showing::ThePreviousVerdict => {
+            rows = rows.push(design::meta(tokens, Say::VerifyRerunning.template()));
+        }
+        Showing::ThisRun => {}
     }
     if let Some(sessions) = checked.sessions_sentence() {
         rows = rows.push(fact(tokens, Label::Sessions, said(tokens, &sessions)));
@@ -48,14 +54,19 @@ pub fn view<'a>(
 
     // Every condition prikk reported, as core's pieces: the id is a name its tooling chose, the
     // message is prikk's prose.
-    if checked.conditions.is_empty() {
-        rows = rows.push(design::meta(tokens, Say::VerifyNoConditions.template()));
-    } else {
-        let mut conditions = lines(tokens);
-        for condition in &checked.conditions {
-            conditions = conditions.push(pieces(tokens, &condition.row()));
+    // **Whether anything failed is core's claim** (Handoff C §3, B1), and never nothing: silence
+    // under a verdict can read as *nothing was checked*. No `_` arm.
+    match checked.conditions() {
+        Conditions::NoneFailed => {
+            rows = rows.push(design::meta(tokens, Say::VerifyNoConditions.template()));
         }
-        rows = rows.push(fact(tokens, Label::Conditions, conditions.into()));
+        Conditions::Failed(_) => {
+            let mut conditions = lines(tokens);
+            for condition in &checked.conditions {
+                conditions = conditions.push(pieces(tokens, &condition.row()));
+            }
+            rows = rows.push(fact(tokens, Label::Conditions, conditions.into()));
+        }
     }
 
     // Every stage prikk ran, the same way.

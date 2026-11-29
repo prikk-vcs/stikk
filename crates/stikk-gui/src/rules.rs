@@ -2988,3 +2988,57 @@ fn an_empty_list_and_a_clean_worktree_are_not_the_same_claim() {
     assert_eq!(claims[1], Some(stikk_core::NothingListed::EveryRowIsHidden));
     println!("B6's failing run: one condition, two facts — a clean worktree and a hidden list");
 }
+
+/// **B1 and B2, H: Verify says whether anything failed, and what the reader is looking at.**
+///
+/// Two claims this screen and the terminal told apart differently: the terminal was silent where
+/// nothing failed, and the window did not say that the verdict under a re-run is the previous one.
+#[test]
+fn the_window_says_what_verify_is_showing() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+
+    // A verdict with failing conditions: the conditions are listed, and nothing claims none.
+    let mut screen = Screen::open(harness::on_verify(), &settings, size);
+    screen.window_says(size, 1.0);
+    let drawn = texts_of(&screen);
+    assert!(
+        !drawn
+            .iter()
+            .any(|text| text.contains("no failed condition")),
+        "conditions failed here, so nothing says none did: {drawn:#?}"
+    );
+    assert!(
+        !drawn.iter().any(|text| text.contains("Running it again")),
+        "and no run is in flight: {drawn:#?}"
+    );
+
+    // **`r` re-reads from prikk** (the catalog's key), and the verdict on screen is the previous
+    // one until the answer lands.
+    screen.key(harness::character("r"));
+    let drawn = texts_of(&screen);
+    assert!(
+        drawn
+            .iter()
+            .any(|text| text == "Running it again — the verdict below is the previous one."),
+        "the window says which verdict this is: {drawn:#?}"
+    );
+    println!("B2: the window says the verdict under a re-run is the previous one");
+}
+
+/// **B1, H: a sound verdict says that no condition failed**, in both front ends.
+#[test]
+fn the_window_says_no_condition_failed_where_none_did() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut screen = Screen::open(harness::on_verify_sound(), &settings, size);
+    screen.window_says(size, 1.0);
+    let drawn = texts_of(&screen);
+    assert!(
+        drawn
+            .iter()
+            .any(|text| text == "prikk reported no failed condition."),
+        "a sound verdict says so rather than leaving a silence under it: {drawn:#?}"
+    );
+    println!("B1: the window says no condition failed, where the terminal was silent");
+}

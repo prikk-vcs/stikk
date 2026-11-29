@@ -102,6 +102,16 @@ impl Checked {
         format!("prikk reports {} problem(s)", self.conditions.len())
     }
 
+    /// **What the condition list says** (Handoff C §3, B1) — never nothing.
+    #[must_use]
+    pub fn conditions(&self) -> Conditions {
+        if self.conditions.is_empty() {
+            Conditions::NoneFailed
+        } else {
+            Conditions::Failed(self.conditions.len())
+        }
+    }
+
     /// prikk's session coverage as a sentence, or `None` where prikk reported none.
     ///
     /// **Not reported is silence, never `0 of 0`** (`C-T2c'`).
@@ -116,7 +126,45 @@ impl Checked {
     }
 }
 
-/// One failing condition: prikk's id and prikk's sentence.
+/// **What the condition list says** (Handoff C §3, B1).
+///
+/// The window said *"prikk reported no failed condition."* where the list was empty and the
+/// terminal said nothing at all — and silence under a verdict can read as *nothing was checked*,
+/// which is the one thing `C-T2c′` is about on this screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Conditions {
+    /// **prikk ran and reported no failing condition.** Said rather than left blank.
+    NoneFailed,
+    /// prikk reported this many, each listed beneath.
+    Failed(usize),
+}
+
+/// **What the reader is looking at while a verify run is in flight** (Handoff C §3, B2).
+///
+/// The terminal's title said *"re-running — the previous verdict"*; the window said only
+/// *"Running it again…"* and left the reader to guess whether the verdict beneath it was this
+/// run's. **It is not**: it is the one before.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Showing {
+    /// This verdict is the run that has finished.
+    ThisRun,
+    /// **A run is in flight, and the verdict on screen is the previous one.**
+    ThePreviousVerdict,
+}
+
+impl Showing {
+    /// Which it is, from whether a run is in flight.
+    #[must_use]
+    pub fn of(rerunning: bool) -> Self {
+        if rerunning {
+            Self::ThePreviousVerdict
+        } else {
+            Self::ThisRun
+        }
+    }
+}
+
+/// One failing condition: prikk's id and prikk's sentence./// One failing condition: prikk's id and prikk's sentence.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConditionRow {
     /// prikk's identifier for the condition.

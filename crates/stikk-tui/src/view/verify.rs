@@ -61,11 +61,14 @@ pub fn render(
     // end where it must be, and the position is never cut. **The keys are on the key line** (RFC 061
     // decision 5), so the title is a name and a position, and nothing of it has to pay for them.
     let position = Position::of(scroll, viewport, lines.len());
-    let name = if refreshing {
-        "Verify \u{00b7} re-running \u{2014} the previous verdict"
-    } else {
+    // **What the reader is looking at is core's claim** (Handoff C §3, B2), and this is the
+    // terminal's wording of it. No `_` arm.
+    let name = match stikk_core::Showing::of(refreshing) {
+        stikk_core::Showing::ThePreviousVerdict => {
+            "Verify \u{00b7} re-running \u{2014} the previous verdict"
+        }
         // The body labels the raw block itself, so the title does not repeat it.
-        "Verify \u{00b7} this run"
+        stikk_core::Showing::ThisRun => "Verify \u{00b7} this run",
     };
     let title = Title::of(name).position(position).render(area.width);
 
@@ -119,6 +122,18 @@ fn verify_lines<'a>(
 
     // Then each failing condition, in prikk's own words (`ER-02`). The id is a name and the
     // message is prose, so `compose` renders each under its own rule (RFC 036).
+    //
+    // **And a sentence where there is none** (Handoff C §3, B1): this view was silent there, and
+    // silence under a verdict can read as *nothing was checked*. The claim is core's. No `_` arm.
+    if let stikk_core::Conditions::NoneFailed = checked.conditions() {
+        lines.push(Line::from(""));
+        say(
+            &mut lines,
+            "prikk reported no failed condition.",
+            TOP,
+            Style::default().fg(palette.dim),
+        );
+    }
     if !checked.conditions.is_empty() {
         lines.push(Line::from(""));
         for condition in &checked.conditions {

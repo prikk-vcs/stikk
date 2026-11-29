@@ -467,7 +467,9 @@ impl Say {
             Self::VerifyHeading => "prikk says: {verdict}",
             Self::VerifyCondition => "{id} — {message}",
             Self::VerifyStage => "{stage}: {status}",
-            Self::VerifyRerunning => "Running it again…",
+            // **What the reader is looking at** (Handoff C §3, B2): the terminal's title said
+            // the verdict was the previous one, and this said only that a run was in flight.
+            Self::VerifyRerunning => "Running it again — the verdict below is the previous one.",
             Self::VerifyNoConditions => "prikk reported no failed condition.",
             Self::BundleConnectivity => "connectivity: {word}",
             Self::BundleConflict => "conflict: {word}",

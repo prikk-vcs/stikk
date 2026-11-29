@@ -1806,7 +1806,26 @@ pub fn on_verify() -> App {
     app
 }
 
-/// **Verify below the band**, where stikk asked for nothing and says so.
+/// **A sound verdict** (Handoff C §3, B1): prikk ran and reported no failing condition, which is
+/// the state both front ends now say rather than leaving blank.
+#[must_use]
+pub fn on_verify_sound() -> App {
+    let (mut app, rx) = loaded();
+    app.open_verify();
+    let stikk_core::VerifyView::Checked(mut checked) = verify_view() else {
+        panic!("the fixture is a run prikk answered");
+    };
+    checked.ok = true;
+    checked.conditions = Vec::new();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Verify(Ok(stikk_core::VerifyView::Checked(checked))),
+    );
+    app
+}
+
+/// **Verify below the band**, where stikk asked for nothing and says so./// **Verify below the band**, where stikk asked for nothing and says so.
 #[must_use]
 pub fn on_verify_unreported() -> App {
     let (mut app, rx) = loaded();

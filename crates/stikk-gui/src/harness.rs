@@ -2067,9 +2067,12 @@ pub fn facts_of_card(card: &str) -> Vec<String> {
         // The entries are the catalog's, and the subject is the row the list is about.
         "the action list" => {
             let app = on_action_list();
-            let stikk_app::Overlay::ActionList {
-                subject, entries, ..
-            } = app.top_card().expect("the action list is open").0
+            let Some((
+                stikk_app::Overlay::ActionList {
+                    subject, entries, ..
+                },
+                _,
+            )) = app.top_card()
             else {
                 panic!("the action list is open");
             };
@@ -2084,9 +2087,7 @@ pub fn facts_of_card(card: &str) -> Vec<String> {
             } else {
                 on_palette_filtered()
             };
-            let stikk_app::Overlay::Palette { filter, .. } =
-                app.top_card().expect("the palette is open").0
-            else {
+            let Some((stikk_app::Overlay::Palette { filter, .. }, _)) = app.top_card() else {
                 panic!("the palette is open");
             };
             stikk_core::actions::matching(filter)
@@ -2097,9 +2098,7 @@ pub fn facts_of_card(card: &str) -> Vec<String> {
         // Every ref prikk reported, and the branch before its first seal.
         "the ref picker" => {
             let app = on_ref_picker();
-            let stikk_app::Overlay::RefPicker { refs, .. } =
-                app.top_card().expect("the ref picker is open").0
-            else {
+            let Some((stikk_app::Overlay::RefPicker { refs, .. }, _)) = app.top_card() else {
                 panic!("the ref picker is open");
             };
             refs.clone()
@@ -2107,9 +2106,7 @@ pub fn facts_of_card(card: &str) -> Vec<String> {
         // prikk's own message, and the steps stikk offers for it.
         "a refusal" => {
             let app = on_refusal();
-            let stikk_app::Overlay::Refusal { card, .. } =
-                app.top_card().expect("the refusal is open").0
-            else {
+            let Some((stikk_app::Overlay::Refusal { card, .. }, _)) = app.top_card() else {
                 panic!("the refusal is open");
             };
             let mut facts = vec![card.verbatim.clone()];
@@ -2120,12 +2117,15 @@ pub fn facts_of_card(card: &str) -> Vec<String> {
         // stikk's own headline, its gloss, and its steps.
         "stikk stopped" => {
             let app = on_stale();
-            let stikk_app::Overlay::Stale {
-                headline,
-                gloss,
-                next_steps,
-                ..
-            } = app.top_card().expect("the card is open").0
+            let Some((
+                stikk_app::Overlay::Stale {
+                    headline,
+                    gloss,
+                    next_steps,
+                    ..
+                },
+                _,
+            )) = app.top_card()
             else {
                 panic!("the card is open");
             };
@@ -2136,9 +2136,7 @@ pub fn facts_of_card(card: &str) -> Vec<String> {
         // The first line of each refusal this session recorded.
         "the refusals" => {
             let app = on_refusals();
-            let stikk_app::Overlay::Refusals { records, .. } =
-                app.top_card().expect("the refusals are open").0
-            else {
+            let Some((stikk_app::Overlay::Refusals { records, .. }, _)) = app.top_card() else {
                 panic!("the refusals are open");
             };
             records
@@ -2156,9 +2154,7 @@ pub fn facts_of_card(card: &str) -> Vec<String> {
         // What this session asked prikk for.
         "the operations" => {
             let app = on_operations();
-            let stikk_app::Overlay::Operations { operations } =
-                app.top_card().expect("the operations are open").0
-            else {
+            let Some((stikk_app::Overlay::Operations { operations }, _)) = app.top_card() else {
                 panic!("the operations are open");
             };
             operations
@@ -2170,6 +2166,8 @@ pub fn facts_of_card(card: &str) -> Vec<String> {
     }
 }
 
+/// **Every fact a screen's view supplies**, in the order the screen draws them — the list rule
+/// 11's guard walks, built from the view-model and never from the drawing.
 #[must_use]
 pub fn facts_of(screen: &str) -> Vec<String> {
     match screen {

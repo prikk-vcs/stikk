@@ -210,7 +210,7 @@ fn the_tree_rules_over_one_survey_of_each_cell() {
             let screen = scene(fixture, open, preset, zoom, window);
             let survey = screen.survey();
             texts += role_sizes(&at, &survey, &mut rule_2);
-            label_fit(&at, &screen, &survey, fixture, open, &mut rule_4);
+            label_fit(&at, &screen, &survey, &mut rule_4);
             controls += targets(&at, &survey, &mut rule_5);
             pairs += key_pairs(&at, &survey, &screen, &mut c2);
             cells += 1;
@@ -771,7 +771,7 @@ fn surfaces_not_reserving_the_bar(survey: &harness::Survey) -> Vec<String> {
 }
 
 /// Every label that runs into a scrollable's own bar, or is cut off.
-fn labels_in_the_bar(survey: &harness::Survey, picture: Option<&harness::Picture>) -> Vec<String> {
+fn labels_in_the_bar(survey: &harness::Survey, behind: &[(String, Rectangle)]) -> Vec<String> {
     // **Each bar, with the area whose text it can actually cover.** A scrollable's bar can only
     // be painted over that scrollable's own content; a label somewhere else on the screen that
     // happens to share those coordinates is behind or beside it, not under it. The first version
@@ -803,8 +803,11 @@ fn labels_in_the_bar(survey: &harness::Survey, picture: Option<&harness::Picture
         // drawn one: the tree gives both the same rectangle, because iced models clipping and not
         // occlusion. Measured: at 800 x 600 at 150 % the key line sits behind the Glossary, and
         // the first version of this guard reported it as running under the card's own bar.
-        if let Some(area) = text.visible_bounds
-            && picture.is_some_and(|picture| picture.colours_in(area).len() <= 1)
+        // **Not on the window at all**: a text the screen draws under an opaque card. Asking
+        // whether a bar covers it is asking about something that is not there.
+        if behind
+            .iter()
+            .any(|(content, bounds)| *content == text.content && *bounds == text.bounds)
         {
             continue;
         }
@@ -940,36 +943,32 @@ fn overlaps(a: Rectangle, b: Rectangle) -> bool {
 /// **The picture is taken only where a card is open**, which is the only place a text can be
 /// hidden behind an opaque surface — and it is the one measurement in this guard that needs a
 /// second drawing of its own, because it reads pixels rather than the tree.
-fn label_fit(
-    at: &Cell,
-    screen: &Screen,
-    survey: &harness::Survey,
-    fixture: fn() -> App,
-    open: Option<stikk_core::Key>,
-    findings: &mut Vec<String>,
-) {
-    // **Whenever a card is open**, not only when this scene's own key opened one. The cards
-    // Handoff D draws are reached by their fixtures, so `open` is `None` for them and the
-    // occlusion check was skipped — and **Windows said so**: in Segoe UI, History's
-    // `needs 2 attestation(s)` is wide enough to reach x = 554, where the palette's own bar is
-    // painted over the screen behind it (CI run `46371138237`). The tree gives a covered text the
-    // same rectangle as a drawn one, because iced models clipping and not occlusion, so the
-    // picture is the only thing that can tell them apart.
-    let picture = screen.stikk().app().top_card().is_some().then(|| {
-        harness::picture(
-            fixture,
-            &harness::drawing(at.preset),
-            harness::logical(at.window, at.zoom),
-            if at.preset.is_dark() {
-                iced::theme::Mode::Dark
-            } else {
-                iced::theme::Mode::Light
-            },
-            open,
-        )
-    });
+fn label_fit(at: &Cell, screen: &Screen, survey: &harness::Survey, findings: &mut Vec<String>) {
+    // **What the screen draws without the card** (Handoff D, after `windows-latest`).
+    //
+    // A card is opaque, so a text the screen draws under it is not on the window at all — and the
+    // tree cannot say so, because iced models clipping and not occlusion: a covered text has the
+    // same rectangle as a drawn one. **Drawing the screen alone is what tells them apart**, and it
+    // is exact where a picture is a proxy: the first version of this check asked whether the
+    // text's own rectangle was one flat colour, which answers *drawn* whenever the card paints
+    // anything of its own there — a row, a border, or the bar itself. `windows-latest` reported
+    // both failures of that proxy (CI runs `46371138237` and `46375399920`), and neither could
+    // happen here, where the fonts are narrower.
+    let behind: Vec<(String, Rectangle)> = if screen.stikk().app().top_card().is_some() {
+        screen
+            .texts_drawn_with(crate::shell::Draws {
+                dialog: false,
+                ..crate::shell::Draws::shipped()
+            })
+            .into_iter()
+            .map(|text| (text.content, text.bounds))
+            .collect()
+    } else {
+        Vec::new()
+    };
+
     let mut found = surfaces_not_reserving_the_bar(survey);
-    found.extend(labels_in_the_bar(survey, picture.as_ref()));
+    found.extend(labels_in_the_bar(survey, &behind));
     if !found.is_empty() {
         findings.push(format!("{at}:\n{}", found.join("\n")));
     }
@@ -3907,7 +3906,7 @@ fn every_card_scene_has_a_card_open_so_the_bar_check_takes_a_picture() {
             window: harness::WINDOW,
         };
         let mut found = Vec::new();
-        label_fit(&at, &screen, &screen.survey(), fixture, open, &mut found);
+        label_fit(&at, &screen, &screen.survey(), &mut found);
         assert!(
             found.is_empty(),
             "{name}: every label whole and clear of the bar, with what is behind the card left \
@@ -3920,5 +3919,89 @@ fn every_card_scene_has_a_card_open_so_the_bar_check_takes_a_picture() {
         "rule 4: {} card scenes, each with a card open and nothing of the screen behind it \
          measured",
         cards().len()
+    );
+}
+
+/// **The run that fails rule 4's occlusion check: a covered text, taken for a drawn one.**
+///
+/// A card is opaque, so a text of the screen beneath it is not painted — and the tree gives it the
+/// same rectangle as a drawn one, because iced models clipping and not occlusion. **Drawing the
+/// screen without its card is what tells them apart.**
+///
+/// `windows-latest` found this twice: once because no picture was taken at all for a card its
+/// fixture had opened (CI run `46371138237`), and once because the picture's sample crossed the
+/// bar and so answered *drawn* for a text that is not there (`46375399920`). **Neither could
+/// happen on this machine**, where the fonts are narrower — so this fixture makes a row wide
+/// enough to reach the card's bar in any font, and holds the whole mechanism here.
+#[test]
+fn a_text_the_card_covers_is_not_under_its_bar() {
+    let preset = Preset::LightAaa;
+    let settings = harness::drawing(preset);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut screen = Screen::open(harness::on_palette_over_a_wide_row(), &settings, size);
+    screen.window_says(size, 1.0);
+    let survey = screen.survey();
+    let frame = survey.card_frame.expect("the palette is a card");
+    let bar_x = frame.x + frame.width - BAR_WIDTH;
+
+    // The row behind the card, reaching the bar — without it this run proves nothing.
+    let wide = survey
+        .texts
+        .iter()
+        .find(|text| {
+            text.content.contains("long enough to reach")
+                && text.bounds.x + text.bounds.width > bar_x
+        })
+        .expect("a row behind the card that reaches the bar");
+
+    // **The screen alone draws it**, which is what makes it the screen's and not the card's.
+    let behind: Vec<(String, Rectangle)> = screen
+        .texts_drawn_with(crate::shell::Draws {
+            dialog: false,
+            ..crate::shell::Draws::shipped()
+        })
+        .into_iter()
+        .map(|text| (text.content, text.bounds))
+        .collect();
+    assert!(
+        behind
+            .iter()
+            .any(|(content, bounds)| *content == wide.content && *bounds == wide.bounds),
+        "the row is the screen's, drawn at the same place with the card taken away"
+    );
+
+    // **The old proxy would have called it drawn**: the card paints its own rows and its bar in
+    // that rectangle, so it is not one flat colour.
+    let picture = harness::picture(
+        harness::on_palette_over_a_wide_row,
+        &settings,
+        size,
+        iced::theme::Mode::Light,
+        None,
+    );
+    if let Some(area) = wide.visible_bounds {
+        assert!(
+            picture.colours_in(area).len() > 1,
+            "which is why a flat-colour sample answered `drawn` for a text that is not there"
+        );
+    }
+
+    // And the check itself reports nothing for this cell.
+    let at = Cell {
+        name: "the palette over a wide row",
+        preset,
+        zoom: 1.0,
+        window: harness::WINDOW,
+    };
+    let mut found = Vec::new();
+    label_fit(&at, &screen, &survey, &mut found);
+    assert!(
+        found.is_empty(),
+        "a text that is not on the window is not under anything:\n{}",
+        found.join("\n")
+    );
+    println!(
+        "rule 4's failing run: the card covers the row, a flat-colour sample calls it drawn, and \
+         the screen drawn alone says whose it is"
     );
 }

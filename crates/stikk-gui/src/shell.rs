@@ -47,6 +47,11 @@ pub struct Draws {
     /// attestations. **Off is the shape this screen had** before Handoff C §3's order 5 — the row
     /// alone, with both facts drawn nowhere.
     pub history_row: bool,
+    /// **The card, if one is open.** Off draws the screen alone, which is how rule 4's bar check
+    /// learns which texts are the screen's and which the card's: a card is opaque, so a text the
+    /// screen draws under it is not on the window at all, and the tree cannot say so by itself —
+    /// iced models clipping, not occlusion (Handoff D, after `windows-latest`).
+    pub dialog: bool,
 }
 
 impl Draws {
@@ -58,6 +63,7 @@ impl Draws {
             key_pairs: true,
             facts: true,
             history_row: true,
+            dialog: true,
         }
     }
 }
@@ -68,7 +74,9 @@ pub fn view_with(stikk: &Stikk, draws: Draws) -> Element<'_, Message> {
     let mut layout = AppLayout::new(view::body(stikk, &tokens, draws))
         .header(header(stikk, &tokens))
         .footer(footer(stikk, &tokens, draws));
-    if let Some((overlay, surface)) = stikk.app().top_card() {
+    if let Some((overlay, surface)) = stikk.app().top_card()
+        && draws.dialog
+    {
         layout = layout.dialog(snora::Dialog::new(card::view(
             overlay, surface, stikk, &tokens,
         )));

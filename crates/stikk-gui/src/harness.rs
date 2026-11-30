@@ -1779,7 +1779,27 @@ pub fn on_palette() -> App {
     app
 }
 
-/// **The palette with a filter that leaves a few rows** (§3.4), typed one character at a time as
+/// **The palette over a History row wide enough to reach the card's own bar** (Handoff D, rule 4).
+///
+/// `windows-latest` found the bar check reporting a text that is **not on the screen**: in Segoe
+/// UI, History's `needs 2 attestation(s)` is wider than it is here, and reached x = 554 where the
+/// palette's bar is painted. **This fixture reaches it in any font**, so the measurement that
+/// found it can be made on this machine too.
+#[must_use]
+pub fn on_palette_over_a_wide_row() -> App {
+    let (mut app, rx) = loaded();
+    app.open_history();
+    let mut view = history_view();
+    if let Some(block) = view.blocks.first_mut() {
+        block.kind =
+            "Normal, and a kind word long enough to reach the card's own scrollbar".to_string();
+    }
+    answer(&mut app, &rx, ResponseKind::History(Ok(view)));
+    app.open_palette();
+    app
+}
+
+/// **The palette with a filter that leaves a few rows**/// **The palette with a filter that leaves a few rows** (§3.4), typed one character at a time as
 /// a reader types it.
 #[must_use]
 pub fn on_palette_filtered() -> App {

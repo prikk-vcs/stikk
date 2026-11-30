@@ -12,6 +12,9 @@ finds" clause:
 claim-bearing decision in one place, before any new card is built on the old pattern. The cards planned as C become
 Handoff D. Handoff B approved 2026-11-29; [Handoff C](../handoffs/070-stikk-gui-the-crate-and-its-reading-screens/c-one-decision-one-place-handoff-v1.md).
 Handoff C approved 2026-11-30; [Handoff D](../handoffs/070-stikk-gui-the-crate-and-its-reading-screens/d-the-cards-handoff-v1.md).
+**Amended 2026-12-01**, under the same clause, from Handoff D's question: the palette can't reach the desktop's own
+entries without the program, so **`stikk-app`'s palette lists, filters and returns a front end's own entries,**
+given once, and empty for the terminal. It returns only an id from that list, and does nothing else with them.
 
 **Proposed 2026-11-28** by the architect, as 0.23.0's increment 2 (`.git-exclude/release/0-23-0-scope.md`,
 revision 2, authorized by the project owner 2026-11-25). **No open question.**

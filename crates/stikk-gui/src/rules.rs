@@ -210,7 +210,7 @@ fn the_tree_rules_over_one_survey_of_each_cell() {
             let screen = scene(fixture, open, preset, zoom, window);
             let survey = screen.survey();
             texts += role_sizes(&at, &survey, &mut rule_2);
-            label_fit(&at, &survey, fixture, open, &mut rule_4);
+            label_fit(&at, &screen, &survey, fixture, open, &mut rule_4);
             controls += targets(&at, &survey, &mut rule_5);
             pairs += key_pairs(&at, &survey, &screen, &mut c2);
             cells += 1;
@@ -942,12 +942,20 @@ fn overlaps(a: Rectangle, b: Rectangle) -> bool {
 /// second drawing of its own, because it reads pixels rather than the tree.
 fn label_fit(
     at: &Cell,
+    screen: &Screen,
     survey: &harness::Survey,
     fixture: fn() -> App,
     open: Option<stikk_core::Key>,
     findings: &mut Vec<String>,
 ) {
-    let picture = open.map(|_| {
+    // **Whenever a card is open**, not only when this scene's own key opened one. The cards
+    // Handoff D draws are reached by their fixtures, so `open` is `None` for them and the
+    // occlusion check was skipped — and **Windows said so**: in Segoe UI, History's
+    // `needs 2 attestation(s)` is wide enough to reach x = 554, where the palette's own bar is
+    // painted over the screen behind it (CI run `46371138237`). The tree gives a covered text the
+    // same rectangle as a drawn one, because iced models clipping and not occlusion, so the
+    // picture is the only thing that can tell them apart.
+    let picture = screen.stikk().app().top_card().is_some().then(|| {
         harness::picture(
             fixture,
             &harness::drawing(at.preset),
@@ -3506,7 +3514,10 @@ fn cards() -> Vec<Scene> {
         ("stikk stopped", harness::on_stale, None),
         ("the refusals", harness::on_refusals, None),
         ("the operations", harness::on_operations, None),
-        ("the loading card", harness::on_loading, None),
+        // **Not the loading card**: `on_loading` is a *screen* waiting for its answer
+        // (`Focus::Loading`), and every path to an `Overlay::Loading` runs through a writing
+        // card's preview, which this handoff does not draw. Its entry is held from the overlay
+        // value itself in `each_card_has_the_entry_its_kind_asks_for`.
     ]
 }
 
@@ -3831,11 +3842,6 @@ fn every_fact_a_card_supplies_is_drawn_in_its_order() {
     let size = harness::logical(harness::WINDOW, 1.0);
     let mut measured = 0;
     for (name, fixture, _) in cards() {
-        if name == "the loading card" {
-            // Its one fact is the request's own label, and the card is `Say::LoadingCard`'s whole
-            // sentence — held by `every_card_says_what_it_is_for` instead.
-            continue;
-        }
         let mut screen = Screen::open(fixture(), &settings, size);
         screen.window_says(size, 1.0);
         let drawn: Vec<String> = screen
@@ -3869,4 +3875,50 @@ fn every_fact_a_card_supplies_is_drawn_in_its_order() {
     }
     println!("D §3.4: {measured} facts measured over the cards, every one in the card's order");
     assert!(measured > 30, "the cards supplied {measured} facts");
+}
+
+/// **A text behind a card is not measured against that card's bar** (rule 4, Handoff D).
+///
+/// A card is opaque, so a text of the screen beneath it is not painted at all — but the tree gives
+/// it the same rectangle as a drawn one, because iced models clipping and not occlusion. **Only
+/// the picture can tell them apart**, and the bar check takes one **whenever a card is open**.
+///
+/// It used to take one only where the scene's own key opened the card, and **every card Handoff D
+/// draws is opened by its fixture instead**. Windows found it: in Segoe UI, History's
+/// `needs 2 attestation(s)` is wide enough to reach the palette's bar, and the guard reported a
+/// text that is not on the screen (CI run `46371138237`, twelve findings over four presets).
+///
+/// This holds the condition the fix turns on — **a card scene has a card open**, so the picture is
+/// taken — and that the check then reports nothing for it. The matrix holds the rest, on three
+/// runners and three fonts.
+#[test]
+fn every_card_scene_has_a_card_open_so_the_bar_check_takes_a_picture() {
+    let size = harness::logical(harness::WINDOW, 1.0);
+    for (name, fixture, open) in cards() {
+        let screen = scene(fixture, open, Preset::LightAaa, 1.0, harness::WINDOW);
+        assert!(
+            screen.stikk().app().top_card().is_some(),
+            "{name} is a card, and the bar check reads that to decide whether to take a picture"
+        );
+        let at = Cell {
+            name,
+            preset: Preset::LightAaa,
+            zoom: 1.0,
+            window: harness::WINDOW,
+        };
+        let mut found = Vec::new();
+        label_fit(&at, &screen, &screen.survey(), fixture, open, &mut found);
+        assert!(
+            found.is_empty(),
+            "{name}: every label whole and clear of the bar, with what is behind the card left \
+             out of it:\n{}",
+            found.join("\n")
+        );
+    }
+    let _ = size;
+    println!(
+        "rule 4: {} card scenes, each with a card open and nothing of the screen behind it \
+         measured",
+        cards().len()
+    );
 }

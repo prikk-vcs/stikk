@@ -1918,7 +1918,10 @@ pub fn on_operations() -> App {
     app
 }
 
-/// **The loading card**: a request has gone out and the answer has not come back.
+/// **A screen waiting for its answer**: a request has gone out and the answer has not come back.
+///
+/// **Not an `Overlay::Loading`** — every path to that card runs through a writing card's preview,
+/// which Handoff D does not draw.
 #[must_use]
 pub fn on_loading() -> App {
     let (mut app, _rx) = loaded();

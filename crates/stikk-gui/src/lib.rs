@@ -669,14 +669,30 @@ impl Stikk {
     /// worker answered — before the next arrives.
     pub fn subscription(&self) -> Subscription<Message> {
         let mut events = vec![
-            keyboard::listen().map(|event| match event {
-                keyboard::Event::KeyPressed {
+            // **Every key press, and Escape even when a widget took it** (rule 6, Handoff D §3.1).
+            //
+            // `keyboard::listen` answers only what no widget captured
+            // (`iced_futures-0.14.0/src/keyboard.rs:14`), and a focused `text_input` captures
+            // Escape to unfocus itself — so the palette's own field swallowed the key a reader
+            // presses to leave, and the card stayed open. **Measured in the real window**
+            // (`r8-the-cards`, step 26), which is RFC 065's W3 arriving in this app.
+            //
+            // So the raw stream is read instead, and a captured key is acted on **only when it is
+            // Escape**: everything else a widget took belongs to that widget, and letting a
+            // captured Backspace through would delete the character the field had already
+            // deleted.
+            iced::event::listen_with(|event, status, _window| match event {
+                iced::Event::Keyboard(keyboard::Event::KeyPressed {
                     key,
                     modifiers,
                     repeat,
                     ..
-                } => Message::Key(key, modifiers, repeat),
-                _ => Message::Ignored,
+                }) => {
+                    let escape = key == keyboard::Key::Named(keyboard::key::Named::Escape);
+                    (status == iced::event::Status::Ignored || escape)
+                        .then_some(Message::Key(key, modifiers, repeat))
+                }
+                _ => None,
             }),
             Subscription::run_with(self.answers.clone(), bridge),
             iced::time::every(Duration::from_secs(5)).map(|_| Message::Tick),

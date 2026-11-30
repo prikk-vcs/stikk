@@ -163,7 +163,7 @@ pub fn button_primary<'a, Message: Clone + 'a>(
     tokens: &Tokens,
     overrides: Overrides,
     id: &'static str,
-    label: &'a str,
+    label: impl iced::widget::text::IntoFragment<'a>,
     on_press: Option<Message>,
 ) -> Element<'a, Message> {
     let styling = tokens.clone();
@@ -185,7 +185,7 @@ pub fn button_secondary<'a, Message: Clone + 'a>(
     tokens: &Tokens,
     overrides: Overrides,
     id: &'static str,
-    label: &'a str,
+    label: impl iced::widget::text::IntoFragment<'a>,
     on_press: Option<Message>,
 ) -> Element<'a, Message> {
     let styling = tokens.clone();

@@ -143,6 +143,7 @@ pub fn label(message: &Message, preset: stikk_gui_design::Preset) -> String {
         Message::TopShown(_) => "top shown".to_string(),
         Message::EndVisible(_, visible) => format!("end visible {visible}"),
         Message::Press(key) => format!("button {key:?}"),
+        Message::RunStep(step) => format!("step {step}"),
         Message::WindowSize(size) => format!("window {}x{}", size.width, size.height),
         Message::ScaleFactor(scale) => format!("scale {scale}"),
         Message::LaidOut(size) => format!("laid out {}x{}", size.width, size.height),

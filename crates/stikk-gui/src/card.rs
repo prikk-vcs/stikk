@@ -18,8 +18,22 @@ use stikk_core::text::{identifier, inert};
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
 
-use crate::words::Say;
-use crate::{CARD_EXIT, CARD_FRAME, CARD_SCROLL, Message, Stikk, shell};
+use crate::words::{Label, Say};
+use crate::{CARD_EXIT, CARD_FRAME, CARD_ROW, CARD_SCROLL, Message, Stikk, shell};
+
+/// **The ids a card's next steps take**, one per step, so each is a control a reader can Tab to.
+const CARD_STEPS: [&str; 6] = [
+    "card-step-1",
+    "card-step-2",
+    "card-step-3",
+    "card-step-4",
+    "card-step-5",
+    "card-step-6",
+];
+
+/// The id every step past [`CARD_STEPS`] shares. A card with more than six is one no release has
+/// built, and `no_card_offers_more_steps_than_it_has_ids` is where that would be said.
+const CARD_STEP_MORE: &str = "card-step-more";
 
 /// **One card.**
 ///
@@ -37,7 +51,7 @@ pub fn view<'a>(
         .key(surface)
         .on_show(move |_| Message::TopShown(surface));
     let mut lines = Column::new().spacing(tokens.spacing.sm).push(top);
-    lines = lines.push(body(overlay, tokens));
+    lines = lines.push(body(overlay, stikk, tokens));
     // A zero-height sentinel past the last line: when it is laid out, the end of the card is in
     // view. `on_hide` is as important as `on_show` — a card scrolled back up is not read.
     let end = iced::widget::sensor(design::meta(tokens, " "))
@@ -96,15 +110,452 @@ pub fn view<'a>(
 ///
 /// Handoff A draws the **Glossary**; every other card says so in one sentence rather than drawing
 /// an empty frame.
-fn body<'a>(overlay: &'a Overlay, tokens: &Tokens) -> Element<'a, Message> {
+fn body<'a>(overlay: &'a Overlay, stikk: &'a Stikk, tokens: &Tokens) -> Element<'a, Message> {
     match overlay {
         Overlay::Glossary => glossary(tokens),
+        // **The three cards a reader chooses from** (§3.1): the list is the card, and the cursor
+        // is the program's, as on every screen.
+        Overlay::ActionList {
+            entries,
+            cursor,
+            readiness,
+            ref_focused,
+            ..
+        } => actions_list(entries, *cursor, *readiness, *ref_focused, stikk, tokens),
+        Overlay::Palette {
+            filter,
+            cursor,
+            readiness,
+            ref_focused,
+        } => palette(filter, *cursor, *readiness, *ref_focused, stikk, tokens),
+        Overlay::RefPicker {
+            refs,
+            cursor,
+            unpublished_main,
+            unpublished_current,
+        } => ref_picker(
+            refs,
+            *cursor,
+            *unpublished_main,
+            *unpublished_current,
+            stikk,
+            tokens,
+        ),
+        // **prikk's own words, and stikk's own next steps** (`ER-02`).
+        Overlay::Refusal { card, cursor } => refusal(card, *cursor, stikk, tokens),
+        Overlay::Stale {
+            headline,
+            gloss,
+            next_steps,
+            cursor,
+            ..
+        } => stale(headline, gloss, next_steps, *cursor, stikk, tokens),
+        Overlay::Refusals { records, cursor } => refusals(records, *cursor, tokens),
+        // **The read-only cards**: they show, and change nothing.
+        Overlay::Loading { what, .. } => {
+            design::body(tokens, Say::LoadingCard.fill(&[("what", what)])).into()
+        }
+        Overlay::Operations { operations } => background(operations, tokens),
+        Overlay::CommitWouldRefuse { paths } => would_refuse(paths, tokens),
+        Overlay::CommitWouldRefuseDeclarations { declarations } => {
+            would_refuse_declarations(declarations, tokens)
+        }
+        // **A writing card is not this handoff's** (§0): the commit message, a confirmation that
+        // changes the repository, the ref-name and path prompts. Each says so in one sentence
+        // rather than drawing an empty frame.
         other => design::body(
             tokens,
             Say::NotDrawnYet.fill(&[("screen", &inert(other.title().trim()))]),
         )
         .into(),
     }
+}
+
+/// **One row of a card's list**, with the program's cursor shown by weight — never by colour alone
+/// (rule 3), and never by a marker character a screen reader would read aloud as punctuation.
+fn row<'a>(tokens: &Tokens, text: String, selected: bool, available: bool) -> Element<'a, Message> {
+    if !available {
+        // **An entry that cannot be run is still readable** (rule 3's label floor, and the
+        // `unavailable` override the design crate measures): dimmed, never hidden, because a
+        // reader has to be able to see what they cannot have and read why.
+        return design::meta(tokens, text).into();
+    }
+    if selected {
+        design::strong(tokens, text).into()
+    } else {
+        design::body(tokens, text).into()
+    }
+}
+
+/// **The row a card's cursor is on, as a control** — the entry of a card chosen from (§3.1).
+///
+/// `Enter` on it is the catalog's own `Enter`, so a row pressed and a row chosen with the keyboard
+/// run by the same path, and focus lands on the list rather than on a way out that would eat the
+/// key (Handoff A §4.2).
+fn chosen_row<'a>(
+    tokens: &Tokens,
+    stikk: &'a Stikk,
+    text: String,
+    available: bool,
+) -> Element<'a, Message> {
+    design::button_secondary(
+        tokens,
+        stikk.overrides(),
+        CARD_ROW,
+        text,
+        available.then_some(Message::Press(stikk_core::Key::Enter)),
+    )
+}
+
+/// **The action list** (RFC 061 decision 3): what can be done to the row the cursor is on, with
+/// each entry's key beside it and its reason beneath it where it cannot be run.
+fn actions_list<'a>(
+    entries: &'a [&'static stikk_core::Action],
+    cursor: usize,
+    readiness: stikk_model::Readiness,
+    ref_focused: bool,
+    stikk: &'a Stikk,
+    tokens: &Tokens,
+) -> Element<'a, Message> {
+    let mut rows = Column::new().spacing(tokens.spacing.sm);
+    if entries.is_empty() {
+        return rows
+            .push(design::body(tokens, Say::ScreenEmpty.template()))
+            .into();
+    }
+    for (at, action) in entries.iter().enumerate() {
+        rows = rows.push(entry_row(
+            action,
+            at == cursor,
+            readiness,
+            ref_focused,
+            stikk,
+            tokens,
+        ));
+    }
+    rows.into()
+}
+
+/// One catalog entry, as the action list and the palette both draw it.
+fn entry_row<'a>(
+    action: &'static stikk_core::Action,
+    selected: bool,
+    readiness: stikk_model::Readiness,
+    ref_focused: bool,
+    stikk: &'a Stikk,
+    tokens: &Tokens,
+) -> Element<'a, Message> {
+    let reason = action.unavailable_reason(readiness, ref_focused);
+    let name = if selected {
+        // **The row the cursor is on is the card's entry** (§3.1), so it is a control.
+        chosen_row(tokens, stikk, action.name.to_string(), reason.is_none())
+    } else {
+        row(tokens, action.name.to_string(), false, reason.is_none())
+    };
+    let mut line = iced::widget::Row::new()
+        .spacing(tokens.spacing.sm)
+        .push(name);
+    // **A key only where the catalog binds one** (RFC 061 decision 1): the phantom `g o` the
+    // palette used to print is gone, because a key exists only in the catalog.
+    if let Some(key) = action.key {
+        line = line.push(design::meta(
+            tokens,
+            Say::CardKey.fill(&[("key", &key.label())]),
+        ));
+    }
+    let mut stack = Column::new().spacing(tokens.spacing.xs).push(line.wrap());
+    if let Some(reason) = reason {
+        // **On the row below it**, as the terminal draws it: an entry's name and its reason both
+        // read whole that way, where one row needs the width of both.
+        stack = stack.push(design::meta(
+            tokens,
+            Say::CardUnavailable.fill(&[("reason", &inert(&reason))]),
+        ));
+    }
+    stack.into()
+}
+
+/// **The palette** (RFC 013): the filter a reader types, and every action whose name matches it.
+fn palette<'a>(
+    filter: &'a str,
+    cursor: usize,
+    readiness: stikk_model::Readiness,
+    ref_focused: bool,
+    stikk: &'a Stikk,
+    tokens: &Tokens,
+) -> Element<'a, Message> {
+    let hits = stikk_core::actions::matching(filter);
+    // **The field is chrome the list is read through**: it stays where it is while the list
+    // changes under it, which is why it is drawn above the line rather than as the first row.
+    let typed = if filter.is_empty() {
+        design::meta(tokens, Say::PaletteFilter.template())
+    } else {
+        // What a reader typed is not stikk's own text: it goes through the prose rule like any
+        // other string stikk did not write.
+        design::body(tokens, Say::PaletteTyped.fill(&[("typed", &inert(filter))]))
+    };
+    let mut rows = Column::new()
+        .spacing(tokens.spacing.sm)
+        .push(typed)
+        .push(design::line(tokens));
+    if hits.is_empty() {
+        return rows
+            .push(design::body(tokens, Say::PaletteNoMatch.template()))
+            .into();
+    }
+    for (at, action) in hits.iter().enumerate() {
+        rows = rows.push(entry_row(
+            action,
+            at == cursor,
+            readiness,
+            ref_focused,
+            stikk,
+            tokens,
+        ));
+    }
+    rows.into()
+}
+
+/// **The ref picker** (RFC 037): every ref prikk reported, and the branch the repository is on
+/// before its first seal — which prikk does not report, and which stikk names in its own words.
+fn ref_picker<'a>(
+    refs: &'a [String],
+    cursor: usize,
+    unpublished_main: bool,
+    unpublished_current: bool,
+    stikk: &'a Stikk,
+    tokens: &Tokens,
+) -> Element<'a, Message> {
+    let mut rows = Column::new().spacing(tokens.spacing.sm);
+    // **Nothing named `heads/main` is published** (RFC 029 Handoff B §4): the card is one row that
+    // states that fact, and makes no claim about what prikk would do there.
+    if unpublished_main {
+        return rows
+            .push(design::meta(
+                tokens,
+                Say::CardListEmpty.fill(&[("what", Say::RefPickerNonePublished.template())]),
+            ))
+            .push(chosen_row(
+                tokens,
+                stikk,
+                Say::RefPickerUnpublished.fill(&[("ref", &crate::text::name("heads/main"))]),
+                true,
+            ))
+            .into();
+    }
+    // **The sentence goes above, the tag on the row** (RFC 037 decision 4): a name with prose
+    // appended is prose a narrow card cuts, and the note is said once, in full.
+    if unpublished_current {
+        rows = rows.push(design::meta(tokens, Say::RefPickerNote.template()));
+    }
+    if refs.is_empty() {
+        return rows
+            .push(design::body(
+                tokens,
+                Say::CardListEmpty.fill(&[("what", Say::RefPickerEmpty.template())]),
+            ))
+            .into();
+    }
+    let marked = stikk.app().marked_ref();
+    for (at, reff) in refs.iter().enumerate() {
+        // **The tag is stikk's own words; the name is the repository's** (RFC 037 decision 4).
+        let label = if unpublished_current && at == 0 {
+            Say::RefPickerUnpublished.fill(&[("ref", &crate::text::name(reff))])
+        } else {
+            crate::text::name(reff)
+        };
+        let mut line = iced::widget::Row::new()
+            .spacing(tokens.spacing.sm)
+            .push(if cursor == at {
+                chosen_row(tokens, stikk, label, true)
+            } else {
+                row(tokens, label, false, true)
+            });
+        // **A mark is what you set, the cursor is where you are**, and one row can be both.
+        if marked == Some(reff.as_str()) {
+            line = line.push(design::meta(tokens, Say::HistoryTheMark.template()));
+        }
+        rows = rows.push(line.wrap());
+    }
+    rows.into()
+}
+
+/// **A refusal** (`ER-02`): prikk's own message, verbatim, then stikk's gloss, then what a reader
+/// can do about it — each step a control, because **a step may start a change and the card's
+/// entry may not** (rule 6, §3.1).
+fn refusal<'a>(
+    card: &'a stikk_core::RefusalCard,
+    cursor: usize,
+    stikk: &'a Stikk,
+    tokens: &Tokens,
+) -> Element<'a, Message> {
+    let mut rows = Column::new()
+        .spacing(tokens.spacing.sm)
+        // **Whose words these are, said before them** (`ER-02`), as the terminal's quote band says
+        // it. The message itself is prikk's, under the prose rule.
+        .push(design::meta(tokens, Label::PrikkReported.word()))
+        .push(design::body(tokens, inert(&card.verbatim)));
+    if let Some(gloss) = &card.gloss {
+        rows = rows.push(design::body(tokens, inert(gloss)));
+    }
+    if !card.glossary_codes.is_empty() {
+        rows = rows.push(design::meta(
+            tokens,
+            Say::CardGlossaryCodes.fill(&[("codes", &card.glossary_codes.join(", "))]),
+        ));
+    }
+    rows.push(next_steps(&card.next_steps, cursor, stikk, tokens))
+        .into()
+}
+
+/// **stikk stopped** (RFC 013): every line here is stikk's own voice, so the card says so rather
+/// than *"prikk reported"*.
+fn stale<'a>(
+    headline: &'a str,
+    gloss: &'a str,
+    steps: &'a [stikk_core::NextStep],
+    cursor: usize,
+    stikk: &'a Stikk,
+    tokens: &Tokens,
+) -> Element<'a, Message> {
+    Column::new()
+        .spacing(tokens.spacing.sm)
+        .push(design::strong(tokens, inert(headline)))
+        .push(design::body(tokens, inert(gloss)))
+        .push(next_steps(steps, cursor, stikk, tokens))
+        .into()
+}
+
+/// **What a reader can do**, under a card that stopped them.
+///
+/// Each step is a control, reachable by Tab, and **the card's focus does not start on one**
+/// (rule 6, §3.1): a key pressed by a startled reader closes the card rather than running a step.
+fn next_steps<'a>(
+    steps: &'a [stikk_core::NextStep],
+    cursor: usize,
+    stikk: &'a Stikk,
+    tokens: &Tokens,
+) -> Element<'a, Message> {
+    let mut rows = Column::new()
+        .spacing(tokens.spacing.sm)
+        .push(design::meta(tokens, Say::CardWhatYouCanDo.template()));
+    for (at, step) in steps.iter().enumerate() {
+        let id = CARD_STEPS.get(at).copied().unwrap_or(CARD_STEP_MORE);
+        rows = rows.push(design::button_secondary(
+            tokens,
+            stikk.overrides(),
+            id,
+            &step.label,
+            Some(Message::RunStep(at)),
+        ));
+    }
+    let _ = cursor;
+    rows.into()
+}
+
+/// **The session's refusals** (RFC 024): the first line of each, newest first.
+fn refusals<'a>(
+    records: &'a [stikk_core::RefusalRecord],
+    cursor: usize,
+    tokens: &Tokens,
+) -> Element<'a, Message> {
+    let mut rows = Column::new().spacing(tokens.spacing.sm);
+    if records.is_empty() {
+        return rows
+            .push(design::body(
+                tokens,
+                Say::CardListEmpty.fill(&[("what", Say::RefusalsEmpty.template())]),
+            ))
+            .into();
+    }
+    for (at, record) in records.iter().enumerate() {
+        // **The first line only**, as the terminal lists them: the whole message is one Enter
+        // away, and a list of paragraphs is not a list.
+        let head = record.verbatim.lines().next().unwrap_or_default();
+        rows = rows.push(row(tokens, inert(head), at == cursor, true));
+    }
+    rows.into()
+}
+
+/// **The background operations** (RFC 010): what this session has asked prikk for, and where each
+/// got to. A listing only — nothing here cancels anything.
+fn background<'a>(operations: &'a [stikk_app::Operation], tokens: &Tokens) -> Element<'a, Message> {
+    let mut rows = Column::new().spacing(tokens.spacing.sm);
+    if operations.is_empty() {
+        return rows
+            .push(design::body(
+                tokens,
+                Say::CardListEmpty.fill(&[("what", Say::OperationsEmpty.template())]),
+            ))
+            .into();
+    }
+    for operation in operations {
+        let status = match operation.status {
+            stikk_app::OperationStatus::Running => Say::OperationRunning,
+            stikk_app::OperationStatus::Finished { ok: true } => Say::OperationDone,
+            stikk_app::OperationStatus::Finished { ok: false } => Say::OperationFailed,
+        };
+        rows = rows.push(design::body(
+            tokens,
+            Say::OperationRow.fill(&[("label", operation.label), ("status", status.template())]),
+        ));
+    }
+    rows.into()
+}
+
+/// **What `commit` would refuse** (RFC 027 F2): one refused path refuses the whole commit, so the
+/// card says that first and lists prikk's own reason for each.
+fn would_refuse<'a>(paths: &'a [stikk_core::RefusedPath], tokens: &Tokens) -> Element<'a, Message> {
+    let mut rows = Column::new()
+        .spacing(tokens.spacing.sm)
+        .push(design::body(tokens, Say::WouldRefuseIntro.template()));
+    for path in paths {
+        rows = rows.push(
+            Column::new()
+                .spacing(tokens.spacing.xs)
+                .push(design::identifier(
+                    tokens,
+                    &Say::WouldRefusePath.fill(&[
+                        ("kind", &crate::text::name(path.kind.label())),
+                        ("path", &crate::text::name(&path.path)),
+                    ]),
+                ))
+                .push(design::meta(tokens, Label::PrikkReported.word()))
+                .push(design::body(tokens, inert(&path.reason))),
+        );
+    }
+    rows.into()
+}
+
+/// **What `commit` would refuse, where the refusal is a declared rename** (RFC 034 §5).
+fn would_refuse_declarations<'a>(
+    declarations: &'a [stikk_core::RefusedDeclaration],
+    tokens: &Tokens,
+) -> Element<'a, Message> {
+    let mut rows = Column::new().spacing(tokens.spacing.sm).push(design::body(
+        tokens,
+        Say::WouldRefuseDeclarationsIntro.template(),
+    ));
+    for declaration in declarations {
+        rows = rows.push(
+            Column::new()
+                .spacing(tokens.spacing.xs)
+                .push(design::identifier(
+                    tokens,
+                    &Say::WouldRefuseDeclaration.fill(&[
+                        ("old", &crate::text::name(&declaration.old_path)),
+                        ("new", &crate::text::name(&declaration.new_path)),
+                    ]),
+                ))
+                .push(design::meta(tokens, Label::PrikkReported.word()))
+                .push(design::body(tokens, inert(&declaration.reason))),
+        );
+    }
+    rows.push(design::meta(
+        tokens,
+        Say::WouldRefuseDeclarationsLook.template(),
+    ))
+    .into()
 }
 
 /// **The Glossary**, from the product asset and the action catalog — **never a list of its own**.
@@ -169,19 +620,40 @@ fn glossary<'a>(tokens: &Tokens) -> Element<'a, Message> {
     rows.into()
 }
 
-/// **The widget id a card's focus settles on** (rule 6), or `None` for a card that draws no
-/// control.
+/// **The widget id a card's focus settles on** (rule 6, Handoff D §3.1), or `None` for a card
+/// that draws no control.
 ///
-/// Named here because the card is what draws it, and read by the one focus step: *"no open or
-/// close site touches focus"*.
+/// Two kinds of card, and they want opposite entries:
+///
+/// - **a card chosen from** — the action list, the palette, the ref picker — takes its **list, at
+///   its cursor**. Never its way out: a control that has focus takes `Enter` for itself, so a way
+///   out as the entry would close the card instead of running the row the cursor is on. Measured
+///   in the real window, where the first keyboard pass reached the action list, pressed `Enter`,
+///   and the card closed (Handoff A §4.2, 2026-11-28);
+/// - **a card read** — the Glossary, a refusal, *stikk stopped*, and the read-only cards — takes
+///   its **way out**. A refusal appears after something went wrong, and the first key a startled
+///   reader presses must not run a step: `Tab` reaches the steps, and each is its own control.
+///
+/// **A card never starts a change from its entry** (rule 6) either way: focusing a row starts
+/// nothing, and running it is a second, deliberate press.
 #[must_use]
 pub fn entry_of(overlay: &Overlay) -> Option<&'static str> {
     match overlay {
-        // A read-only card: its entry is the way out, which is never a control that starts a
-        // change (rule 6).
-        Overlay::Glossary => Some(CARD_EXIT),
-        // A card this handoff draws as one sentence has no control at all, so focus settles
-        // nowhere and every catalog key still reaches the program.
+        // **Chosen from**: the row the cursor is on.
+        Overlay::ActionList { .. } | Overlay::Palette { .. } | Overlay::RefPicker { .. } => {
+            Some(CARD_ROW)
+        }
+        // **Read**: the way out.
+        Overlay::Glossary
+        | Overlay::Refusal { .. }
+        | Overlay::Stale { .. }
+        | Overlay::Refusals { .. }
+        | Overlay::Loading { .. }
+        | Overlay::Operations { .. }
+        | Overlay::CommitWouldRefuse { .. }
+        | Overlay::CommitWouldRefuseDeclarations { .. } => Some(CARD_EXIT),
+        // **A writing card is not this handoff's** (§0), so it draws one sentence and no control:
+        // focus settles nowhere and every catalog key still reaches the program.
         _ => None,
     }
 }

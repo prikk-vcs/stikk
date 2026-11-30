@@ -95,6 +95,55 @@ pub enum Say {
     LoadingScreen,
     /// A screen this handoff does not draw yet.
     NotDrawnYet,
+    // ---- the cards (Handoff D §3) ----
+    /// A card's list has nothing in it, and the card says which nothing it is.
+    CardListEmpty,
+    /// An action a card offers that cannot be run here, and prikk's or stikk's reason.
+    CardUnavailable,
+    /// An action's key, beside its name in a list.
+    CardKey,
+    /// The palette's filter, before anything is typed.
+    PaletteFilter,
+    /// The palette's filter, with what was typed in it.
+    PaletteTyped,
+    /// The palette matched nothing.
+    PaletteNoMatch,
+    /// The refusal card: what follows is prikk's own text.
+    CardWhatYouCanDo,
+    /// The refusal card: the glossary codes prikk's message named.
+    CardGlossaryCodes,
+    /// The ref picker: the branch the repository is on, before its first seal.
+    RefPickerUnpublished,
+    /// The ref picker: why the first row is there.
+    RefPickerNote,
+    /// The ref picker reported no ref at all.
+    RefPickerEmpty,
+    /// The ref picker: nothing is published at all.
+    RefPickerNonePublished,
+    /// The background-operations card, with nothing in it.
+    OperationsEmpty,
+    /// One background operation: what it is, and where it got to.
+    OperationRow,
+    /// A background operation that is still running.
+    OperationRunning,
+    /// A background operation that finished.
+    OperationDone,
+    /// A background operation that failed.
+    OperationFailed,
+    /// The refusals card, with nothing in it.
+    RefusalsEmpty,
+    /// The loading card: what is being waited for.
+    LoadingCard,
+    /// Commit is unavailable because prikk would refuse a path.
+    WouldRefuseIntro,
+    /// One path prikk would refuse: its kind and its name.
+    WouldRefusePath,
+    /// Commit is unavailable because prikk would refuse a declared rename.
+    WouldRefuseDeclarationsIntro,
+    /// One declared rename prikk would refuse.
+    WouldRefuseDeclaration,
+    /// The declarations card: where the reader should look.
+    WouldRefuseDeclarationsLook,
     /// The Glossary's one claim, which rests on an invariant and not on a feature set.
     GlossaryClaim,
     /// The Glossary's "Keys" section.
@@ -361,6 +410,38 @@ impl Say {
                 "{screen} is drawn by the terminal front end; the desktop app draws it in a later \
                  increment of this release."
             }
+            // ---- the cards (Handoff D §3). **The terminal's own words**, which rule 11 asks
+            // for: each was read from `stikk-tui`'s renderer beside the card it draws.
+            Self::CardListEmpty => "{what}",
+            Self::CardUnavailable => "{reason}",
+            Self::CardKey => "{key}",
+            Self::PaletteFilter => "type to filter…",
+            Self::PaletteTyped => "{typed}",
+            Self::PaletteNoMatch => "no matching action",
+            Self::CardWhatYouCanDo => "What you can do:",
+            Self::CardGlossaryCodes => "glossary: {codes}",
+            Self::RefPickerUnpublished => "{ref} (not published)",
+            Self::RefPickerNote => "the first is the branch you are on, before its first seal",
+            Self::RefPickerEmpty => "no refs reported",
+            Self::RefPickerNonePublished => "no published refs",
+            Self::OperationsEmpty => "no background operations this session",
+            Self::OperationRow => "{label}  {status}",
+            Self::OperationRunning => "running",
+            Self::OperationDone => "done",
+            Self::OperationFailed => "failed",
+            Self::RefusalsEmpty => "no refusals this session",
+            Self::LoadingCard => "loading {what}…",
+            Self::WouldRefuseIntro => {
+                "Commit is unavailable: prikk reports that it would refuse the paths below, and \
+                 one refused path refuses the whole commit. Nothing was armed."
+            }
+            Self::WouldRefusePath => "{kind} {path}",
+            Self::WouldRefuseDeclarationsIntro => {
+                "Commit is unavailable: prikk reports that it would refuse the declared rename \
+                 below, and a refused declaration refuses the whole commit. Nothing was armed."
+            }
+            Self::WouldRefuseDeclaration => "{old} → {new}",
+            Self::WouldRefuseDeclarationsLook => "prikk's refusal above names what to do.",
             // RFC 018 F1: the line this replaced was true when written and false the moment stikk
             // gained a mutation. A user-facing claim may rest on an invariant this project
             // enforces (CON-1); it must never rest on the set of features that happen to exist.
@@ -591,6 +672,30 @@ impl Say {
             Self::HistoryEmpty,
             Self::LoadingScreen,
             Self::NotDrawnYet,
+            Self::CardListEmpty,
+            Self::CardUnavailable,
+            Self::CardKey,
+            Self::PaletteFilter,
+            Self::PaletteTyped,
+            Self::PaletteNoMatch,
+            Self::CardWhatYouCanDo,
+            Self::CardGlossaryCodes,
+            Self::RefPickerUnpublished,
+            Self::RefPickerNote,
+            Self::RefPickerEmpty,
+            Self::RefPickerNonePublished,
+            Self::OperationsEmpty,
+            Self::OperationRow,
+            Self::OperationRunning,
+            Self::OperationDone,
+            Self::OperationFailed,
+            Self::RefusalsEmpty,
+            Self::LoadingCard,
+            Self::WouldRefuseIntro,
+            Self::WouldRefusePath,
+            Self::WouldRefuseDeclarationsIntro,
+            Self::WouldRefuseDeclaration,
+            Self::WouldRefuseDeclarationsLook,
             Self::GlossaryClaim,
             Self::GlossaryKeys,
             Self::GlossaryLetters,

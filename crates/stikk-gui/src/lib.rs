@@ -60,6 +60,10 @@ use crate::answers::{Answers, bridge};
 pub const CARD_FRAME: &str = "card-frame";
 /// The widget id of the card's way out — the control a card's focus settles on (rule 6).
 pub const CARD_EXIT: &str = "card-exit";
+
+/// **The row a card's cursor is on**, which is the entry of a card a reader chooses from
+/// (Handoff D §3.1). One id, because one row is selected at a time.
+pub const CARD_ROW: &str = "card-row";
 /// The widget id of the scrollable a card's text is drawn in, which `Effect::Scroll` moves.
 pub const CARD_SCROLL: &str = "card-scroll";
 /// The widget id of the scrollable a screen's body is drawn in.
@@ -143,6 +147,13 @@ impl Settings {
 /// Every message the desktop app can receive.
 #[derive(Debug, Clone)]
 pub enum Message {
+    /// **A next step on a card that stopped the reader** (Handoff D §3.1), by its place in the
+    /// card's list.
+    ///
+    /// The program's cursor is the selection, and the window moves it to the step the reader
+    /// pressed before activating it — so a step run by Tab and Enter and one run by `↑↓` and
+    /// Enter are the same act, and **nothing in `stikk-app` had to change** to tell them apart.
+    RunStep(usize),
     /// A key press, from iced's own event loop.
     Key(keyboard::Key, Modifiers, bool),
     /// The program's clock, for its silent change check (RFC 031 §5) — **and nothing else**
@@ -376,6 +387,26 @@ impl Stikk {
             Message::Press(key) => {
                 if let Some(action) = stikk_core::actions::by_key(key) {
                     let _ = self.app.handle(Intent::Run(action));
+                }
+                Task::none()
+            }
+            // **A next step the reader pressed** (Handoff D §3.1): the program's cursor is the
+            // selection on every card, so the window moves it to the step that was pressed and
+            // then activates it — the same two intents a reader's `↑↓` and `Enter` would send.
+            Message::RunStep(step) => {
+                let Some(at) = self.step_cursor() else {
+                    return Task::none();
+                };
+                for _ in at..step {
+                    let _ = self.app.handle(Intent::Down);
+                }
+                for _ in step..at {
+                    let _ = self.app.handle(Intent::Up);
+                }
+                // **The catalog's own `Enter`**, so a step pressed and a step chosen with the
+                // keyboard run by the very same path.
+                if let Some(select) = stikk_core::actions::by_key(stikk_core::Key::Enter) {
+                    let _ = self.app.handle(Intent::Run(select));
                 }
                 Task::none()
             }
@@ -672,6 +703,22 @@ impl Stikk {
                 .filter(|action| action.hint.is_some()),
         );
         here
+    }
+
+    /// **Where the cursor is on a card that offers next steps** (Handoff D §3.1), or `None` on a
+    /// card that offers none.
+    ///
+    /// Read from the card itself, which is public state the window already draws from — so
+    /// pressing a step needs nothing new of `stikk-app`.
+    fn step_cursor(&self) -> Option<usize> {
+        match self.app.top_card()? {
+            (
+                stikk_app::Overlay::Refusal { cursor, .. }
+                | stikk_app::Overlay::Stale { cursor, .. },
+                _,
+            ) => Some(*cursor),
+            _ => None,
+        }
     }
 
     /// **The reader chose a preset** (Handoff D §2): it draws at once, and it is written to the

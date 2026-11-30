@@ -1491,6 +1491,29 @@ pub fn compare_view() -> stikk_core::CompareView {
 
 /// A program on Compare, reached from History.
 #[must_use]
+/// **Compare on a pair of refs the reader chose** (Handoff D §1.1): the one source whose heading
+/// says which side was marked and which selected, because neither is older in any sense stikk can
+/// read off the pointers (RFC 041 decision 2).
+#[must_use]
+pub fn on_compare_a_pair_the_reader_chose() -> App {
+    let (mut app, rx) = loaded();
+    app.open_history();
+    answer(&mut app, &rx, ResponseKind::History(Ok(history_view())));
+    app.compare();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Compare {
+            opened: stikk_app::CompareSource::RefPair {
+                from: "heads/main".to_string(),
+                to: "heads/other".to_string(),
+            },
+            result: Ok(compare_view()),
+        },
+    );
+    app
+}
+
 pub fn on_compare() -> App {
     let (mut app, rx) = loaded();
     app.open_history();

@@ -571,3 +571,21 @@ fn the_compare_title_is_whole_at_80_columns_in_both_renderings() {
         );
     }
 }
+
+/// **§1.1: a lineage's pair takes core's own heading**, which is the other variant of the claim —
+/// the one the `_` arm used to give it by default.
+#[test]
+fn a_lineage_pair_takes_cores_own_heading() {
+    let view = two_refs("heads/feature", "heads/main", 'a', 'b');
+    for opened in [
+        CompareSource::MarkedPair,
+        CompareSource::PreviousInHistory,
+        CompareSource::WorktreeAgainstBaseline,
+    ] {
+        let text = draw(&view, &opened);
+        assert!(
+            !text.contains("(marked)") && !text.contains("(selected)"),
+            "{opened:?} is ordered by the lineage, so neither side is labelled: {text}"
+        );
+    }
+}

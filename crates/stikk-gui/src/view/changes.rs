@@ -220,9 +220,12 @@ pub fn view<'a>(
     //
     // - what a commit takes, which a reader who has just hidden rows is owed (`UD-06`);
     // - what Compare compares, or that this prikk cannot — stikk's own voice about its own band.
+    //
+    // **`body`, not `meta`** (Handoff D §1.4): both are read to understand what a commit will
+    // take, which is rule 2's test for the reading size. The count rows above stay `meta`.
     rows = rows.push(design::line(tokens));
-    rows = rows.push(design::meta(tokens, stikk_core::COMMITS_ARE_WHOLE_WORKTREE));
-    rows = rows.push(design::meta(
+    rows = rows.push(design::body(tokens, stikk_core::COMMITS_ARE_WHOLE_WORKTREE));
+    rows = rows.push(design::body(
         tokens,
         ComparesHere::of(stikk.prikk_minor()).sentence(),
     ));

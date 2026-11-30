@@ -490,7 +490,11 @@ impl Say {
             Self::BundlePreview => "What an import would bring",
             Self::BundleSealers => "Who sealed it",
             Self::BundleSealer => "{key} — {trust}",
-            Self::TrustHeading => "Keys this repository has adopted",
+            // **The catalog's own label for the key that opens this screen** (Handoff D §1.2):
+            // the terminal's heading is this, and a heading that differs from the key that opens
+            // it is a confusion neither front end needs. *Adopted* stays where it is exact — the
+            // rows, and the glossary.
+            Self::TrustHeading => "Keys this repository trusts",
             Self::TrustKey => "{id}",
             Self::TrustYours => "this is the key that would sign here",
             Self::VerifyHeading => "prikk says: {verdict}",

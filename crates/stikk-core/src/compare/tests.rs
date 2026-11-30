@@ -472,3 +472,15 @@ fn each_compare_claim_has_one_sentence() {
         "and never the sentence RFC 038 F4 found false at the ceiling"
     );
 }
+
+/// **Which heading a comparison gets** (Handoff D §1.1): the reader's own pair, or core's own
+/// heading for what was compared. Two claims, so a front end cannot fall through to one of them.
+#[test]
+fn a_pair_the_reader_chose_gets_its_own_heading() {
+    assert_eq!(
+        ComparedHeading::of(true),
+        ComparedHeading::APairTheReaderChose
+    );
+    assert_eq!(ComparedHeading::of(false), ComparedHeading::WhatWasCompared);
+    assert_ne!(ComparedHeading::of(true), ComparedHeading::of(false));
+}

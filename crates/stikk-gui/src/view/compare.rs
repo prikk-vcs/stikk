@@ -10,7 +10,7 @@
 
 use iced::Element;
 use stikk_app::CompareFocus;
-use stikk_core::HunkRow;
+use stikk_core::{ComparedHeading, HunkRow};
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
 
@@ -41,8 +41,17 @@ pub fn view<'a>(
     // The terminal appends `  (marked)` to core's pieces, which is a fragment of a sentence — and
     // rule 13 keeps whole sentences. In a window the role **is** a label, so it is one: the names
     // stay core's pieces, and this is still the one layer that knows which key chose which side.
-    match focus.opened {
-        stikk_app::CompareSource::RefPair { .. } => {
+    //
+    // **Which heading this gets is core's claim** (Handoff D §1.1), and the fact it is computed
+    // from is the source — `stikk-app`'s, so read here, exhaustively.
+    let both_sides_chosen = match focus.opened {
+        stikk_app::CompareSource::RefPair { .. } => true,
+        stikk_app::CompareSource::MarkedPair
+        | stikk_app::CompareSource::PreviousInHistory
+        | stikk_app::CompareSource::WorktreeAgainstBaseline => false,
+    };
+    match ComparedHeading::of(both_sides_chosen) {
+        ComparedHeading::APairTheReaderChose => {
             rows = rows.push(fact(
                 tokens,
                 Label::Marked,
@@ -54,11 +63,7 @@ pub fn view<'a>(
                 pieces(tokens, &compared.to.label_with_block()),
             ));
         }
-        // **Matched exhaustively, with no `_` arm** (Handoff C §7.1). A lineage orders these
-        // three itself, so core's heading says the order it found.
-        stikk_app::CompareSource::MarkedPair
-        | stikk_app::CompareSource::PreviousInHistory
-        | stikk_app::CompareSource::WorktreeAgainstBaseline => {
+        ComparedHeading::WhatWasCompared => {
             rows = rows.push(design::heading(
                 tokens,
                 crate::text::composed(&compared.heading()),

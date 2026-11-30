@@ -152,7 +152,40 @@ impl Compared {
     }
 }
 
-/// One side of a comparison, as the heading names it.
+/// **Which heading a comparison gets** (Handoff D §1.1, from Handoff C's §7.1.1).
+///
+/// The twenty-third decision of Handoff B's inventory, and the one it missed: both front ends
+/// matched `stikk_app::CompareSource` to choose between a heading that names **which side the
+/// reader chose** and core's own heading for what was compared — and both fell through on `_`, so
+/// a fifth way of opening Compare would have taken core's heading in each without a word.
+///
+/// **The source stays the front end's to read.** `CompareSource` is `stikk-app`'s, and the
+/// decision is computed from one fact about it — whether the reader chose both sides — exactly as
+/// [`ComparesHere::of`] is computed from prikk's minor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ComparedHeading {
+    /// **The reader chose both sides**, and neither is older in any sense stikk can read off the
+    /// pointers (RFC 041 decision 2). So the heading says which of the two they marked and which
+    /// they selected, rather than implying a direction.
+    APairTheReaderChose,
+    /// **A lineage ordered these two itself**, or one side is the worktree, so core's heading says
+    /// what was compared and the order it found.
+    WhatWasCompared,
+}
+
+impl ComparedHeading {
+    /// Which it is, from whether the reader chose both sides.
+    #[must_use]
+    pub fn of(both_sides_chosen: bool) -> Self {
+        if both_sides_chosen {
+            Self::APairTheReaderChose
+        } else {
+            Self::WhatWasCompared
+        }
+    }
+}
+
+/// One side of a comparison, as the heading names it./// One side of a comparison, as the heading names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ComparedSide {
     /// `point`, as it was given: a block id, a ref name, or the word `worktree`.

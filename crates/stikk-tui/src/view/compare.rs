@@ -134,11 +134,17 @@ fn compare_lines<'a>(
     // pieces; only the role words are added here, because only this layer knows which key chose
     // which side. `(marked)` and `(selected)` are stikk's own words, so they are `Said`.
     //
-    // **Matched exhaustively, with no `_` arm** (Handoff C §7.1): the fall-through quietly gave
-    // core's heading to every source but a ref pair, so a fifth way of opening Compare would have
-    // taken it too — on a screen whose heading says *what is being compared*.
-    let heading = match opened {
-        stikk_app::CompareSource::RefPair { .. } => {
+    // **Which heading this gets is core's claim** (Handoff D §1.1); the fact it is computed from
+    // is the source, which is `stikk-app`'s and so read here — exhaustively, with no `_` arm, so a
+    // fifth way of opening Compare cannot take a heading by default.
+    let both_sides_chosen = match opened {
+        stikk_app::CompareSource::RefPair { .. } => true,
+        stikk_app::CompareSource::MarkedPair
+        | stikk_app::CompareSource::PreviousInHistory
+        | stikk_app::CompareSource::WorktreeAgainstBaseline => false,
+    };
+    let heading = match stikk_core::ComparedHeading::of(both_sides_chosen) {
+        stikk_core::ComparedHeading::APairTheReaderChose => {
             let mut pieces = compared.from.label_with_block();
             pieces.push(stikk_core::Piece::said("  (marked)"));
             pieces.push(stikk_core::Piece::said("  \u{2192}  "));
@@ -146,10 +152,7 @@ fn compare_lines<'a>(
             pieces.push(stikk_core::Piece::said("  (selected)"));
             pieces
         }
-        // A lineage orders these three itself, so core's heading says the order it found.
-        stikk_app::CompareSource::MarkedPair
-        | stikk_app::CompareSource::PreviousInHistory
-        | stikk_app::CompareSource::WorktreeAgainstBaseline => compared.heading(),
+        stikk_core::ComparedHeading::WhatWasCompared => compared.heading(),
     };
     // **Wrapped with a hanging indent**, because a two-ref heading is long: two names, two block
     // ids and two role words rarely fit 80 columns. Wrapped flat, the continuation starts at the

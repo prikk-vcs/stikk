@@ -370,7 +370,14 @@ fn read_lines<'a>(view: &BundleView, palette: &Palette, width: usize) -> Vec<Lin
                     | stikk_core::SealerTrust::Checked(stikk_prikk::SealVerdict::Unverifiable) => {
                         palette.fg
                     }
-                    _ => palette.warn,
+                    // **Exhaustive, with no `_` arm** (Handoff D §1.3): a new verdict took the
+                    // warning colour silently, which is a weaker claim than a sentence but still
+                    // one.
+                    stikk_core::SealerTrust::NotTrusted
+                    | stikk_core::SealerTrust::Unknown
+                    | stikk_core::SealerTrust::Checked(stikk_prikk::SealVerdict::Invalid) => {
+                        palette.warn
+                    }
                 };
                 for row in wrap_indented(
                     &format!("\u{2014} {}", sealer.trust.sentence()),

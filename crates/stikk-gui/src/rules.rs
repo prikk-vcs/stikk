@@ -3195,3 +3195,114 @@ fn the_window_words_the_agreed_claims_the_same_way_as_the_terminal() {
     );
     println!("order 14: A3, A4, A5, A8 and A9 worded from one decision each");
 }
+
+// ---------------------------------------------------------------------------------------------
+// Handoff D §1 — the four items carried from Handoff C's review
+// ---------------------------------------------------------------------------------------------
+
+/// **§1.1, H: Compare's heading is core's claim, and the window words both variants.**
+///
+/// A pair the reader chose names which side was marked and which selected; anything a lineage
+/// ordered itself takes core's own heading.
+#[test]
+fn the_window_words_both_compare_headings() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+
+    let mut chosen = Screen::open(
+        harness::on_compare_a_pair_the_reader_chose(),
+        &settings,
+        size,
+    );
+    chosen.window_says(size, 1.0);
+    let drawn = texts_of(&chosen);
+    assert!(
+        drawn.iter().any(|text| text == "marked") && drawn.iter().any(|text| text == "selected"),
+        "a pair the reader chose is labelled on both sides: {drawn:#?}"
+    );
+
+    let mut lineage = Screen::open(harness::on_compare(), &settings, size);
+    lineage.window_says(size, 1.0);
+    let drawn = texts_of(&lineage);
+    assert!(
+        !drawn.iter().any(|text| text == "marked"),
+        "a lineage ordered this pair itself, so core's heading says what was compared: {drawn:#?}"
+    );
+    println!("D §1.1: both compare headings, from one claim");
+}
+
+/// **§1.2, H: the Trust screen's heading is the catalog's label for the key that opens it.**
+#[test]
+fn the_trust_heading_is_the_catalogs_own_label() {
+    let opens_trust = stikk_core::actions::all()
+        .iter()
+        .find(|action| action.key == Some(stikk_core::Key::Letter('t')))
+        .expect("the catalog binds `t`");
+    assert_eq!(
+        crate::words::Say::TrustHeading.template(),
+        opens_trust.name,
+        "rule 11: a heading that differs from the key that opens it is a confusion"
+    );
+
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut screen = Screen::open(harness::on_trust(), &settings, size);
+    screen.window_says(size, 1.0);
+    let drawn = texts_of(&screen);
+    assert!(
+        drawn
+            .iter()
+            .any(|text| text == "Keys this repository trusts"),
+        "and it is on screen: {drawn:#?}"
+    );
+    println!("D §1.2: the Trust heading is the catalog's own label");
+}
+
+/// **§1.4, H: what a commit takes is read at the reading size** (rule 2).
+///
+/// Both sentences are read to understand what a commit will take, so they are `body` and not
+/// `meta`. The count rows above them stay `meta`.
+#[test]
+fn what_a_commit_takes_is_drawn_at_the_reading_size() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut screen = Screen::open(harness::on_changes(), &settings, size);
+    screen.window_says(size, 1.0);
+    let body = snora::design::Typography::default_roles().body;
+    let body = body.size * body.line_height;
+    let meta = snora::design::Typography::default_roles().body_small;
+    let meta = meta.size * meta.line_height;
+    assert!(
+        (body - meta).abs() > 0.1,
+        "the two roles are different sizes, or this guard measures nothing"
+    );
+    for sentence in [
+        stikk_core::COMMITS_ARE_WHOLE_WORKTREE,
+        stikk_core::COMPARE_SHOWS,
+    ] {
+        let drawn = screen
+            .survey()
+            .texts
+            .into_iter()
+            .find(|text| text.content == sentence)
+            .unwrap_or_else(|| panic!("{sentence:?} is on screen"));
+        assert!(
+            (drawn.bounds.height - body).abs() <= 0.1,
+            "{sentence:?} was laid out {} high, and the reading size is {body}",
+            drawn.bounds.height
+        );
+    }
+    // And a count row is still `meta`.
+    let counts = screen
+        .survey()
+        .texts
+        .into_iter()
+        .find(|text| text.content.starts_with("tracked "))
+        .expect("the counts are on screen");
+    assert!(
+        (counts.bounds.height - meta).abs() <= 0.1,
+        "the counts stay at the smaller size: {}",
+        counts.bounds.height
+    );
+    println!("D §1.4: both sentences at the reading size, the counts at the smaller one");
+}

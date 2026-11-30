@@ -72,8 +72,8 @@ pub use commit::{
     would_refuse_next_steps,
 };
 pub use compare::{
-    COMPARE_FROM_MINOR, COMPARE_SHOWS, CompareView, Compared, ComparedEntry, ComparedSide,
-    ComparesHere, HunkRow, compare, compared,
+    COMPARE_FROM_MINOR, COMPARE_SHOWS, CompareView, Compared, ComparedEntry, ComparedHeading,
+    ComparedSide, ComparesHere, HunkRow, compare, compared,
 };
 pub use confirm::{
     Aside, ConfirmationSummary, ConfirmedToken, Evidence, FilePlan, FrozenPatches, Intent,

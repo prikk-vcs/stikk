@@ -3819,3 +3819,54 @@ fn the_palettes_field_is_the_one_this_app_draws() {
     );
     println!("D §3: one text field, and the program holds what is typed into it");
 }
+
+/// **§3.4, H: rule 11 over every card** — each fact the card's own state supplies is on screen,
+/// in the order the card draws them.
+///
+/// A card covers the screen beneath it, so what is asked here is the **card's** facts: its
+/// entries, its refs, prikk's message, the steps it offers.
+#[test]
+fn every_fact_a_card_supplies_is_drawn_in_its_order() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut measured = 0;
+    for (name, fixture, _) in cards() {
+        if name == "the loading card" {
+            // Its one fact is the request's own label, and the card is `Say::LoadingCard`'s whole
+            // sentence — held by `every_card_says_what_it_is_for` instead.
+            continue;
+        }
+        let mut screen = Screen::open(fixture(), &settings, size);
+        screen.window_says(size, 1.0);
+        let drawn: Vec<String> = screen
+            .survey()
+            .texts
+            .into_iter()
+            .map(|text| text.content.replace(['\u{2066}', '\u{2069}'], ""))
+            .collect();
+        let mut at = 0;
+        for fact in harness::facts_of_card(name) {
+            if fact.trim().is_empty() {
+                continue;
+            }
+            // **prikk's own text arrives inert**, and a message of several lines is drawn as one
+            // text, so a fact is matched as a substring of what was drawn — which is what
+            // *drawing* a fact means.
+            let needle = stikk_core::text::inert(&fact);
+            let found = drawn
+                .iter()
+                .skip(at)
+                .position(|text| text.contains(&needle))
+                .map(|offset| at + offset);
+            let Some(found) = found else {
+                panic!(
+                    "{name} does not draw {needle:?} after the fact before it; it drew:\n{drawn:#?}"
+                );
+            };
+            at = found;
+            measured += 1;
+        }
+    }
+    println!("D §3.4: {measured} facts measured over the cards, every one in the card's order");
+    assert!(measured > 30, "the cards supplied {measured} facts");
+}

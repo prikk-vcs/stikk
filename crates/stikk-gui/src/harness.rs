@@ -2058,6 +2058,119 @@ pub fn on_verify_unreported() -> App {
 /// question and has its own test; rule 11's guard strips them from the drawing before it looks, so
 /// neither test can pass or fail for the other's reason.
 #[must_use]
+/// **Every fact a card's own state supplies** (Handoff D §3.4), in the order the card draws them.
+///
+/// The card's name is the one `cards()` gives it, not the screen under it: a card covers the
+/// screen, and what rule 11 asks of a card is that **the card's** facts are all on screen.
+#[must_use]
+pub fn facts_of_card(card: &str) -> Vec<String> {
+    match card {
+        // The entries are the catalog's, and the subject is the row the list is about.
+        "the action list" => {
+            let app = on_action_list();
+            let stikk_app::Overlay::ActionList {
+                subject, entries, ..
+            } = app.top_card().expect("the action list is open").0
+            else {
+                panic!("the action list is open");
+            };
+            let mut facts = vec![subject.clone()];
+            facts.extend(entries.iter().map(|action| action.name.to_string()));
+            facts
+        }
+        // Every action the filter leaves, in the catalog's own order.
+        "the palette" | "the palette, filtered" => {
+            let app = if card == "the palette" {
+                on_palette()
+            } else {
+                on_palette_filtered()
+            };
+            let stikk_app::Overlay::Palette { filter, .. } =
+                app.top_card().expect("the palette is open").0
+            else {
+                panic!("the palette is open");
+            };
+            stikk_core::actions::matching(filter)
+                .iter()
+                .map(|action| action.name.to_string())
+                .collect()
+        }
+        // Every ref prikk reported, and the branch before its first seal.
+        "the ref picker" => {
+            let app = on_ref_picker();
+            let stikk_app::Overlay::RefPicker { refs, .. } =
+                app.top_card().expect("the ref picker is open").0
+            else {
+                panic!("the ref picker is open");
+            };
+            refs.clone()
+        }
+        // prikk's own message, and the steps stikk offers for it.
+        "a refusal" => {
+            let app = on_refusal();
+            let stikk_app::Overlay::Refusal { card, .. } =
+                app.top_card().expect("the refusal is open").0
+            else {
+                panic!("the refusal is open");
+            };
+            let mut facts = vec![card.verbatim.clone()];
+            facts.extend(card.gloss.clone());
+            facts.extend(card.next_steps.iter().map(|step| step.label.clone()));
+            facts
+        }
+        // stikk's own headline, its gloss, and its steps.
+        "stikk stopped" => {
+            let app = on_stale();
+            let stikk_app::Overlay::Stale {
+                headline,
+                gloss,
+                next_steps,
+                ..
+            } = app.top_card().expect("the card is open").0
+            else {
+                panic!("the card is open");
+            };
+            let mut facts = vec![headline.clone(), gloss.clone()];
+            facts.extend(next_steps.iter().map(|step| step.label.clone()));
+            facts
+        }
+        // The first line of each refusal this session recorded.
+        "the refusals" => {
+            let app = on_refusals();
+            let stikk_app::Overlay::Refusals { records, .. } =
+                app.top_card().expect("the refusals are open").0
+            else {
+                panic!("the refusals are open");
+            };
+            records
+                .iter()
+                .map(|record| {
+                    record
+                        .verbatim
+                        .lines()
+                        .next()
+                        .unwrap_or_default()
+                        .to_string()
+                })
+                .collect()
+        }
+        // What this session asked prikk for.
+        "the operations" => {
+            let app = on_operations();
+            let stikk_app::Overlay::Operations { operations } =
+                app.top_card().expect("the operations are open").0
+            else {
+                panic!("the operations are open");
+            };
+            operations
+                .iter()
+                .map(|operation| operation.label.to_string())
+                .collect()
+        }
+        other => panic!("no fact list for the card {other}"),
+    }
+}
+
 pub fn facts_of(screen: &str) -> Vec<String> {
     match screen {
         "Orientation" => orientation_facts(),

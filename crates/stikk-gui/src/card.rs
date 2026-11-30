@@ -116,12 +116,20 @@ fn body<'a>(overlay: &'a Overlay, stikk: &'a Stikk, tokens: &Tokens) -> Element<
         // **The three cards a reader chooses from** (§3.1): the list is the card, and the cursor
         // is the program's, as on every screen.
         Overlay::ActionList {
+            subject,
             entries,
             cursor,
             readiness,
             ref_focused,
-            ..
-        } => actions_list(entries, *cursor, *readiness, *ref_focused, stikk, tokens),
+        } => actions_list(
+            subject,
+            entries,
+            *cursor,
+            *readiness,
+            *ref_focused,
+            stikk,
+            tokens,
+        ),
         Overlay::Palette {
             filter,
             cursor,
@@ -210,6 +218,7 @@ fn chosen_row<'a>(
 /// **The action list** (RFC 061 decision 3): what can be done to the row the cursor is on, with
 /// each entry's key beside it and its reason beneath it where it cannot be run.
 fn actions_list<'a>(
+    subject: &'a str,
     entries: &'a [&'static stikk_core::Action],
     cursor: usize,
     readiness: stikk_model::Readiness,
@@ -217,7 +226,12 @@ fn actions_list<'a>(
     stikk: &'a Stikk,
     tokens: &Tokens,
 ) -> Element<'a, Message> {
-    let mut rows = Column::new().spacing(tokens.spacing.sm);
+    // **Which row the list is about** (RFC 061 decision 3), which the terminal says in the
+    // panel's own title. This card's title is *what can be done here*, so the subject is said
+    // under it — and rule 11 found it drawn nowhere the moment the cards joined its walk.
+    let mut rows = Column::new()
+        .spacing(tokens.spacing.sm)
+        .push(design::meta_identifier(tokens, &crate::text::name(subject)));
     if entries.is_empty() {
         return rows
             .push(design::body(tokens, Say::ScreenEmpty.template()))

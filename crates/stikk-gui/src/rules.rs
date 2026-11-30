@@ -2586,8 +2586,6 @@ fn the_old_renames_guess_says_nothing_where_the_claim_says_zero() {
 fn the_window_words_every_import_claim() {
     let settings = harness::drawing(Preset::LightAaa);
     let size = harness::logical(harness::WINDOW, 1.0);
-    /// A fixture, and the sentence the claim it makes must reach the screen as.
-    type Case = (&'static str, fn() -> App, &'static str);
     let cases: [Case; 3] = [
         (
             "would refuse",
@@ -3490,6 +3488,9 @@ fn the_sheet_teaches_the_windows_own_keys() {
 // Handoff D §3 — the cards
 // ---------------------------------------------------------------------------------------------
 
+/// A fixture, and the sentence the claim it makes must reach the screen as.
+type Case = (&'static str, fn() -> App, &'static str);
+
 /// **Every card this handoff draws**, with the fixture that reaches it.
 fn cards() -> Vec<Scene> {
     vec![
@@ -3514,7 +3515,7 @@ fn cards() -> Vec<Scene> {
 fn every_card_says_what_it_is_for() {
     let settings = harness::drawing(Preset::LightAaa);
     let size = harness::logical(harness::WINDOW, 1.0);
-    let expected: &[(&str, fn() -> App, &str)] = &[
+    let expected: &[Case] = &[
         // The action list names what can be done to the row the cursor is on.
         (
             "the action list",

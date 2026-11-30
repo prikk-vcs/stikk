@@ -11,6 +11,7 @@ finds" clause:
 **Amended again 2026-11-29**, from Handoff B's inventory: **four handoffs, not three.** A new Handoff C puts each
 claim-bearing decision in one place, before any new card is built on the old pattern. The cards planned as C become
 Handoff D. Handoff B approved 2026-11-29; [Handoff C](../handoffs/070-stikk-gui-the-crate-and-its-reading-screens/c-one-decision-one-place-handoff-v1.md).
+Handoff C approved 2026-11-30; [Handoff D](../handoffs/070-stikk-gui-the-crate-and-its-reading-screens/d-the-cards-handoff-v1.md).
 
 **Proposed 2026-11-28** by the architect, as 0.23.0's increment 2 (`.git-exclude/release/0-23-0-scope.md`,
 revision 2, authorized by the project owner 2026-11-25). **No open question.**

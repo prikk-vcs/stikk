@@ -33,6 +33,20 @@ All notable changes to stikk are recorded here. Dates are ISO-8601.
   worktree).
 - **The same for merging and importing** into the branch the repository is on: prikk's refusal
   names the branch whose queue holds the work, and the offered seal is for that branch.
+- **The desktop app draws its cards**: the action list, the command palette with the one text
+  field this app has, the ref picker, a refusal, *stikk stopped*, the session's refusals, and the
+  read-only cards (loading, the background operations, and what `commit` would refuse with its
+  declarations). Every word is the terminal's, and **each card's focus starts where its kind asks**
+  — on the list for a card you choose from, so `Enter` reaches the row; on the way out for a card
+  you read, so a key pressed after something went wrong does not run a step.
+- **Four more entries the desktop app offers by name**: *Follow the desktop's light or dark
+  setting*, *Use the light theme*, *Use the dark theme* and *Use high contrast*. Each writes the
+  `theme` key both front ends already read, so a preset chosen in the window is the one the
+  terminal reads next time — and **once a preset is chosen the desktop's own changes no longer
+  override it**, until *Follow the desktop* gives the decision back.
+- **The shortcuts sheet teaches every key the window answers to**, which now includes `Ctrl +`,
+  `Ctrl −`, `Ctrl 0` and `F6` (with `Shift F6` to go back). It was built from the shared catalog
+  alone, and taught none of them.
 - **Every sentence whose choice is a claim about the repository is decided in `stikk-core`**, and
   each front end only words it. Fifteen decisions moved: the signing line's thirteen claims,
   whether this prikk reports renames, the bundle's three import claims, where a block's patch
@@ -47,6 +61,10 @@ All notable changes to stikk are recorded here. Dates are ISO-8601.
 
 - **`stikk_state::Config` has a new public field, `zoom`.** Code that builds one with a struct
   literal naming every field will not compile; `..Config::default()` is unaffected.
+- **`stikk_core::Key` has a new variant, `Zone`** — Snora's `F6`, which moves between a window's
+  areas. An exhaustive `match` over `Key` will not compile. **It is listed and never routed**: the
+  desktop's own compositor answers the key, and the entry exists so the shortcuts sheet can teach
+  it.
 - **`stikk_core::Key` has a new variant, `Zoom(ZoomKey)`** — the desktop app's three zoom keys. An
   exhaustive `match` over `Key` will not compile. The three catalog entries behind it are
   `stikk_core::actions::desktops_own()`, which is **not** in `actions::all()`, so nothing a terminal

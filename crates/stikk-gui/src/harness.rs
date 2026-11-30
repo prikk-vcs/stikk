@@ -1842,7 +1842,8 @@ pub fn on_refusal() -> App {
         &mut app,
         &rx,
         ResponseKind::Verify(Err(stikk_model::StikkError::Refusal {
-            message: "error: repository format 9 is not supported by this build\nnote: upgrade                       prikk, or open this repository with the version that wrote it"
+            message: "error: repository format 9 is not supported by this build\nnote: upgrade \
+                      prikk, or open this repository with the version that wrote it"
                 .to_string(),
         })),
     );

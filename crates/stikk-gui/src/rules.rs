@@ -4072,3 +4072,176 @@ fn every_card_is_narrower_than_its_window_with_the_scrim_on_both_sides() {
     assert!(measured > 0, "the matrix found no card to measure");
     println!("C1: {measured} cards measured, each on a scrim that is visible on both sides");
 }
+
+/// **The message an arrow key makes**, as the window's own subscription delivers it.
+fn arrow(named: iced::keyboard::key::Named) -> crate::Message {
+    crate::Message::Key(
+        iced::keyboard::Key::Named(named),
+        iced::keyboard::Modifiers::default(),
+        false,
+    )
+}
+
+/// `↓`, that many times.
+fn downs(times: usize) -> Vec<crate::Message> {
+    vec![arrow(iced::keyboard::key::Named::ArrowDown); times]
+}
+
+/// **Where the one outlined control in a card was drawn**: the `y` of its top and bottom edges.
+///
+/// A card draws exactly two controls in the accent colour — the row the cursor is on, *outlined*,
+/// and the way out, *filled*. A filled control's accent runs the whole height of the control; an
+/// outlined one's is two lines a row apart. So the thin bands are the cursor's row, and **a row
+/// clipped by the fold loses the edge that is cut off** — which is what makes this answer
+/// *"wholly inside"* rather than *"somewhere"*.
+fn outlined_row_edges(picture: &harness::Picture, accent: snora::design::Color) -> Vec<u32> {
+    let close = |a: f32, b: f32| (a - b).abs() <= 2.0 / 255.0;
+    let mut bands: Vec<(u32, u32)> = Vec::new();
+    for y in 0..picture.height {
+        let mut run = 0_u32;
+        let mut longest = 0_u32;
+        for x in 0..picture.width {
+            match picture.at(x, y) {
+                Some(colour)
+                    if close(colour.r, accent.r)
+                        && close(colour.g, accent.g)
+                        && close(colour.b, accent.b) =>
+                {
+                    run += 1;
+                    longest = longest.max(run);
+                }
+                _ => run = 0,
+            }
+        }
+        // Half the card's width: a control's edge, never a glyph's stroke.
+        if longest >= 50 {
+            match bands.last_mut() {
+                Some(band) if band.1 + 1 == y => band.1 = y,
+                _ => bands.push((y, y)),
+            }
+        }
+    }
+    bands
+        .into_iter()
+        .filter(|(top, bottom)| bottom - top <= 1)
+        .map(|(top, _)| top)
+        .collect()
+}
+
+/// **C2, H: a cursor a reader can see** — after every move, the row it is on is wholly inside the
+/// card.
+///
+/// The palette lists the whole catalog, which is longer than any card, so `↓` takes the cursor
+/// past the fold within a few presses.
+///
+/// **This is measured on the drawn pixels, through an emulator, because nothing else can see it.**
+/// A `Screen` builds a fresh widget tree for each measurement, and a fresh tree's scrollable
+/// stands at zero whatever the program asked for; the emulator keeps one tree across the keys and
+/// performs the operations the window's tasks carry
+/// (`iced_test-0.14.0/src/emulator.rs:193-205`).
+///
+/// **The run that fails it:** the window without [`crate::cursor::keep_in_view`]. Measured, with
+/// the task replaced by `Task::none()`: after 18 `↓` the cursor's row has no edges in the picture
+/// at all — *"accent bands [(409, 422), (435, 450)]"*, the way out and nothing else — against
+/// *"[(321, 321), (364, 364), …]"* with it, a row drawn whole, 43 px tall, above the fold.
+#[test]
+fn a_cards_cursor_is_kept_inside_the_card() {
+    let mut measured = 0;
+    for (preset, zoom) in [
+        (Preset::DarkAaa, 1.0),
+        (Preset::DarkAaa, 1.5),
+        (Preset::LightAaa, 1.5),
+    ] {
+        let settings = harness::drawing(preset);
+        let size = harness::logical(harness::WINDOW, zoom);
+        let accent = stikk_gui_design::tokens(preset, settings.overrides)
+            .palette
+            .accent;
+        let mode = if preset.is_dark() {
+            iced::theme::Mode::Dark
+        } else {
+            iced::theme::Mode::Light
+        };
+        // Down past the fold, and back up to the first row again: a cursor goes both ways.
+        let back_up = {
+            let mut keys = downs(18);
+            keys.extend(vec![arrow(iced::keyboard::key::Named::ArrowUp); 18]);
+            keys
+        };
+        for (what, keys) in [
+            ("down to the last row", downs(18)),
+            ("and back up", back_up),
+        ] {
+            let picture =
+                harness::picture_after(harness::on_palette, &settings, size, mode, None, &keys);
+            let edges = outlined_row_edges(&picture, accent);
+            assert_eq!(
+                edges.len(),
+                2,
+                "{what} at {} {zoom}x: the cursor's row should be drawn whole, with a top and a \
+                 bottom edge, and the picture has {edges:?}",
+                preset.name()
+            );
+            let height = edges[1] - edges[0];
+            assert!(
+                (30..=80).contains(&height),
+                "{what} at {} {zoom}x: the two edges are {height} px apart, which is no row",
+                preset.name()
+            );
+            measured += 1;
+        }
+    }
+    assert_eq!(measured, 6);
+    println!("C2: 6 runs, the cursor's row drawn whole in every one");
+}
+
+/// **C2, H: rule 8 still holds when the cursor is what scrolls the card.**
+///
+/// The risk C2 brings is that a card could count as *read* because the window scrolled it, rather
+/// than because a reader reached its end. It cannot: **the card's end is a sensor laid out past
+/// its last line** (`card::view`), and [`crate::cursor::keep_in_view`] produces no message of its
+/// own — its outcome is `Chain` or `None`, never `Some` — so the latch is still fed by what the
+/// drawing shows and by nothing else.
+///
+/// **The two halves are measured at different levels, because no one level holds both:** a
+/// `Screen` is where the sensors report (a `Simulator` keeps the messages a draw makes, an
+/// emulator does not), and the emulator is where the scroll happens. Here, on the `Screen`: the
+/// cursor walks the whole palette, the end never comes into view, and the card is never read —
+/// then one reading that says *at the end* reads it. The other half, both together in a running
+/// window, is §4 of this handoff's request.
+#[test]
+fn a_cursor_walking_a_card_never_marks_it_read() {
+    let mut screen = harness::Screen::opened_knowing(
+        harness::on_palette(),
+        &harness::drawing(Preset::DarkAaa),
+        harness::logical(harness::WINDOW, 1.5),
+        iced::theme::Mode::Dark,
+    );
+    let surface = screen
+        .stikk()
+        .app()
+        .top_card()
+        .map(|(_, surface)| surface)
+        .expect("the palette is open");
+    for _ in 0..40 {
+        screen.key(iced::keyboard::Key::Named(
+            iced::keyboard::key::Named::ArrowDown,
+        ));
+    }
+    assert!(
+        !screen.stikk().app().seen_whole_card(),
+        "the cursor walked the palette and no drawing ever showed its end: {}",
+        screen.stikk().state_line()
+    );
+    screen.stikk_mut().offer_reading(stikk_app::Reading {
+        surface,
+        more_above: true,
+        at_end: true,
+    });
+    assert!(
+        screen.stikk().app().seen_whole_card(),
+        "and a drawing that shows the end is what reads it: {}",
+        screen.stikk().state_line()
+    );
+    println!("C2: rule 8 holds — a cursor moving is not a reading");
+}

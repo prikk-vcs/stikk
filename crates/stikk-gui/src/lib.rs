@@ -32,6 +32,7 @@ mod rules;
 
 pub mod answers;
 pub mod card;
+pub mod cursor;
 pub mod keys;
 pub mod log;
 pub mod reading;
@@ -48,7 +49,9 @@ use std::time::{Duration, Instant};
 use iced::keyboard::{self, Modifiers};
 use iced::widget::scrollable;
 use iced::{Element, Subscription, Task};
-use stikk_app::{App, Direction, Effect, Intent, Reading, Request, Response, Session, Surface};
+use stikk_app::{
+    App, Direction, Effect, Intent, Overlay, Reading, Request, Response, Session, Surface,
+};
 use stikk_core::Key as CatalogKey;
 use stikk_core::text::{identifier, inert};
 use stikk_gui_design::{Overrides, Preset};
@@ -64,6 +67,12 @@ pub const CARD_EXIT: &str = "card-exit";
 /// **The row a card's cursor is on**, which is the entry of a card a reader chooses from
 /// (Handoff D §3.1). One id, because one row is selected at a time.
 pub const CARD_ROW: &str = "card-row";
+
+/// **The box around the row the cursor is on**, so a measurement can find the row by its id:
+/// iced's `button` reports `container(None, bounds)` and never the id it was given
+/// (`iced_widget-0.14.2/src/button.rs:264`), and a container reports its own (`container.rs:287`).
+/// [`crate::cursor`] uses it to keep the cursor inside the card.
+pub const CARD_ROW_BOX: &str = "card-row-box";
 
 /// **The palette's filter**, the one text field this app draws (Handoff D §3).
 pub const CARD_FILTER: &str = "card-filter";
@@ -345,10 +354,19 @@ impl Stikk {
             self.notice = None;
         }
         let layer_before = self.app.top_card().map(|(_, surface)| surface);
+        let cursor_before = self.cursor_in_card();
         let task = self.apply(message);
         // **Focus settles here, and nowhere else** (rule 6): one step, after the update, comparing
         // the top layer before and after. No open or close site touches focus.
         let focus_task = self.settle_focus(layer_before);
+        // **And so does the card's own scroll** (review C2): one step, after the update, when the
+        // cursor the reader moves has moved. Running it on every message instead would undo a
+        // reader's own scrolling on the next tick.
+        let in_view_task = if self.cursor_in_card() == cursor_before {
+            Task::none()
+        } else {
+            cursor::keep_in_view(CARD_ROW_BOX, CARD_SCROLL)
+        };
         if self.app.should_quit() {
             return iced::exit();
         }
@@ -356,7 +374,7 @@ impl Stikk {
             self.log
                 .record(&label, &self.app, &self.viewport, &self.report);
         }
-        Task::batch([task, focus_task])
+        Task::batch([task, focus_task, in_view_task])
     }
 
     /// The message itself.
@@ -616,6 +634,17 @@ impl Stikk {
                 Self::focus_on(entry)
             }
             (None, None) => Task::none(),
+        }
+    }
+
+    /// **Which row the card on top has its cursor on**, and `None` when no card is open or the
+    /// card on top is one that is read rather than chosen from.
+    fn cursor_in_card(&self) -> Option<usize> {
+        match self.app.top_card()?.0 {
+            Overlay::ActionList { cursor, .. }
+            | Overlay::Palette { cursor, .. }
+            | Overlay::RefPicker { cursor, .. } => Some(*cursor),
+            _ => None,
         }
     }
 

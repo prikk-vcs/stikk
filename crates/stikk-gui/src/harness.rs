@@ -672,6 +672,38 @@ pub fn picture(
     mode: iced::theme::Mode,
     open: Option<CatalogKey>,
 ) -> Picture {
+    picture_after(fixture, settings, size, mode, open, &[])
+}
+
+/// **The rendered pixels after the reader has pressed some keys**, each through the emulator's own
+/// `update`, so **the tasks the window returns are performed** — which the `Screen` level cannot
+/// do, and which is the only way to see a scroll the window itself asked for (review C2).
+///
+/// The emulator keeps one widget state tree across the keys, so a scroll stays where it was put;
+/// a `Screen` builds a fresh tree for every measurement and always reads an offset of zero.
+#[must_use]
+pub fn picture_after(
+    fixture: fn() -> App,
+    settings: &Settings,
+    size: Size,
+    mode: iced::theme::Mode,
+    open: Option<CatalogKey>,
+    keys: &[Message],
+) -> Picture {
+    picture_and_state_after(fixture, settings, size, mode, open, keys).0
+}
+
+/// **The same run, with the window it drew** — so a guard can read the pixels and what the
+/// program made of them **from one drawing**, never from two.
+#[must_use]
+pub fn picture_and_state_after(
+    fixture: fn() -> App,
+    settings: &Settings,
+    size: Size,
+    mode: iced::theme::Mode,
+    open: Option<CatalogKey>,
+    keys: &[Message],
+) -> (Picture, Stikk) {
     let _one_at_a_time = rendering();
     let launch = settings.clone();
     let program = iced::application(
@@ -697,6 +729,15 @@ pub fn picture(
         &mut receiver,
         Duration::from_millis(400),
     );
+    for key in keys {
+        emulator.update(&program, key.clone());
+        pump(
+            &mut emulator,
+            &program,
+            &mut receiver,
+            Duration::from_millis(120),
+        );
+    }
     // The theme the app itself would draw with, computed the same way: the configuration's choice,
     // then what the desktop said. Not `Emulator::theme`, which answers `Option` and would need a
     // fallback that could quietly measure the wrong preset.
@@ -704,11 +745,12 @@ pub fn picture(
     let _ = choice.desktop_says(mode);
     let theme = stikk_gui_design::theme(choice.preset(), settings.overrides);
     let shot = emulator.screenshot(&program, &theme, 1.0);
-    Picture {
+    let picture = Picture {
         rgba: shot.rgba.to_vec(),
         width: shot.size.width,
         height: shot.size.height,
-    }
+    };
+    (picture, emulator.into_state().0)
 }
 
 /// **The specimen**: one of each control, available and unavailable, in the preset under test.

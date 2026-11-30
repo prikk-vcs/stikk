@@ -62,7 +62,7 @@ terminal-colorsaurus = "1.0.3"
 # the tree move under rules that were measured against them. Both declare MSRV 1.88, this
 # workspace's own (RFC 070 F3), so no raise is needed.
 snora = { version = "=0.65.0", features = ["design"] }
-iced  = { version = "=0.14.0", features = ["tokio"] }
+iced  = { version = "=0.14.0", features = ["tokio", "advanced"] }
 
 # `iced_test`'s headless harness, for the H level (RFC 070 decision 7). A dev-dependency of
 # `stikk-gui` only; it never enters a shipped build.

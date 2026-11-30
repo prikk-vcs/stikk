@@ -19,7 +19,9 @@ use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
 
 use crate::words::{Label, Say};
-use crate::{CARD_EXIT, CARD_FILTER, CARD_FRAME, CARD_ROW, CARD_SCROLL, Message, Stikk, shell};
+use crate::{
+    CARD_EXIT, CARD_FILTER, CARD_FRAME, CARD_ROW, CARD_ROW_BOX, CARD_SCROLL, Message, Stikk, shell,
+};
 
 /// **The ids a card's next steps take**, one per step, so each is a control a reader can Tab to.
 const CARD_STEPS: [&str; 6] = [
@@ -212,13 +214,19 @@ fn chosen_row<'a>(
     text: String,
     available: bool,
 ) -> Element<'a, Message> {
-    design::button_secondary(
+    // **Wrapped, so the row can be measured by its id** (review C2): iced's button reports
+    // `container(None, bounds)` and never the id it was given
+    // (`iced_widget-0.14.2/src/button.rs:264`). The box has no padding, no style and no size of
+    // its own, so nothing about the row is drawn differently.
+    iced::widget::container(design::button_secondary(
         tokens,
         stikk.overrides(),
         CARD_ROW,
         text,
         available.then_some(Message::Press(stikk_core::Key::Enter)),
-    )
+    ))
+    .id(CARD_ROW_BOX)
+    .into()
 }
 
 /// **The action list** (RFC 061 decision 3): what can be done to the row the cursor is on, with

@@ -19,7 +19,7 @@ use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
 
 use crate::words::{Label, Say};
-use crate::{CARD_EXIT, CARD_FRAME, CARD_ROW, CARD_SCROLL, Message, Stikk, shell};
+use crate::{CARD_EXIT, CARD_FILTER, CARD_FRAME, CARD_ROW, CARD_SCROLL, Message, Stikk, shell};
 
 /// **The ids a card's next steps take**, one per step, so each is a control a reader can Tab to.
 const CARD_STEPS: [&str; 6] = [
@@ -246,24 +246,24 @@ fn entry_row<'a>(
     tokens: &Tokens,
 ) -> Element<'a, Message> {
     let reason = action.unavailable_reason(readiness, ref_focused);
-    let name = if selected {
-        // **The row the cursor is on is the card's entry** (§3.1), so it is a control.
-        chosen_row(tokens, stikk, action.name.to_string(), reason.is_none())
-    } else {
-        row(tokens, action.name.to_string(), false, reason.is_none())
-    };
-    let mut line = iced::widget::Row::new()
-        .spacing(tokens.spacing.sm)
-        .push(name);
+    // **The name and its key are one text** (rule 3, measured): a key drawn as a text of its own
+    // is one glyph, and a single thin glyph never reaches the coverage its colour promises — the
+    // palette's `:` measured **5.14 : 1** against a 7 : 1 floor the moment the cards joined the
+    // matrix. The key line has always drawn the pair as one text, for the same reason.
+    //
     // **A key only where the catalog binds one** (RFC 061 decision 1): the phantom `g o` the
     // palette used to print is gone, because a key exists only in the catalog.
-    if let Some(key) = action.key {
-        line = line.push(design::meta(
-            tokens,
-            Say::CardKey.fill(&[("key", &key.label())]),
-        ));
-    }
-    let mut stack = Column::new().spacing(tokens.spacing.xs).push(line.wrap());
+    let label = match action.key {
+        Some(key) => Say::CardEntry.fill(&[("name", action.name), ("key", &key.label())]),
+        None => action.name.to_string(),
+    };
+    let line = if selected {
+        // **The row the cursor is on is the card's entry** (§3.1), so it is a control.
+        chosen_row(tokens, stikk, label, reason.is_none())
+    } else {
+        row(tokens, label, false, reason.is_none())
+    };
+    let mut stack = Column::new().spacing(tokens.spacing.xs).push(line);
     if let Some(reason) = reason {
         // **On the row below it**, as the terminal draws it: an entry's name and its reason both
         // read whole that way, where one row needs the width of both.
@@ -285,15 +285,30 @@ fn palette<'a>(
     tokens: &Tokens,
 ) -> Element<'a, Message> {
     let hits = stikk_core::actions::matching(filter);
-    // **The field is chrome the list is read through**: it stays where it is while the list
-    // changes under it, which is why it is drawn above the line rather than as the first row.
-    let typed = if filter.is_empty() {
-        design::meta(tokens, Say::PaletteFilter.template())
-    } else {
-        // What a reader typed is not stikk's own text: it goes through the prose rule like any
-        // other string stikk did not write.
-        design::body(tokens, Say::PaletteTyped.fill(&[("typed", &inert(filter))]))
-    };
+    // **The one text field this app draws** (§3), and the card's entry: typing goes to it, `↑↓`
+    // move the program's cursor under it, and `Enter` runs the row the cursor is on — the
+    // ordinary shape of a command palette.
+    //
+    // **The filter is the program's**, as it is in the terminal. What the field reports becomes
+    // the intents the program already answers (`Message::Filter`), so one state is the filter and
+    // the window never holds a second copy of it to drift from.
+    //
+    // **Its own 44 px** (rule 5): a field is a control a pointer must hit, and iced's own is as
+    // tall as its text and its padding — 36.8 px with the spacing a row would take, which rule
+    // 5's guard measured the moment the palette joined the matrix. The padding is the difference,
+    // so the field is at least the floor at every zoom.
+    let text = tokens.typography.body;
+    // **From the font's own size, not the line box.** iced lays a field's text out at its own
+    // metric, which is smaller than `size × line_height`: padding computed from the line box came
+    // out **42.4 px**, 1.6 short of the floor, and rule 5's guard said so the moment the palette
+    // joined the matrix. Taller than the floor is no fault; shorter is.
+    let padding = ((tokens.targets.min - text.size) / 2.0).max(tokens.spacing.sm);
+    let typed = iced::widget::text_input(Say::PaletteFilter.template(), filter)
+        .id(CARD_FILTER)
+        .on_input(Message::Filter)
+        .size(text.size)
+        .font(design::interface_font())
+        .padding(padding);
     let mut rows = Column::new()
         .spacing(tokens.spacing.sm)
         .push(typed)
@@ -640,9 +655,11 @@ fn glossary<'a>(tokens: &Tokens) -> Element<'a, Message> {
 pub fn entry_of(overlay: &Overlay) -> Option<&'static str> {
     match overlay {
         // **Chosen from**: the row the cursor is on.
-        Overlay::ActionList { .. } | Overlay::Palette { .. } | Overlay::RefPicker { .. } => {
-            Some(CARD_ROW)
-        }
+        Overlay::ActionList { .. } | Overlay::RefPicker { .. } => Some(CARD_ROW),
+        // **The palette is chosen from too, and its entry is its field**: typing is what a reader
+        // opens it to do, and `Enter` still reaches the list because the field passes it on
+        // (`keys::dispatch`'s text branch). Neither the list nor the way out would take a letter.
+        Overlay::Palette { .. } => Some(CARD_FILTER),
         // **Read**: the way out.
         Overlay::Glossary
         | Overlay::Refusal { .. }

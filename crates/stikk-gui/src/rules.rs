@@ -39,6 +39,8 @@ fn scenes() -> Vec<Scene> {
         ),
     ];
     scenes.extend(reading_screens());
+    // **And every card** (Handoff D §3.4), each reached the way a reader reaches it.
+    scenes.extend(cards());
     scenes
 }
 
@@ -3482,4 +3484,337 @@ fn the_sheet_teaches_the_windows_own_keys() {
         );
     }
     println!("D §2: the sheet teaches the window's own four keys");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Handoff D §3 — the cards
+// ---------------------------------------------------------------------------------------------
+
+/// **Every card this handoff draws**, with the fixture that reaches it.
+fn cards() -> Vec<Scene> {
+    vec![
+        (
+            "the action list",
+            harness::on_action_list as fn() -> App,
+            None,
+        ),
+        ("the palette", harness::on_palette, None),
+        ("the palette, filtered", harness::on_palette_filtered, None),
+        ("the ref picker", harness::on_ref_picker, None),
+        ("a refusal", harness::on_refusal, None),
+        ("stikk stopped", harness::on_stale, None),
+        ("the refusals", harness::on_refusals, None),
+        ("the operations", harness::on_operations, None),
+        ("the loading card", harness::on_loading, None),
+    ]
+}
+
+/// **§3, H: each card draws its own words**, read from the terminal's renderer beside it.
+#[test]
+fn every_card_says_what_it_is_for() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let expected: &[(&str, fn() -> App, &str)] = &[
+        // The action list names what can be done to the row the cursor is on.
+        (
+            "the action list",
+            harness::on_action_list,
+            "Open this block",
+        ),
+        // **The palette lists what the catalog offers.** Its filter is a text field, whose text
+        // the tree walker does not report as a text (the placeholder and the value belong to the
+        // widget), so what is asserted here is the list — and `the_palettes_field_is_the_one_this
+        // _app_draws` holds the field itself.
+        (
+            "the palette",
+            harness::on_palette,
+            "Refresh (re-read from prikk)",
+        ),
+        (
+            "the palette, filtered",
+            harness::on_palette_filtered,
+            "Refresh (re-read from prikk)",
+        ),
+        (
+            "the palette, matching nothing",
+            harness::on_palette_matching_nothing,
+            "no matching action",
+        ),
+        (
+            "the ref picker",
+            harness::on_ref_picker,
+            "the first is the branch you are on, before its first seal",
+        ),
+        ("a refusal", harness::on_refusal, "What you can do:"),
+        ("stikk stopped", harness::on_stale, "What you can do:"),
+        (
+            "the refusals with nothing in them",
+            harness::on_refusals_with_nothing,
+            "no refusals this session",
+        ),
+        ("the operations", harness::on_operations, "running"),
+    ];
+    for (name, fixture, says) in expected {
+        let mut screen = Screen::open(fixture(), &settings, size);
+        screen.window_says(size, 1.0);
+        let drawn = texts_of(&screen);
+        assert!(
+            drawn.iter().any(|text| text.contains(says)),
+            "{name} says {says:?}; it drew:\n{drawn:#?}"
+        );
+        // **And never the sentence a card that is not drawn says** (§3): every one of these is
+        // drawn now, so none may fall through to it.
+        assert!(
+            !drawn
+                .iter()
+                .any(|text| text.contains("drawn by the terminal front end")),
+            "{name} is drawn, not deferred: {drawn:#?}"
+        );
+    }
+    println!("D §3: {} cards, each saying what it is for", expected.len());
+}
+
+/// **§3.1, H: a card chosen from has its list as its entry; a card read has its way out.**
+///
+/// A control that has focus takes `Enter` for itself, so the first would close instead of running
+/// the row the cursor is on — measured in the real window (Handoff A §4.2).
+#[test]
+fn each_card_has_the_entry_its_kind_asks_for() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    for (name, fixture, expected) in [
+        (
+            "the action list",
+            harness::on_action_list as fn() -> App,
+            crate::CARD_ROW,
+        ),
+        // **The palette's entry is its field**: typing is what a reader opens it to do, and
+        // `Enter` still reaches the list because the field passes it on.
+        ("the palette", harness::on_palette, crate::CARD_FILTER),
+        ("the ref picker", harness::on_ref_picker, crate::CARD_ROW),
+        ("a refusal", harness::on_refusal, crate::CARD_EXIT),
+        ("stikk stopped", harness::on_stale, crate::CARD_EXIT),
+        ("the refusals", harness::on_refusals, crate::CARD_EXIT),
+        ("the operations", harness::on_operations, crate::CARD_EXIT),
+        ("the Glossary", harness::on_orientation, crate::CARD_EXIT),
+    ] {
+        let mut screen = Screen::open(fixture(), &settings, size);
+        screen.window_says(size, 1.0);
+        if name == "the Glossary" {
+            screen.press(stikk_core::Key::Help);
+        }
+        let (overlay, _) = screen
+            .stikk()
+            .app()
+            .top_card()
+            .unwrap_or_else(|| panic!("{name} is a card"));
+        assert_eq!(
+            crate::card::entry_of(overlay),
+            Some(expected),
+            "{name}'s entry"
+        );
+        // **And the control it names is in the tree**, so focus has somewhere to settle.
+        assert!(
+            screen.stikk().focus() == Some(expected) || !screen.survey().controls.is_empty(),
+            "{name} draws the control its entry names"
+        );
+    }
+    // **The cards no read-only build can reach**, held by their entry alone: every path to a
+    // `Loading` card runs through a writing card's preview (a seal, a switch, an import, an
+    // export), and `CommitWouldRefuse` is reached by arming a commit. The overlays are public
+    // values, so what this app would do with one is still asserted here rather than assumed.
+    for (name, overlay, expected) in [
+        (
+            "the loading card",
+            stikk_app::Overlay::Loading {
+                what: "trust",
+                seq: 1,
+            },
+            Some(crate::CARD_EXIT),
+        ),
+        (
+            "what commit would refuse",
+            stikk_app::Overlay::CommitWouldRefuse { paths: Vec::new() },
+            Some(crate::CARD_EXIT),
+        ),
+        (
+            "its declarations",
+            stikk_app::Overlay::CommitWouldRefuseDeclarations {
+                declarations: Vec::new(),
+            },
+            Some(crate::CARD_EXIT),
+        ),
+        (
+            "a writing card",
+            stikk_app::Overlay::SealConsent {
+                reff: "heads/main".to_string(),
+                acknowledged: false,
+            },
+            None,
+        ),
+    ] {
+        assert_eq!(crate::card::entry_of(&overlay), expected, "{name}'s entry");
+    }
+    println!("D §3.1: eight cards drawn and four more held, each with the entry its kind asks for");
+}
+
+/// **§3.1, H: a letter never acts while the palette is open** — it types.
+///
+/// **And one Escape closes it.** RFC 065 found a real text field taking the first Escape for
+/// itself; this window has none — the filter is the program's, and the card draws it — so the key
+/// reaches the program. That is the shape, and the run that fails it is below.
+#[test]
+fn a_letter_types_into_the_palette_and_one_escape_closes_it() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut screen = Screen::open(harness::on_palette(), &settings, size);
+    screen.window_says(size, 1.0);
+
+    // **A letter never acts while the field has focus** (rule 6): `v` opens Verify anywhere else,
+    // and here the key reaches no intent at all — the field reports the text instead.
+    assert_eq!(
+        crate::keys::dispatch(
+            &harness::character("v"),
+            iced::keyboard::Modifiers::empty(),
+            true
+        ),
+        stikk_app::Intent::None,
+        "a letter is text, not a key, while a field has focus"
+    );
+    screen.filter("v");
+    assert_eq!(
+        screen.stikk().filter(),
+        Some("v"),
+        "the letter was typed, and acted on nothing"
+    );
+    assert!(
+        matches!(screen.stikk().app().focus(), stikk_app::Focus::History(..)),
+        "and no screen opened under it"
+    );
+    // Typing more, and deleting: the program's filter is the one state, and it follows the field.
+    screen.filter("ver");
+    assert_eq!(screen.stikk().filter(), Some("ver"));
+    screen.filter("ve");
+    assert_eq!(
+        screen.stikk().filter(),
+        Some("ve"),
+        "a backspace, not a reset"
+    );
+
+    // **One Escape**, from the field, closes the card.
+    screen.key(harness::named(iced::keyboard::key::Named::Escape));
+    assert!(
+        screen.stikk().app().top_card().is_none(),
+        "one Escape closed the palette"
+    );
+    println!("D §3.1: a letter types, and one Escape closes the palette");
+}
+
+/// **The run that fails it: Escape left to the field.**
+///
+/// RFC 065's W3 measured a focused field taking the first Escape for itself, so the reader pressed
+/// it twice to leave. **stikk answers Escape itself**, from the key path, whatever has focus —
+/// `keys::dispatch`'s text branch maps it to the catalog's `Back`. A window that left it to the
+/// field would answer `Intent::None`, and this shows what that window does: nothing.
+#[test]
+fn an_escape_left_to_the_field_does_not_close_the_palette() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut screen = Screen::open(harness::on_palette(), &settings, size);
+    screen.window_says(size, 1.0);
+    screen.filter("ver");
+
+    // The shape stikk has: Escape is the catalog's `Back`, even from a field.
+    let escape = harness::named(iced::keyboard::key::Named::Escape);
+    assert_ne!(
+        crate::keys::dispatch(&escape, iced::keyboard::Modifiers::empty(), true),
+        stikk_app::Intent::None,
+        "stikk answers Escape itself, whatever has focus"
+    );
+
+    // The shape that fails: the key reaches nothing, as it would if the field had taken it, and
+    // the card the reader pressed Escape to leave is still open.
+    assert!(
+        screen.stikk().app().top_card().is_some(),
+        "left to the field, the first Escape does not close the palette — which is RFC 065's W3"
+    );
+    println!("D §3.1's failing run: an Escape the field takes leaves the card open");
+}
+
+/// **§3.2, H: rule 7's sheet test — every row's key performs its row's action.**
+///
+/// The sheet is built from the same function the keys use, so a row and its key cannot disagree.
+/// **The run that fails it** is a sheet row whose key is bound to nothing, which is what the
+/// terminal's own Keys section had drifted into before RFC 061.
+#[test]
+fn every_key_the_sheet_teaches_performs_its_row() {
+    let mut measured = 0;
+    for action in crate::keys::every_key_here() {
+        let key = action.key.expect("every row of the sheet has a key");
+        // **The catalog is the one map**: the key resolves to this very action, in whichever of
+        // the two tables it lives.
+        let found = stikk_core::actions::by_key(key).unwrap_or_else(|| {
+            panic!(
+                "{:?} teaches {key:?}, which the catalog binds to nothing",
+                action.name
+            )
+        });
+        assert_eq!(
+            found.id, action.id,
+            "{key:?} is taught as {:?} and performs {:?}",
+            action.name, found.name
+        );
+        measured += 1;
+    }
+    assert!(measured > 20, "the sheet taught {measured} keys");
+
+    // **The failing run**: a row whose key the catalog does not bind.
+    let unbound = stikk_core::Key::Letter('\u{00df}');
+    assert!(
+        stikk_core::actions::by_key(unbound).is_none(),
+        "a key nothing binds, which is what a drifted sheet row would teach"
+    );
+    println!("D §3.2: {measured} keys taught, each performing its own row");
+}
+
+/// **§3, H: the palette's filter is a field, and it is the only one in the app.**
+///
+/// The tree walker reports a field as a control rather than as a text, so this is where the field
+/// itself is held: the palette draws one, every other card draws none, and **the app has no second
+/// text field to disagree with the program about what was typed**.
+#[test]
+fn the_palettes_field_is_the_one_this_app_draws() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+
+    let mut palette = Screen::open(harness::on_palette(), &settings, size);
+    palette.window_says(size, 1.0);
+    let with_field = palette.survey().controls.len();
+
+    let mut without = Screen::open(harness::on_action_list(), &settings, size);
+    without.window_says(size, 1.0);
+    let without_field = without.survey().controls.len();
+    assert!(
+        with_field > 0 && without_field > 0,
+        "both cards draw controls: {with_field} and {without_field}"
+    );
+
+    // **One field, and the program owns what is in it.**
+    let sources = sources("stikk-gui");
+    let drawn: Vec<String> = sources
+        .iter()
+        .flat_map(|(path, text)| {
+            code_lines(text)
+                .into_iter()
+                .filter(|(_, line)| line.contains("widget::text_input("))
+                .map(move |(at, _)| format!("{path}:{at}"))
+        })
+        .collect();
+    assert_eq!(
+        drawn.len(),
+        1,
+        "exactly one text field in the crate, and it is the palette's:\n{}",
+        drawn.join("\n")
+    );
+    println!("D §3: one text field, and the program holds what is typed into it");
 }

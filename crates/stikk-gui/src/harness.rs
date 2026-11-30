@@ -376,6 +376,12 @@ impl Screen {
         self.key_with(key, Modifiers::empty());
     }
 
+    /// **What the palette's filter now holds**, as the field reports it (Handoff D §3).
+    pub fn filter(&mut self, typed: &str) {
+        let _ = self.stikk.update(Message::Filter(typed.to_string()));
+        self.draw();
+    }
+
     /// A key with modifiers held — the zoom keys, which are `Ctrl` and one of three (rule 5).
     pub fn key_with(&mut self, key: IcedKey, modifiers: Modifiers) {
         let _ = self.stikk.update(Message::Key(key, modifiers, false));
@@ -1751,6 +1757,148 @@ fn bundle_with(change: impl FnOnce(&mut stikk_core::BundleView)) -> App {
         &rx,
         ResponseKind::OpenBundle(Ok(stikk_core::BundleOpened::Read(read))),
     );
+    app
+}
+
+// ------------------------------------------------------------------------------------------------
+// The cards (Handoff D §3)
+
+/// **The action list**, opened the way a reader opens it: `Enter` on the row History has focused.
+#[must_use]
+pub fn on_action_list() -> App {
+    let mut app = on_history();
+    app.select();
+    app
+}
+
+/// **The palette**, empty — every action the catalog offers, in its own order.
+#[must_use]
+pub fn on_palette() -> App {
+    let mut app = on_history();
+    app.open_palette();
+    app
+}
+
+/// **The palette with a filter that leaves a few rows** (§3.4), typed one character at a time as
+/// a reader types it.
+#[must_use]
+pub fn on_palette_filtered() -> App {
+    let mut app = on_palette();
+    for ch in "ref".chars() {
+        app.input_char(ch);
+    }
+    app
+}
+
+/// **The palette with a filter that leaves none**, which is the one state the card has words of
+/// its own for.
+#[must_use]
+pub fn on_palette_matching_nothing() -> App {
+    let mut app = on_palette();
+    for ch in "zzz".chars() {
+        app.input_char(ch);
+    }
+    app
+}
+
+/// **The ref picker** (RFC 037), with the refs the fixture's repository has.
+#[must_use]
+pub fn on_ref_picker() -> App {
+    let (mut app, rx) = loaded();
+    app.open_ref_picker();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Refs(Ok(stikk_core::RefList {
+            refs: vec![
+                ref_entry("heads/main"),
+                ref_entry(LONG_REF),
+                ref_entry("remotes/heads/main"),
+            ],
+            // **The branch the repository is on, before its first seal** (RFC 037 decision 4):
+            // prikk does not report it as a ref, and the card names it in stikk's own words.
+            unpublished_current: stikk_prikk::UnpublishedBranch::Branch("heads/new".to_string()),
+        })),
+    );
+    app
+}
+
+/// One ref, as prikk reports it.
+fn ref_entry(name: &str) -> stikk_prikk::RefEntry {
+    stikk_prikk::RefEntry {
+        name: name.to_string(),
+        id: long_id('7'),
+        closed: false,
+        received: name.starts_with("remotes/"),
+    }
+}
+
+/// **A refusal**, in prikk's own words, with the next steps stikk offers for it.
+#[must_use]
+pub fn on_refusal() -> App {
+    let (mut app, rx) = loaded();
+    app.open_verify();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Verify(Err(stikk_model::StikkError::Refusal {
+            message: "error: repository format 9 is not supported by this build\nnote: upgrade                       prikk, or open this repository with the version that wrote it"
+                .to_string(),
+        })),
+    );
+    app
+}
+
+/// **stikk stopped** (RFC 013): every line of it is stikk's own voice.
+#[must_use]
+pub fn on_stale() -> App {
+    let (mut app, rx) = loaded();
+    app.open_changes();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Changes(Err(stikk_model::StikkError::Stale {
+            operation: "commit".to_string(),
+            cause: stikk_model::StaleCause::Worktree,
+        })),
+    );
+    app
+}
+
+/// **The session's refusals**, with one in it — reached the way a reader reaches it, after the
+/// refusal that put it there.
+#[must_use]
+pub fn on_refusals() -> App {
+    let mut app = on_refusal();
+    app.back();
+    app.open_refusals();
+    app
+}
+
+/// **The refusals card with nothing in it**, which is a session that has had none.
+#[must_use]
+pub fn on_refusals_with_nothing() -> App {
+    let mut app = on_orientation();
+    app.open_refusals();
+    app
+}
+
+/// **The background operations**, with one of each state this session can show.
+#[must_use]
+pub fn on_operations() -> App {
+    let (mut app, rx) = loaded();
+    app.open_history();
+    // The request History made is still in flight, so the card has a running row to draw.
+    app.open_operations();
+    let _ = rx;
+    app
+}
+
+/// **The loading card**: a request has gone out and the answer has not come back.
+#[must_use]
+pub fn on_loading() -> App {
+    let (mut app, _rx) = loaded();
+    app.open_trust();
     app
 }
 

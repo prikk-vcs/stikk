@@ -64,6 +64,9 @@ pub const CARD_EXIT: &str = "card-exit";
 /// **The row a card's cursor is on**, which is the entry of a card a reader chooses from
 /// (Handoff D §3.1). One id, because one row is selected at a time.
 pub const CARD_ROW: &str = "card-row";
+
+/// **The palette's filter**, the one text field this app draws (Handoff D §3).
+pub const CARD_FILTER: &str = "card-filter";
 /// The widget id of the scrollable a card's text is drawn in, which `Effect::Scroll` moves.
 pub const CARD_SCROLL: &str = "card-scroll";
 /// The widget id of the scrollable a screen's body is drawn in.
@@ -147,6 +150,12 @@ impl Settings {
 /// Every message the desktop app can receive.
 #[derive(Debug, Clone)]
 pub enum Message {
+    /// **What the palette's filter holds now** (Handoff D §3).
+    ///
+    /// The filter is the **program's** state, as it is in the terminal, so the window turns what
+    /// the field reports into the intents the program already answers — a backspace for each
+    /// character gone, an input for each one added. **Nothing in `stikk-app` changed.**
+    Filter(String),
     /// **A next step on a card that stopped the reader** (Handoff D §3.1), by its place in the
     /// card's list.
     ///
@@ -407,6 +416,26 @@ impl Stikk {
                 // keyboard run by the very same path.
                 if let Some(select) = stikk_core::actions::by_key(stikk_core::Key::Enter) {
                     let _ = self.app.handle(Intent::Run(select));
+                }
+                Task::none()
+            }
+            Message::Filter(typed) => {
+                let Some(now) = self.filter() else {
+                    return Task::none();
+                };
+                // **The common prefix stays**: what is behind it is deleted and what the reader
+                // typed is put in its place, which is one backspace and one input per character
+                // for the ordinary case of typing or deleting at the end.
+                let keep = now
+                    .chars()
+                    .zip(typed.chars())
+                    .take_while(|(a, b)| a == b)
+                    .count();
+                for _ in keep..now.chars().count() {
+                    let _ = self.app.handle(Intent::Backspace);
+                }
+                for ch in typed.chars().skip(keep) {
+                    let _ = self.app.handle(Intent::Input(ch));
                 }
                 Task::none()
             }
@@ -703,6 +732,15 @@ impl Stikk {
                 .filter(|action| action.hint.is_some()),
         );
         here
+    }
+
+    /// **What the palette's filter holds**, or `None` when no palette is open.
+    #[must_use]
+    pub fn filter(&self) -> Option<&str> {
+        match self.app.top_card()? {
+            (stikk_app::Overlay::Palette { filter, .. }, _) => Some(filter),
+            _ => None,
+        }
     }
 
     /// **Where the cursor is on a card that offers next steps** (Handoff D §3.1), or `None` on a

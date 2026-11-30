@@ -100,8 +100,8 @@ pub enum Say {
     CardListEmpty,
     /// An action a card offers that cannot be run here, and prikk's or stikk's reason.
     CardUnavailable,
-    /// An action's key, beside its name in a list.
-    CardKey,
+    /// An action's name and the key that runs it, in a card's list.
+    CardEntry,
     /// The palette's filter, before anything is typed.
     PaletteFilter,
     /// The palette's filter, with what was typed in it.
@@ -414,7 +414,7 @@ impl Say {
             // for: each was read from `stikk-tui`'s renderer beside the card it draws.
             Self::CardListEmpty => "{what}",
             Self::CardUnavailable => "{reason}",
-            Self::CardKey => "{key}",
+            Self::CardEntry => "{name}  {key}",
             Self::PaletteFilter => "type to filter…",
             Self::PaletteTyped => "{typed}",
             Self::PaletteNoMatch => "no matching action",
@@ -674,7 +674,7 @@ impl Say {
             Self::NotDrawnYet,
             Self::CardListEmpty,
             Self::CardUnavailable,
-            Self::CardKey,
+            Self::CardEntry,
             Self::PaletteFilter,
             Self::PaletteTyped,
             Self::PaletteNoMatch,

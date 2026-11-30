@@ -464,6 +464,34 @@ impl RefWriteKind {
 }
 
 impl Overlay {
+    /// **Whether this card is a list to walk, rather than a text to read** (RFC 070 Handoff D's
+    /// review, C2).
+    ///
+    /// The difference decides how `↓` behaves. A card that is a *text* is read to its end before
+    /// its selection moves (RFC 060 decision 3): that is what keeps a reader from agreeing to
+    /// something they have not read, and it is why a refusal — a text with next steps under it —
+    /// is **not** a list. A card that *is* a list has nothing to read before choosing: walking
+    /// the rows is the reading, and the front end keeps the row the cursor is on in view.
+    ///
+    /// **This was the terminal's decision, made six times in the shape of a function signature**
+    /// — `render_palette` and its five neighbours take no `Scroll`, so the terminal measures
+    /// nothing for them and the program keeps its defaults. The window measured every card alike
+    /// and so behaved differently on the same card: `↓` scrolled the palette instead of walking
+    /// it, and once the window also moved the card to follow its cursor, the two rules fought and
+    /// the cursor advanced once per full re-scroll (measured in `r9`). One decision, one place.
+    #[must_use]
+    pub fn is_a_list(&self) -> bool {
+        matches!(
+            self,
+            Overlay::Palette { .. }
+                | Overlay::ActionList { .. }
+                | Overlay::RefPicker { .. }
+                | Overlay::Refusals { .. }
+                | Overlay::Operations { .. }
+                | Overlay::Loading { .. }
+        )
+    }
+
     /// The overlay's title bar text.
     #[must_use]
     pub fn title(&self) -> &'static str {

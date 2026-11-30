@@ -4427,3 +4427,79 @@ fn the_raw_stream_is_read_the_way_rule_6_asks() {
     }
     println!("C4: the raw stream read — keys, the one captured key, and the pre-edits");
 }
+
+/// **C2, H: a list is walked and a text is read**, and the window answers the program the way the
+/// terminal does.
+///
+/// `↓` on a card is the program's decision and it turns on what the front end reported: a card
+/// whose end has not been in view is scrolled, and only then does its selection move (RFC 060
+/// decision 3). **The terminal reports nothing for a card that is a list** — `render_palette` and
+/// its five neighbours take no `Scroll` — so the program keeps its defaults there and `↓` walks
+/// the rows from the first press. The window measured every card alike, so the same palette
+/// behaved differently in the two front ends.
+///
+/// **The run that fails it:** the window as C2 first left it. Measured in the real window
+/// (`r9-the-cards-again-b`): thirty `↓` scrolled the palette without moving its cursor, the
+/// thirty-first moved it to row 1 and the card followed, and every press after that scrolled
+/// again — `cursor 1 of 45` four presses running.
+#[test]
+fn a_card_that_is_a_list_is_walked_from_the_first_press() {
+    let settings = harness::drawing(Preset::DarkAaa);
+    let size = harness::logical(harness::WINDOW, 1.5);
+    let mut screen = Screen::opened_knowing(
+        harness::on_palette(),
+        &settings,
+        size,
+        iced::theme::Mode::Dark,
+    );
+    // The palette is far longer than the card at this size, and the window says so — the hint
+    // under it reads *more below*. What changed is not what the window reports but what the
+    // program does with it: a list is walked whatever the report says.
+    assert!(
+        !screen.stikk().app().at_end(),
+        "the palette is longer than the card at 150 %: {}",
+        screen.stikk().state_line()
+    );
+    for step in 1..=3_usize {
+        screen.key(iced::keyboard::Key::Named(
+            iced::keyboard::key::Named::ArrowDown,
+        ));
+        assert!(
+            screen
+                .stikk()
+                .state_line()
+                .contains(&format!("cursor {step} of")),
+            "press {step} walks the list: {}",
+            screen.stikk().state_line()
+        );
+    }
+
+    // And a card that is a text is still read before its selection moves.
+    let mut reading = Screen::opened_knowing(
+        harness::on_history(),
+        &settings,
+        size,
+        iced::theme::Mode::Dark,
+    );
+    reading.press(stikk_core::Key::Help);
+    assert!(
+        !reading.stikk().app().at_end(),
+        "the Glossary is longer than the window: {}",
+        reading.stikk().state_line()
+    );
+    for press in 1..=3 {
+        reading.key(iced::keyboard::Key::Named(
+            iced::keyboard::key::Named::ArrowDown,
+        ));
+        assert!(
+            reading.stikk().app().top_card().is_some(),
+            "press {press} scrolls the Glossary and opens nothing"
+        );
+    }
+    assert!(
+        !reading.stikk().app().seen_whole_card(),
+        "a text is still read before anything is chosen from it: {}",
+        reading.stikk().state_line()
+    );
+    println!("C2: the palette is walked, the Glossary is read");
+}

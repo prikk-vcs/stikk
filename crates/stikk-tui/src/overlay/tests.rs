@@ -5518,3 +5518,40 @@ fn a_long_id_splits_evenly_at_60_columns() {
     let joined: String = rows.join("");
     assert!(joined.contains(&id), "every character survives:\n{text}");
 }
+
+/// **A list is walked and a text is read** (RFC 070 Handoff D's review, C2): the terminal
+/// measures a card that is a text, and measures nothing at all for a card that is a list — which
+/// leaves the program's defaults, and `↓` walks the rows from the first press.
+///
+/// **The decision is `Overlay::is_a_list`'s**, in the program, and this is the terminal holding
+/// to it. The window holds to the same one in
+/// `a_card_that_is_a_list_is_walked_from_the_first_press`; before the review it did not, and the
+/// same palette behaved differently in the two front ends.
+#[test]
+fn the_terminal_measures_a_text_and_never_a_list() {
+    for case in cases() {
+        let overlay = (case.build)(0);
+        let scroll = Scroll::default();
+        let backend = TestBackend::new(80, 24);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| {
+                render(
+                    &overlay,
+                    None,
+                    &rows_for(&overlay),
+                    &Palette::default(),
+                    &scroll,
+                    f,
+                    f.area(),
+                )
+            })
+            .unwrap();
+        assert_eq!(
+            scroll.was_measured(),
+            !overlay.is_a_list(),
+            "{}: a list is measured by nobody, and a text by its renderer",
+            case.name
+        );
+    }
+}

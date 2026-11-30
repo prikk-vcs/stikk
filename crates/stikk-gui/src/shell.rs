@@ -152,17 +152,22 @@ pub fn scrollable<'a>(
     id: &'static str,
     stikk: &Stikk,
     tokens: &Tokens,
-    on_scroll: impl Fn(iced::widget::scrollable::Viewport) -> Message + 'a,
+    // **`None` for a card that reports no reading at all** (review C2): a list is walked, not
+    // read, and the terminal has never measured one either.
+    on_scroll: Option<impl Fn(iced::widget::scrollable::Viewport) -> Message + 'a>,
 ) -> iced::widget::Scrollable<'a, Message> {
     let overrides = stikk.overrides();
     let styling = tokens.clone();
     let scrollable = iced::widget::scrollable(content)
         .id(id)
-        .height(Length::Fill)
-        .on_scroll(on_scroll)
-        // **The bar's thumb is a mark a reader has to be able to see** (rule 3), and iced's own
-        // measured 1.45 : 1. The design crate chooses it from the preset's palette by measuring.
-        .style(move |theme, status| design::scrollbar(&styling, overrides, theme, status));
+        .height(Length::Fill);
+    let scrollable = match on_scroll {
+        Some(on_scroll) => scrollable.on_scroll(on_scroll),
+        None => scrollable,
+    }
+    // **The bar's thumb is a mark a reader has to be able to see** (rule 3), and iced's own
+    // measured 1.45 : 1. The design crate chooses it from the preset's palette by measuring.
+    .style(move |theme, status| design::scrollbar(&styling, overrides, theme, status));
     match design::scrollbar_spacing(tokens, overrides) {
         Some(spacing) => scrollable.spacing(spacing),
         None => scrollable,

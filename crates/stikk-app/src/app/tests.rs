@@ -6422,3 +6422,46 @@ fn an_id_outside_both_lists_is_never_handed_back() {
     // And an id the program has never heard of is still not run.
     assert!(!app.run_action("window.theme-high-contrast"));
 }
+
+/// **A list is walked from the first press; a text is read first** (RFC 070 Handoff D's review,
+/// C2) — the program's own half of the decision, with no front end in it.
+///
+/// **The run that fails it:** the same two cards with the `is_a_list` condition taken out. The
+/// palette then scrolls instead of walking, which is what the window did until this review and
+/// what the terminal never did — because the terminal reports nothing for a list and this branch
+/// never saw a `false` there.
+#[test]
+fn a_list_is_walked_and_a_text_is_read_before_it_is_chosen_from() {
+    let (mut app, _rx) = open_with_first_read(Ok(view_on(CurrentBranch::NotReported, false)));
+    app.open_palette();
+    let surface = app.reading_surface().expect("the palette is a surface");
+    // The front end reports a card far longer than the window: its end is nowhere in view.
+    app.report_reading(Reading {
+        surface,
+        more_above: false,
+        at_end: false,
+    });
+    assert!(!app.at_end());
+    for step in 1..=3 {
+        assert_eq!(
+            app.nav_down(),
+            Effect::None,
+            "press {step} moves the cursor rather than asking for a scroll"
+        );
+        assert_eq!(app.overlay_cursor(), Some(step));
+    }
+
+    // The Glossary is a text: the same report holds `↓` to scrolling.
+    app.back();
+    app.open_glossary();
+    let surface = app.reading_surface().expect("the Glossary is a surface");
+    app.report_reading(Reading {
+        surface,
+        more_above: false,
+        at_end: false,
+    });
+    assert!(
+        matches!(app.nav_down(), Effect::Scroll { .. }),
+        "a text is read to its end before anything is chosen from it"
+    );
+}

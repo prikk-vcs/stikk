@@ -65,7 +65,7 @@ pub fn view<'a>(
         CARD_SCROLL,
         stikk,
         tokens,
-        move |viewport| Message::Scrolled(surface, viewport),
+        Some(move |viewport| Message::Scrolled(surface, viewport)),
     );
     let hint = if stikk.app().at_end() {
         Say::CardWayOut

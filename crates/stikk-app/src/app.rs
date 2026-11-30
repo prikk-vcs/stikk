@@ -4191,7 +4191,11 @@ impl App {
         // **The answer comes from the last report** (RFC 067 decision 4), where it came from the
         // renderer's write-back before: the program asks what the reader saw, and the front end is
         // the only thing that can know.
-        if !self.cards.is_empty() && self.overlay_cursor().unwrap_or(0) == 0 && self.more_above() {
+        if !self.cards.is_empty()
+            && self.overlay_cursor().unwrap_or(0) == 0
+            && self.more_above()
+            && !self.top_card_is_a_list()
+        {
             return self.scroll(Direction::Up);
         }
         // **Whether this press scrolls a view** instead of moving a selection. Set inside the
@@ -4285,7 +4289,15 @@ impl App {
         // actions** (RFC 060 decision 3). `at_end` is the front end's answer from the last draw
         // (RFC 067 decision 4) — the same answer the renderer's write-back gave before — so the
         // keys and the panel cannot disagree about where the card is.
-        if !self.cards.is_empty() && !self.at_end() {
+        //
+        // **Except on a card that is a list** ([`Overlay::is_a_list`], RFC 070 Handoff D's review
+        // C2): there is nothing to read before choosing, walking the rows *is* the reading, and
+        // the front end keeps the row the cursor is on in view. The terminal has always behaved
+        // this way, because it measures nothing for those six cards and this branch never saw a
+        // `false`; the window measures every card, so the same palette scrolled there instead of
+        // walking — and once the window also moved the card to follow its cursor, the two rules
+        // fought and the cursor advanced once per full re-scroll (measured in `r9`).
+        if !self.cards.is_empty() && !self.at_end() && !self.top_card_is_a_list() {
             return self.scroll(Direction::Down);
         }
         // **Whether this press scrolls a view** instead of moving a selection. Set inside the
@@ -6458,6 +6470,12 @@ impl App {
             ) => Some(*cursor),
             _ => None,
         }
+    }
+
+    /// **Whether the card on top is a list to walk rather than a text to read**
+    /// ([`Overlay::is_a_list`]), and `false` when no card is open.
+    fn top_card_is_a_list(&self) -> bool {
+        self.cards.top().is_some_and(Overlay::is_a_list)
     }
 
     /// Push an overlay, and give it a reader of its own (RFC 060 decision 3).

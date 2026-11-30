@@ -82,6 +82,9 @@ pub fn state_line(app: &App, viewport: &Viewport, report: &Report) -> String {
         Some(overlay) => format!("overlay {:?}", overlay.title().trim()),
         None => format!("focus {}", screen_name(&app.focus())),
     };
+    // **The cursor of the card on top, where it has one** (review C2's session found this
+    // missing): a record that showed History's cursor under an open palette said `cursor 0` while
+    // the palette's own cursor walked its list, which is a reading nobody could check.
     let cursor = match app.top_overlay() {
         Some(Overlay::ActionList {
             cursor, entries, ..
@@ -89,6 +92,15 @@ pub fn state_line(app: &App, viewport: &Viewport, report: &Report) -> String {
             " cursor {cursor} entry {:?}",
             entries.get(*cursor).map(|a| a.name)
         ),
+        Some(Overlay::Palette { filter, cursor, .. }) => {
+            format!(" cursor {cursor} of {}", app.palette_matching(filter).len())
+        }
+        Some(
+            Overlay::RefPicker { cursor, .. }
+            | Overlay::Refusal { cursor, .. }
+            | Overlay::Stale { cursor, .. }
+            | Overlay::Refusals { cursor, .. },
+        ) => format!(" cursor {cursor}"),
         _ => match app.focus() {
             Focus::History(_, cursor) => format!(" cursor {cursor}"),
             _ => String::new(),

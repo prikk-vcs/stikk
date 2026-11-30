@@ -451,7 +451,10 @@ fn render_ref_picker(picker: RefPickerRows<'_>, palette: &Palette, frame: &mut F
     } = picker;
     // RFC 029 Handoff B §4. The row states a fact — nothing named `heads/main` is published — and makes
     // no claim about what prikk would do there.
-    if unpublished_main {
+    // **What this picker is looking at is core's claim** (RFC 070 Handoff D §3.3), from the two
+    // facts the program holds.
+    let shape = stikk_core::PickerShape::of(unpublished_main, unpublished_current);
+    if shape == stikk_core::PickerShape::NothingPublished {
         ListPanel {
             title: " Choose ref ",
             width: 52,
@@ -477,7 +480,7 @@ fn render_ref_picker(picker: RefPickerRows<'_>, palette: &Palette, frame: &mut F
     // cut off. The header says it once, in full; the row carries a tag short enough to survive
     // beside a name.
     let mut header = Body::new();
-    if unpublished_current {
+    if shape == stikk_core::PickerShape::ListedWithTheCurrentBranch {
         header.prose(
             Style::default().fg(palette.dim),
             "  ",
@@ -501,11 +504,12 @@ fn render_ref_picker(picker: RefPickerRows<'_>, palette: &Palette, frame: &mut F
                     // **The tag is stikk's own words; the name is the repository's** (RFC 037
                     // decision 4, RFC 036). prikk reports the branch, not a sentence about it, so
                     // stikk says what it means in its own voice rather than inventing a quotation.
-                    let label = if unpublished_current && i == 0 {
-                        format!("{}  (not yet published)", identifier(name))
-                    } else {
-                        identifier(name)
-                    };
+                    let label =
+                        if shape == stikk_core::PickerShape::ListedWithTheCurrentBranch && i == 0 {
+                            format!("{}  (not yet published)", identifier(name))
+                        } else {
+                            identifier(name)
+                        };
                     // **Two marks in two columns**, as History draws its own (RFC 038 decision
                     // 3): the cursor is where you are, `\u{25cf}` is what you set, and one row can
                     // be both -- which is the ordinary case right before `d`.
@@ -1119,12 +1123,18 @@ fn render_operations(operations: &[Operation], palette: &Palette, frame: &mut Fr
             .iter()
             .rev()
             .map(|op| {
-                let (status, style) = match op.status {
-                    OperationStatus::Running => ("running", Style::default().fg(palette.accent)),
-                    OperationStatus::Finished { ok: true } => {
-                        ("done", Style::default().fg(palette.ok))
+                let finished = match op.status {
+                    OperationStatus::Running => None,
+                    OperationStatus::Finished { ok } => Some(ok),
+                };
+                let (status, style) = match stikk_core::OperationWord::of(finished) {
+                    // **What an operation is doing is core's claim** (RFC 070 Handoff D §3.3);
+                    // these are the terminal's words and colours for it. No `_` arm.
+                    stikk_core::OperationWord::Running => {
+                        ("running", Style::default().fg(palette.accent))
                     }
-                    OperationStatus::Finished { ok: false } => {
+                    stikk_core::OperationWord::Done => ("done", Style::default().fg(palette.ok)),
+                    stikk_core::OperationWord::Failed => {
                         ("failed", Style::default().fg(palette.warn))
                     }
                 };

@@ -356,9 +356,12 @@ fn ref_picker<'a>(
     tokens: &Tokens,
 ) -> Element<'a, Message> {
     let mut rows = Column::new().spacing(tokens.spacing.sm);
+    // **What this picker is looking at is core's claim** (§3.3): both front ends read the same two
+    // flags and decided it for themselves. No `_` arm.
+    let shape = stikk_core::PickerShape::of(unpublished_main, unpublished_current);
     // **Nothing named `heads/main` is published** (RFC 029 Handoff B §4): the card is one row that
     // states that fact, and makes no claim about what prikk would do there.
-    if unpublished_main {
+    if shape == stikk_core::PickerShape::NothingPublished {
         return rows
             .push(design::meta(
                 tokens,
@@ -374,7 +377,7 @@ fn ref_picker<'a>(
     }
     // **The sentence goes above, the tag on the row** (RFC 037 decision 4): a name with prose
     // appended is prose a narrow card cuts, and the note is said once, in full.
-    if unpublished_current {
+    if shape == stikk_core::PickerShape::ListedWithTheCurrentBranch {
         rows = rows.push(design::meta(tokens, Say::RefPickerNote.template()));
     }
     if refs.is_empty() {
@@ -388,7 +391,7 @@ fn ref_picker<'a>(
     let marked = stikk.app().marked_ref();
     for (at, reff) in refs.iter().enumerate() {
         // **The tag is stikk's own words; the name is the repository's** (RFC 037 decision 4).
-        let label = if unpublished_current && at == 0 {
+        let label = if shape == stikk_core::PickerShape::ListedWithTheCurrentBranch && at == 0 {
             Say::RefPickerUnpublished.fill(&[("ref", &crate::text::name(reff))])
         } else {
             crate::text::name(reff)
@@ -519,10 +522,16 @@ fn background<'a>(operations: &'a [stikk_app::Operation], tokens: &Tokens) -> El
             .into();
     }
     for operation in operations {
-        let status = match operation.status {
-            stikk_app::OperationStatus::Running => Say::OperationRunning,
-            stikk_app::OperationStatus::Finished { ok: true } => Say::OperationDone,
-            stikk_app::OperationStatus::Finished { ok: false } => Say::OperationFailed,
+        // **What an operation is doing is core's claim** (§3.3), and these are this front end's
+        // words for it. The state is the program's, so the fact goes in as the program holds it.
+        let finished = match operation.status {
+            stikk_app::OperationStatus::Running => None,
+            stikk_app::OperationStatus::Finished { ok } => Some(ok),
+        };
+        let status = match stikk_core::OperationWord::of(finished) {
+            stikk_core::OperationWord::Running => Say::OperationRunning,
+            stikk_core::OperationWord::Done => Say::OperationDone,
+            stikk_core::OperationWord::Failed => Say::OperationFailed,
         };
         rows = rows.push(design::body(
             tokens,

@@ -108,6 +108,33 @@ pub enum NextTarget {
     DismissAndResolveExternally,
 }
 
+/// **What a background operation is doing** (Handoff D §3.3).
+///
+/// The program says *running*, or *finished* with whether it went well; the word for each is a
+/// claim about what happened, and **both front ends wrote the same three for themselves**. The
+/// state is `stikk_app`'s, so the fact comes in as it is held there and the claim is made here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OperationWord {
+    /// prikk has been asked, and has not answered yet.
+    Running,
+    /// It finished, and prikk answered.
+    Done,
+    /// It finished, and prikk refused or the seam failed.
+    Failed,
+}
+
+impl OperationWord {
+    /// Which it is: `None` is still running, `Some(ok)` has finished.
+    #[must_use]
+    pub fn of(finished: Option<bool>) -> Self {
+        match finished {
+            None => Self::Running,
+            Some(true) => Self::Done,
+            Some(false) => Self::Failed,
+        }
+    }
+}
+
 /// One actionable next-step in a refusal card (FR-110 ③). `label` is stikk's own text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NextStep {

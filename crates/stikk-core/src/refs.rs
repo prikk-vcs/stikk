@@ -478,3 +478,35 @@ fn blocked_summary(reason: String) -> ConfirmationSummary {
 
 #[cfg(test)]
 mod tests;
+
+/// **What the ref picker has to show** (Handoff D §3.3).
+///
+/// prikk reports refs; it does not report the branch the repository is *on* before that branch has
+/// been sealed (RFC 029 Handoff B §4, RFC 037 decision 4). Which of the three a picker is looking
+/// at is a claim about the repository, and **both front ends decided it for themselves** from the
+/// same two flags.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PickerShape {
+    /// **Nothing named `heads/main` is published**, and that is the whole of what the card says:
+    /// one row, stating the fact, claiming nothing about what prikk would do there.
+    NothingPublished,
+    /// prikk reported refs, and **the first of them is the branch the reader is on, before its
+    /// first seal** — stikk's own words beside a name that is the repository's.
+    ListedWithTheCurrentBranch,
+    /// prikk reported refs, and every one of them is published.
+    Listed,
+}
+
+impl PickerShape {
+    /// Which it is, from the two facts the program holds.
+    #[must_use]
+    pub fn of(unpublished_main: bool, unpublished_current: bool) -> Self {
+        if unpublished_main {
+            Self::NothingPublished
+        } else if unpublished_current {
+            Self::ListedWithTheCurrentBranch
+        } else {
+            Self::Listed
+        }
+    }
+}

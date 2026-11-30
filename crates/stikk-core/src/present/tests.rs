@@ -1016,3 +1016,12 @@ fn the_moved_directory_and_replay_sentences_degrade_verbatim() {
         }
     }
 }
+
+/// **What a background operation is doing** (Handoff D §3.3): three claims, so a front end cannot
+/// fall through to one of them.
+#[test]
+fn an_operations_word_is_three_claims() {
+    assert_eq!(OperationWord::of(None), OperationWord::Running);
+    assert_eq!(OperationWord::of(Some(true)), OperationWord::Done);
+    assert_eq!(OperationWord::of(Some(false)), OperationWord::Failed);
+}

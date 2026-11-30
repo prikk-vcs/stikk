@@ -443,3 +443,19 @@ fn a_blank_tag_message_is_no_message() {
         assert!(s.message_note.is_none(), "{message:?}: {s:?}");
     }
 }
+
+/// **What the ref picker is looking at** (Handoff D §3.3): nothing published at all, a list whose
+/// first row is the branch before its first seal, or a list of published refs.
+///
+/// **`unpublished_main` wins**, because a repository with nothing published has no list to put a
+/// current branch at the head of — and asking the second flag first would say there is one.
+#[test]
+fn the_picker_shape_asks_whether_anything_is_published_first() {
+    assert_eq!(PickerShape::of(false, false), PickerShape::Listed);
+    assert_eq!(
+        PickerShape::of(false, true),
+        PickerShape::ListedWithTheCurrentBranch
+    );
+    assert_eq!(PickerShape::of(true, false), PickerShape::NothingPublished);
+    assert_eq!(PickerShape::of(true, true), PickerShape::NothingPublished);
+}

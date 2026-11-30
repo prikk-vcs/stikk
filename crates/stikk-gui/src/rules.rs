@@ -4503,3 +4503,37 @@ fn a_card_that_is_a_list_is_walked_from_the_first_press() {
     );
     println!("C2: the palette is walked, the Glossary is read");
 }
+
+/// **C2, H: a card says `↓ scrolls` only where `↓` scrolls.**
+///
+/// The sentence is a claim about what stikk does with a key. On a card that is a list `↓` walks
+/// the rows, so the claim would be false — and the real window's capture of the palette at 150 %
+/// (`r9`, `c2-cursor-on-the-twenty-fifth-row.png`) showed it being made under a list the window
+/// had just walked.
+///
+/// **The run that fails it**, measured: with the condition removed, *"the palette is a list and
+/// says `↓ scrolls — there is more below`, which is not what `↓` does on it"*.
+#[test]
+fn only_a_card_that_scrolls_says_that_it_scrolls() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.5);
+    let scrolls = crate::words::Say::CardMoreBelow.fill(&[]);
+    for (name, fixture, open) in cards() {
+        let mut screen =
+            Screen::opened_knowing(fixture(), &settings, size, iced::theme::Mode::Light);
+        if let Some(key) = open {
+            screen.press(key);
+        }
+        let (overlay, _) = screen.stikk().app().top_card().expect("a card is open");
+        let said = screen
+            .survey()
+            .texts
+            .iter()
+            .any(|text| text.content.contains(&scrolls));
+        assert!(
+            !(said && overlay.is_a_list()),
+            "{name} is a list and says {scrolls:?}, which is not what `↓` does on it"
+        );
+    }
+    println!("C2: no list claims to scroll");
+}

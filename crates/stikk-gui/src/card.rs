@@ -67,7 +67,12 @@ pub fn view<'a>(
         tokens,
         Some(move |viewport| Message::Scrolled(surface, viewport)),
     );
-    let hint = if stikk.app().at_end() {
+    // **A card only says `↓ scrolls` where `↓` scrolls** (review C2). On a card that is a list
+    // `↓` walks the rows and the card follows the cursor, so the sentence would be a claim about
+    // stikk that is not true — and the capture of the palette at 150 % showed it being made.
+    // The terminal says nothing of the kind on those six cards either: its list panel carries
+    // its own `lines X–Y of Z`.
+    let hint = if overlay.is_a_list() || stikk.app().at_end() {
         Say::CardWayOut
     } else {
         Say::CardMoreBelow

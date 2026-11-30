@@ -145,6 +145,9 @@ pub fn label(message: &Message, preset: stikk_gui_design::Preset) -> String {
         Message::Press(key) => format!("button {key:?}"),
         Message::RunStep(step) => format!("step {step}"),
         Message::Filter(typed) => format!("filter {typed:?}"),
+        // **So a record shows why a key did nothing** (review C4): a composition is the one
+        // state in which the window ignores a key a reader pressed.
+        Message::Composing(composing) => format!("composing {composing}"),
         Message::WindowSize(size) => format!("window {}x{}", size.width, size.height),
         Message::ScaleFactor(scale) => format!("scale {scale}"),
         Message::LaidOut(size) => format!("laid out {}x{}", size.width, size.height),

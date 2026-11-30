@@ -376,6 +376,13 @@ impl Screen {
         self.key_with(key, Modifiers::empty());
     }
 
+    /// **An input method opens or ends a composition** (rule 6, review C4), as the raw event
+    /// stream reports one.
+    pub fn composing(&mut self, composing: bool) {
+        let _ = self.stikk.update(Message::Composing(composing));
+        self.draw();
+    }
+
     /// **What the palette's filter now holds**, as the field reports it (Handoff D §3).
     pub fn filter(&mut self, typed: &str) {
         let _ = self.stikk.update(Message::Filter(typed.to_string()));

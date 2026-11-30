@@ -4303,3 +4303,127 @@ fn the_theme_is_chosen_from_the_palette() {
     );
     println!("C3: Use high contrast, found by name in the palette and carried out");
 }
+
+/// **C4, H: an Escape that arrives during a composition is not acted on** (rule 6).
+///
+/// **What the window receives.** winit's `Ime::Preedit` becomes
+/// `iced::Event::InputMethod(Preedit(content, range))`
+/// (`iced_winit-0.14.1/src/conversion.rs:320-328`), and a non-empty content is a composition in
+/// progress — an empty one is iced's own *"preedit was cleared"*, issued immediately before a
+/// `Commit` (`iced_core-0.14.0/src/input_method.rs:167-179`). The window's subscription reads the
+/// raw stream, so it sees these whether or not a widget takes them; `text_input` keeps the same
+/// pre-edit in its own state (`iced_widget-0.14.2/src/text_input.rs:1267-1290`), but that state
+/// is the widget's and the window cannot ask it.
+///
+/// **Whether the key arrives at all is the platform's business**, and it differs: under Wayland's
+/// `text-input-v3` the input method takes the key and the window is sent no key event, while
+/// Windows sends it as the `Process` key (`VK_PROCESSKEY`, `iced_core-0.14.0/src/keyboard/key.rs:326`).
+/// This guard is for the platform that sends the real key anyway — the window must not act on it
+/// either way.
+///
+/// **The run that fails it:** the same two events through the window of `668692f`, which acted on
+/// a captured Escape with nothing to tell it a composition was in progress. Here that is the same
+/// press with no pre-edit standing — and it closes the card.
+#[test]
+fn an_escape_during_a_composition_is_left_to_the_composition() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let escape = iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape);
+
+    // Composing: the card stays open, and the key belongs to the input method.
+    let mut screen = Screen::opened_knowing(
+        harness::on_palette(),
+        &settings,
+        size,
+        iced::theme::Mode::Light,
+    );
+    screen.composing(true);
+    screen.key(escape.clone());
+    assert!(
+        matches!(
+            screen.stikk().app().top_card(),
+            Some((stikk_app::Overlay::Palette { .. }, _))
+        ),
+        "the palette is still open: {}",
+        screen.stikk().state_line()
+    );
+
+    // The composition ends — an empty pre-edit, which is what arrives before a commit — and the
+    // very same key is the reader's again.
+    screen.composing(false);
+    screen.key(escape);
+    assert!(
+        screen.stikk().app().top_card().is_none(),
+        "and now Escape closes the card: {}",
+        screen.stikk().state_line()
+    );
+    println!(
+        "C4: Escape during a pre-edit belongs to the input method, and after it to the reader"
+    );
+}
+
+/// **C4, H: what the window makes of the raw stream**, event by event.
+///
+/// The subscription's own decision, now a named function: which keys it takes, which it leaves to
+/// the widget that captured them, and which pre-edits mean *a composition is in progress*.
+#[test]
+fn the_raw_stream_is_read_the_way_rule_6_asks() {
+    use iced::event::Status;
+    use iced::keyboard::key::Named;
+    let pressed = |named: Named| {
+        iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
+            key: iced::keyboard::Key::Named(named),
+            modified_key: iced::keyboard::Key::Named(named),
+            physical_key: iced::keyboard::key::Physical::Unidentified(
+                iced::keyboard::key::NativeCode::Unidentified,
+            ),
+            location: iced::keyboard::Location::Standard,
+            modifiers: iced::keyboard::Modifiers::empty(),
+            text: None,
+            repeat: false,
+        })
+    };
+    let preedit = |content: &str| {
+        iced::Event::InputMethod(iced::advanced::input_method::Event::Preedit(
+            content.to_string(),
+            None,
+        ))
+    };
+
+    // A key no widget took is the reader's.
+    assert!(matches!(
+        crate::from_event(&pressed(Named::ArrowDown), Status::Ignored),
+        Some(crate::Message::Key(..))
+    ));
+    // A key a widget took is that widget's — unless it is Escape, which is the way out of a card.
+    assert!(crate::from_event(&pressed(Named::Backspace), Status::Captured).is_none());
+    assert!(matches!(
+        crate::from_event(&pressed(Named::Escape), Status::Captured),
+        Some(crate::Message::Key(..))
+    ));
+
+    // A pre-edit with text in it is a composition; an empty one is the cleared pre-edit that
+    // arrives before a commit, and the two ends of a composition are not compositions either.
+    assert!(matches!(
+        crate::from_event(&preedit("に"), Status::Ignored),
+        Some(crate::Message::Composing(true))
+    ));
+    assert!(matches!(
+        crate::from_event(&preedit(""), Status::Ignored),
+        Some(crate::Message::Composing(false))
+    ));
+    for event in [
+        iced::advanced::input_method::Event::Opened,
+        iced::advanced::input_method::Event::Closed,
+        iced::advanced::input_method::Event::Commit("日".to_string()),
+    ] {
+        assert!(
+            matches!(
+                crate::from_event(&iced::Event::InputMethod(event.clone()), Status::Ignored),
+                Some(crate::Message::Composing(false))
+            ),
+            "{event:?} is not a composition in progress"
+        );
+    }
+    println!("C4: the raw stream read — keys, the one captured key, and the pre-edits");
+}

@@ -194,6 +194,12 @@ impl Settings {
 /// Every message the desktop app can receive.
 #[derive(Debug, Clone)]
 pub enum Message {
+    /// **Whether an input method is composing a character right now** (rule 6, review C4).
+    ///
+    /// `true` while a non-empty pre-edit stands. Rule 6 forbids acting on a key during a
+    /// composition, and the raw event stream — which this window reads so that a captured
+    /// Escape still reaches it — is where a composition is visible.
+    Composing(bool),
     /// **What the palette's filter holds now** (Handoff D §3).
     ///
     /// The filter is the **program's** state, as it is in the terminal, so the window turns what
@@ -267,6 +273,48 @@ pub struct Stikk {
     focus_before_card: Vec<Option<&'static str>>,
     /// What is left of the opening script, taken one step per beat.
     opening: std::collections::VecDeque<CatalogKey>,
+    /// **Whether an input method is composing right now** (rule 6, review C4): no key is acted
+    /// on while it is, because the keys of a composition belong to the composition.
+    composing: bool,
+}
+
+/// **What the window makes of one raw event** (rule 6; Handoff D §3.1 and the review's C4).
+///
+/// **Every key press, and Escape even when a widget took it.** `keyboard::listen` answers only
+/// what no widget captured (`iced_futures-0.14.0/src/keyboard.rs:14`), and a focused `text_input`
+/// captures Escape to unfocus itself — so the palette's own field swallowed the key a reader
+/// presses to leave, and the card stayed open. **Measured in the real window** (`r8-the-cards`,
+/// step 26), which is RFC 065's W3 arriving in this app.
+///
+/// So the raw stream is read instead, and a captured key is acted on **only when it is Escape**:
+/// everything else a widget took belongs to that widget, and letting a captured Backspace through
+/// would delete the character the field had already deleted.
+///
+/// **And whether an input method is composing** (review C4): winit's `Ime::Preedit` arrives as
+/// `Event::InputMethod(Preedit(..))` (`iced_winit-0.14.1/src/conversion.rs:320-328`). A non-empty
+/// pre-edit is a composition in progress; an empty one is iced's own *"preedit was cleared"*,
+/// which is also what arrives immediately before a `Commit`
+/// (`iced_core-0.14.0/src/input_method.rs:167-179`).
+///
+/// A named function rather than a closure, so what it decides can be measured.
+fn from_event(event: &iced::Event, status: iced::event::Status) -> Option<Message> {
+    match event {
+        iced::Event::Keyboard(keyboard::Event::KeyPressed {
+            key,
+            modifiers,
+            repeat,
+            ..
+        }) => {
+            let escape = *key == keyboard::Key::Named(keyboard::key::Named::Escape);
+            (status == iced::event::Status::Ignored || escape)
+                .then(|| Message::Key(key.clone(), *modifiers, *repeat))
+        }
+        iced::Event::InputMethod(event) => Some(Message::Composing(matches!(
+            event,
+            iced::advanced::input_method::Event::Preedit(content, _) if !content.is_empty()
+        ))),
+        _ => None,
+    }
 }
 
 impl Stikk {
@@ -306,6 +354,7 @@ impl Stikk {
             focus_before_card: Vec::new(),
             notice: None,
             opening: settings.opening.into_iter().collect(),
+            composing: false,
         };
         (
             stikk,
@@ -417,6 +466,10 @@ impl Stikk {
     /// The message itself.
     fn apply(&mut self, message: Message) -> Task<Message> {
         match message {
+            Message::Composing(composing) => {
+                self.composing = composing;
+                Task::none()
+            }
             Message::Key(key, modifiers, repeat) => self.key(&key, modifiers, repeat),
             // **The program's own clock, and nothing else** (§1.3): five seconds, for
             // `App::tick`'s silent change check (RFC 031 §5).
@@ -517,6 +570,21 @@ impl Stikk {
     /// Snora's own keyboard comes first and stikk adds no model beside it: Tab moves between
     /// controls, F6 between the frame's zones. What is left is a catalog key.
     fn key(&mut self, key: &keyboard::Key, modifiers: Modifiers, repeat: bool) -> Task<Message> {
+        // **Never during an input-method composition** (rule 6, review C4).
+        //
+        // A reader composing a character is pressing keys *at the composition*, and `Escape`
+        // among them means *abandon what I am composing* — not *close this card*. The window
+        // reads the raw event stream so that a captured `Escape` still reaches it, which is
+        // exactly the path that would otherwise take this key away from the input method.
+        //
+        // **What the window knows is what iced tells it**: a non-empty pre-edit is a composition
+        // in progress. Whether the key reaches the window at all is the platform's business —
+        // under Wayland's `text-input-v3` the input method consumes it and no key event is sent,
+        // and on Windows it arrives as the `Process` key (`iced_core-0.14.0/src/keyboard/key.rs:326`,
+        // W3's own `VK_PROCESSKEY`) — so this is the guard for the platform that sends it anyway.
+        if self.composing {
+            return Task::none();
+        }
         // **The window's own keys first** (rule 5, §2). `Ctrl+0` would otherwise reach the
         // catalog's letter map as `0`, and `Ctrl+-` as `-`.
         if let Some(zoom) = keys::zoom(key, modifiers) {
@@ -758,19 +826,7 @@ impl Stikk {
             // Escape**: everything else a widget took belongs to that widget, and letting a
             // captured Backspace through would delete the character the field had already
             // deleted.
-            iced::event::listen_with(|event, status, _window| match event {
-                iced::Event::Keyboard(keyboard::Event::KeyPressed {
-                    key,
-                    modifiers,
-                    repeat,
-                    ..
-                }) => {
-                    let escape = key == keyboard::Key::Named(keyboard::key::Named::Escape);
-                    (status == iced::event::Status::Ignored || escape)
-                        .then_some(Message::Key(key, modifiers, repeat))
-                }
-                _ => None,
-            }),
+            iced::event::listen_with(|event, status, _window| from_event(&event, status)),
             Subscription::run_with(self.answers.clone(), bridge),
             iced::time::every(Duration::from_secs(5)).map(|_| Message::Tick),
             // Every resize, so no record can quote a size the window no longer had — and so rule
@@ -937,6 +993,7 @@ impl Stikk {
             focus_before_card: Vec::new(),
             notice: None,
             opening: settings.opening.iter().copied().collect(),
+            composing: false,
         }
     }
 

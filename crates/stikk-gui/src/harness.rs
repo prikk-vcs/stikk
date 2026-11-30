@@ -1840,8 +1840,10 @@ pub fn on_palette_over_a_wide_row() -> App {
     app.open_history();
     let mut view = history_view();
     if let Some(block) = view.blocks.first_mut() {
-        block.kind =
-            "Normal, and a kind word long enough to reach the card's own scrollbar".to_string();
+        block.kind = "Normal, and a kind word long enough to reach the card's own scrollbar \
+             wherever on the screen the card is centred, which since the card became a card \
+             again is further to the right than it was"
+            .to_string();
     }
     answer(&mut app, &rx, ResponseKind::History(Ok(view)));
     app.open_palette();

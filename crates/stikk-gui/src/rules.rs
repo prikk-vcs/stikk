@@ -4005,3 +4005,70 @@ fn a_text_the_card_covers_is_not_under_its_bar() {
          the screen drawn alone says whose it is"
     );
 }
+
+/// The room a card wants either side of itself before a scrim can be seen there.
+const CARD_MARGIN: f32 = 8.0;
+
+/// **C1, H: a card is a card — narrower than the window, with the scrim on both sides.**
+///
+/// Rule 10's card-and-scrim says *you are still on the screen beneath, and this is on top of it*.
+/// A surface that runs edge to edge says the opposite: it reads as a new screen, and nothing of
+/// what it covers is visible.
+///
+/// **The run that fails it is Handoff B's own `26ab419`**: `Fill` with a maximum clamped this
+/// app's container to 560 and left Snora's chrome — which wraps whatever the content asks for —
+/// filling the window. `rule 4: every card inside its window` could not see it, because a card
+/// equal to its window is inside it, and neither could `card_frame`, which measures the content's
+/// column and not the painted card.
+///
+/// **Measured, both ways**: with `Fill` and a maximum this guard reports *"the action list at
+/// light_aaa 1x 1280x720: the pixel at x = 2 is the card's own"* — white against white — and with
+/// the card's own width it passes over every cell of the matrix.
+#[test]
+fn every_card_is_narrower_than_its_window_with_the_scrim_on_both_sides() {
+    let mut measured = 0;
+    for (name, fixture, open) in cards() {
+        for (preset, zoom, window) in harness::matrix() {
+            let size = harness::logical(window, zoom);
+            // Only where there is room for a card and its margins; below that the card is the
+            // window's width by design, and the clamp is what keeps it inside.
+            // **Room for the card and a margin either side.** Below that the clamp makes the
+            // card the window's width, which is the behaviour that keeps it inside.
+            if size.width <= stikk_gui_design::card_width() + 2.0 * CARD_MARGIN {
+                continue;
+            }
+            let picture = harness::picture(
+                fixture,
+                &harness::drawing(preset),
+                size,
+                if preset.is_dark() {
+                    iced::theme::Mode::Dark
+                } else {
+                    iced::theme::Mode::Light
+                },
+                open,
+            );
+            let middle = (size.height / 2.0) as u32;
+            let centre = picture
+                .at((size.width / 2.0) as u32, middle)
+                .expect("a pixel at the window's centre");
+            for edge in [2_u32, (size.width as u32).saturating_sub(3)] {
+                let beside = picture
+                    .at(edge, middle)
+                    .expect("a pixel at the window's edge");
+                assert_ne!(
+                    beside,
+                    centre,
+                    "{name} at {} {zoom}x {}x{}: the pixel at x = {edge} is the card's own, so \
+                     the card runs to the window's edge and the scrim is nowhere",
+                    preset.name(),
+                    window.width,
+                    window.height
+                );
+            }
+            measured += 1;
+        }
+    }
+    assert!(measured > 0, "the matrix found no card to measure");
+    println!("C1: {measured} cards measured, each on a scrim that is visible on both sides");
+}

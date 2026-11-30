@@ -93,15 +93,21 @@ pub fn view<'a>(
             Some(Message::Press(stikk_core::Key::Back)),
         ));
     }
-    // **The room it is given, up to the card's width** — not that width exactly (rule 4, and
-    // `design::card_width`'s own words). A `Length::Fixed` here came to the same thing only
-    // because iced clamps a fixed width to the limits it was given
-    // (`iced_core-0.14.0/src/layout/limits.rs:54-68`), which is an implementation detail to depend
-    // on rather than a layout anyone wrote.
+    // **The card's own width, so the card is a card** (rule 10).
+    //
+    // `Fill` with a maximum is **not** the same thing, and Handoff B's `26ab419` made that
+    // mistake: iced clamped this container to 560, so the content kept its column and the guard
+    // passed — while **Snora's chrome, which wraps whatever this asks for, filled the window**.
+    // Every card's surface and border then ran edge to edge, with no scrim left to show the
+    // screen beneath, and a card stopped looking like something above the screen (Handoff D's
+    // review, C1, measured at `x = 0` on three captures).
+    //
+    // A fixed width is clamped into the limits on a window narrower than it
+    // (`iced_core-0.14.0/src/layout/limits.rs:54-68`), which is the behaviour this wants: a card
+    // can never be wider than the window it is in.
     design::start(inside)
         .id(CARD_FRAME)
-        .width(Length::Fill)
-        .max_width(design::card_width())
+        .width(Length::Fixed(design::card_width()))
         .padding(tokens.spacing.md)
         .into()
 }

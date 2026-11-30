@@ -311,3 +311,53 @@ fn a_late_reading_for_a_closed_card_is_ignored() {
         screen.stikk().state_line()
     );
 }
+
+/// **Rule 8's four cases on a card that is not the Glossary** (Handoff D §3.4).
+///
+/// The Glossary was the only card Handoff A had that is longer than the window; the session's
+/// refusals is the second, and a reader has as much reason to be told they have not reached the
+/// end of it.
+#[test]
+fn a_long_refusals_card_is_unread_until_its_end_is_in_view() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut screen = Screen::open(harness::on_many_refusals(), &settings, size);
+    screen.window_says(size, 1.0);
+    screen.draw();
+
+    // ① the viewport is answered, so a reading may be believed at all.
+    assert!(screen.stikk().viewport().confirmed());
+    // ② the card is longer than the window, so its end is not in view…
+    assert!(
+        !screen.stikk().app().at_end(),
+        "a dozen refusals do not fit: {}",
+        screen.stikk().state_line()
+    );
+    // ③ …and nothing has been read.
+    assert!(!screen.stikk().app().seen_whole_card());
+    // ④ nothing is claimed about the top either, until a scroll says so.
+    assert!(!screen.stikk().app().more_above());
+
+    // **And `↓` does not reach the end of this card**, which the Glossary's own reading sequence
+    // does. The difference is the cursor: a card with one spends `↓` on moving the selection
+    // (`App`'s own `scrolls` flag is false for it), so the card itself never scrolls and its last
+    // rows stay below the fold however long a reader holds the key.
+    //
+    // **Recorded here rather than fixed** (Handoff D's request, *what was not done*): keeping a
+    // moving cursor in view wants the row's laid-out position, which is a measurement this level
+    // has and the program does not — and inventing an offset from a row count would be a guess
+    // drawn as a fact. The terminal has no such gap: its panel scrolls to the cursor because the
+    // renderer owns both.
+    for _ in 0..40 {
+        screen.key(harness::named(iced::keyboard::key::Named::ArrowDown));
+    }
+    assert!(
+        !screen.stikk().app().seen_whole_card(),
+        "this is the gap, asserted so it cannot close unnoticed: {}",
+        screen.stikk().state_line()
+    );
+    assert!(
+        !screen.stikk().app().at_end(),
+        "and the end is still below the fold"
+    );
+}

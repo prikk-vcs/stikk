@@ -1875,7 +1875,30 @@ pub fn on_refusals() -> App {
     app
 }
 
-/// **The refusals card with nothing in it**, which is a session that has had none.
+/// **A refusals card longer than the window** (Handoff D §3.4): rule 8's four cases want a card
+/// that cannot be read at a glance, and the Glossary was the only one Handoff A had.
+#[must_use]
+pub fn on_many_refusals() -> App {
+    let (mut app, rx) = loaded();
+    for at in 0..12 {
+        app.open_verify();
+        answer(
+            &mut app,
+            &rx,
+            ResponseKind::Verify(Err(stikk_model::StikkError::Refusal {
+                message: format!(
+                    "error: refusal {at} — prikk refused this read, and said why in a sentence \
+                     long enough to wrap at the width this card is drawn at"
+                ),
+            })),
+        );
+        app.back();
+    }
+    app.open_refusals();
+    app
+}
+
+/// **The refusals card with nothing in it**/// **The refusals card with nothing in it**, which is a session that has had none.
 #[must_use]
 pub fn on_refusals_with_nothing() -> App {
     let mut app = on_orientation();

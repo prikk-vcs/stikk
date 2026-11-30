@@ -2057,7 +2057,6 @@ pub fn on_verify_unreported() -> App {
 /// **The isolates are not part of a fact.** Whether a name is wrapped in them is rule 12's
 /// question and has its own test; rule 11's guard strips them from the drawing before it looks, so
 /// neither test can pass or fail for the other's reason.
-#[must_use]
 /// **Every fact a card's own state supplies** (Handoff D §3.4), in the order the card draws them.
 ///
 /// The card's name is the one `cards()` gives it, not the screen under it: a card covers the
@@ -2171,6 +2170,7 @@ pub fn facts_of_card(card: &str) -> Vec<String> {
     }
 }
 
+#[must_use]
 pub fn facts_of(screen: &str) -> Vec<String> {
     match screen {
         "Orientation" => orientation_facts(),

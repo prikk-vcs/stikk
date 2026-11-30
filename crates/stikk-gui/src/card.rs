@@ -120,7 +120,10 @@ fn glossary<'a>(tokens: &Tokens) -> Element<'a, Message> {
 
     rows = rows.push(design::title(tokens, Say::GlossaryKeys.template()));
     rows = rows.push(design::meta(tokens, Say::GlossaryLetters.template()));
-    for action in stikk_core::actions::all() {
+    // **Every key this window answers to** (rule 7, Handoff D §2): the shared catalog **and the
+    // window's own** — the zoom keys and Snora's `F6`. A sheet built from `actions::all()` alone
+    // taught a reader three keys the window has and did not name them.
+    for action in crate::keys::every_key_here() {
         let Some(key) = action.key else { continue };
         rows = rows.push(design::body(
             tokens,

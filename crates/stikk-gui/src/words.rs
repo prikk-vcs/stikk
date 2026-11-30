@@ -127,6 +127,8 @@ pub enum Say {
     ZoomSmallest,
     /// The zoom applies, and could not be written to the configuration file (§3).
     ZoomNotRemembered,
+    /// The window could not write the preset the reader chose into the configuration file.
+    ThemeNotRemembered,
 
     // ----- the nine reading screens (§4). Every fact in them is the view's; these are the
     // ----- labels and the two or three sentences that are stikk's own.
@@ -391,6 +393,9 @@ impl Say {
                 "The text is {percent} % now. stikk could not remember that for next time: \
                  {reason}"
             }
+            // **The preset still applies** (Handoff D §2): a store that cannot be written is no
+            // reason to refuse a reader the contrast they asked for.
+            Self::ThemeNotRemembered => "stikk could not remember that for next time: {error}",
 
             // ----- the nine reading screens (§4) -----
             Self::ChangesClean => "Clean against the baseline",
@@ -602,6 +607,7 @@ impl Say {
             Self::ZoomLargest,
             Self::ZoomSmallest,
             Self::ZoomNotRemembered,
+            Self::ThemeNotRemembered,
             Self::ChangesClean,
             Self::ChangesCount,
             Self::ChangesTracked,

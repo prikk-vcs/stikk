@@ -485,13 +485,28 @@ fn no_terminal_surface_lists_the_desktops_own_entries() {
     let desktops: Vec<&str> = desktops_own().iter().map(|action| action.id).collect();
     assert_eq!(
         desktops,
-        ["window.zoom-in", "window.zoom-out", "window.zoom-reset"],
+        [
+            "window.zoom-in",
+            "window.zoom-out",
+            "window.zoom-reset",
+            // RFC 070 Handoff D §2: the theme's chooser, and Snora's zone key.
+            "window.theme-system",
+            "window.theme-light",
+            "window.theme-dark",
+            "window.theme-high-contrast",
+            "window.zones",
+        ],
         "the whole of what the window adds"
     );
     let mut surfaces: Vec<(&str, Vec<&'static Action>)> = vec![
         ("the catalog the terminal draws", all().iter().collect()),
         ("the palette", matching("")),
         ("the palette, filtered by `text`", matching("text")),
+        // **The filters a reader would type to find the window's own entries** (Handoff D §2):
+        // each matches one or more of them, and the terminal's palette answers with none.
+        ("the palette, filtered by `theme`", matching("theme")),
+        ("the palette, filtered by `contrast`", matching("contrast")),
+        ("the palette, filtered by `areas`", matching("areas")),
         ("everywhere", applying_to(Where::Everywhere)),
         ("a card", applying_to(Where::Card)),
     ];
@@ -570,8 +585,11 @@ fn no_desktop_entry_collides_with_a_shared_one() {
         for shared in all() {
             assert_ne!(desktop.id, shared.id, "{} is in both tables", desktop.id);
             assert_ne!(desktop.name, shared.name, "{:?} is in both", desktop.name);
+            // **Only a bound key can collide.** Four of the window's entries have no key at all
+            // (Handoff D §2's chooser), and `None == None` is not a collision: it is two actions
+            // a reader reaches by name.
             assert!(
-                desktop.key != shared.key,
+                desktop.key.is_none() || desktop.key != shared.key,
                 "{:?} is bound in both tables",
                 desktop.key
             );

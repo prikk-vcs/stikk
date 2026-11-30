@@ -64,6 +64,17 @@ impl Choice {
         Preset::of(self.high_contrast.unwrap_or(false), dark)
     }
 
+    /// **The reader chose a preset, from the window** (RFC 070 Handoff D §2).
+    ///
+    /// The configuration's half is replaced; **what the desktop last said is kept**, so *Follow
+    /// the desktop's light or dark setting* takes effect at once rather than waiting for the
+    /// desktop to say it again — and so a chosen preset still records what it is overriding.
+    pub fn chose(&mut self, configured: Configured) {
+        let desktop = self.desktop_dark;
+        *self = Self::from_config(configured);
+        self.desktop_dark = desktop;
+    }
+
     /// Whether the configuration chose the mode — the half the desktop must never override.
     #[must_use]
     pub fn mode_is_chosen(self) -> bool {

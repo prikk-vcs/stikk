@@ -91,6 +91,12 @@ fn every_key_the_catalog_binds_is_dispatched() {
             // `actions::desktops_own`, which `all()` does not list, so this arm cannot be reached
             // — and if a release ever moved one into the shared table, this is where it would say
             // so rather than a terminal quietly binding a key it has nothing to do with.
+            // **The same for Snora's zone key** (RFC 070 Handoff D §2): `F6` is the window's
+            // desktop convention, listed in `desktops_own` so a sheet can teach it, and the
+            // terminal has no zones to move between.
+            Key::Zone => {
+                unreachable!("the terminal's catalog listed F6, which belongs to the window")
+            }
             Key::Zoom(which) => unreachable!(
                 "the terminal's catalog listed a zoom key ({which:?}), which belongs to the window"
             ),

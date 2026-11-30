@@ -148,6 +148,20 @@ fn every_action_offered_here_is_reachable_by_its_key() {
         let screen = Screen::open(fixture(), &settings, size);
         for action in screen.stikk().keys_here() {
             let Some(key) = action.key else { continue };
+            // **Snora's zone key is listed and never routed** (Handoff D §2): `F6` is answered by
+            // `snora::keyboard::cycle_zones` before this function is asked, and the catalog entry
+            // exists so a sheet can teach it. **Nothing here may turn a key event into it**, which
+            // is what this arm asserts by checking the one key it names reaches no intent.
+            if key == Key::Zone {
+                let pressed = named(Named::F6);
+                assert_eq!(
+                    dispatch(&pressed, Modifiers::empty(), false),
+                    Intent::None,
+                    "F6 is Snora's, and stikk adds no key model beside it"
+                );
+                assert_eq!(super::zoom(&pressed, Modifiers::CTRL), None);
+                continue;
+            }
             // **The window's own keys reach the window, not the program** (rule 5, §2): a zoom is
             // nothing `stikk_app` can be asked for, so what must answer them is `keys::zoom`.
             if let Key::Zoom(wanted) = key {
@@ -191,7 +205,7 @@ fn every_action_offered_here_is_reachable_by_its_key() {
                 Key::Help => character("?"),
                 Key::Palette => character(":"),
                 Key::Space => named(Named::Space),
-                Key::Zoom(_) => unreachable!("answered above"),
+                Key::Zoom(_) | Key::Zone => unreachable!("answered above"),
             };
             let intent = dispatch(&pressed, Modifiers::empty(), false);
             assert_ne!(

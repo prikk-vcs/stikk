@@ -3306,3 +3306,180 @@ fn what_a_commit_takes_is_drawn_at_the_reading_size() {
     );
     println!("D §1.4: both sentences at the reading size, the counts at the smaller one");
 }
+
+// ---------------------------------------------------------------------------------------------
+// Handoff D §2 — the desktop's own entries: the theme's chooser, and F6
+// ---------------------------------------------------------------------------------------------
+
+/// A window with somewhere to remember, on a scratch configuration file.
+fn remembering(name: &str, contents: &str) -> (std::path::PathBuf, crate::Settings) {
+    let dir = std::env::temp_dir().join(format!("stikk-gui-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("the scratch directory");
+    let path = dir.join("config");
+    std::fs::write(&path, contents).expect("the user's file");
+    let settings = crate::Settings {
+        config: Some(path.clone()),
+        ..harness::drawing(Preset::LightAaa)
+    };
+    (path, settings)
+}
+
+/// **§2, H: each chooser entry writes its value, draws its preset, and survives a restart.**
+///
+/// The four are `desktops_own()` entries with no key: a reader finds them by name. What each one
+/// does is here — the preset at once, and the same answer in the file the terminal reads next
+/// time.
+#[test]
+fn each_theme_the_window_offers_is_drawn_and_remembered() {
+    use stikk_state::config::Theme;
+    let size = harness::logical(harness::WINDOW, 1.0);
+    for (theme, line, expected) in [
+        (Theme::Light, "theme = light\n", Preset::LightAaa),
+        (Theme::Dark, "theme = dark\n", Preset::DarkAaa),
+        // **The level is chosen and the desktop decides the mode within it** (rule 3): with no
+        // desktop answer yet, that is the light of the pair.
+        (
+            Theme::HighContrast,
+            "theme = high-contrast\n",
+            Preset::HcLight,
+        ),
+        (Theme::System, "theme = system\n", Preset::LightAaa),
+    ] {
+        let (path, settings) = remembering("theme", "# mine\nzoom = 115\n");
+        let mut screen = Screen::open(harness::on_orientation(), &settings, size);
+        screen.window_says(size, 1.0);
+        let _ = screen.stikk_mut().choose_theme(theme);
+        screen.draw();
+
+        assert_eq!(
+            screen.stikk().preset(),
+            expected,
+            "{theme:?} draws its own preset at once"
+        );
+        assert_eq!(screen.stikk().notice(), None, "and it was remembered");
+        let written = std::fs::read_to_string(&path).expect("read it back");
+        assert_eq!(
+            written,
+            format!("# mine\nzoom = 115\n{line}"),
+            "{theme:?}: their file, and one line more"
+        );
+
+        // The restart: a fresh read, a fresh launch, the same preset.
+        let config = stikk_state::Config::parse(&written);
+        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+        let reopened = crate::Settings {
+            theme: config.theme,
+            ..harness::drawing(Preset::LightAaa)
+        };
+        let again = crate::Stikk::for_test(harness::on_orientation(), &reopened);
+        assert_eq!(again.preset(), expected, "{theme:?} survives a restart");
+    }
+    println!("D §2: four presets, each drawn, written and read back");
+}
+
+/// **§2, H: once a preset is chosen, the desktop's own changes no longer override it** (rule 3) —
+/// and *Follow the desktop* gives the decision back.
+#[test]
+fn a_chosen_preset_outlasts_the_desktop_and_following_gives_it_back() {
+    use stikk_state::config::Theme;
+    let (_path, settings) = remembering("theme-follows", "");
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut screen = Screen::open(harness::on_orientation(), &settings, size);
+    screen.window_says(size, 1.0);
+
+    // The reader chooses light. The desktop then says dark, and nothing changes.
+    let _ = screen.stikk_mut().choose_theme(Theme::Light);
+    screen.draw();
+    assert_eq!(screen.stikk().preset(), Preset::LightAaa);
+    screen.desktop_says(iced::theme::Mode::Dark);
+    assert_eq!(
+        screen.stikk().preset(),
+        Preset::LightAaa,
+        "a chosen preset wins, and the desktop never overrides it"
+    );
+
+    // **Follow the desktop** gives the decision back, with the mode the desktop last reported.
+    let _ = screen.stikk_mut().choose_theme(Theme::System);
+    screen.draw();
+    assert_eq!(
+        screen.stikk().preset(),
+        Preset::DarkAaa,
+        "following again takes the desktop's own answer, without waiting for it to repeat itself"
+    );
+    assert_eq!(
+        screen.stikk().theme_choice().source(),
+        crate::theme::Source::Desktop,
+        "and Orientation's row says who decided"
+    );
+    println!("D §2: a chosen preset outlasts the desktop, and following gives it back");
+}
+
+/// **The run that fails §2: a chooser that sets the preset without writing it, meeting a restart.**
+///
+/// The preset is right while the window is open and gone the moment it closes — which is the
+/// whole of what *remembering* means, and the half a test that only looked at the screen would
+/// miss.
+#[test]
+fn a_preset_that_is_not_written_does_not_survive_a_restart() {
+    use stikk_state::config::Theme;
+    let (path, settings) = remembering("theme-unwritten", "");
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut screen = Screen::open(harness::on_orientation(), &settings, size);
+    screen.window_says(size, 1.0);
+
+    // The shape without the write: the choice applies to the drawing and nothing else.
+    screen
+        .stikk_mut()
+        .choose_theme_without_remembering(Theme::Dark);
+    screen.draw();
+    assert_eq!(
+        screen.stikk().preset(),
+        Preset::DarkAaa,
+        "on screen it is right, which is why this run has to look further"
+    );
+
+    let written = std::fs::read_to_string(&path).expect("read it back");
+    assert!(
+        written.is_empty(),
+        "nothing was written, so there is nothing to read back: {written:?}"
+    );
+    let config = stikk_state::Config::parse(&written);
+    let reopened = crate::Settings {
+        theme: config.theme,
+        ..harness::drawing(Preset::LightAaa)
+    };
+    let again = crate::Stikk::for_test(harness::on_orientation(), &reopened);
+    assert_ne!(
+        again.preset(),
+        Preset::DarkAaa,
+        "and the next launch draws something else, which is the defect"
+    );
+    println!("D §2's failing run: the preset was right on screen and gone at the next launch");
+}
+
+/// **§2, H: the shortcuts sheet teaches every key this window answers to** (rule 7).
+///
+/// The shared catalog taught a reader nothing about `Ctrl +` or `F6`, which the window has and no
+/// terminal does.
+#[test]
+fn the_sheet_teaches_the_windows_own_keys() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut screen = Screen::open(harness::on_orientation(), &settings, size);
+    screen.window_says(size, 1.0);
+    screen.press(stikk_core::Key::Help);
+    let drawn = texts_of(&screen);
+    for taught in [
+        "Ctrl + or Ctrl =",
+        "Ctrl \u{2212}",
+        "Ctrl 0",
+        "F6, Shift F6 to go back",
+    ] {
+        assert!(
+            drawn.iter().any(|text| text.contains(taught)),
+            "the sheet teaches {taught:?}; it drew:\n{drawn:#?}"
+        );
+    }
+    println!("D §2: the sheet teaches the window's own four keys");
+}

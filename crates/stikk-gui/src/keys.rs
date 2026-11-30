@@ -26,6 +26,21 @@ use iced::keyboard::{self, Key as IcedKey, Modifiers, key::Named};
 use stikk_app::Intent;
 use stikk_core::{Key, ZoomKey, actions};
 
+/// **Every key this window answers to, for the shortcuts sheet** (rule 7, Handoff D §2).
+///
+/// The shared catalog, then the window's own — the zoom keys and Snora's `F6`, which no terminal
+/// has. **A sheet built from anything else would teach a key that is not there**, which is the
+/// drift RFC 061 found in the terminal's own Keys section: it still taught five keys that had
+/// changed.
+#[must_use]
+pub fn every_key_here() -> Vec<&'static stikk_core::Action> {
+    actions::all()
+        .iter()
+        .chain(actions::desktops_own())
+        .filter(|action| action.key.is_some())
+        .collect()
+}
+
 /// The catalog action a [`Key`] runs, or [`Intent::None`] when the catalog binds that key to
 /// nothing.
 fn run(key: Key) -> Intent {

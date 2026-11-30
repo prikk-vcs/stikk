@@ -662,8 +662,52 @@ impl Stikk {
     #[must_use]
     pub fn keys_here(&self) -> Vec<&'static stikk_core::Action> {
         let mut here = self.app.keys_here();
-        here.extend(stikk_core::actions::desktops_own());
+        // **The key line is for keys** (Handoff D §2). The catalog marks an entry as belonging
+        // here with a hint — `actions::keys_here` filters the shared table the same way — and the
+        // window's own table now holds entries a reader finds by name instead: a row on the key
+        // line with no key beside it would be one they cannot act on.
+        here.extend(
+            stikk_core::actions::desktops_own()
+                .iter()
+                .filter(|action| action.hint.is_some()),
+        );
         here
+    }
+
+    /// **The reader chose a preset** (Handoff D §2): it draws at once, and it is written to the
+    /// configuration so the next launch — and the terminal — reads the same answer.
+    ///
+    /// **The write is a convenience, and its failure is not a refusal** (B §3's rule for the
+    /// zoom): the preset applies either way, and the window says what could not be remembered.
+    pub fn choose_theme(&mut self, theme: stikk_state::config::Theme) -> Task<Message> {
+        self.choice.chose(theme);
+        self.remember_theme(theme);
+        Task::none()
+    }
+
+    /// **The shape without the write**, which §2's failing run needs: the preset applies to this
+    /// drawing and to nothing after it. Nothing in a shipped build calls it.
+    #[cfg(test)]
+    pub fn choose_theme_without_remembering(&mut self, theme: stikk_state::config::Theme) {
+        self.choice.chose(theme);
+    }
+
+    /// Write the chosen preset into the configuration file, where there is one.
+    fn remember_theme(&mut self, theme: stikk_state::config::Theme) {
+        if let Some(path) = self.config.clone()
+            && let Err(error) = stikk_state::config::remember_in(
+                &path,
+                stikk_state::config::Setting::Theme(theme),
+                Some(self.app.repo()),
+            )
+        {
+            self.notice = Some(words::Say::ThemeNotRemembered.fill(&[
+                // The system's own words, under the prose rule (threat model C-T2a).
+                ("error", &stikk_core::text::inert(&error.to_string())),
+            ]));
+        } else {
+            self.notice = None;
+        }
     }
 
     /// The zoom step the window is drawing at (rule 5).

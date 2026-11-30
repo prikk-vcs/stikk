@@ -76,6 +76,10 @@ pub enum Key {
     /// **A zoom key, which only a window has** (RFC 069 rule 5; RFC 070 Handoff B §2): `Ctrl` and
     /// one of three keys. Bound by [`desktops_own`]'s entries and by nothing a terminal offers.
     Zoom(ZoomKey),
+    /// **The desktop's own key for moving between a window's areas** — `F6`, with `Shift F6` going
+    /// back (RFC 070 Handoff D §2). Snora handles it, and the app never routes it: this entry
+    /// exists so the shortcuts sheet can teach a key the window answers to (rule 7).
+    Zone,
 }
 
 /// **Which zoom key** (§2): one variant of [`Key`] rather than three, because they are one
@@ -114,6 +118,7 @@ impl Key {
             Self::Zoom(ZoomKey::In) => "Ctrl +".to_string(),
             Self::Zoom(ZoomKey::Out) => "Ctrl \u{2212}".to_string(),
             Self::Zoom(ZoomKey::Reset) => "Ctrl 0".to_string(),
+            Self::Zone => "F6".to_string(),
         }
     }
 
@@ -127,6 +132,9 @@ impl Key {
             // `Ctrl+=` is the same action: on a keyboard where `+` needs Shift it is what a hand
             // reaches for, and a reader being taught the key should be told both.
             Self::Zoom(ZoomKey::In) => "Ctrl + or Ctrl =".to_string(),
+            // **Both directions**, because a reader taught only `F6` would not know how to go
+            // back through the window's areas.
+            Self::Zone => "F6, Shift F6 to go back".to_string(),
             other => other.label(),
         }
     }
@@ -153,6 +161,8 @@ impl Key {
             Self::Zoom(ZoomKey::In) => vec!["Ctrl +".to_string(), "Ctrl =".to_string()],
             Self::Zoom(ZoomKey::Out) => vec!["Ctrl \u{2212}".to_string()],
             Self::Zoom(ZoomKey::Reset) => vec!["Ctrl 0".to_string()],
+            // Both directions, because a reader taught only `F6` would not know how to go back.
+            Self::Zone => vec!["F6".to_string(), "Shift F6".to_string()],
         }
     }
 
@@ -903,6 +913,72 @@ static DESKTOPS_OWN: &[Action] = &[
         category: None,
         needs_focused_ref: false,
         rank: 10,
+    },
+    // **The theme's chooser** (RFC 070 Handoff D §2), four entries with **no key and no hint**:
+    // no key, because four letters is more than a theme is worth; no hint, because the key line
+    // is for keys, and an entry there with no key beside it would be a row a reader cannot act
+    // on. They are found by name.
+    //
+    // Each writes `theme` through the configuration writer, whose set of keys is closed and
+    // already holds it — so a preset chosen in the window is the one the terminal reads next
+    // time, and no new configuration key exists.
+    Action {
+        id: "window.theme-system",
+        name: "Follow the desktop's light or dark setting",
+        hint: None,
+        key: None,
+        applies: ANY,
+        operation: "theme-system",
+        category: None,
+        needs_focused_ref: false,
+        rank: 9,
+    },
+    Action {
+        id: "window.theme-light",
+        name: "Use the light theme",
+        hint: None,
+        key: None,
+        applies: ANY,
+        operation: "theme-light",
+        category: None,
+        needs_focused_ref: false,
+        rank: 8,
+    },
+    Action {
+        id: "window.theme-dark",
+        name: "Use the dark theme",
+        hint: None,
+        key: None,
+        applies: ANY,
+        operation: "theme-dark",
+        category: None,
+        needs_focused_ref: false,
+        rank: 7,
+    },
+    Action {
+        id: "window.theme-high-contrast",
+        name: "Use high contrast",
+        hint: None,
+        key: None,
+        applies: ANY,
+        operation: "theme-high-contrast",
+        category: None,
+        needs_focused_ref: false,
+        rank: 6,
+    },
+    // **Snora's own zone key**, listed so the shortcuts sheet teaches it (rule 7). **The entry
+    // describes the key; it does not route it** — `snora::keyboard::traverse` answers `F6` before
+    // stikk's own key handling is asked, and nothing in this app maps a key event to this entry.
+    Action {
+        id: "window.zones",
+        name: "Move between the window's areas (Shift F6 goes back)",
+        hint: None,
+        key: Some(Key::Zone),
+        applies: ANY,
+        operation: "zones",
+        category: None,
+        needs_focused_ref: false,
+        rank: 5,
     },
 ];
 

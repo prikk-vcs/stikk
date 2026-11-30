@@ -143,6 +143,10 @@ fn render_frame(
         overlay::render(
             top,
             app.marked_ref(),
+            &app.palette_matching(match top {
+                stikk_app::Overlay::Palette { filter, .. } => filter,
+                _ => "",
+            }),
             palette,
             viewports.of(surface),
             frame,

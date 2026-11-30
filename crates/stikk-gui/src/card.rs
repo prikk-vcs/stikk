@@ -312,7 +312,9 @@ fn palette<'a>(
     stikk: &'a Stikk,
     tokens: &Tokens,
 ) -> Element<'a, Message> {
-    let hits = stikk_core::actions::matching(filter);
+    // **The program's list, catalog and window's own together** (review C3): what is drawn, how
+    // far the cursor goes and what `Enter` chose all come from `App::palette_matching`.
+    let hits = stikk.app().palette_matching(filter);
     // **The one text field this app draws** (§3), and the card's entry: typing goes to it, `↑↓`
     // move the program's cursor under it, and `Enter` runs the row the cursor is on — the
     // ordinary shape of a command palette.

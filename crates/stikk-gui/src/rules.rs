@@ -4245,3 +4245,61 @@ fn a_cursor_walking_a_card_never_marks_it_read() {
     );
     println!("C2: rule 8 holds — a cursor moving is not a reading");
 }
+
+/// **C3, H: the chooser is reachable — *Use high contrast* found in the palette, typed, chosen,
+/// drawn and written.**
+///
+/// This is the whole wire the question was about: the window hands its own entries to the
+/// program at launch, the program lists and filters them beside the catalog's, and `Enter` hands
+/// the id back as `Effect::FrontEnd` for the one place that knows what it means.
+///
+/// **The run that fails it** is the window of Handoff D, which gave the program nothing: the
+/// filter *"high contrast"* matched no row at all, so there was nothing to press. The first
+/// assertion here is that run.
+#[test]
+fn the_theme_is_chosen_from_the_palette() {
+    let (path, settings) = remembering("palette-theme", "# mine\n");
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut screen = Screen::open(harness::on_orientation(), &settings, size);
+    screen.window_says(size, 1.0);
+    assert_eq!(
+        screen.stikk().preset(),
+        Preset::LightAaa,
+        "the window starts on the preset its configuration asked for"
+    );
+
+    screen.press(stikk_core::Key::Palette);
+    screen.filter("high contrast");
+    let rows = screen
+        .stikk()
+        .app()
+        .palette_matching("high contrast")
+        .iter()
+        .map(|action| action.name)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        rows,
+        vec!["Use high contrast"],
+        "the palette has the window's own entry to offer"
+    );
+
+    screen.press(stikk_core::Key::Enter);
+    screen.draw();
+    assert_eq!(
+        screen.stikk().preset(),
+        Preset::HcLight,
+        "the preset is drawn at once: {}",
+        screen.stikk().state_line()
+    );
+    assert_eq!(
+        screen.stikk().notice(),
+        None,
+        "and nothing had to be said about remembering it"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("read it back"),
+        "# mine\ntheme = high-contrast\n",
+        "the file the terminal reads next time says the same"
+    );
+    println!("C3: Use high contrast, found by name in the palette and carried out");
+}

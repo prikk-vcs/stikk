@@ -6311,3 +6311,114 @@ fn an_answer_that_lands_below_the_top_leaves_the_tops_reading_alone() {
         app.top_overlay()
     );
 }
+
+// =============================================================================================
+// RFC 070 Handoff D's review, C3 — the palette lists the front end's own entries too.
+// =============================================================================================
+
+/// **The entries a window would hand in** — the theme's chooser, which the catalog lists under
+/// the desktop's own and no renderer can run (RFC 070 Handoff D §2).
+fn front_end() -> &'static [&'static stikk_core::Action] {
+    static ENTRIES: std::sync::OnceLock<Vec<&'static stikk_core::Action>> =
+        std::sync::OnceLock::new();
+    ENTRIES
+        .get_or_init(|| {
+            stikk_core::actions::desktops_own()
+                .iter()
+                .filter(|action| action.id.starts_with("window.theme-"))
+                .collect()
+        })
+        .as_slice()
+}
+
+/// **A terminal's palette is what it always was** (review C3): given no entries, every filter
+/// answers exactly the catalog's own rows, in the catalog's own order.
+#[test]
+fn a_front_end_that_offers_nothing_has_the_palette_it_had() {
+    let (app, _rx) = open_with_first_read(Ok(view_on(CurrentBranch::NotReported, false)));
+    for filter in ["", "the", "commit", "z", "Use high contrast"] {
+        let mine: Vec<&str> = app
+            .palette_matching(filter)
+            .iter()
+            .map(|action| action.id)
+            .collect();
+        let catalog: Vec<&str> = stikk_core::actions::matching(filter)
+            .iter()
+            .map(|action| action.id)
+            .collect();
+        assert_eq!(mine, catalog, "the palette changed for {filter:?}");
+    }
+}
+
+/// **Given entries, the palette lists them, filters them and reaches them** — and `Enter` hands
+/// the id straight back.
+#[test]
+fn the_palette_lists_filters_and_returns_a_front_ends_own_entry() {
+    let (mut app, _rx) = open_with_first_read(Ok(view_on(CurrentBranch::NotReported, false)));
+    app.front_end_offers(front_end());
+
+    // Listed, after the catalog's own.
+    let all = app.palette_matching("");
+    assert_eq!(
+        all.len(),
+        stikk_core::actions::matching("").len() + front_end().len()
+    );
+    assert_eq!(
+        all[all.len() - front_end().len()].id,
+        front_end()[0].id,
+        "the front end's own come after the catalog's, in the order it gave them"
+    );
+
+    // Filtered by name, like every other row.
+    let narrowed = app.palette_matching("high contrast");
+    assert_eq!(
+        narrowed.iter().map(|a| a.id).collect::<Vec<_>>(),
+        vec!["window.theme-high-contrast"],
+        "a filter that only the front end's entry matches leaves only it"
+    );
+
+    // The cursor reaches it, and `Enter` hands back its id and nothing else.
+    app.open_palette();
+    for ch in "high contrast".chars() {
+        app.input_char(ch);
+    }
+    assert_eq!(app.palette_matching("high contrast").len(), 1);
+    assert_eq!(
+        app.handle(Intent::Run(
+            stikk_core::actions::by_id("row.actions").expect("Enter is a catalog action")
+        )),
+        Effect::FrontEnd("window.theme-high-contrast"),
+        "the program hands the id back rather than running it"
+    );
+    assert!(
+        !matches!(app.top_overlay(), Some(Overlay::Palette { .. })),
+        "and the palette closed, as it does for any row it ran: {:?}",
+        app.top_overlay()
+    );
+}
+
+/// **An id the program was not given never comes back out** (review C3's tightening): the only
+/// ids `select` can answer are the ones the front end handed in, so a name that matches nothing —
+/// or an entry a front end forgot to offer — cannot become an action.
+#[test]
+fn an_id_outside_both_lists_is_never_handed_back() {
+    let (mut app, _rx) = open_with_first_read(Ok(view_on(CurrentBranch::NotReported, false)));
+    // Nothing offered: the same entry's *name* typed in full matches no row at all.
+    app.open_palette();
+    for ch in "Use high contrast".chars() {
+        app.input_char(ch);
+    }
+    assert!(
+        app.palette_matching("Use high contrast").is_empty(),
+        "no row matches, because nothing was offered"
+    );
+    assert_eq!(
+        app.handle(Intent::Run(
+            stikk_core::actions::by_id("row.actions").expect("Enter is a catalog action")
+        )),
+        Effect::None,
+        "Enter on a palette with no matching row does nothing at all"
+    );
+    // And an id the program has never heard of is still not run.
+    assert!(!app.run_action("window.theme-high-contrast"));
+}

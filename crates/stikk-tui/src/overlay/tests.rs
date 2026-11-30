@@ -3,6 +3,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use ratatui::Terminal;
+
+/// **The rows the program would hand the renderer**, which for a terminal is the catalog's own:
+/// the terminal gives the palette no entries of its own (review C3).
+fn rows_for(overlay: &Overlay) -> Vec<&'static stikk_core::Action> {
+    match overlay {
+        Overlay::Palette { filter, .. } => stikk_core::actions::matching(filter),
+        _ => Vec::new(),
+    }
+}
 use ratatui::backend::TestBackend;
 
 use stikk_core::{
@@ -36,7 +45,17 @@ fn draw_scrolled(overlay: &Overlay, scroll: &Scroll, w: u16, h: u16) -> String {
     let backend = TestBackend::new(w, h);
     let mut terminal = Terminal::new(backend).unwrap();
     terminal
-        .draw(|f| render(overlay, None, &Palette::default(), scroll, f, f.area()))
+        .draw(|f| {
+            render(
+                overlay,
+                None,
+                &rows_for(overlay),
+                &Palette::default(),
+                scroll,
+                f,
+                f.area(),
+            )
+        })
         .unwrap();
     buffer_text(terminal.backend().buffer())
 }
@@ -70,6 +89,7 @@ fn draw_at(overlay: &Overlay, w: u16, h: u16) -> String {
             render(
                 overlay,
                 None,
+                &rows_for(overlay),
                 &Palette::default(),
                 &Scroll::default(),
                 f,
@@ -307,6 +327,7 @@ fn draw_80x24(overlay: &Overlay) -> String {
             render(
                 overlay,
                 None,
+                &rows_for(overlay),
                 &Palette::default(),
                 &Scroll::default(),
                 f,
@@ -487,6 +508,7 @@ fn stale_next_step_is_reachable_at_80x12() {
             render(
                 &overlay,
                 None,
+                &rows_for(&overlay),
                 &Palette::default(),
                 &Scroll::default(),
                 f,
@@ -2474,7 +2496,17 @@ fn continuation_rows_are_styled_like_the_first() {
     };
     let palette = Palette::default();
     terminal
-        .draw(|f| render(&overlay, None, &palette, &Scroll::default(), f, f.area()))
+        .draw(|f| {
+            render(
+                &overlay,
+                None,
+                &rows_for(&overlay),
+                &palette,
+                &Scroll::default(),
+                f,
+                f.area(),
+            )
+        })
         .unwrap();
     let buffer = terminal.backend().buffer();
     let mut checked = 0;
@@ -5258,7 +5290,17 @@ fn capture_rfc063_the_security_warning_from_each_caller() {
                 let backend = TestBackend::new(w, h);
                 let mut terminal = Terminal::new(backend).unwrap();
                 terminal
-                    .draw(|f| render(&overlay, None, &palette, &Scroll::default(), f, f.area()))
+                    .draw(|f| {
+                        render(
+                            &overlay,
+                            None,
+                            &rows_for(&overlay),
+                            &palette,
+                            &Scroll::default(),
+                            f,
+                            f.area(),
+                        )
+                    })
                     .unwrap();
                 let text = buffer_text(terminal.backend().buffer());
                 println!("--- RFC 063: {name}, {w}×{h}, {theme}\n{text}");

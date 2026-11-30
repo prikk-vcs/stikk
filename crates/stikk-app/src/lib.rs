@@ -42,7 +42,7 @@ mod worker;
 
 pub use app::{
     App, CompareFocus, CompareSource, Direction, Effect, Focus, Intent, Operation, OperationStatus,
-    OrientationState, PatchSource, Reading, RefFocus, Screen, Session, Surface,
+    OrientationState, PatchSource, Reading, RefFocus, Screen, Selected, Session, Surface,
 };
 pub use overlay::{Overlay, RefNameKind, RefWriteKind, SavePathKind};
 pub use worker::{OrientRead, Request, RequestKind, Response, ResponseKind, run};

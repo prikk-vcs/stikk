@@ -1227,6 +1227,7 @@ fn draw_top_overlay_at(
             crate::overlay::render(
                 app.top_overlay().unwrap(),
                 app.marked_ref(),
+                &app.palette_matching(""),
                 &palette(),
                 viewports.of(app.reading_surface().expect("a card on top is a surface")),
                 f,
@@ -1603,6 +1604,7 @@ fn draw_card(app: &mut App, viewports: &mut crate::viewports::Viewports, w: u16,
             crate::overlay::render(
                 app.top_overlay().unwrap(),
                 app.marked_ref(),
+                &app.palette_matching(""),
                 &palette(),
                 viewports.of(app.reading_surface().expect("a card on top is a surface")),
                 f,

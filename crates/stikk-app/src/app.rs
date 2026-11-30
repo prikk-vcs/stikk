@@ -56,6 +56,23 @@ pub enum Effect {
         /// Which way.
         direction: Direction,
     },
+    /// **An entry the front end gave the palette was chosen** (review C3): carry it out. The id
+    /// is one of those the front end handed in, and the program knows nothing else about it.
+    FrontEnd(&'static str),
+}
+
+/// **What a selection came to** (RFC 070 Handoff D's review, C3).
+///
+/// Almost every selection is the program's own business and it simply does it. The exception is a
+/// row the front end put in the palette itself: the program lists it, filters it and hands its id
+/// back, and that is all it ever does with one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Selected {
+    /// The program did whatever the selection asked for, or there was nothing to do.
+    Program,
+    /// **An entry the front end gave the palette**, by the id it gave it under. Never an id the
+    /// program was not given: a name that matches nothing is not a selection.
+    FrontEnd(&'static str),
 }
 
 /// A resolved user intent.
@@ -576,6 +593,24 @@ pub struct App {
     /// "stop waiting" posture as a stale response, not a crash.
     req_tx: mpsc::Sender<Request>,
     operations: Vec<Operation>,
+    /// **The entries the front end gave the palette**, and nothing else about them (RFC 070
+    /// Handoff D's review, C3).
+    ///
+    /// A front end has actions the program has no business carrying out: a window can choose a
+    /// theme, and a terminal cannot. Such an entry has no key and no hint, so **the palette is
+    /// the only way to it**, and the palette is the program's. So the program lists and filters
+    /// these beside the catalog's own, and hands back the id of the one chosen — and does nothing
+    /// else with them. It never runs one, and it never invents one: only an id given here can
+    /// come back out ([`App::select`] → [`Selected::FrontEnd`]).
+    ///
+    /// Empty for the terminal, which has no such entries.
+    front_end_entries: &'static [&'static stikk_core::Action],
+    /// **The one front end's entry a selection chose**, between [`App::select`] answering it and
+    /// [`App::handle`] handing it on as [`Effect::FrontEnd`].
+    ///
+    /// [`App::run_action`] clears it as it starts, so a selection made outside `handle` cannot
+    /// leave one behind for a later press to pick up.
+    front_end_choice: Option<&'static str>,
     /// The commit flow's state between overlays (RFC 014 §3) — not carried on [`Overlay::Confirmation`]
     /// itself, since [`stikk_core::PreviewToken`] has no public constructor and no `Clone`/`PartialEq`,
     /// so it cannot live on a type ([`Overlay`]) that derives those. `App` is the one place that holds
@@ -1065,6 +1100,8 @@ impl App {
             next_seq: 0,
             req_tx,
             operations: Vec::new(),
+            front_end_entries: &[],
+            front_end_choice: None,
             marked_block: None,
             marked_ref: None,
             pending_commit: None,
@@ -3438,7 +3475,11 @@ impl App {
     }
 
     /// The context-sensitive select/drill-in action (the `Enter` key). Overlays take priority.
-    pub fn select(&mut self) {
+    ///
+    /// **Answers [`Selected`]**: almost always [`Selected::Program`], because the program did the
+    /// thing itself; [`Selected::FrontEnd`] only for a row the front end gave the palette, whose
+    /// id it hands straight back (review C3).
+    pub fn select(&mut self) -> Selected {
         match self.cards.top() {
             // **A row list answers Enter with its row's actions** (RFC 061 decision 3). The picker is
             // an overlay, but its rows are rows: the trap's *"Enter inside an overlay is unchanged"*
@@ -3486,11 +3527,16 @@ impl App {
                 }
             }
             Some(Overlay::Palette { filter, cursor, .. }) => {
-                let hits = stikk_core::actions::matching(filter);
+                let hits = self.palette_matching(filter);
                 if let Some(action) = hits.get(*cursor).copied() {
                     let readiness = self.readiness();
                     if action.available(readiness, self.focused_ref().is_some()) {
                         self.pop_overlay();
+                        // **The front end's own row is handed back, not run** (review C3): the
+                        // program has no idea what it means, and `run_action` would refuse it.
+                        if self.is_front_ends(action.id) {
+                            return Selected::FrontEnd(action.id);
+                        }
                         self.run_action(action.id);
                     }
                 }
@@ -3569,7 +3615,7 @@ impl App {
                 // the way on. `stikk_core::confirm` refuses the same thing again, so a renderer that
                 // drew the key anyway could not open the gate either.
                 if !self.seen_whole_card() {
-                    return;
+                    return Selected::Program;
                 }
                 let (tier, typed) = (*tier, typed.clone());
                 if self.pending_commit.is_some() {
@@ -3628,6 +3674,9 @@ impl App {
                 }
             }
         }
+        // **Every other selection is the program's own, and it has just done it.** The one that
+        // is not returns above.
+        Selected::Program
     }
 
     /// **Open the selected row** — what `Enter` did before RFC 061, and what `→` does now
@@ -3990,6 +4039,34 @@ impl App {
         }
     }
 
+    /// **Give the palette the front end's own entries**, once, at launch (review C3).
+    ///
+    /// The program lists them, filters them and hands back the id of the one chosen. It never
+    /// runs one and never invents one. A terminal calls this with nothing, or not at all.
+    pub fn front_end_offers(&mut self, entries: &'static [&'static stikk_core::Action]) {
+        self.front_end_entries = entries;
+    }
+
+    /// **Every row the palette shows for `filter`**: the catalog's own, then the front end's.
+    ///
+    /// One function, so the three places that need the list — what is drawn, how far the cursor
+    /// goes, and what `Enter` chose — can never disagree about it, which is what
+    /// *one decision, one place* asks for.
+    #[must_use]
+    pub fn palette_matching(&self, filter: &str) -> Vec<&'static stikk_core::Action> {
+        let needle = filter.to_ascii_lowercase();
+        let mut rows = stikk_core::actions::matching(filter);
+        rows.extend(self.front_end_entries.iter().copied().filter(|action| {
+            needle.is_empty() || action.name.to_ascii_lowercase().contains(&needle)
+        }));
+        rows
+    }
+
+    /// Whether an entry is one the front end gave, by the id it gave it under.
+    fn is_front_ends(&self, id: &str) -> bool {
+        self.front_end_entries.iter().any(|action| action.id == id)
+    }
+
     /// Open the command palette (the `:` key).
     pub fn open_palette(&mut self) {
         let readiness = self.readiness();
@@ -4237,7 +4314,7 @@ impl App {
                 *cursor = next_index(*cursor, records.len());
             }
             Some(Overlay::Palette { filter, cursor, .. }) => {
-                let count = stikk_core::actions::matching(filter).len();
+                let count = palette_count(self.front_end_entries, filter);
                 *cursor = next_index(*cursor, count);
             }
             Some(Overlay::ActionList {
@@ -4356,6 +4433,11 @@ impl App {
                 // Every catalog id has an arm (`every_catalog_action_runs`); the key press is spent
                 // either way.
                 let _ran = self.run_action(action.id);
+                // **A row the front end gave the palette goes back to the front end** (review
+                // C3), which is the only thing the program ever does with one.
+                if let Some(chosen) = self.front_end_choice.take() {
+                    return Effect::FrontEnd(chosen);
+                }
             }
             Intent::Input(c) => self.input_char(c),
             Intent::Backspace => self.backspace(),
@@ -6014,9 +6096,15 @@ impl App {
     /// Returns whether the id was one this build runs: `every_catalog_action_runs` asserts it for
     /// every entry, so an action the catalog lists and nothing answers cannot ship.
     pub fn run_action(&mut self, id: &str) -> bool {
+        // **Nothing carried over from a selection made before this one** (review C3).
+        self.front_end_choice = None;
         match id {
             // moving around
-            "row.actions" => self.select(),
+            "row.actions" => {
+                if let Selected::FrontEnd(chosen) = self.select() {
+                    self.front_end_choice = Some(chosen);
+                }
+            }
             "row.open" => self.select_screen_or_row(),
             "app.back" => self.back(),
             "app.move" => {}
@@ -6461,6 +6549,21 @@ fn trust_rows(view: &stikk_core::TrustView) -> usize {
         stikk_core::TrustView::Listed { rows, .. } => rows.len(),
         stikk_core::TrustView::Unavailable(_) | stikk_core::TrustView::Failed(_) => 0,
     }
+}
+
+/// **How many rows the palette has for `filter`**, as a free function.
+///
+/// The same list as [`App::palette_matching`], counted where the cursor's own field is already
+/// borrowed from the card stack and `self` cannot be asked.
+fn palette_count(front_ends: &'static [&'static stikk_core::Action], filter: &str) -> usize {
+    let needle = filter.to_ascii_lowercase();
+    stikk_core::actions::matching(filter).len()
+        + front_ends
+            .iter()
+            .filter(|action| {
+                needle.is_empty() || action.name.to_ascii_lowercase().contains(&needle)
+            })
+            .count()
 }
 
 fn next_index(cursor: usize, len: usize) -> usize {

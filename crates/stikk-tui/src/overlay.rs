@@ -42,6 +42,7 @@ use crate::theme::Palette;
 pub fn render(
     overlay: &Overlay,
     marked_ref: Option<&str>,
+    palette_rows: &[&'static stikk_core::Action],
     palette: &Palette,
     scroll: &Scroll,
     frame: &mut Frame,
@@ -142,6 +143,7 @@ pub fn render(
             readiness,
             ref_focused,
         } => render_palette(
+            palette_rows,
             filter,
             *cursor,
             *readiness,
@@ -990,6 +992,7 @@ fn render_action_list(
 }
 
 fn render_palette(
+    hits: &[&'static stikk_core::Action],
     filter: &str,
     cursor: usize,
     readiness: stikk_model::Readiness,
@@ -998,7 +1001,8 @@ fn render_palette(
     frame: &mut Frame,
     area: Rect,
 ) {
-    let hits = actions::matching(filter);
+    // **The program's own list** (review C3), so a front end that is given entries of its own
+    // and one that is given none both draw exactly what the program will act on.
     // The filter box is chrome the list is read *through* — it stays put while the list scrolls under
     // it, which is why it is the `ListPanel`'s header rather than its first row.
     let mut header = Body::new();

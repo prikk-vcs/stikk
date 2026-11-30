@@ -68,6 +68,41 @@ pub const CARD_EXIT: &str = "card-exit";
 /// (Handoff D §3.1). One id, because one row is selected at a time.
 pub const CARD_ROW: &str = "card-row";
 
+/// **The window's own palette entries** (RFC 070 Handoff D's review, C3).
+///
+/// The theme's chooser has no key and no hint, by §2's decision, so **the palette is the only way
+/// to it** — and the palette is the program's list. The program is given these entries, lists and
+/// filters them beside the catalog's own, and hands back the id of the one chosen; it never runs
+/// one. `window.zones` is deliberately absent: Snora answers `F6` before this app is asked, so a
+/// row here would be one that does nothing. The zoom keys are absent too — they have keys and
+/// hints already, and this is for the entries that have neither.
+fn window_entries() -> &'static [&'static stikk_core::Action] {
+    static ENTRIES: std::sync::OnceLock<Vec<&'static stikk_core::Action>> =
+        std::sync::OnceLock::new();
+    ENTRIES
+        .get_or_init(|| {
+            stikk_core::actions::desktops_own()
+                .iter()
+                .filter(|action| theme_of(action.id).is_some())
+                .collect()
+        })
+        .as_slice()
+}
+
+/// **Which preset one of those entries chooses**, and `None` for an id that is not one of them.
+///
+/// The one place that reads these ids, and the reason the window can be handed an id it does not
+/// know without anything happening.
+fn theme_of(id: &str) -> Option<stikk_state::config::Theme> {
+    match id {
+        "window.theme-system" => Some(stikk_state::config::Theme::System),
+        "window.theme-light" => Some(stikk_state::config::Theme::Light),
+        "window.theme-dark" => Some(stikk_state::config::Theme::Dark),
+        "window.theme-high-contrast" => Some(stikk_state::config::Theme::HighContrast),
+        _ => None,
+    }
+}
+
 /// **The box around the row the cursor is on**, so a measurement can find the row by its id:
 /// iced's `button` reports `container(None, bounds)` and never the id it was given
 /// (`iced_widget-0.14.2/src/button.rs:264`), and a container reports its own (`container.rs:287`).
@@ -252,7 +287,9 @@ impl Stikk {
                 stikk_app::run(&backend, &repo, req_rx, res_tx);
             }));
         });
-        let app = App::open(settings.repo, settings.session, req_tx);
+        let mut app = App::open(settings.repo, settings.session, req_tx);
+        // **The window's own palette entries, given once** (review C3).
+        app.front_end_offers(window_entries());
         let stikk = Self {
             app,
             answers: Answers::waiting_on(res_rx),
@@ -411,12 +448,10 @@ impl Stikk {
                 self.measure(surface, Some(visible), None);
                 Task::none()
             }
-            Message::Press(key) => {
-                if let Some(action) = stikk_core::actions::by_key(key) {
-                    let _ = self.app.handle(Intent::Run(action));
-                }
-                Task::none()
-            }
+            Message::Press(key) => match stikk_core::actions::by_key(key) {
+                Some(action) => self.act_on(Intent::Run(action)),
+                None => Task::none(),
+            },
             // **A next step the reader pressed** (Handoff D §3.1): the program's cursor is the
             // selection on every card, so the window moves it to the step that was pressed and
             // then activates it — the same two intents a reader's `↑↓` and `Enter` would send.
@@ -508,8 +543,21 @@ impl Stikk {
         if repeat && !keys::repeats(&intent) {
             return Task::none();
         }
+        self.act_on(intent)
+    }
+
+    /// **What the program asked for, carried out** — the one place an [`Effect`] is answered, so
+    /// a key and a press on a control cannot answer one differently (review C3 found them doing
+    /// exactly that: the press path dropped every effect on the floor).
+    fn act_on(&mut self, intent: Intent) -> Task<Message> {
         let scrolls = self.app.top_card().is_some();
         match self.app.handle(intent) {
+            // **A row the window itself put in the palette** (review C3): the program has handed
+            // back the id it was given, and this is the only place that knows what one means.
+            Effect::FrontEnd(id) => match theme_of(id) {
+                Some(theme) => self.choose_theme(theme),
+                None => Task::none(),
+            },
             Effect::Scroll { direction, .. } => {
                 let step = match direction {
                     Direction::Up => -line_height(&self.tokens()),
@@ -521,7 +569,7 @@ impl Stikk {
                     scrollable::AbsoluteOffset { x: 0.0, y: step },
                 )
             }
-            _ => Task::none(),
+            Effect::None => Task::none(),
         }
     }
 
@@ -869,6 +917,10 @@ impl Stikk {
     #[cfg(test)]
     #[must_use]
     pub fn for_test(app: App, settings: &Settings) -> Self {
+        let mut app = app;
+        // The same offer the shipped window makes, so a measurement sees the palette a reader
+        // sees (review C3).
+        app.front_end_offers(window_entries());
         Self {
             app,
             answers: Answers::for_test(),

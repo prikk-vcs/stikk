@@ -412,12 +412,16 @@ fn verify_with_received() -> stikk_core::VerifyView {
     };
     checked.received = vec![
         stikk_core::ReceivedRow {
-            message: "received history signed by ed25519-0f1e2d3c4b5a6978, which this repository                       has not adopted, is not verified; adopt it with `prikk trust maintainer add`"
+            message: "received history signed by ed25519-0f1e2d3c4b5a6978, which this \
+                      repository has not adopted, is not verified; adopt it with \
+                      `prikk trust maintainer add`"
                 .to_string(),
             key_id: "ed25519-0f1e2d3c4b5a6978".to_string(),
         },
         stikk_core::ReceivedRow {
-            message: "received history signed by ed25519-9a8b7c6d5e4f3021, which this repository                       has not adopted, is not verified; adopt it with `prikk trust maintainer add`"
+            message: "received history signed by ed25519-9a8b7c6d5e4f3021, which this \
+                      repository has not adopted, is not verified; adopt it with \
+                      `prikk trust maintainer add`"
                 .to_string(),
             key_id: "ed25519-9a8b7c6d5e4f3021".to_string(),
         },

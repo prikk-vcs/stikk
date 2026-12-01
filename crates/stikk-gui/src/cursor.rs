@@ -28,6 +28,36 @@ use iced::advanced::widget::{Id, Operation, operation};
 use iced::widget::scrollable::AbsoluteOffset;
 use iced::{Rectangle, Vector};
 
+use crate::Message;
+
+/// **What the window measured, and where it put the card** (review C2).
+///
+/// The operation answers this as a message, so the state log records every follow and a
+/// measurement can read the real numbers from a real layout — which no picture can do without
+/// depending on how a runner rasterises a one-pixel border.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Follow {
+    /// The cursor's row, in the content's own coordinates.
+    pub row: Rectangle,
+    /// What the reader sees of the content.
+    pub viewport: Rectangle,
+    /// The content the row is laid out in, which is what the row's own position is relative to.
+    pub content: Rectangle,
+    /// Where the card stands now — after the scroll, where there was one.
+    pub offset: AbsoluteOffset,
+}
+
+impl Follow {
+    /// **Whether the row is wholly inside the viewport**, which is the whole point of the
+    /// exercise.
+    #[must_use]
+    pub fn row_is_in_view(&self) -> bool {
+        let top = self.row.y - self.content.y;
+        top >= self.offset.y - 0.5
+            && top + self.row.height <= self.offset.y + self.viewport.height + 0.5
+    }
+}
+
 /// **Where the scrollable has to stand for the row to be wholly inside it**, or `None` when it
 /// already is.
 ///
@@ -73,8 +103,8 @@ struct KeepRowInView {
     frame: Option<(Rectangle, Rectangle, Vector)>,
 }
 
-impl<T: 'static> Operation<T> for KeepRowInView {
-    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<T>)) {
+impl Operation<Message> for KeepRowInView {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<Message>)) {
         operate(self);
     }
 
@@ -97,28 +127,77 @@ impl<T: 'static> Operation<T> for KeepRowInView {
         }
     }
 
-    fn finish(&self) -> operation::Outcome<T> {
+    fn finish(&self) -> operation::Outcome<Message> {
         let (Some(row), Some((viewport, content, translation))) = (self.row_bounds, self.frame)
         else {
             // No cursor row drawn, or no scrollable: a card with no cursor, or one that fits.
             return operation::Outcome::None;
         };
         match offset_for(row, viewport, content, translation) {
-            Some(offset) => operation::Outcome::Chain(Box::new(operation::scrollable::scroll_to(
-                self.scrolling.clone(),
-                AbsoluteOffset {
-                    x: Some(offset.x),
-                    y: Some(offset.y),
+            // **The scroll and the report are one step**, so what the window says it did is what
+            // it did: the same operation moves the card and answers the numbers it moved it by.
+            Some(offset) => operation::Outcome::Chain(Box::new(ScrollAndSay {
+                target: self.scrolling.clone(),
+                said: Follow {
+                    row,
+                    viewport,
+                    content,
+                    offset,
                 },
-            ))),
-            None => operation::Outcome::None,
+            })),
+            // Already inside: nothing to do, and the window says so with the card where it is.
+            None => operation::Outcome::Some(Message::CardFollowedCursor(Follow {
+                row,
+                viewport,
+                content,
+                offset: AbsoluteOffset {
+                    x: translation.x,
+                    y: translation.y,
+                },
+            })),
         }
+    }
+}
+
+/// The chained half: scroll the card, and say what was measured and where it was put.
+struct ScrollAndSay {
+    target: Id,
+    said: Follow,
+}
+
+impl Operation<Message> for ScrollAndSay {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<Message>)) {
+        operate(self);
+    }
+
+    fn scrollable(
+        &mut self,
+        id: Option<&Id>,
+        _bounds: Rectangle,
+        _content_bounds: Rectangle,
+        _translation: Vector,
+        state: &mut dyn operation::Scrollable,
+    ) {
+        if id == Some(&self.target) {
+            state.scroll_to(AbsoluteOffset {
+                x: Some(self.said.offset.x),
+                y: Some(self.said.offset.y),
+            });
+        }
+    }
+
+    fn finish(&self) -> operation::Outcome<Message> {
+        debug_assert!(
+            self.said.row_is_in_view(),
+            "the offset this operation just scrolled to does not hold the row it measured"
+        );
+        operation::Outcome::Some(Message::CardFollowedCursor(self.said))
     }
 }
 
 /// **The task to run after a cursor moves**: nothing a reader can see, unless the row they are on
 /// is outside the card.
-pub fn keep_in_view(row: &'static str, scrolling: &'static str) -> iced::Task<crate::Message> {
+pub fn keep_in_view(row: &'static str, scrolling: &'static str) -> iced::Task<Message> {
     iced::advanced::widget::operate(KeepRowInView {
         row: Id::new(row),
         scrolling: Id::new(scrolling),

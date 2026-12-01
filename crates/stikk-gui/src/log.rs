@@ -160,6 +160,12 @@ pub fn label(message: &Message, preset: stikk_gui_design::Preset) -> String {
         // **So a record shows why a key did nothing** (review C4): a composition is the one
         // state in which the window ignores a key a reader pressed.
         Message::Composing(composing) => format!("composing {composing}"),
+        // **What the card did to keep its cursor in sight** (review C2), in the record, so a
+        // running window can be read for it as well as measured for it.
+        Message::CardFollowedCursor(follow) => format!(
+            "the card followed its cursor to {:.0}, the row at {:.0} in a viewport {:.0} tall",
+            follow.offset.y, follow.row.y, follow.viewport.height
+        ),
         Message::WindowSize(size) => format!("window {}x{}", size.width, size.height),
         Message::ScaleFactor(scale) => format!("scale {scale}"),
         Message::LaidOut(size) => format!("laid out {}x{}", size.width, size.height),

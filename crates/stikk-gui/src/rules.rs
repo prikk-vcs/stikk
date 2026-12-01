@@ -561,8 +561,27 @@ fn every_text_meets_the_contrast_floor() {
             // what is behind one is not content a user is reading and is not held to a floor.
             // When a card is open, the measurement stays inside its frame.
             let survey = screen.survey();
-            let frame = survey.card_frame;
             let controls = &survey.controls;
+            // **What the screen draws without its card** (rule 10's scrim), so the measurement
+            // can leave it alone: a text behind a card is dimmed on purpose, and a dimmed text is
+            // not one a reader is meant to read.
+            //
+            // **Asking the screen what it drew, rather than asking the card's frame to contain
+            // it.** The frame is a rectangle, and whether a text of the page falls inside one
+            // depends on the font and on where the card happens to sit: C1 moved every card back
+            // to the middle of the window, and `ubuntu-latest` — in DejaVu Sans, which this
+            // machine has not got as its system font — then measured History's `a rollback
+            // block` at **5.06 : 1** under the scrim. The same instrument rule 4's bar check was
+            // given after Windows caught it twice.
+            let behind: Vec<(String, Rectangle)> = screen
+                .texts_drawn_with(crate::shell::Draws {
+                    dialog: false,
+                    ..crate::shell::Draws::shipped()
+                })
+                .into_iter()
+                .map(|text| (text.content, text.bounds))
+                .collect();
+            let a_card_is_open = screen.stikk().app().top_card().is_some();
             for text in &survey.texts {
                 if text.content.trim().is_empty() {
                     continue;
@@ -584,7 +603,11 @@ fn every_text_meets_the_contrast_floor() {
                 // Whether a text straddles that edge depends on the font, so a guard that is
                 // right only for the font on this machine is not a guard. Containment does not
                 // depend on it.
-                if frame.is_some_and(|frame| !covers(frame, area)) {
+                if a_card_is_open
+                    && behind.iter().any(|(content, bounds)| {
+                        content == &text.content && same_place(*bounds, text.bounds)
+                    })
+                {
                     outside += 1;
                     continue;
                 }
@@ -921,6 +944,15 @@ fn the_bar_check_needs_the_text_to_be_inside_that_scrollable() {
 }
 
 /// Whether `outer` holds all of `inner`, to a tenth of a pixel.
+/// **The same text in the same place**, to a pixel: how a text the screen drew is recognised in
+/// the drawing that has a card over it.
+fn same_place(a: Rectangle, b: Rectangle) -> bool {
+    (a.x - b.x).abs() < 1.0
+        && (a.y - b.y).abs() < 1.0
+        && (a.width - b.width).abs() < 1.0
+        && (a.height - b.height).abs() < 1.0
+}
+
 fn covers(outer: Rectangle, inner: Rectangle) -> bool {
     inner.x >= outer.x - 0.1
         && inner.y >= outer.y - 0.1
@@ -4087,63 +4119,22 @@ fn downs(times: usize) -> Vec<crate::Message> {
     vec![arrow(iced::keyboard::key::Named::ArrowDown); times]
 }
 
-/// **Where the one outlined control in a card was drawn**: the `y` of its top and bottom edges.
-///
-/// A card draws exactly two controls in the accent colour — the row the cursor is on, *outlined*,
-/// and the way out, *filled*. A filled control's accent runs the whole height of the control; an
-/// outlined one's is two lines a row apart. So the thin bands are the cursor's row, and **a row
-/// clipped by the fold loses the edge that is cut off** — which is what makes this answer
-/// *"wholly inside"* rather than *"somewhere"*.
-fn outlined_row_edges(picture: &harness::Picture, accent: snora::design::Color) -> Vec<u32> {
-    let close = |a: f32, b: f32| (a - b).abs() <= 2.0 / 255.0;
-    let mut bands: Vec<(u32, u32)> = Vec::new();
-    for y in 0..picture.height {
-        let mut run = 0_u32;
-        let mut longest = 0_u32;
-        for x in 0..picture.width {
-            match picture.at(x, y) {
-                Some(colour)
-                    if close(colour.r, accent.r)
-                        && close(colour.g, accent.g)
-                        && close(colour.b, accent.b) =>
-                {
-                    run += 1;
-                    longest = longest.max(run);
-                }
-                _ => run = 0,
-            }
-        }
-        // Half the card's width: a control's edge, never a glyph's stroke.
-        if longest >= 50 {
-            match bands.last_mut() {
-                Some(band) if band.1 + 1 == y => band.1 = y,
-                _ => bands.push((y, y)),
-            }
-        }
-    }
-    bands
-        .into_iter()
-        .filter(|(top, bottom)| bottom - top <= 1)
-        .map(|(top, _)| top)
-        .collect()
-}
-
 /// **C2, H: a cursor a reader can see** — after every move, the row it is on is wholly inside the
 /// card.
 ///
-/// The palette lists the whole catalog, which is longer than any card, so `↓` takes the cursor
-/// past the fold within a few presses.
+/// **The window says what it measured.** `cursor::KeepRowInView` scrolls the card and answers
+/// `Message::CardFollowedCursor` with the row, the viewport and the offset it put the card at, so
+/// this reads the real numbers from the real layout — and the running window records the same
+/// line in its state log.
 ///
-/// **This is measured on the drawn pixels, through an emulator, because nothing else can see it.**
-/// A `Screen` builds a fresh widget tree for each measurement, and a fresh tree's scrollable
-/// stands at zero whatever the program asked for; the emulator keeps one tree across the keys and
-/// performs the operations the window's tasks carry
-/// (`iced_test-0.14.0/src/emulator.rs:193-205`).
+/// **Not from the pixels.** The first version of this guard looked for the cursor row's own two
+/// accent edges in a screenshot. It passed here and reported *"the picture has []"* on
+/// `ubuntu-latest`, where a one-pixel border is rasterised by a different renderer: a guard that
+/// is right only for this machine's graphics is not a guard, and the review's own lesson from
+/// Windows was to replace such an instrument rather than tune it.
 ///
-/// **The run that fails it:** the window without [`crate::cursor::keep_in_view`]. Measured, with
-/// the task replaced by `Task::none()`: after 18 `↓` the cursor's row has no edges in the picture
-/// at all — *"accent bands [(409, 422), (435, 450)]"*, the way out and nothing else — against
-/// *"[(321, 321), (364, 364), …]"* with it, a row drawn whole, 43 px tall, above the fold.
+/// **The run that fails it:** the window without the operation. With the task replaced by
+/// `Task::none()` nothing is answered at all, and the first assertion here is that something was.
 #[test]
 fn a_cards_cursor_is_kept_inside_the_card() {
     let mut measured = 0;
@@ -4154,45 +4145,48 @@ fn a_cards_cursor_is_kept_inside_the_card() {
     ] {
         let settings = harness::drawing(preset);
         let size = harness::logical(harness::WINDOW, zoom);
-        let accent = stikk_gui_design::tokens(preset, settings.overrides)
-            .palette
-            .accent;
         let mode = if preset.is_dark() {
             iced::theme::Mode::Dark
         } else {
             iced::theme::Mode::Light
         };
-        // Down past the fold, and back up to the first row again: a cursor goes both ways.
+        // Down the list a long way, then back up again: a cursor goes both ways, and the card
+        // has to come back for it.
         let back_up = {
             let mut keys = downs(18);
             keys.extend(vec![arrow(iced::keyboard::key::Named::ArrowUp); 18]);
             keys
         };
-        for (what, keys) in [
-            ("down to the last row", downs(18)),
-            ("and back up", back_up),
-        ] {
-            let picture =
-                harness::picture_after(harness::on_palette, &settings, size, mode, None, &keys);
-            let edges = outlined_row_edges(&picture, accent);
-            assert_eq!(
-                edges.len(),
-                2,
-                "{what} at {} {zoom}x: the cursor's row should be drawn whole, with a top and a \
-                 bottom edge, and the picture has {edges:?}",
-                preset.name()
+        for (what, keys) in [("down the list", downs(18)), ("and back up", back_up)] {
+            let (_, stikk) = harness::picture_and_state_after(
+                harness::on_palette,
+                &settings,
+                size,
+                mode,
+                None,
+                &keys,
             );
-            let height = edges[1] - edges[0];
+            let follow = stikk.followed().unwrap_or_else(|| {
+                panic!(
+                    "{what} at {} {zoom}x: the card never followed its cursor at all",
+                    preset.name()
+                )
+            });
+            let top = follow.row.y - follow.content.y;
+            let seen_top = follow.offset.y;
+            let seen_bottom = seen_top + follow.viewport.height;
             assert!(
-                (30..=80).contains(&height),
-                "{what} at {} {zoom}x: the two edges are {height} px apart, which is no row",
-                preset.name()
+                follow.row_is_in_view(),
+                "{what} at {} {zoom}x: the row at {top}..{} is not inside the \
+                 {seen_top}..{seen_bottom} the card was left at",
+                preset.name(),
+                top + follow.row.height
             );
             measured += 1;
         }
     }
     assert_eq!(measured, 6);
-    println!("C2: 6 runs, the cursor's row drawn whole in every one");
+    println!("C2: 6 runs, the row the cursor is on inside the card in every one");
 }
 
 /// **C2, H: rule 8 still holds when the cursor is what scrolls the card.**

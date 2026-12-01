@@ -194,6 +194,14 @@ impl Settings {
 /// Every message the desktop app can receive.
 #[derive(Debug, Clone)]
 pub enum Message {
+    /// **The card followed its cursor** (review C2): what the window measured, and where it put
+    /// the card.
+    ///
+    /// The operation answers it rather than keeping it to itself, so the state log records every
+    /// follow — a running window says *"the card followed its cursor to 540"* — and a measurement
+    /// can read the real numbers from a real layout instead of inferring them from pixels, which
+    /// would depend on how a runner rasterises a one-pixel border.
+    CardFollowedCursor(cursor::Follow),
     /// **Whether an input method is composing a character right now** (rule 6, review C4).
     ///
     /// `true` while a non-empty pre-edit stands. Rule 6 forbids acting on a key during a
@@ -276,6 +284,9 @@ pub struct Stikk {
     /// **Whether an input method is composing right now** (rule 6, review C4): no key is acted
     /// on while it is, because the keys of a composition belong to the composition.
     composing: bool,
+    /// **The last thing the card did to follow its cursor** (review C2), as the operation
+    /// measured it. `None` until a cursor has moved on a card.
+    followed: Option<cursor::Follow>,
 }
 
 /// **What the window makes of one raw event** (rule 6; Handoff D §3.1 and the review's C4).
@@ -355,6 +366,7 @@ impl Stikk {
             notice: None,
             opening: settings.opening.into_iter().collect(),
             composing: false,
+            followed: None,
         };
         (
             stikk,
@@ -466,6 +478,10 @@ impl Stikk {
     /// The message itself.
     fn apply(&mut self, message: Message) -> Task<Message> {
         match message {
+            Message::CardFollowedCursor(follow) => {
+                self.followed = Some(follow);
+                Task::none()
+            }
             Message::Composing(composing) => {
                 self.composing = composing;
                 Task::none()
@@ -944,6 +960,13 @@ impl Stikk {
         }
     }
 
+    /// **What the card last did to follow its cursor** (review C2), as the operation measured it
+    /// in the running layout.
+    #[must_use]
+    pub fn followed(&self) -> Option<cursor::Follow> {
+        self.followed
+    }
+
     /// The zoom step the window is drawing at (rule 5).
     #[must_use]
     pub fn zoom(&self) -> stikk_state::Zoom {
@@ -994,6 +1017,7 @@ impl Stikk {
             notice: None,
             opening: settings.opening.iter().copied().collect(),
             composing: false,
+            followed: None,
         }
     }
 

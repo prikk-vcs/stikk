@@ -130,8 +130,13 @@ pub struct MergePlanView {
     pub baseline: String,
     /// prikk's printed plan, **verbatim and in order** (decision 2). Shown, never parsed.
     pub lines: Vec<String>,
-    /// The verdict, from the plan's one `evidence outcome:` line. **Read here and nowhere else.**
+    /// The verdict: prikk's own `outcome` id at prikk ≥ 0.60, and the plan's one
+    /// `evidence outcome:` line below it. **Read in the seam and nowhere else.**
     pub outcome: MergeOutcome,
+    /// **prikk's own sentence for the next step** (`merge-plan-v1`'s `action_message`, prikk ≥
+    /// 0.60), shown verbatim under the prose rule and never matched on. `None` below that
+    /// version, where prikk's plan carries no such sentence of its own.
+    pub next_step: Option<String>,
 }
 
 impl MergePlanView {
@@ -263,12 +268,18 @@ pub fn merge_plan_view(
     // **`--left-ref` is `into` and `--right-ref` is `from`**, the order the merge itself takes
     // them in (`--into`, `--from`), so the plan shown is the plan of the merge offered.
     Ok(match prikk.merge_plan(repo, &baseline, into, from)? {
-        MergePlan::Read { printed, outcome } => MergePlanRead::Read(Box::new(MergePlanView {
+        MergePlan::Read {
+            printed,
+            outcome,
+            action_message,
+            ..
+        } => MergePlanRead::Read(Box::new(MergePlanView {
             from: from.to_string(),
             into: into.to_string(),
             baseline,
             lines: printed,
             outcome,
+            next_step: action_message,
         })),
         MergePlan::Unavailable => MergePlanRead::Declined(PLAN_UNAVAILABLE.to_string()),
     })

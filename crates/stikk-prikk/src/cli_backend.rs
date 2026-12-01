@@ -990,22 +990,38 @@ impl Prikk for CliBackend {
         if Prikk::handshake(self)?.version.minor < crate::CURRENT_BRANCH_FROM_MINOR {
             return Ok(crate::MergePlan::Unavailable);
         }
-        let out = self.run(
-            Some(repo),
-            RequestCategory::ReadState,
-            [
-                "merge-plan",
-                "--baseline-block",
-                baseline,
-                "--left-ref",
-                left,
-                "--right-ref",
-                right,
-            ],
-        )?;
-        let printed = printed_lines(&out);
+        let args = [
+            "merge-plan",
+            "--baseline-block",
+            baseline,
+            "--left-ref",
+            left,
+            "--right-ref",
+            right,
+        ];
+        // **The text is still what the screen shows** (RFC 047 decision 2): prikk's plan, printed
+        // and in order. What the document adds at 0.60 is the verdict read from an id instead of
+        // a line, and prikk's own sentence for the next step (RFC 076 decision 4). So both are
+        // asked for at 0.60 and above, and the text alone below it.
+        let printed = printed_lines(&self.run(Some(repo), RequestCategory::ReadState, args)?);
+        if Prikk::handshake(self)?.version.minor < crate::MERGE_PLAN_JSON_FROM_MINOR {
+            return Ok(crate::MergePlan::Read {
+                outcome: evidence_outcome(&printed)?,
+                status: None,
+                action: None,
+                action_message: None,
+                printed,
+            });
+        }
+        let mut json_args = args.to_vec();
+        json_args.extend(["--format", "json"]);
+        let document = self.run(Some(repo), RequestCategory::ReadState, json_args)?;
+        let plan = parse_json::merge_plan(&document)?;
         Ok(crate::MergePlan::Read {
-            outcome: evidence_outcome(&printed)?,
+            outcome: plan.outcome,
+            status: Some(plan.status),
+            action: Some(plan.action),
+            action_message: Some(plan.action_message),
             printed,
         })
     }
@@ -1069,7 +1085,33 @@ impl Prikk for CliBackend {
                 path.as_os_str(),
             ],
         )?;
-        Ok(crate::BundleVerify::Verified(printed_lines(&out)))
+        let printed = printed_lines(&out);
+        // **prikk's own note, from the document** (RFC 076 decision 5, prikk ≥ 0.60): that this
+        // checks structure and internal consistency only, that no signature is verified, and
+        // that a verified bundle is not yet a trusted one. A safety claim, in prikk's words,
+        // shown wherever stikk shows the verification.
+        if Prikk::handshake(self)?.version.minor < crate::BUNDLE_VERIFY_JSON_FROM_MINOR {
+            return Ok(crate::BundleVerify::Verified {
+                printed,
+                note: None,
+            });
+        }
+        let document = self.run(
+            None,
+            RequestCategory::ReadState,
+            [
+                OsStr::new("bundle"),
+                OsStr::new("verify"),
+                OsStr::new("--input"),
+                path.as_os_str(),
+                OsStr::new("--format"),
+                OsStr::new("json"),
+            ],
+        )?;
+        Ok(crate::BundleVerify::Verified {
+            printed,
+            note: Some(parse_json::bundle_verify_note(&document)?),
+        })
     }
 
     fn bundle_preview(

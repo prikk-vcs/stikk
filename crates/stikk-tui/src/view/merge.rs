@@ -117,6 +117,21 @@ fn merge_lines<'a>(view: &MergePlanView, palette: &Palette, width: usize) -> Vec
         )));
     }
 
+    // **prikk's own sentence for the next step** (RFC 076 decision 4, prikk ≥ 0.60): verbatim
+    // under the prose rule, never matched on. Absent below 0.60.
+    if let Some(next) = &view.next_step {
+        for row in wrap_indented(
+            &crate::text::compose(&[stikk_core::Piece::said(next)]),
+            width,
+            TOP,
+        ) {
+            lines.push(Line::from(Span::styled(
+                row,
+                Style::default().fg(palette.fg),
+            )));
+        }
+    }
+
     // **The one line about what can be done here** (decision 6), and it is stikk's: prikk's
     // plan says what the pair is, not what stikk offers for it.
     lines.push(Line::from(""));

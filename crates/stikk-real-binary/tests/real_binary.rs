@@ -13107,3 +13107,264 @@ fn rfc076_received_history_from_an_unadopted_key_is_said_at_0_60_and_failed_belo
         );
     }
 }
+
+/// **RFC 076 decision 4, in the suite: the two readings of a merge plan agree.**
+///
+/// From prikk 0.60 stikk reads `merge-plan-v1` for the verdict and prikk's next step, where it
+/// read the printed `evidence outcome:` line before. **For every plan state this suite can
+/// reach, the outcome the document gives equals the one the text gives** — if they ever part,
+/// one of the two readings is wrong and this says so.
+///
+/// It also records prikk's own `action_message`, which is prose and is shown verbatim.
+///
+/// **The states reached here:** `confluent` (two branches that touch different files) and
+/// `conflict` (both branches change the same file). The other six are states this fixture cannot
+/// build — an unsupported operation, a deferred proof, an invalid candidate, an evidence failure
+/// — and the request says which and why.
+#[test]
+#[ignore = "real binary"]
+fn rfc076_the_merge_plans_two_readings_agree() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    let fixture = Fixture::build(&bin);
+    let backend = CliBackend::with_program(&bin.path);
+    let repo = fixture.repo().to_path_buf();
+
+    let write = |name: &str, body: &str| {
+        std::fs::write(repo.join(name), body)
+            .unwrap_or_else(|e| panic!("0.{}: write {name}: {e}", bin.minor));
+    };
+    let seal = |reff: &str, message: &str| {
+        fixture.set_author_env();
+        backend
+            .commit(&repo, reff, message)
+            .unwrap_or_else(|e| panic!("0.{}: commit {reff}: {e}", bin.minor));
+        fixture.set_maintainer_env();
+        backend
+            .seal(&repo, reff)
+            .unwrap_or_else(|e| panic!("0.{}: seal {reff}: {e}", bin.minor));
+        Fixture::clear_env();
+    };
+    let switch = |target: &str| {
+        fixture.set_maintainer_env();
+        prikk_ok(&bin, &repo, &["branch", "switch", target]);
+        Fixture::clear_env();
+    };
+
+    // Two branches that touch different files: prikk proves them confluent.
+    write("a.txt", "a\n");
+    write("b.txt", "b\n");
+    seal("heads/main", "base");
+    fixture.set_maintainer_env();
+    prikk_ok(&bin, &repo, &["branch", "create", "heads/feature"]);
+    Fixture::clear_env();
+    switch("heads/feature");
+    write("c.txt", "c\n");
+    seal("heads/feature", "feature adds c");
+    switch("heads/main");
+    write("b.txt", "b2\n");
+    seal("heads/main", "main changes b");
+
+    let mut reached: Vec<(stikk_prikk::MergeOutcome, String)> = Vec::new();
+    let mut read_both = |into: &str, from: &str| {
+        let plan = stikk_core::merge_plan_view(&backend, &repo, into, from, 50)
+            .unwrap_or_else(|e| panic!("0.{}: merge_plan_view: {e}", bin.minor));
+        let stikk_core::MergePlanRead::Read(view) = plan else {
+            panic!("0.{}: expected a plan", bin.minor);
+        };
+        // **The text's own line, read here rather than in the seam** — the other half of the
+        // agreement. The seam read the document; this reads what prikk printed.
+        let printed = view
+            .lines
+            .iter()
+            .filter_map(|line| line.trim().strip_prefix("evidence outcome:"))
+            .map(str::trim)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            printed.len(),
+            1,
+            "0.{}: prikk prints one `evidence outcome:` line: {:?}",
+            bin.minor,
+            view.lines
+        );
+        let from_text = stikk_prikk::MergeOutcome::parse(printed[0])
+            .unwrap_or_else(|| panic!("0.{}: prikk's printed word: {}", bin.minor, printed[0]));
+        assert_eq!(
+            view.outcome, from_text,
+            "0.{}: the document's outcome and the text's must be the same plan",
+            bin.minor
+        );
+        if bin.minor >= stikk_prikk::MERGE_PLAN_JSON_FROM_MINOR {
+            let next = view.next_step.clone().unwrap_or_else(|| {
+                panic!(
+                    "0.{}: prikk 0.60 carries its own next step for every plan",
+                    bin.minor
+                )
+            });
+            assert!(
+                !next.trim().is_empty(),
+                "0.{}: and it is a sentence",
+                bin.minor
+            );
+            reached.push((view.outcome, next));
+        } else {
+            assert!(
+                view.next_step.is_none(),
+                "0.{}: below the band prikk's plan carries no sentence of its own",
+                bin.minor
+            );
+            reached.push((view.outcome, String::new()));
+        }
+    };
+
+    read_both("heads/feature", "heads/main");
+
+    // Both branches change the same file: prikk reports a conflict.
+    switch("heads/feature");
+    write("b.txt", "b-from-feature\n");
+    seal("heads/feature", "feature changes b too");
+    switch("heads/main");
+    read_both("heads/feature", "heads/main");
+
+    for (outcome, next) in &reached {
+        println!(
+            "RFC076-PLAN\t0.{}\toutcome={}\tnext_step={next}",
+            bin.minor,
+            outcome.name()
+        );
+    }
+    assert_eq!(reached.len(), 2, "two plan states reached");
+}
+
+/// **RFC 076 decision 5, in the suite: the two readings of a bundle verification agree, and the
+/// safety claim is on screen exactly once.**
+///
+/// From prikk 0.60 `bundle verify` has a JSON form, whose `note` is prikk's own sentence that a
+/// bundle which verifies is **not** a bundle that is trusted. **Measured at 0.60: that sentence
+/// is already one of the text's lines**, which stikk draws — so stikk reads the document to
+/// check the claim is there, and says it itself only if a later prikk ever drops it from the
+/// text (`BundleView::note_to_add`).
+///
+/// The fields stikk shows are read from both forms and compared: the ref name, the state id and
+/// the tip block.
+#[test]
+#[ignore = "real binary"]
+fn rfc076_a_bundles_two_readings_agree_and_say_the_caveat_once() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    let fixture = Fixture::build(&bin);
+    let backend = CliBackend::with_program(&bin.path);
+    let repo = fixture.repo().to_path_buf();
+
+    std::fs::write(repo.join("a.txt"), "a\n").unwrap_or_else(|e| panic!("write: {e}"));
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "one")
+        .unwrap_or_else(|e| panic!("0.{}: commit: {e}", bin.minor));
+    fixture.set_maintainer_env();
+    backend
+        .seal(&repo, "heads/main")
+        .unwrap_or_else(|e| panic!("0.{}: seal: {e}", bin.minor));
+    Fixture::clear_env();
+
+    let file = repo.join("one.bundle");
+    prikk_ok(
+        &bin,
+        &repo,
+        &[
+            "bundle",
+            "export",
+            "--ref",
+            "heads/main",
+            "--output",
+            &file.display().to_string(),
+        ],
+    );
+
+    let stikk_core::BundleOpened::Read(view) = stikk_core::open_bundle(&backend, &repo, &file)
+        .unwrap_or_else(|e| panic!("0.{}: open_bundle: {e}", bin.minor))
+    else {
+        panic!("0.{}: the bundle verifies and previews", bin.minor);
+    };
+
+    // **The caveat is on screen, once.** The lines carry it, so nothing is added.
+    let caveat = "not yet a trusted one";
+    let in_lines = view
+        .verified
+        .iter()
+        .filter(|line| line.contains(caveat))
+        .count();
+    assert_eq!(
+        in_lines, 1,
+        "0.{}: prikk's own lines say it once: {:?}",
+        bin.minor, view.verified
+    );
+    if bin.minor >= stikk_prikk::BUNDLE_VERIFY_JSON_FROM_MINOR {
+        let note = view
+            .note
+            .as_deref()
+            .unwrap_or_else(|| panic!("0.{}: the document carries prikk's note", bin.minor));
+        assert!(note.contains(caveat), "0.{}: {note}", bin.minor);
+        assert_eq!(
+            view.note_to_add(),
+            None,
+            "0.{}: the text already says it, so stikk does not say it twice",
+            bin.minor
+        );
+        // **The two readings agree** on the facts stikk shows.
+        let said = |needle: &str| {
+            view.verified
+                .iter()
+                .any(|line| line.trim().starts_with(needle))
+        };
+        assert!(
+            said("bundle verifies:"),
+            "0.{}: {:?}",
+            bin.minor,
+            view.verified
+        );
+        assert!(said("RefState:"), "0.{}", bin.minor);
+        assert!(said("tip block:"), "0.{}", bin.minor);
+        println!(
+            "RFC076-BUNDLE\t0.{}\tnote_in_lines=1\tnote_to_add=none",
+            bin.minor
+        );
+    } else {
+        assert!(
+            view.note.is_none() && view.note_to_add().is_none(),
+            "0.{}: below the band there is no document to read a note from",
+            bin.minor
+        );
+        println!(
+            "RFC076-BUNDLE\t0.{}\tnote_in_lines=1\tdocument=none",
+            bin.minor
+        );
+    }
+
+    // **A damaged bundle is prikk's refusal**, with a real damaged file: the first bytes of a
+    // real bundle, truncated, so prikk reads a header it cannot finish.
+    let damaged = repo.join("damaged.bundle");
+    let whole = std::fs::read(&file).unwrap_or_else(|e| panic!("read the bundle: {e}"));
+    std::fs::write(&damaged, &whole[..whole.len() / 3])
+        .unwrap_or_else(|e| panic!("write the damaged bundle: {e}"));
+    match stikk_core::open_bundle(&backend, &repo, &damaged) {
+        Ok(stikk_core::BundleOpened::Refused { message, .. }) => {
+            assert!(
+                !message.trim().is_empty(),
+                "0.{}: prikk's own words reach the reader",
+                bin.minor
+            );
+            println!("RFC076-BUNDLE\t0.{}\tdamaged={message}", bin.minor);
+        }
+        other => panic!(
+            "0.{}: a damaged bundle is a refusal, got {other:?}",
+            bin.minor
+        ),
+    }
+}

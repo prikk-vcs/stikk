@@ -1627,6 +1627,7 @@ pub fn merge_plan_view() -> stikk_core::MergePlanView {
             .collect(),
         // **The worst case is the plan that cannot be merged**, because that is the one with a
         // sentence to say about it (`not_confluent`).
+        next_step: None,
         outcome: stikk_prikk::MergeOutcome::Conflict,
     }
 }
@@ -1674,6 +1675,7 @@ pub fn on_merge_plan() -> App {
 pub fn bundle_view() -> stikk_core::BundleOpened {
     stikk_core::BundleOpened::Read(Box::new(stikk_core::BundleView {
         path: "shared/the-whole-team-agreed-this-was-a-good-name.bundle".to_string(),
+        note: None,
         verified: vec![
             "bundle verify: ok".to_string(),
             "note: a bundle's seal names a key; it does not prove the key signed it.".to_string(),

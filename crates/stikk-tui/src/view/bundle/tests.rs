@@ -85,6 +85,7 @@ fn opened(
     );
     BundleOpened::Read(Box::new(BundleView {
         path: "/home/someone/downloads/v2.bundle".to_string(),
+        note: None,
         verified: VERIFIED.iter().map(ToString::to_string).collect(),
         preview,
         sentence,

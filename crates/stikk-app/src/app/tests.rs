@@ -3869,6 +3869,7 @@ fn a_plan_opens_the_view_and_a_decline_is_a_banner() {
                 baseline: "88f34150".into(),
                 lines: vec!["merge plan".into(), "evidence outcome: Confluent".into()],
                 outcome: stikk_prikk::MergeOutcome::Confluent,
+                next_step: None,
             },
         )))),
     });
@@ -3913,6 +3914,7 @@ fn enter_on_the_plan_merges_only_when_prikk_proved_it_confluent() {
                     stikk_prikk::MergeOutcome::name(outcome)
                 )],
                 outcome,
+                next_step: None,
             },
         ))))
     };
@@ -3991,6 +3993,7 @@ fn a_merge_preview_arms_tier_three_or_blocks_to_a_banner() {
                 baseline: "88f34150e099".into(),
                 lines: vec!["evidence outcome: Confluent".into()],
                 outcome: stikk_prikk::MergeOutcome::Confluent,
+                next_step: None,
             },
         )))),
     });
@@ -4101,6 +4104,7 @@ fn a_landed_merge_shows_prikks_lines_and_re_reads() {
                 baseline: "88f34150e099".into(),
                 lines: vec!["evidence outcome: Confluent".into()],
                 outcome: stikk_prikk::MergeOutcome::Confluent,
+                next_step: None,
             },
         )))),
     });
@@ -4318,6 +4322,7 @@ fn bundle_screen(app: &mut App, rx: &mpsc::Receiver<Request>, tip: Option<&str>)
             stikk_core::BundleView {
                 path: "/tmp/v1.bundle".to_string(),
                 verified,
+                note: None,
                 preview,
                 sentence: stikk_core::WOULD_BRING_FORWARD,
                 sealers: stikk_core::SealerTrustRead::Judged(Vec::new()),
@@ -5510,6 +5515,7 @@ fn bundle_screen_at_0_58(app: &mut App, rx: &mpsc::Receiver<Request>, refused: b
             stikk_core::BundleView {
                 path: "/tmp/v1.bundle".to_string(),
                 verified,
+                note: None,
                 preview,
                 sentence: stikk_core::WOULD_BRING_FORWARD,
                 sealers: stikk_core::SealerTrustRead::Judged(vec![stikk_core::Sealer {
@@ -6100,6 +6106,7 @@ fn a_merge_confirmation_does_not_inherit_the_loading_cards_reading() {
                 baseline: "88f34150e099".into(),
                 lines: vec!["evidence outcome: Confluent".into()],
                 outcome: stikk_prikk::MergeOutcome::Confluent,
+                next_step: None,
             },
         )))),
     });

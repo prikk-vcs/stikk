@@ -25,11 +25,12 @@ pub mod version;
 pub use cli_backend::CliBackend;
 pub use null_backend::NullBackend;
 pub use version::{
-    ALREADY_SEALED_FROM_MINOR, CURRENT_BRANCH_FROM_MINOR, DIFF_FROM_MINOR, EXCHANGE_FROM_MINOR,
-    FILES_FROM_MINOR, IMPORT_REFUSALS_FROM_MINOR, JSON_REPORTS_FROM_MINOR,
-    MERGE_INTO_CURRENT_FROM_MINOR, ORIENTATION_JSON_FROM_MINOR, PATCH_PATH_AT_PATCH_FROM_MINOR,
-    SEAL_OUTCOMES_FROM_MINOR, TREE_FROM_MINOR, TRUST_ADD_JSON_FROM_MINOR,
-    UNPUBLISHED_BRANCH_FROM_MINOR, Version, validated_ceiling_display,
+    ALREADY_SEALED_FROM_MINOR, BUNDLE_VERIFY_JSON_FROM_MINOR, CURRENT_BRANCH_FROM_MINOR,
+    DIFF_FROM_MINOR, EXCHANGE_FROM_MINOR, FILES_FROM_MINOR, IMPORT_REFUSALS_FROM_MINOR,
+    JSON_REPORTS_FROM_MINOR, MERGE_INTO_CURRENT_FROM_MINOR, MERGE_PLAN_JSON_FROM_MINOR,
+    ORIENTATION_JSON_FROM_MINOR, PATCH_PATH_AT_PATCH_FROM_MINOR, SEAL_OUTCOMES_FROM_MINOR,
+    TREE_FROM_MINOR, TRUST_ADD_JSON_FROM_MINOR, UNPUBLISHED_BRANCH_FROM_MINOR, Version,
+    validated_ceiling_display,
 };
 
 use std::path::Path;
@@ -589,6 +590,93 @@ pub enum RefWrite {
     Unavailable,
 }
 
+/// **prikk's own status for a plan** (`merge-plan-v1`'s `status`, prikk ≥
+/// [`crate::MERGE_PLAN_JSON_FROM_MINOR`]): a **closed** set, read from prikk's JSON page at
+/// 0.60.0 and never guessed at.
+///
+/// The text prints `status: BlockedConflict` where the document says `blocked-conflict`; stikk
+/// reads the document.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MergeStatus {
+    /// The subset prikk will merge: `confluent-subset`.
+    ConfluentSubset,
+    /// `blocked-conflict`.
+    BlockedConflict,
+    /// `blocked-ordered-dependency`.
+    BlockedOrderedDependency,
+    /// `blocked-unsupported`.
+    BlockedUnsupported,
+    /// `blocked-deferred`.
+    BlockedDeferred,
+    /// `blocked-not-confluent`.
+    BlockedNotConfluent,
+    /// `blocked-invalid-candidate`.
+    BlockedInvalidCandidate,
+    /// `blocked-evidence-failure`.
+    BlockedEvidenceFailure,
+}
+
+impl MergeStatus {
+    /// Read prikk's id. `None` for anything outside the closed set, which the caller turns into
+    /// an environment error naming the value — **never a guess**.
+    #[must_use]
+    pub fn parse(id: &str) -> Option<Self> {
+        Some(match id {
+            "confluent-subset" => Self::ConfluentSubset,
+            "blocked-conflict" => Self::BlockedConflict,
+            "blocked-ordered-dependency" => Self::BlockedOrderedDependency,
+            "blocked-unsupported" => Self::BlockedUnsupported,
+            "blocked-deferred" => Self::BlockedDeferred,
+            "blocked-not-confluent" => Self::BlockedNotConfluent,
+            "blocked-invalid-candidate" => Self::BlockedInvalidCandidate,
+            "blocked-evidence-failure" => Self::BlockedEvidenceFailure,
+            _ => return None,
+        })
+    }
+}
+
+/// **What prikk says to do next** (`merge-plan-v1`'s `action`, prikk ≥
+/// [`crate::MERGE_PLAN_JSON_FROM_MINOR`]): a **closed** set, the id a screen may branch on. The
+/// sentence beside it is [`MergePlan::Read::action_message`], which is prose and is shown
+/// verbatim.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MergeAction {
+    /// `review-then-merge`.
+    ReviewThenMerge,
+    /// `inspect-conflict`.
+    InspectConflict,
+    /// `inspect-ordering`.
+    InspectOrdering,
+    /// `inspect-unsupported`.
+    InspectUnsupported,
+    /// `inspect-deferred`.
+    InspectDeferred,
+    /// `inspect-mismatch`.
+    InspectMismatch,
+    /// `select-valid-candidates`.
+    SelectValidCandidates,
+    /// `repair-evidence`.
+    RepairEvidence,
+}
+
+impl MergeAction {
+    /// Read prikk's id. `None` for anything outside the closed set.
+    #[must_use]
+    pub fn parse(id: &str) -> Option<Self> {
+        Some(match id {
+            "review-then-merge" => Self::ReviewThenMerge,
+            "inspect-conflict" => Self::InspectConflict,
+            "inspect-ordering" => Self::InspectOrdering,
+            "inspect-unsupported" => Self::InspectUnsupported,
+            "inspect-deferred" => Self::InspectDeferred,
+            "inspect-mismatch" => Self::InspectMismatch,
+            "select-valid-candidates" => Self::SelectValidCandidates,
+            "repair-evidence" => Self::RepairEvidence,
+            _ => return None,
+        })
+    }
+}
+
 /// prikk's verdict on whether two sides can be merged (RFC 047 decision 2).
 ///
 /// **Eight words, and they are prikk's.** The list is `MergeEvidenceOutcome` in
@@ -655,6 +743,40 @@ impl MergeOutcome {
         .find(|outcome| outcome.name() == word)
     }
 
+    /// **prikk's id for this outcome in `merge-plan-v1`** (prikk ≥
+    /// [`crate::MERGE_PLAN_JSON_FROM_MINOR`]): the kebab spelling the document carries, where
+    /// [`Self::name`] is the word the text prints.
+    #[must_use]
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Confluent => "confluent",
+            Self::Conflict => "conflict",
+            Self::OrderedDependency => "ordered-dependency",
+            Self::Unsupported => "unsupported",
+            Self::Deferred => "deferred",
+            Self::NotConfluent => "not-confluent",
+            Self::EvidenceFailure => "evidence-failure",
+            Self::InvalidCandidate => "invalid-candidate",
+        }
+    }
+
+    /// The outcome prikk's document names, or `None` for an id stikk does not know.
+    #[must_use]
+    pub fn parse_id(id: &str) -> Option<Self> {
+        [
+            Self::Confluent,
+            Self::Conflict,
+            Self::OrderedDependency,
+            Self::Unsupported,
+            Self::Deferred,
+            Self::NotConfluent,
+            Self::EvidenceFailure,
+            Self::InvalidCandidate,
+        ]
+        .into_iter()
+        .find(|outcome| outcome.id() == id)
+    }
+
     /// Whether prikk would merge from this outcome. **Only one of the eight.**
     #[must_use]
     pub const fn is_confluent(self) -> bool {
@@ -674,8 +796,18 @@ pub enum MergePlan {
         /// carries. There is no `--format json` for this command — asking for one is a usage
         /// error (F1) — and prose is not a schema.
         printed: Vec<String>,
-        /// The verdict, read from the single `evidence outcome:` line.
+        /// The verdict: from the document's `outcome` at prikk ≥
+        /// [`crate::MERGE_PLAN_JSON_FROM_MINOR`], and from the printed `evidence outcome:` line
+        /// below it.
         outcome: MergeOutcome,
+        /// prikk's own status for the plan, from the document. `None` below
+        /// [`crate::MERGE_PLAN_JSON_FROM_MINOR`], where there is no document to read it from.
+        status: Option<MergeStatus>,
+        /// What prikk says to do next, as the id a screen may branch on. `None` below the band.
+        action: Option<MergeAction>,
+        /// **prikk's own sentence for the next step** (`action_message`), shown verbatim and
+        /// never matched on. `None` below the band.
+        action_message: Option<String>,
     },
     /// Below [`crate::CURRENT_BRANCH_FROM_MINOR`]. stikk spawned nothing and says so in its own
     /// voice (`C-T4d`).
@@ -710,8 +842,18 @@ pub enum MergeResult {
 /// not a trusted one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BundleVerify {
-    /// prikk ran and exited 0. **Its printed lines, verbatim**, for the view.
-    Verified(Vec<String>),
+    /// prikk ran and exited 0. **Its printed lines, verbatim**, for the view, and — from prikk
+    /// [`crate::BUNDLE_VERIFY_JSON_FROM_MINOR`] — prikk's own `note`.
+    Verified {
+        /// prikk's printed lines, verbatim and in order.
+        printed: Vec<String>,
+        /// **prikk's own sentence that a verified bundle is not a trusted one**
+        /// (`bundle-verify-v1`'s `note`, prikk ≥ [`crate::BUNDLE_VERIFY_JSON_FROM_MINOR`]):
+        /// prose, shown verbatim wherever stikk shows the verification, never matched on.
+        /// `None` below that version, where prikk's text carries the sentence among its lines
+        /// and stikk shows those.
+        note: Option<String>,
+    },
     /// Below [`crate::EXCHANGE_FROM_MINOR`]. stikk spawned nothing and says so in its own voice
     /// (`C-T4d`).
     Unavailable,

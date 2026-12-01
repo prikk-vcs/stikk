@@ -558,7 +558,13 @@ impl NullBackend {
     /// Answer [`Prikk::merge_plan`] with prikk's lines and the verdict they carry (RFC 047).
     #[must_use]
     pub fn with_merge_plan(mut self, printed: Vec<String>, outcome: crate::MergeOutcome) -> Self {
-        self.merge_plan = Ok(crate::MergePlan::Read { printed, outcome });
+        self.merge_plan = Ok(crate::MergePlan::Read {
+            printed,
+            outcome,
+            status: None,
+            action: None,
+            action_message: None,
+        });
         self
     }
 
@@ -588,7 +594,10 @@ impl NullBackend {
     /// Answer [`Prikk::bundle_verify`] with prikk's lines, as a bundle that verified (RFC 050).
     #[must_use]
     pub fn with_bundle_verify(mut self, printed: Vec<String>) -> Self {
-        self.bundle_verify = Ok(crate::BundleVerify::Verified(printed));
+        self.bundle_verify = Ok(crate::BundleVerify::Verified {
+            printed,
+            note: None,
+        });
         self
     }
 

@@ -193,6 +193,7 @@ fn the_merge_plan_is_inert_and_scrolls() {
                 into: "heads/main".into(),
                 baseline: "88f34150".into(),
                 lines: vec!["merge plan".into()],
+                next_step: None,
                 outcome: stikk_prikk::MergeOutcome::Confluent,
             },
         )))),
@@ -1179,6 +1180,7 @@ fn bundle_screen_at_0_58(app: &mut App, rx: &mpsc::Receiver<Request>, refused: b
         kind: ResponseKind::OpenBundle(Ok(stikk_core::BundleOpened::Read(Box::new(
             stikk_core::BundleView {
                 path: "/tmp/v1.bundle".to_string(),
+                note: None,
                 verified,
                 preview,
                 sentence: stikk_core::WOULD_BRING_FORWARD,

@@ -39,6 +39,13 @@ pub fn view<'a>(
     if !view.outcome.is_confluent() {
         rows = rows.push(said(tokens, &stikk_core::not_confluent(view.outcome)));
     }
+    // **prikk's own sentence for the next step** (RFC 076 decision 4, prikk ≥ 0.60): shown
+    // verbatim under the prose rule and never matched on — its wording is not promised, and the
+    // id stikk may branch on is `action`, which this screen does not need. Absent below 0.60,
+    // where prikk's plan carries no such sentence.
+    if let Some(next) = &view.next_step {
+        rows = rows.push(fact(tokens, Label::NextStep, said(tokens, next)));
+    }
     rows = rows.push(fact(tokens, Label::Baseline, named(tokens, &view.baseline)));
     rows = rows.push(design::line(tokens));
     match sentences(tokens, Label::Lines, &view.lines) {

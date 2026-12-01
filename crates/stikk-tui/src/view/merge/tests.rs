@@ -66,6 +66,7 @@ fn view(lines: &[&str], outcome: MergeOutcome) -> MergePlanView {
         baseline: "88f34150".into(),
         lines: lines.iter().map(ToString::to_string).collect(),
         outcome,
+        next_step: None,
     }
 }
 

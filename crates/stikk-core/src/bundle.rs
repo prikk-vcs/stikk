@@ -127,6 +127,13 @@ pub struct BundleView {
     pub path: String,
     /// `bundle verify`'s lines, **verbatim and in order** -- prikk's caveat among them.
     pub verified: Vec<String>,
+    /// **prikk's own `note`** (`bundle-verify-v1`, prikk ≥ 0.60): that a bundle which verifies is
+    /// not a bundle that is trusted. `None` below that version.
+    ///
+    /// **Measured at 0.60: the same sentence is already one of [`Self::verified`]'s lines**, so
+    /// a view that drew both would say it twice. [`Self::note_to_add`] is the one place that
+    /// decides whether it still has to be said.
+    pub note: Option<String>,
     /// `bundle preview`'s report.
     pub preview: BundlePreviewRead,
     /// stikk's own sentence for this connectivity and conflict. **No name is in it**: the branch
@@ -211,6 +218,23 @@ pub enum EffectCount {
 }
 
 impl BundleView {
+    /// **prikk's note, if the lines do not already carry it** (RFC 076 decision 5).
+    ///
+    /// The safety claim — *a verified bundle is not yet a trusted one* — must be on screen
+    /// wherever stikk shows a verification. At prikk 0.60 it is: the document's `note` is word
+    /// for word one of the text's `note:` lines, which stikk draws. So this answers `None`
+    /// there, and `Some` only if a later prikk ever drops the sentence from its text while
+    /// keeping it in the document — in which case stikk says it itself rather than losing it.
+    #[must_use]
+    pub fn note_to_add(&self) -> Option<&str> {
+        let note = self.note.as_deref()?;
+        let said = self
+            .verified
+            .iter()
+            .any(|line| line.contains(note.trim()) || note.contains(line.trim()));
+        (!said).then_some(note)
+    }
+
     /// **How many files an import would change** (Handoff C §3, A8).
     #[must_use]
     pub fn effect_count(&self) -> EffectCount {
@@ -301,8 +325,8 @@ pub fn sentence_for(
 /// pointing stikk at the wrong file, not a fault of the session.
 pub fn open_bundle(prikk: &impl Prikk, repo: &Path, path: &Path) -> Result<BundleOpened> {
     let shown = path.display().to_string();
-    let verified = match prikk.bundle_verify(path) {
-        Ok(BundleVerify::Verified(lines)) => lines,
+    let (verified, note) = match prikk.bundle_verify(path) {
+        Ok(BundleVerify::Verified { printed, note }) => (printed, note),
         Ok(BundleVerify::Unavailable) => {
             let minor = prikk.handshake()?.version.minor;
             return Ok(BundleOpened::Unavailable(bundle_unavailable(minor)));
@@ -341,6 +365,7 @@ pub fn open_bundle(prikk: &impl Prikk, repo: &Path, path: &Path) -> Result<Bundl
     Ok(BundleOpened::Read(Box::new(BundleView {
         path: shown,
         verified,
+        note,
         preview,
         sentence,
         sealers,
@@ -493,7 +518,7 @@ pub fn import_preview(
     let (view, token): (ReadView, _) = confirm::preview(prikk, repo, intent, || {
         // 1. Verify. A file prikk will not read is prikk's refusal, and nothing follows it.
         let verified = match prikk.bundle_verify(&path) {
-            Ok(BundleVerify::Verified(lines)) => lines,
+            Ok(BundleVerify::Verified { printed, .. }) => printed,
             Ok(BundleVerify::Unavailable) => {
                 let minor = prikk.handshake()?.version.minor;
                 return Ok(blocked(&bundle_unavailable(minor)));

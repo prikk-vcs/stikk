@@ -5241,3 +5241,99 @@ fn a_refusal_document_with_no_message_is_an_error_not_a_report() {
     let err = verify(text).expect_err("a refusal with no message is a shape error");
     assert!(matches!(err, StikkError::Environment { .. }), "{err:?}");
 }
+
+/// **RFC 076 decision 4: `merge-plan-v1`'s three closed sets, read and refused.**
+///
+/// The ids are prikk's own, from its JSON page at 0.60.0. **A value outside a set is an
+/// environment error naming it** — stikk does not guess at a plan's verdict, because the plan is
+/// what decides whether a merge may be run.
+#[test]
+fn a_merge_plan_document_is_read_by_its_closed_ids() {
+    let document = |status: &str, outcome: &str, action: &str| {
+        format!(
+            r#"{{"schema_version":"merge-plan-v1","status":"{status}","outcome":"{outcome}",
+               "action":"{action}","action_message":"review the evidence, then run 'prikk merge' to execute"}}"#
+        )
+    };
+    let plan = merge_plan(&document(
+        "confluent-subset",
+        "confluent",
+        "review-then-merge",
+    ))
+    .expect("prikk's own ids");
+    assert_eq!(plan.status, crate::MergeStatus::ConfluentSubset);
+    assert_eq!(plan.outcome, crate::MergeOutcome::Confluent);
+    assert_eq!(plan.action, crate::MergeAction::ReviewThenMerge);
+    assert_eq!(
+        plan.action_message, "review the evidence, then run 'prikk merge' to execute",
+        "prikk's own sentence, verbatim"
+    );
+
+    // Every id prikk's page lists, read.
+    for (status, outcome, action) in [
+        ("blocked-conflict", "conflict", "inspect-conflict"),
+        (
+            "blocked-ordered-dependency",
+            "ordered-dependency",
+            "inspect-ordering",
+        ),
+        ("blocked-unsupported", "unsupported", "inspect-unsupported"),
+        ("blocked-deferred", "deferred", "inspect-deferred"),
+        ("blocked-not-confluent", "not-confluent", "inspect-mismatch"),
+        (
+            "blocked-invalid-candidate",
+            "invalid-candidate",
+            "select-valid-candidates",
+        ),
+        (
+            "blocked-evidence-failure",
+            "evidence-failure",
+            "repair-evidence",
+        ),
+    ] {
+        merge_plan(&document(status, outcome, action))
+            .unwrap_or_else(|e| panic!("{status}/{outcome}/{action}: {e}"));
+    }
+
+    // **The run that fails a guess**, one field at a time.
+    for (field, text) in [
+        (
+            "status",
+            document("blocked-something-new", "conflict", "inspect-conflict"),
+        ),
+        (
+            "outcome",
+            document("blocked-conflict", "something-new", "inspect-conflict"),
+        ),
+        (
+            "action",
+            document("blocked-conflict", "conflict", "do-something-new"),
+        ),
+    ] {
+        let err = merge_plan(&text).expect_err("an id outside the closed set is not guessed at");
+        let said = err.to_string();
+        assert!(
+            matches!(err, StikkError::Environment { .. }),
+            "{field}: {err:?}"
+        );
+        assert!(
+            said.contains(field) && said.contains("something-new")
+                || said.contains("do-something-new"),
+            "{field}: the error names the field and the value it did not know: {said}"
+        );
+    }
+}
+
+/// A `refusal-v1` where a plan was asked for is prikk's refusal, as everywhere else.
+#[test]
+fn a_refused_merge_plan_is_prikks_refusal() {
+    let text = r#"{"schema_version":"refusal-v1","refusal":"point-not-found","message":"precondition not met: ref heads/nope does not exist in this repository"}"#;
+    let err = merge_plan(text).expect_err("a refusal is not a plan");
+    let StikkError::Refusal { message } = &err else {
+        panic!("expected prikk's refusal, got {err:?}");
+    };
+    assert!(
+        message.contains("does not exist in this repository"),
+        "{message}"
+    );
+}

@@ -367,6 +367,7 @@ fn merge_plan() -> stikk_core::MergePlanView {
         lines: (1..=12)
             .map(|n| format!("prikk says: pair {n} is confluent"))
             .collect(),
+        next_step: None,
         outcome: stikk_prikk::MergeOutcome::Confluent,
     }
 }

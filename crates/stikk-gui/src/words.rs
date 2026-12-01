@@ -863,6 +863,8 @@ pub enum Label {
     Conditions,
     /// **What prikk attached to the verdict without failing it** (RFC 076 decision 3).
     Attached,
+    /// **prikk's own next step for a merge plan** (RFC 076 decision 4).
+    NextStep,
     /// prikk's stages.
     Stages,
     /// The sessions prikk counted.
@@ -919,6 +921,7 @@ impl Label {
             Self::SecurityWarning => "security warning",
             Self::Conditions => "conditions",
             Self::Attached => "also reported",
+            Self::NextStep => "prikk's next step",
             Self::Stages => "stages",
             Self::Sessions => "sessions",
             Self::Unreported => "not reported",

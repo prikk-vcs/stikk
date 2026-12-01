@@ -2171,7 +2171,10 @@ fn a_plans_lines_are_kept_verbatim_and_the_verdict_read_apart() {
             )
         })
         .expect("a plan reads");
-        let crate::MergePlan::Read { printed, outcome } = out else {
+        let crate::MergePlan::Read {
+            printed, outcome, ..
+        } = out
+        else {
             panic!("{tag}: 0.53 is above the band");
         };
         assert_eq!(outcome, want, "{tag}");
@@ -2715,7 +2718,7 @@ fn a_verifications_lines_are_kept_verbatim_including_the_caveat() {
         backend.bundle_verify(std::path::Path::new("/tmp/v1.bundle"))
     })
     .expect("a bundle verifies");
-    let crate::BundleVerify::Verified(lines) = out else {
+    let crate::BundleVerify::Verified { printed: lines, .. } = out else {
         panic!("a verified bundle reads: {out:?}");
     };
     assert_eq!(lines.len(), 9, "{lines:#?}");

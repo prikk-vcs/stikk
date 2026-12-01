@@ -63,6 +63,10 @@ const SHOW_SCHEMA: &str = "show-report-v1";
 const TREE_SCHEMA: &str = "tree-listing-v1";
 const DIFF_SCHEMA: &str = "diff-report-v1";
 const VERIFY_SCHEMA: &str = "verify-report-v1";
+/// `merge-plan --format json`'s document (prikk ≥ 0.60, RFC 076 decision 4).
+const MERGE_PLAN_SCHEMA: &str = "merge-plan-v1";
+/// `bundle verify --format json`'s document (prikk ≥ 0.60, RFC 076 decision 5).
+const BUNDLE_VERIFY_SCHEMA: &str = "bundle-verify-v1";
 const BUNDLE_PREVIEW_SCHEMA: &str = "bundle-preview-v1";
 const PATH_CONTENT_SCHEMA: &str = "path-content-v1";
 const EXTRACT_REPORT_SCHEMA: &str = "extract-report-v1";
@@ -1896,4 +1900,69 @@ pub(super) fn trust_list(text: &str) -> Result<Vec<TrustedKey>> {
         });
     }
     Ok(keys)
+}
+
+/// `prikk merge-plan --format json` (`merge-plan-v1`), prikk ≥
+/// [`crate::MERGE_PLAN_JSON_FROM_MINOR`] (RFC 076 decision 4).
+///
+/// **`status`, `outcome` and `action` are closed sets**, read from prikk's own JSON page at
+/// 0.60.0. A value outside one is an environment error that **names the value** — stikk does not
+/// guess at an id prikk has added, because a plan is what decides whether a merge may be run.
+///
+/// `action_message` is prikk's own sentence for the next step: prose, shown verbatim, never
+/// matched on.
+///
+/// # Errors
+/// [`StikkError::Environment`] if the text is not JSON, announces another schema, is missing a
+/// field, or carries a value outside one of the three closed sets. A `refusal-v1` is prikk's
+/// refusal, as everywhere ([`report`]).
+pub(super) fn merge_plan(text: &str) -> Result<MergePlanDocument> {
+    let value = report(text, MERGE_PLAN_SCHEMA)?;
+    let closed = |field: &str, word: &str| {
+        let mut escaped = String::new();
+        crate::escape::escape_into(&mut escaped, word);
+        StikkError::environment_msg(format!(
+            "prikk's merge plan reports a `{field}` stikk does not know: {escaped}. stikk does \
+             not guess at a plan's verdict."
+        ))
+    };
+    let status_word = value.str_field("status")?;
+    let status =
+        crate::MergeStatus::parse(status_word).ok_or_else(|| closed("status", status_word))?;
+    let outcome_word = value.str_field("outcome")?;
+    let outcome = crate::MergeOutcome::parse_id(outcome_word)
+        .ok_or_else(|| closed("outcome", outcome_word))?;
+    let action_word = value.str_field("action")?;
+    let action =
+        crate::MergeAction::parse(action_word).ok_or_else(|| closed("action", action_word))?;
+    Ok(MergePlanDocument {
+        status,
+        outcome,
+        action,
+        action_message: value.str_field("action_message")?.to_string(),
+    })
+}
+
+/// What [`merge_plan`] read: the three ids and prikk's sentence.
+#[derive(Debug)]
+pub(super) struct MergePlanDocument {
+    pub(super) status: crate::MergeStatus,
+    pub(super) outcome: crate::MergeOutcome,
+    pub(super) action: crate::MergeAction,
+    pub(super) action_message: String,
+}
+
+/// `prikk bundle verify --format json` (`bundle-verify-v1`), prikk ≥
+/// [`crate::BUNDLE_VERIFY_JSON_FROM_MINOR`] (RFC 076 decision 5) — **prikk's `note`**.
+///
+/// The one field stikk reads from this document: prikk's own sentence that a bundle that
+/// verifies is not a bundle that is trusted, because a standalone bundle carries no trust
+/// material to check a signature against. Shown verbatim, never matched on.
+///
+/// # Errors
+/// [`StikkError::Environment`] if the text is not JSON, announces another schema, or carries no
+/// string `note`. A `refusal-v1` — a file that does not decode — is prikk's refusal ([`report`]).
+pub(super) fn bundle_verify_note(text: &str) -> Result<String> {
+    let value = report(text, BUNDLE_VERIFY_SCHEMA)?;
+    Ok(value.str_field("note")?.to_string())
 }

@@ -370,6 +370,23 @@ pub const IMPORT_REFUSALS_FROM_MINOR: u32 = 58;
 /// key-id conflicts become a typed outcome and everything else keeps the path it has today.
 pub const TRUST_ADD_JSON_FROM_MINOR: u32 = 56;
 
+/// The first prikk minor whose **`merge-plan` answers in JSON**: prikk 0.60 (RFC 076 decision 4).
+///
+/// Below it `--format json` on `merge-plan` is a usage error and stikk reads the printed text,
+/// taking the verdict from its one `evidence outcome:` line. At or above it the document is
+/// `merge-plan-v1`, whose `status`, `outcome` and `action` are **closed sets** — a value outside
+/// one is an environment error naming it, never a guess — and whose `action_message` is prikk's
+/// own sentence for the next step, shown verbatim.
+pub const MERGE_PLAN_JSON_FROM_MINOR: u32 = 60;
+
+/// The first prikk minor whose **`bundle verify` answers in JSON**: prikk 0.60 (RFC 076 decision
+/// 5).
+///
+/// Below it stikk reads the printed text. At or above it the document is `bundle-verify-v1`, and
+/// its `note` — prikk's own sentence that a verified bundle is not a trusted one — is shown
+/// wherever stikk shows the verification.
+pub const BUNDLE_VERIFY_JSON_FROM_MINOR: u32 = 60;
+
 /// A parsed semantic version.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Version {

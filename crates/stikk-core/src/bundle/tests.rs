@@ -25,6 +25,7 @@ fn verified_lines() -> Vec<String> {
         "note: this checks structural and internal consistency only -- no signature is \
          cryptographically verified (a standalone bundle carries no trust material to check one \
          against), and this bundle's own author-key section is recorded here, never independently \
+         note: None,
          verified, the same as at import. A verified bundle is not yet a trusted one -- import it \
          and run `prikk verify` for that.",
     ]
@@ -1242,6 +1243,7 @@ fn read_with(
     preview.import_refusals = refusals;
     BundleView {
         path: "/tmp/v1.bundle".to_string(),
+        note: None,
         verified,
         preview,
         sentence: WOULD_BRING_FORWARD,

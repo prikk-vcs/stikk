@@ -758,6 +758,29 @@ impl Prikk for CliBackend {
             // when stdout carries no JSON document at all is the outcome classified, as before.
             return match parse_json::worktree_status(&stdout, prikk_minor) {
                 Ok(status) => Ok(status),
+                // **A refusal document says *that* prikk refused, not how stikk words it** (RFC 076
+                // decision 2, measured). prikk 0.60 prints a `refusal-v1` on stdout for this command
+                // and keeps the same sentence on stderr — where every other reader reads it. Taking
+                // the document's `message` here made this one screen say
+                // `refusal: precondition not met: …` where `log`, `show` and the rest said
+                // `refusal: error: precondition not met: …`: the same refusal, worded two ways,
+                // depending on which screen a reader was on. The words come from `classify`, which
+                // is where every other command's come from.
+                Err(StikkError::Refusal { .. }) if !stderr.trim().is_empty() => {
+                    // The absent-ref repair keeps its place at the front: a prikk that prints the
+                    // clause **and** a document must not lose the retry (RFC 034 decision 1).
+                    if refuses_absent_ref(&stdout, &stderr)
+                        && let Some(status) =
+                            self.worktree_status_without_ref(repo, reff, prikk_minor)
+                    {
+                        return Ok(status);
+                    }
+                    Err(classify::classify(
+                        &stdout,
+                        &stderr,
+                        RequestCategory::WorktreeAnalysis,
+                    ))
+                }
                 Err(rejected) if crate::json::parse(&stdout).is_ok() => Err(rejected),
                 Err(_no_report) => {
                     // RFC 034 decision 1: on prikk ≥ 0.45 this is where a ref with no published history

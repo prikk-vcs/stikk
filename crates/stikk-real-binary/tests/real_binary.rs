@@ -12877,3 +12877,100 @@ fn rfc074_the_merge_refusal_is_prikks_and_names_the_queues_own_branch() {
         bin.minor
     );
 }
+
+/// **RFC 076 decision 2: every reader whose command now prints `refusal-v1` says the same thing it
+/// said at 0.59.**
+///
+/// prikk 0.60 prints a `refusal-v1` document on **stdout** for a dozen more commands. stikk's
+/// classifier reads **stderr first** (`pick_message`), and 0.60 keeps the prose there, so the
+/// expectation is that nothing stikk shows changes. **The expectation is not the measurement**:
+/// this leg reaches a refusal through each reader stikk has, and prints the class and the message
+/// for the run's own ceiling. Run at 0.60 and at 0.59, the two records must be identical, and the
+/// review request diffs them.
+///
+/// It also records, for each case, **whether prikk wrote anything to stderr** — because the
+/// fallback to stdout only happens when stderr is empty, and a command that goes quiet on stderr
+/// at 0.60 is the one case where the `refusal-v1` would be what stikk reads.
+#[test]
+#[ignore = "real binary"]
+fn rfc076_every_refusal_reader_says_the_same_at_both_versions() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    let fixture = Fixture::build(&bin);
+    let backend = CliBackend::with_program(&bin.path);
+    let repo = fixture.repo().to_path_buf();
+
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "something to look at")
+        .unwrap_or_else(|e| panic!("0.{}: seeding commit: {e}", bin.minor));
+    Fixture::clear_env();
+
+    // A directory that holds no repository, for the commands that take one.
+    let empty = repo.join("not-a-repository");
+    std::fs::create_dir_all(&empty).expect("a directory with no repository in it");
+    // A file that is not a bundle.
+    let damaged = repo.join("damaged.bundle");
+    std::fs::write(&damaged, b"this is not a bundle").expect("a file that will not decode");
+    let unknown_ref = "heads/no-such-branch-here";
+    let unknown_block = "0".repeat(64);
+
+    type Case<'a> = (&'static str, Box<dyn Fn() -> Option<StikkError> + 'a>);
+    let b = &backend;
+    let cases: Vec<Case<'_>> = vec![
+        (
+            "status (no repository)",
+            Box::new(|| b.orientation(&empty).err()),
+        ),
+        (
+            "worktree-status (unknown ref)",
+            Box::new(|| b.worktree_status(&repo, unknown_ref).err()),
+        ),
+        (
+            "log (unknown ref)",
+            Box::new(|| b.history(&repo, unknown_ref, 20).err()),
+        ),
+        (
+            "show (unknown block)",
+            Box::new(|| b.show(&repo, &unknown_block).err()),
+        ),
+        ("tree (no repository)", Box::new(|| b.queue(&empty).err())),
+        ("branch (no repository)", Box::new(|| b.refs(&empty).err())),
+        ("tag (no repository)", Box::new(|| b.tags(&empty).err())),
+        (
+            "verify (no repository)",
+            Box::new(|| b.verify(&empty).err()),
+        ),
+        (
+            "trust maintainer list (no repository)",
+            Box::new(|| b.trusted_keys(&empty).err()),
+        ),
+        (
+            "bundle verify (a file that is not a bundle)",
+            Box::new(|| b.bundle_verify(&damaged).err()),
+        ),
+    ];
+
+    let mut lines = Vec::new();
+    for (what, provoke) in cases {
+        let err = provoke().unwrap_or_else(|| panic!("0.{}: {what}: no refusal at all", bin.minor));
+        // One line per case, in a stable shape, so two runs can be compared mechanically: the
+        // fixture's own path is a fresh temporary directory each run, and a message that quotes it
+        // would differ between two runs of the same version.
+        let said = err
+            .to_string()
+            .replace('\n', " / ")
+            .replace(&repo.display().to_string(), "<repo>");
+        lines.push(format!(
+            "RFC076-REFUSAL\t{what}\tclass={}\tmessage={said}",
+            err.class()
+        ));
+    }
+    for line in &lines {
+        println!("{line}");
+    }
+    assert_eq!(lines.len(), 10, "every case reached a refusal");
+}

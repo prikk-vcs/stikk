@@ -46,9 +46,10 @@ use crate::{
     DiffSide, DiffTarget, EffectKind, ExtractReport, FailedCondition, FileContent, FileMeta,
     History, ImportRefusal, OperationContent, Orientation, PatchMessage, PatchOperation, Queue,
     QueueTarget, QueueThreshold, QueuedElsewhere, QueuedMessage, QueuedOnSide, QueuedOperation,
-    QueuedPatch, QueuedPath, RefEntry, RenameDeclaration, SealOutcome, SealVerdict, ShownPatch,
-    StageStatus, StateFile, StateFiles, ThresholdStatus, TrustAdded, TrustedKey, UnpublishedBranch,
-    UnsupportedPath, Verdict, Verification, VerifyStage, WorktreeEntry, WorktreeStatus,
+    QueuedPatch, QueuedPath, ReceivedUnadopted, RefEntry, RefPublicationIssue, RenameDeclaration,
+    SealOutcome, SealVerdict, ShownPatch, StageStatus, StateFile, StateFiles, ThresholdStatus,
+    TrustAdded, TrustedKey, UnpublishedBranch, UnsupportedPath, Verdict, Verification, VerifyStage,
+    WorktreeEntry, WorktreeStatus,
 };
 
 type Result<T> = std::result::Result<T, StikkError>;
@@ -457,6 +458,43 @@ pub(super) fn verify(text: &str) -> Result<Verification> {
         .map(stage)
         .collect::<Result<Vec<_>>>()?;
 
+    // **What prikk attached to the verdict** (prikk ≥ 0.60, RFC 076 decision 3). Both arrays are
+    // *always written* at 0.60 and absent below it, and absent is the same as none — so the
+    // reader needs no version band: a 0.59 report simply carries neither, which is what it
+    // means, because 0.59 failed the verdict instead of attaching anything to it.
+    let received_unadopted = match value.get("received_unadopted") {
+        None => Vec::new(),
+        Some(_) => value
+            .array_field("received_unadopted")?
+            .iter()
+            .map(|item| {
+                Ok(ReceivedUnadopted {
+                    code: item.str_field("code")?.to_string(),
+                    key_id: item.str_field("key_id")?.to_string(),
+                    message: item.str_field("message")?.to_string(),
+                    object_id: item.str_field("object_id")?.to_string(),
+                    object_type: item.str_field("object_type")?.to_string(),
+                })
+            })
+            .collect::<Result<Vec<_>>>()?,
+    };
+    let ref_publication_issues = match value.get("ref_publication_issues") {
+        None => Vec::new(),
+        Some(_) => value
+            .array_field("ref_publication_issues")?
+            .iter()
+            .map(|item| {
+                Ok(RefPublicationIssue {
+                    code: item.str_field("code")?.to_string(),
+                    // `null` when the finding is about no one ref.
+                    ref_name: item.opt_str_field("ref_name")?.map(ToString::to_string),
+                    message: item.str_field("message")?.to_string(),
+                    blocking: item.bool_field("blocking")?,
+                })
+            })
+            .collect::<Result<Vec<_>>>()?,
+    };
+
     Ok(Verification {
         verdict: Verdict {
             ok,
@@ -464,6 +502,8 @@ pub(super) fn verify(text: &str) -> Result<Verification> {
         },
         active_sessions,
         stages,
+        received_unadopted,
+        ref_publication_issues,
         // prikk's own JSON, re-rendered the way the other raw views carry it. The frontend bounds
         // it; nothing is dropped here.
         raw: value.render(),

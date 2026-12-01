@@ -1281,9 +1281,51 @@ pub struct Verification {
     pub active_sessions: Option<ActiveSessions>,
     /// Every stage prikk ran, **in prikk's order**.
     pub stages: Vec<VerifyStage>,
+    /// **Received history signed by a key this repository has not adopted** (prikk ≥ 0.60,
+    /// `received_unadopted[]`): information attached to a verdict, never a failure, and empty
+    /// below 0.60, where prikk failed the verdict instead.
+    pub received_unadopted: Vec<ReceivedUnadopted>,
+    /// **Every ref-publication finding, blocking or not** (prikk ≥ 0.60,
+    /// `ref_publication_issues[]`). A publication still in flight is `blocking: false` and the
+    /// verdict stays sound; empty below 0.60.
+    pub ref_publication_issues: Vec<RefPublicationIssue>,
     /// prikk's own JSON for the whole report, for the raw view (`v`). Bounded by the frontend,
     /// never here.
     pub raw: String,
+}
+
+/// One object of received history whose signing key this repository has not adopted (prikk ≥
+/// 0.60).
+///
+/// **prikk offers no repair and no `argv` for these, and neither does stikk**: adopting a key is
+/// a decision a person makes, in prikk's own words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReceivedUnadopted {
+    /// prikk's code for the finding (`PRIKK-TRUST-RECEIVED-UNADOPTED` at 0.60; open, not matched
+    /// on).
+    pub code: String,
+    /// The signing key this repository has not adopted.
+    pub key_id: String,
+    /// **prikk's own sentence**, shown verbatim under the prose rule and never parsed.
+    pub message: String,
+    /// The block or ref state the finding is about.
+    pub object_id: String,
+    /// What that object is (`block` or `ref-state` at 0.60; stikk routes on neither).
+    pub object_type: String,
+}
+
+/// One ref-publication finding (prikk ≥ 0.60), blocking or not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefPublicationIssue {
+    /// prikk's code (a `PRIKK-VERIFY-REF-*` code; open, not matched on).
+    pub code: String,
+    /// The ref it is about, where it is about one.
+    pub ref_name: Option<String>,
+    /// **prikk's own sentence**, shown verbatim.
+    pub message: String,
+    /// Whether it fails the verdict. **A publication still in flight is `false`**, and the
+    /// verdict stays sound.
+    pub blocking: bool,
 }
 
 /// prikk's verdict: whether the repository is sound, and what it currently fails.

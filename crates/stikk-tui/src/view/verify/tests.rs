@@ -63,6 +63,8 @@ fn view(ok: bool, conditions: Vec<(&str, &str)>, stages: Vec<VerifyStage>) -> Ve
             verified_count: 1,
         }),
         stages,
+        received_unadopted: Vec::new(),
+        ref_publication_issues: Vec::new(),
         raw: "{\n  \"schema_version\": \"verify-report-v1\"\n}".to_string(),
     }))
 }
@@ -311,6 +313,8 @@ fn the_raw_view_is_bounded_and_says_what_it_withheld() {
         },
         active_sessions: None,
         stages: Vec::new(),
+        received_unadopted: Vec::new(),
+        ref_publication_issues: Vec::new(),
         raw: String::new(),
     };
     report.raw = "y".repeat(stikk_core::CONTENT_DISPLAY_BYTES + 400);
@@ -400,4 +404,87 @@ fn the_verify_title_is_whole_at_80_columns_in_every_state() {
         assert_title_is_whole(&text, tail);
         assert_title_is_whole(&text, " of ");
     }
+}
+
+/// **RFC 076 decision 3: a sound verdict says what prikk attached to it.**
+///
+/// prikk 0.60 reports received history signed by a key this repository has not adopted as
+/// information beside a sound verdict, where 0.59 failed the verdict over it. A screen that drew
+/// only the verdict and the conditions would say *sound* and *no failed condition* over history
+/// nothing has verified.
+///
+/// **The run that fails it** is the screen as it was: with the two arms removed, the same report
+/// draws the verdict and nothing else, which the last assertion here is.
+#[test]
+fn a_sound_verdict_says_what_prikk_attached_to_it() {
+    let report = Verification {
+        verdict: Verdict {
+            ok: true,
+            failed_conditions: Vec::new(),
+        },
+        active_sessions: Some(ActiveSessions {
+            count: 1,
+            verified_count: 1,
+        }),
+        stages: all_evaluated(),
+        received_unadopted: vec![stikk_prikk::ReceivedUnadopted {
+            code: "PRIKK-TRUST-RECEIVED-UNADOPTED".to_string(),
+            key_id: "ed25519-0f1e2d3c4b5a6978".to_string(),
+            message: "received history signed by ed25519-0f1e2d3c4b5a6978, which this repository \
+                      has not adopted, is not verified"
+                .to_string(),
+            object_id: "b".repeat(64),
+            object_type: "block".to_string(),
+        }],
+        ref_publication_issues: vec![stikk_prikk::RefPublicationIssue {
+            code: "PRIKK-VERIFY-REF-PUBLICATION-IN-FLIGHT".to_string(),
+            ref_name: Some("heads/main".to_string()),
+            message: "publication of heads/main is still in flight".to_string(),
+            blocking: false,
+        }],
+        raw: "{}".to_string(),
+    };
+    let text = draw(&VerifyView::Checked(checked(report)), false);
+
+    assert!(
+        text.contains("prikk reports this repository sound"),
+        "prikk's verdict is still what it is:\n{text}"
+    );
+    // The count heads them, and both kinds are named.
+    assert!(
+        text.contains("1 object(s) of received history") && text.contains("not verified"),
+        "the count and the claim:\n{text}"
+    );
+    assert!(
+        text.contains("1 ref publication(s) still in flight"),
+        "and the publication in flight:\n{text}"
+    );
+    // **prikk's own sentence, verbatim.**
+    assert!(
+        text.contains("received history signed by ed25519-0f1e2d3c4b5a6978, which this"),
+        "prikk's words, not stikk's:\n{text}"
+    );
+    assert!(
+        text.contains("publication of heads/main is still in flight"),
+        "likewise:\n{text}"
+    );
+    // **And B1's sentence is never shown alone over such history.**
+    assert!(
+        text.contains("prikk reported no failed condition."),
+        "B1's sentence is still true, and still said:\n{text}"
+    );
+}
+
+/// **Below 0.60 nothing changes**: a report with neither array draws exactly what it drew.
+#[test]
+fn a_sound_verdict_with_nothing_attached_says_nothing_more() {
+    let text = draw(&view(true, Vec::new(), all_evaluated()), false);
+    assert!(
+        text.contains("prikk reports this repository sound"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("received history") && !text.contains("in flight"),
+        "nothing is attached, so nothing is said about it:\n{text}"
+    );
 }

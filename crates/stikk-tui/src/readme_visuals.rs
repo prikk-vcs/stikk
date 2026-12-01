@@ -332,6 +332,8 @@ fn verification() -> stikk_prikk::Verification {
                 status: stikk_prikk::StageStatus::Evaluated,
             })
             .collect(),
+        received_unadopted: Vec::new(),
+        ref_publication_issues: Vec::new(),
         raw: String::new(),
     }
 }

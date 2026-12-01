@@ -1049,6 +1049,8 @@ fn stocked() -> NullBackend {
                     status: stikk_prikk::StageStatus::Evaluated,
                 })
                 .collect(),
+            received_unadopted: Vec::new(),
+            ref_publication_issues: Vec::new(),
             raw: String::new(),
         })
         .with_diff(matrix_diff())

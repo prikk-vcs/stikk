@@ -4701,3 +4701,63 @@ fn a_card_with_no_cursor_is_read_by_the_down_key() {
     );
     println!("C5: the operations card is a text — `↓` reads it, and its end is what reads it");
 }
+
+/// **RFC 076 decision 3, H: the window says what prikk attached to a sound verdict.**
+///
+/// prikk 0.60 stopped failing a verdict over received history signed by a key this repository has
+/// not adopted: it exits 0 and lists that history instead. A screen that drew only the verdict
+/// and the conditions would say *"prikk reports this repository sound"* and *"prikk reported no
+/// failed condition."* over history **nothing has verified** — both true, and together
+/// misleading.
+///
+/// **The run that fails it:** today's Verify, with `Attached` drawn as nothing. The same report
+/// then draws the verdict and B1's sentence and says nothing about the history, which the second
+/// half of this guard is.
+#[test]
+fn verify_says_what_prikk_attached_to_a_sound_verdict() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let screen = Screen::opened_knowing(
+        harness::on_verify_with_received_history(),
+        &settings,
+        size,
+        iced::theme::Mode::Light,
+    );
+    let drawn: Vec<String> = screen
+        .survey()
+        .texts
+        .iter()
+        .map(|text| text.content.clone())
+        .collect();
+    let said = |needle: &str| drawn.iter().any(|text| text.contains(needle));
+
+    assert!(
+        said("prikk reports this repository sound"),
+        "prikk's verdict is still what it is: {drawn:?}"
+    );
+    assert!(
+        said("1 object(s) of received history"),
+        "a count heads the rows: {drawn:?}"
+    );
+    assert!(
+        said("not verified"),
+        "and says what is true of them: {drawn:?}"
+    );
+    assert!(
+        said("received history signed by ed25519-0f1e2d3c4b5a6978, which this"),
+        "prikk's own sentence, verbatim: {drawn:?}"
+    );
+    assert!(
+        said("1 ref publication(s) still in flight"),
+        "the publication in flight, with its count: {drawn:?}"
+    );
+    assert!(
+        said("publication of heads/main is still in flight"),
+        "and prikk's sentence for it: {drawn:?}"
+    );
+    assert!(
+        said("prikk reported no failed condition."),
+        "B1's sentence stays true, and is never shown alone over such history: {drawn:?}"
+    );
+    println!("RFC 076 §3: the window says what prikk attached to a sound verdict");
+}

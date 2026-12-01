@@ -458,3 +458,13 @@ verify 80x24 high-contrast-dark base 72bde48dbb7321c4
 verify 80x24 high-contrast-light base 20c5f174d73f9f54
 verify 80x24 light base 8436614a8733863a
 verify 80x24 plain base 19c19896273a8084
+verify-received 120x40 dark base a2d1e3480b7d75cc
+verify-received 200x60 dark base 1f869e806a7d9e26
+verify-received 60x15 dark base 44dc9a5ad4a4006f
+verify-received 60x15 dark scrolled f087f34846b87508
+verify-received 80x24 dark base ae2f1800a050ea6c
+verify-received 80x24 dark scrolled 3b61b669ca956122
+verify-received 80x24 high-contrast-dark base 5ee6427dcf6a5350
+verify-received 80x24 high-contrast-light base ba1c78966556e7d4
+verify-received 80x24 light base f641c61d75dece13
+verify-received 80x24 plain base 06ee1242250546c4

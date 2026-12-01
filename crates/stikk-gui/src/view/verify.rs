@@ -7,7 +7,7 @@
 //! condition's id and message, each stage's status word. stikk adds the labels and nothing else.
 
 use iced::Element;
-use stikk_core::{Conditions, Showing, VerifyView};
+use stikk_core::{Attached, Conditions, Showing, VerifyView};
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
 
@@ -67,6 +67,41 @@ pub fn view<'a>(
             }
             rows = rows.push(fact(tokens, Label::Conditions, conditions.into()));
         }
+    }
+
+    // **And what prikk attached to the verdict without failing it** (RFC 076 decision 3): at 0.60
+    // received history signed by a key this repository has not adopted is information beside a
+    // sound verdict, not a failure, and a screen that drew only the verdict and the conditions
+    // would say *sound* and *no failed condition* over history nothing has verified. The claim is
+    // core's, the sentence under each row is prikk's own, and there is no `_` arm.
+    let heading = match checked.attached() {
+        Attached::Nothing => None,
+        Attached::ReceivedHistory(count) => Some(
+            Say::VerifyReceivedHistory
+                .fill(&[("count", &stikk_core::text::inert(&count.to_string()))]),
+        ),
+        Attached::Publications(count) => Some(
+            Say::VerifyPublicationsInFlight
+                .fill(&[("count", &stikk_core::text::inert(&count.to_string()))]),
+        ),
+        Attached::Both(received, publications) => Some(Say::VerifyReceivedAndPublications.fill(&[
+            ("received", &stikk_core::text::inert(&received.to_string())),
+            (
+                "publications",
+                &stikk_core::text::inert(&publications.to_string()),
+            ),
+        ])),
+    };
+    if let Some(heading) = heading {
+        let mut attached = lines(tokens);
+        attached = attached.push(design::body(tokens, heading));
+        for row in &checked.received {
+            attached = attached.push(said(tokens, &row.message));
+        }
+        for row in &checked.publications {
+            attached = attached.push(said(tokens, &row.message));
+        }
+        rows = rows.push(fact(tokens, Label::Attached, attached.into()));
     }
 
     // Every stage prikk ran, the same way.

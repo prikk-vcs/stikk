@@ -33,6 +33,8 @@ fn report(ok: bool, conditions: Vec<(&str, &str)>, stages: Vec<VerifyStage>) -> 
             verified_count: 1,
         }),
         stages,
+        received_unadopted: Vec::new(),
+        ref_publication_issues: Vec::new(),
         raw: r#"{"schema_version": "verify-report-v1"}"#.to_string(),
     }
 }
@@ -257,6 +259,8 @@ fn a_run_with_nothing_failing_claims_so() {
         conditions: Vec::new(),
         stages: Vec::new(),
         sessions: None,
+        received: Vec::new(),
+        publications: Vec::new(),
         raw: Vec::new(),
     };
     assert_eq!(checked.condition_claim(), Conditions::NoneFailed);
@@ -279,6 +283,8 @@ fn a_run_with_conditions_claims_their_count() {
         ],
         stages: Vec::new(),
         sessions: None,
+        received: Vec::new(),
+        publications: Vec::new(),
         raw: Vec::new(),
     };
     assert_eq!(checked.condition_claim(), Conditions::Failed(2));
@@ -295,4 +301,102 @@ fn a_run_in_flight_is_showing_the_previous_verdict() {
     assert_eq!(Showing::of(true), Showing::ThePreviousVerdict);
     assert_eq!(Showing::of(false), Showing::ThisRun);
     assert_ne!(Showing::of(true), Showing::of(false));
+}
+
+/// **RFC 076 decision 3: what prikk attached to the verdict, every variant.**
+///
+/// prikk 0.60 stopped failing a verdict over received history signed by a key this repository has
+/// not adopted. The claim is decided here so both front ends word the same one; this drives all
+/// four of it.
+#[test]
+fn what_prikk_attached_to_the_verdict_is_one_of_four_claims() {
+    let received = |n: usize| {
+        (0..n)
+            .map(|i| ReceivedRow {
+                message: format!("received history signed by key-{i}, which this repository has not adopted, is not verified"),
+                key_id: format!("key-{i}"),
+            })
+            .collect::<Vec<_>>()
+    };
+    let publications = |n: usize| {
+        (0..n)
+            .map(|i| PublicationRow {
+                message: format!("publication of heads/{i} is still in flight"),
+                reff: Some(format!("heads/{i}")),
+            })
+            .collect::<Vec<_>>()
+    };
+    let checked = |r: Vec<ReceivedRow>, p: Vec<PublicationRow>| Checked {
+        ok: true,
+        conditions: Vec::new(),
+        stages: Vec::new(),
+        sessions: None,
+        received: r,
+        publications: p,
+        raw: Vec::new(),
+    };
+
+    assert_eq!(
+        checked(Vec::new(), Vec::new()).attached(),
+        Attached::Nothing,
+        "a verdict with nothing attached to it"
+    );
+    assert_eq!(
+        checked(received(2), Vec::new()).attached(),
+        Attached::ReceivedHistory(2)
+    );
+    assert_eq!(
+        checked(Vec::new(), publications(1)).attached(),
+        Attached::Publications(1)
+    );
+    assert_eq!(
+        checked(received(3), publications(2)).attached(),
+        Attached::Both(3, 2),
+        "both, each with its own count"
+    );
+}
+
+/// **A blocking publication is not attached to the verdict** (RFC 076 decision 3): it already
+/// failed it, and listing it twice would read as two findings.
+#[test]
+fn a_blocking_publication_is_a_failed_condition_and_not_also_an_attachment() {
+    let report = Verification {
+        verdict: Verdict {
+            ok: false,
+            failed_conditions: vec![FailedCondition {
+                id: "blocking-ref-publication".to_string(),
+                message: "publication of heads/main is incomplete".to_string(),
+            }],
+        },
+        active_sessions: None,
+        stages: Vec::new(),
+        received_unadopted: Vec::new(),
+        ref_publication_issues: vec![
+            stikk_prikk::RefPublicationIssue {
+                code: "PRIKK-VERIFY-REF-INCOMPLETE".to_string(),
+                ref_name: Some("heads/main".to_string()),
+                message: "publication of heads/main is incomplete".to_string(),
+                blocking: true,
+            },
+            stikk_prikk::RefPublicationIssue {
+                code: "PRIKK-VERIFY-REF-PUBLICATION-IN-FLIGHT".to_string(),
+                ref_name: Some("heads/other".to_string()),
+                message: "publication of heads/other is still in flight".to_string(),
+                blocking: false,
+            },
+        ],
+        raw: "{}".to_string(),
+    };
+    let checked = checked(report);
+    assert_eq!(
+        checked.attached(),
+        Attached::Publications(1),
+        "only the one prikk did not fail the verdict over"
+    );
+    assert_eq!(checked.publications.len(), 1);
+    assert!(
+        checked.publications[0].message.contains("in flight"),
+        "{:?}",
+        checked.publications
+    );
 }

@@ -332,6 +332,12 @@ pub enum Say {
     VerifyRerunning,
     /// Verify: prikk reported no failed condition.
     VerifyNoConditions,
+    /// **Received history nothing has verified** (RFC 076 decision 3), headed by its count.
+    VerifyReceivedHistory,
+    /// **A ref publication still in flight** (RFC 076 decision 3), headed by its count.
+    VerifyPublicationsInFlight,
+    /// Both of them, with a count each.
+    VerifyReceivedAndPublications,
     /// Bundle: prikk's connectivity word.
     BundleConnectivity,
     /// Bundle: prikk's conflict word, where prikk gave one.
@@ -590,6 +596,15 @@ impl Say {
             // the verdict was the previous one, and this said only that a run was in flight.
             Self::VerifyRerunning => "Running it again — the verdict below is the previous one.",
             Self::VerifyNoConditions => "prikk reported no failed condition.",
+            Self::VerifyReceivedHistory => {
+                "{count} object(s) of received history signed by keys this repository has not \
+                 adopted — not verified"
+            }
+            Self::VerifyPublicationsInFlight => "{count} ref publication(s) still in flight",
+            Self::VerifyReceivedAndPublications => {
+                "{received} object(s) of received history signed by keys this repository has not \
+                 adopted — not verified, and {publications} ref publication(s) still in flight"
+            }
             Self::BundleConnectivity => "connectivity: {word}",
             Self::BundleConflict => "conflict: {word}",
             Self::WarningRow => "{label}: {value}",
@@ -780,6 +795,9 @@ impl Say {
             Self::VerifyStage,
             Self::VerifyRerunning,
             Self::VerifyNoConditions,
+            Self::VerifyReceivedHistory,
+            Self::VerifyPublicationsInFlight,
+            Self::VerifyReceivedAndPublications,
             Self::BundleConnectivity,
             Self::BundleConflict,
             Self::WarningRow,
@@ -843,6 +861,8 @@ pub enum Label {
     SecurityWarning,
     /// prikk's conditions.
     Conditions,
+    /// **What prikk attached to the verdict without failing it** (RFC 076 decision 3).
+    Attached,
     /// prikk's stages.
     Stages,
     /// The sessions prikk counted.
@@ -898,6 +918,7 @@ impl Label {
             Self::Sealers => "sealed by",
             Self::SecurityWarning => "security warning",
             Self::Conditions => "conditions",
+            Self::Attached => "also reported",
             Self::Stages => "stages",
             Self::Sessions => "sessions",
             Self::Unreported => "not reported",

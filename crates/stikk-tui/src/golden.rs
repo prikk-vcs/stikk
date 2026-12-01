@@ -397,8 +397,35 @@ fn verify() -> stikk_core::VerifyView {
             count: 1,
             verified_count: 1,
         }),
+        received: Vec::new(),
+        publications: Vec::new(),
         raw: vec!["{\"verdict\":{\"ok\":true}}".to_string()],
     })
+}
+
+/// **A sound verdict with received history beside it** (RFC 076 decision 3): prikk 0.60 reports
+/// history signed by a key this repository has not adopted as information, not a failure.
+fn verify_with_received() -> stikk_core::VerifyView {
+    let stikk_core::VerifyView::Checked(mut checked) = verify() else {
+        unreachable!("the fixture above is a checked verdict")
+    };
+    checked.received = vec![
+        stikk_core::ReceivedRow {
+            message: "received history signed by ed25519-0f1e2d3c4b5a6978, which this repository                       has not adopted, is not verified; adopt it with `prikk trust maintainer add`"
+                .to_string(),
+            key_id: "ed25519-0f1e2d3c4b5a6978".to_string(),
+        },
+        stikk_core::ReceivedRow {
+            message: "received history signed by ed25519-9a8b7c6d5e4f3021, which this repository                       has not adopted, is not verified; adopt it with `prikk trust maintainer add`"
+                .to_string(),
+            key_id: "ed25519-9a8b7c6d5e4f3021".to_string(),
+        },
+    ];
+    checked.publications = vec![stikk_core::PublicationRow {
+        message: "publication of heads/main is still in flight".to_string(),
+        reff: Some("heads/main".to_string()),
+    }];
+    stikk_core::VerifyView::Checked(checked)
 }
 
 fn compare() -> stikk_core::CompareView {
@@ -611,6 +638,16 @@ fn scene_verify(palette: Palette) -> Staged {
     with(palette, |app, rx| {
         app.open_verify();
         answer(app, rx, |_| ResponseKind::Verify(Ok(verify())));
+    })
+}
+
+/// **RFC 076 decision 3**: the same screen with what prikk attached to a sound verdict.
+fn scene_verify_received(palette: Palette) -> Staged {
+    with(palette, |app, rx| {
+        app.open_verify();
+        answer(app, rx, |_| {
+            ResponseKind::Verify(Ok(verify_with_received()))
+        });
     })
 }
 
@@ -1072,6 +1109,7 @@ const SCENES: &[(&str, Build)] = &[
     ("merge-plan", scene_merge_plan),
     ("bundle", scene_bundle),
     ("verify", scene_verify),
+    ("verify-received", scene_verify_received),
     ("trust", scene_trust),
     // The thirty-four `Overlay` variants.
     ("glossary", scene_glossary),
@@ -1229,9 +1267,18 @@ fn every_scene_reaches_what_it_claims() {
             Some(overlay) => scene_for_overlay(overlay),
             None => scene_for_focus(&staged.app.focus()),
         };
+        // **A screen may have more than one scene** (RFC 076 decision 3 gave Verify a second:
+        // the same screen with what prikk attached to a sound verdict). The mapping above names
+        // one scene per state, so a variant is recognized by its name: `verify-received` reaches
+        // what `verify` reaches, and must still reach exactly that.
+        let reached_name = SCENES
+            .iter()
+            .find(|(_, candidate)| std::ptr::fn_addr_eq(*candidate, reached))
+            .map(|(name, _)| *name)
+            .unwrap_or("<not a scene>");
         assert!(
-            std::ptr::fn_addr_eq(reached, *build),
-            "scene {scene} does not reach the state it claims"
+            std::ptr::fn_addr_eq(reached, *build) || scene.starts_with(&format!("{reached_name}-")),
+            "scene {scene} does not reach the state it claims: it reaches {reached_name}"
         );
     }
 }

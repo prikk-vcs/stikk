@@ -2121,6 +2121,8 @@ pub fn verify_view() -> stikk_core::VerifyView {
             count: 2,
             verified_count: 1,
         }),
+        received: Vec::new(),
+        publications: Vec::new(),
         raw: vec!["{\"verdict\":{\"ok\":false}}".to_string()],
     })
 }
@@ -2131,6 +2133,36 @@ pub fn on_verify() -> App {
     let (mut app, rx) = loaded();
     app.open_verify();
     answer(&mut app, &rx, ResponseKind::Verify(Ok(verify_view())));
+    app
+}
+
+/// **A sound verdict with what prikk attached to it** (RFC 076 decision 3): prikk 0.60 reports
+/// received history signed by a key this repository has not adopted as information beside a
+/// sound verdict, and a publication in flight the same way.
+#[must_use]
+pub fn on_verify_with_received_history() -> App {
+    let (mut app, rx) = loaded();
+    app.open_verify();
+    let stikk_core::VerifyView::Checked(mut checked) = verify_view() else {
+        panic!("the fixture is a run prikk answered");
+    };
+    checked.ok = true;
+    checked.conditions = Vec::new();
+    checked.received = vec![stikk_core::ReceivedRow {
+        message: "received history signed by ed25519-0f1e2d3c4b5a6978, which this repository has \
+                  not adopted, is not verified"
+            .to_string(),
+        key_id: "ed25519-0f1e2d3c4b5a6978".to_string(),
+    }];
+    checked.publications = vec![stikk_core::PublicationRow {
+        message: "publication of heads/main is still in flight".to_string(),
+        reff: Some("heads/main".to_string()),
+    }];
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Verify(Ok(stikk_core::VerifyView::Checked(checked))),
+    );
     app
 }
 

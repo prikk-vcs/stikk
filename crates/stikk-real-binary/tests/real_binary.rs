@@ -12974,3 +12974,136 @@ fn rfc076_every_refusal_reader_says_the_same_at_both_versions() {
     }
     assert_eq!(lines.len(), 10, "every case reached a refusal");
 }
+
+/// **RFC 076 decision 3, in the suite: received history signed by a key this repository has not
+/// adopted.**
+///
+/// Built the way a user would reach it — a **real bundle, exported from a second repository with
+/// its own maintainer key** and imported here, so the only thing wrong with this repository is
+/// that nothing it trusts has signed the history it received.
+///
+/// - **at 0.59** prikk fails the verdict (`publication-trust`), and stikk shows the failure;
+/// - **at 0.60** prikk exits 0 and attaches the history to a sound verdict, and **stikk draws
+///   it** — the claim core decides, with prikk's own sentence under it.
+///
+/// **The run that fails it at 0.60** is a reader that stops at the verdict: `attached()` is then
+/// `Nothing`, and the repository reads as sound with nothing beside it.
+#[test]
+#[ignore = "real binary"]
+fn rfc076_received_history_from_an_unadopted_key_is_said_at_0_60_and_failed_below_it() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    let backend = CliBackend::with_program(&bin.path);
+
+    // Two repositories, each with **its own maintainer key**: the sender's signature is one the
+    // receiver has never adopted.
+    let sender = Fixture::build_with_maintainer_id(&bin, "sender-maintainer");
+    let receiver = Fixture::build_with_maintainer_id(&bin, "receiver-maintainer");
+    let from = sender.repo().to_path_buf();
+    let into = receiver.repo().to_path_buf();
+
+    std::fs::write(from.join("shared.txt"), "from the sender\n")
+        .unwrap_or_else(|e| panic!("0.{}: write: {e}", bin.minor));
+    sender.set_author_env();
+    backend
+        .commit(&from, "heads/main", "the sender's own history")
+        .unwrap_or_else(|e| panic!("0.{}: commit: {e}", bin.minor));
+    sender.set_maintainer_env();
+    backend
+        .seal(&from, "heads/main")
+        .unwrap_or_else(|e| panic!("0.{}: seal: {e}", bin.minor));
+    Fixture::clear_env();
+
+    let bundle = from.join("sender.bundle");
+    prikk_ok(
+        &bin,
+        &from,
+        &[
+            "bundle",
+            "export",
+            "--ref",
+            "heads/main",
+            "--output",
+            &bundle.display().to_string(),
+        ],
+    );
+    // Imported as received history: only `remotes/` reaches it, which is the state 0.60 changed.
+    prikk_ok(
+        &bin,
+        &into,
+        &["bundle", "import", "--input", &bundle.display().to_string()],
+    );
+
+    let view = stikk_core::verify(&backend, &into)
+        .unwrap_or_else(|e| panic!("0.{}: verify: {e}", bin.minor));
+    let stikk_core::VerifyView::Checked(checked) = view else {
+        panic!("0.{}: prikk answered no verdict", bin.minor);
+    };
+
+    if bin.minor >= 60 {
+        assert!(
+            checked.ok,
+            "0.{}: prikk 0.60 does not fail a verdict over received history alone: {:?}",
+            bin.minor, checked.conditions
+        );
+        assert_eq!(
+            checked.attached(),
+            stikk_core::Attached::ReceivedHistory(checked.received.len()),
+            "0.{}: the verdict carries the received history and nothing else",
+            bin.minor
+        );
+        assert!(
+            !checked.received.is_empty(),
+            "0.{}: prikk listed the history it has not verified",
+            bin.minor
+        );
+        for row in &checked.received {
+            assert!(
+                row.message.contains("not adopted") || row.message.contains("not verified"),
+                "0.{}: prikk's own sentence: {}",
+                bin.minor,
+                row.message
+            );
+            assert!(
+                !row.key_id.is_empty(),
+                "0.{}: and the key it names",
+                bin.minor
+            );
+        }
+        println!(
+            "RFC076-VERIFY\t0.{}\tok={}\treceived={}\tfirst={}",
+            bin.minor,
+            checked.ok,
+            checked.received.len(),
+            checked.received.first().map_or("", |row| &row.message)
+        );
+    } else {
+        assert!(
+            !checked.ok,
+            "0.{}: below 0.60 prikk fails this verdict",
+            bin.minor
+        );
+        let failed: Vec<&str> = checked
+            .conditions
+            .iter()
+            .map(|condition| condition.id.as_str())
+            .collect();
+        assert!(
+            failed.iter().any(|id| id.contains("publication-trust")),
+            "0.{}: the failure prikk reports for it: {failed:?}",
+            bin.minor
+        );
+        assert!(
+            checked.received.is_empty() && checked.publications.is_empty(),
+            "0.{}: and nothing is attached to a failed verdict below 0.60",
+            bin.minor
+        );
+        println!(
+            "RFC076-VERIFY\t0.{}\tok={}\tconditions={failed:?}",
+            bin.minor, checked.ok
+        );
+    }
+}

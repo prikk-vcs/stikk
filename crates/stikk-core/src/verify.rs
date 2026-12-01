@@ -85,8 +85,33 @@ pub struct Checked {
     pub stages: Vec<StageRow>,
     /// prikk's session coverage, when it reported any.
     pub sessions: Option<ActiveSessions>,
+    /// **Received history signed by keys this repository has not adopted** (prikk ≥ 0.60), in
+    /// prikk's order. Information attached to a verdict, never a failure — and empty below 0.60,
+    /// where prikk failed the verdict instead.
+    pub received: Vec<ReceivedRow>,
+    /// **A ref publication prikk did not fail the verdict over** (prikk ≥ 0.60): in flight, not
+    /// broken. A blocking one is already a failed condition and is not repeated here.
+    pub publications: Vec<PublicationRow>,
     /// prikk's own JSON, as bounded rows for `v`.
     pub raw: Vec<String>,
+}
+
+/// One object of received history whose signing key this repository has not adopted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReceivedRow {
+    /// **prikk's own sentence**, drawn verbatim under the prose rule.
+    pub message: String,
+    /// The key that signed it, for a reader who wants to name it.
+    pub key_id: String,
+}
+
+/// One ref publication prikk reported without failing the verdict over it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublicationRow {
+    /// **prikk's own sentence**, drawn verbatim.
+    pub message: String,
+    /// The ref it is about, where prikk named one.
+    pub reff: Option<String>,
 }
 
 impl Checked {
@@ -115,6 +140,22 @@ impl Checked {
         }
     }
 
+    /// **What prikk attached to this verdict** (RFC 076 decision 3) — the claim, for a front end
+    /// to word.
+    ///
+    /// **Not conditional on the verdict being sound.** A failed verdict can carry received
+    /// history too, and hiding it under a failure would be the same defect in the other
+    /// direction.
+    #[must_use]
+    pub fn attached(&self) -> Attached {
+        match (self.received.len(), self.publications.len()) {
+            (0, 0) => Attached::Nothing,
+            (received, 0) => Attached::ReceivedHistory(received),
+            (0, publications) => Attached::Publications(publications),
+            (received, publications) => Attached::Both(received, publications),
+        }
+    }
+
     /// prikk's session coverage as a sentence, or `None` where prikk reported none.
     ///
     /// **Not reported is silence, never `0 of 0`** (`C-T2c'`).
@@ -127,6 +168,32 @@ impl Checked {
             )
         })
     }
+}
+
+/// **What prikk attached to this verdict** (RFC 076 decision 3).
+///
+/// prikk 0.60 stopped failing a verdict over received history signed by a key this repository has
+/// not adopted: it exits 0 and lists that history instead. A screen that showed only the verdict
+/// and the failed conditions would then say *"prikk reports this repository sound"* and *"prikk
+/// reported no failed condition."* over history **nothing has verified** — both true, and
+/// together misleading. **stikk says what prikk says.**
+///
+/// The same holds for a ref publication still in flight, which prikk reports without failing the
+/// verdict over it.
+///
+/// **Which of the four it is, is decided here**; each front end only words it, and matches every
+/// variant with no `_` arm. A count heads the rows, and each row's own sentence is prikk's,
+/// verbatim.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Attached {
+    /// prikk attached nothing: the verdict stands on its own.
+    Nothing,
+    /// **Received history that nothing has verified**, this many objects.
+    ReceivedHistory(usize),
+    /// **A publication in flight**, this many — not broken, not finished.
+    Publications(usize),
+    /// Both, with their own counts: received history first, publications second.
+    Both(usize, usize),
 }
 
 /// **What the condition list says** (Handoff C §3, B1).
@@ -254,6 +321,25 @@ pub fn checked(report: Verification) -> Checked {
             .collect(),
         stages: report.stages.iter().map(stage_row).collect(),
         sessions: report.active_sessions,
+        received: report
+            .received_unadopted
+            .iter()
+            .map(|item| ReceivedRow {
+                message: item.message.clone(),
+                key_id: item.key_id.clone(),
+            })
+            .collect(),
+        // **Only the ones prikk did not fail the verdict over.** A blocking item is already a
+        // failed condition, and listing it twice would read as two findings.
+        publications: report
+            .ref_publication_issues
+            .iter()
+            .filter(|item| !item.blocking)
+            .map(|item| PublicationRow {
+                message: item.message.clone(),
+                reff: item.ref_name.clone(),
+            })
+            .collect(),
         // The same bound and the same helper as Patch detail's and Compare's raw views: a toggle
         // must not be the way around a bound that exists to keep a large report off the screen.
         raw: bounded_rows(&report.raw),

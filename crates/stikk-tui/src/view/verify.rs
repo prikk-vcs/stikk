@@ -134,6 +134,49 @@ fn verify_lines<'a>(
             Style::default().fg(palette.dim),
         );
     }
+    // **And what prikk attached to the verdict** (RFC 076 decision 3). prikk 0.60 stopped failing
+    // a verdict over received history signed by a key this repository has not adopted: it says so
+    // beside a sound verdict instead. A screen that showed only the verdict and the conditions
+    // would say *sound* and *no failed condition* over history nothing has verified. The claim is
+    // core's; each sentence under it is prikk's own, verbatim. No `_` arm.
+    let attached = checked.attached();
+    let heading = match attached {
+        stikk_core::Attached::Nothing => None,
+        stikk_core::Attached::ReceivedHistory(count) => Some(format!(
+            "{count} object(s) of received history signed by keys this repository has not adopted \
+             — not verified"
+        )),
+        stikk_core::Attached::Publications(count) => {
+            Some(format!("{count} ref publication(s) still in flight"))
+        }
+        stikk_core::Attached::Both(received, publications) => Some(format!(
+            "{received} object(s) of received history signed by keys this repository has not \
+             adopted — not verified, and {publications} ref publication(s) still in flight"
+        )),
+    };
+    if let Some(heading) = heading {
+        lines.push(Line::from(""));
+        say(&mut lines, &heading, TOP, Style::default().fg(palette.warn));
+        for row in &checked.received {
+            let text = compose(&[stikk_core::Piece::said(&row.message)]);
+            for line in crate::view::wrap_hanging(&text, width, &format!("{ROW}· "), DETAIL) {
+                lines.push(Line::from(Span::styled(
+                    line,
+                    Style::default().fg(palette.fg),
+                )));
+            }
+        }
+        for row in &checked.publications {
+            let text = compose(&[stikk_core::Piece::said(&row.message)]);
+            for line in crate::view::wrap_hanging(&text, width, &format!("{ROW}· "), DETAIL) {
+                lines.push(Line::from(Span::styled(
+                    line,
+                    Style::default().fg(palette.fg),
+                )));
+            }
+        }
+    }
+
     if !checked.conditions.is_empty() {
         lines.push(Line::from(""));
         for condition in &checked.conditions {

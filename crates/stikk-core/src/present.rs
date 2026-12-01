@@ -370,19 +370,13 @@ pub fn present(error: &StikkError, op: OperationContext, prikk_minor: Option<u32
             {
                 return Presentation::RefusalOverlay(RefusalCard {
                     verbatim: detail.clone(),
-                    // Says what actually has to happen (adopt the key outside stikk) and admits what
-                    // stikk cannot do (verify adoption afterwards, on any supported prikk) — so a user
-                    // who adopts the key and comes back to an unchanged `Unknown` badge does not think
-                    // stikk is broken. The full explanation also lives in `TRUST_REFUSAL_CODE`'s
-                    // glossary entry (FR-111), linked below.
-                    gloss: Some(
-                        "The MAINTAINER key named above must be adopted in this repository's trust \
-                         policy — object trust, not ref authority — which is done outside stikk \
-                         (`prikk trust maintainer add`). stikk cannot verify adoption afterwards on \
-                         any supported prikk: the badge may still read \"adoption unknown\" once the \
-                         key genuinely is trusted."
-                            .to_string(),
-                    ),
+                    // Admits what stikk cannot do (verify adoption afterwards, on any supported
+                    // prikk) — so a user who adopts the key and comes back to an unchanged
+                    // `Unknown` badge does not think stikk is broken — and, **below prikk 0.45
+                    // only**, says what has to happen, because there prikk's own sentence does
+                    // not. The full explanation also lives in `TRUST_REFUSAL_CODE`'s glossary
+                    // entry (FR-111), linked below.
+                    gloss: Some(trust_gloss(prikk_minor)),
                     // No Trust & Keys view exists to jump to yet (`Target::TrustKeys`'s own doc: the
                     // renderer lands with trust) — a re-check is the one honest, non-mutating action
                     // available today, the same posture the full-queue refusal held before RFC 016
@@ -528,6 +522,45 @@ fn incomplete_publication_gloss(prikk_minor: Option<u32>) -> Option<&'static str
         // repetition; dropping it on an unknown version would instead leave a 0.58 reader with the
         // sentence that names no command at all, which is the worse of the two.
         _ => Some(INCOMPLETE_PUBLICATION_GLOSS),
+    }
+}
+
+/// **The gloss on prikk's trust refusal, banded where prikk's own sentence changed** (RFC 076
+/// decision 6, amended at Handoff A's review; RFC 074 decision 3's rule).
+///
+/// The rule is that stikk does not repeat a step prikk's own sentence names. prikk's
+/// *"not trusted by policy"* refusal has named the command **since 0.45** — measured from its
+/// source at eight tags (`trust-sentences.txt`), and not at 0.60, which is where this handoff
+/// first looked:
+///
+/// ```text
+/// 0.28, 0.33  maintainer signer key id <id> is not trusted by policy
+/// 0.45 … 0.59 …; run `prikk trust maintainer add` for it, or export a key id this repository already trusts
+/// 0.60        … already trusts (adopted here: <ids>)
+/// ```
+///
+/// So **the half that names the command is shown below 0.45 and nowhere above it**, and **the
+/// half only stikk can say is shown at every version**: prikk cannot tell a reader that stikk is
+/// unable to verify adoption afterwards, and a reader who adopts the key and comes back to an
+/// unchanged `Unknown` badge needs to be told it is not a failure.
+///
+/// **An unknown version keeps both halves**, for `incomplete_publication_gloss`'s reason: the
+/// cost of repeating prikk at 0.45 and above is a duplicated sentence, and the cost of dropping
+/// it below 0.45 is a reader with no step at all.
+fn trust_gloss(prikk_minor: Option<u32>) -> String {
+    /// The first prikk whose *"not trusted by policy"* refusal names the command that resolves
+    /// the state (prikk 0.45.0's `prikk-store/src/trust.rs`).
+    const NAMES_THE_STEP_FROM: u32 = 45;
+
+    let mine = "stikk cannot verify adoption afterwards on any supported prikk: the badge may \
+                still read \"adoption unknown\" once the key genuinely is trusted.";
+    match prikk_minor {
+        Some(minor) if minor >= NAMES_THE_STEP_FROM => mine.to_string(),
+        _ => format!(
+            "The MAINTAINER key named above must be adopted in this repository's trust policy — \
+             object trust, not ref authority — which is done outside stikk (`prikk trust \
+             maintainer add`). {mine}"
+        ),
     }
 }
 

@@ -1026,72 +1026,91 @@ fn an_operations_word_is_three_claims() {
     assert_eq!(OperationWord::of(Some(false)), OperationWord::Failed);
 }
 
-/// **RFC 076 decision 6: neither gloss defers at 0.60, and here is what each prikk says.**
+/// **RFC 076 decision 6, as amended at Handoff A's review: the trust gloss defers from 0.45.**
 ///
-/// RFC 074 decision 3's rule is that a gloss which repeats prikk's own next step is removed from
-/// the version where prikk started saying it. §6 asked whether either of 0.60's two changed
-/// sentences crosses that line.
+/// RFC 074 decision 3's rule is that stikk does not repeat a step prikk's own sentence names —
+/// **at the band where prikk's sentence changed**, which for this refusal is 0.45 and not 0.60.
+/// Measured from prikk's source at eight tags (`trust-sentences.txt`):
 ///
-/// - **The *"not trusted by policy"* refusal.** What 0.60 added is `(adopted here: <ids>)` — the
-///   ids this repository has adopted, not a step. The gloss stays.
-/// - **The author-only signing refusal.** 0.60 ends it with the first step
-///   (`prikk key generate --role maintainer --out <path>`, the trust line, then
-///   `PRIKK_MAINTAINER_SEED_FILE`) — and **stikk adds no sentence there at all**: it shows
-///   prikk's own detail and offers its own Trust & Keys view. There is nothing to defer.
+/// ```text
+/// 0.28, 0.33  maintainer signer key id <id> is not trusted by policy
+/// 0.45 … 0.60 …; run `prikk trust maintainer add` for it, or export a key id this repository already trusts
+/// ```
 ///
-/// **And one thing worth the architect's eye, measured from prikk's source at eight tags**
-/// (`trust-sentences.txt`): prikk has named `prikk trust maintainer add` in that refusal **since
-/// 0.45** — 0.28 and 0.33 named no command — so the first half of stikk's gloss has repeated
-/// prikk's own step for fifteen releases. Changing that is a change below 0.60, which this RFC
-/// says it does not make, so it is reported rather than done. This test pins today's behaviour
-/// meanwhile.
+/// **The half only stikk can say stays at every version**: prikk cannot tell a reader that stikk
+/// is unable to verify adoption afterwards.
+///
+/// **The run that fails it** is the pinned test this replaces,
+/// `the_trust_gloss_is_the_same_at_every_version_stikk_supports`, which asserted that the gloss
+/// did not vary by version at all.
 #[test]
-fn the_trust_gloss_is_the_same_at_every_version_stikk_supports() {
-    let detail = "maintainer signer key id maintainer-1 is not trusted by policy; run `prikk \
-                  trust maintainer add` for it, or export a key id this repository already \
-                  trusts (adopted here: maintainer-2)";
-    let error = stikk_model::StikkError::NotReady {
-        detail: detail.to_string(),
+fn the_trust_gloss_stops_repeating_prikks_step_from_0_45() {
+    let said_at = |minor: u32, detail: &str| -> String {
+        let error = stikk_model::StikkError::NotReady {
+            detail: detail.to_string(),
+        };
+        let Presentation::RefusalOverlay(card) =
+            present(&error, OperationContext::Verify, Some(minor))
+        else {
+            panic!("0.{minor}: the trust refusal is shown as a refusal card");
+        };
+        assert_eq!(
+            card.verbatim, detail,
+            "0.{minor}: prikk's sentence, verbatim"
+        );
+        card.gloss
+            .unwrap_or_else(|| panic!("0.{minor}: stikk says its own half"))
     };
-    let Presentation::RefusalOverlay(card) = present(&error, OperationContext::Verify, Some(60))
-    else {
-        panic!("the trust refusal is shown as a refusal card");
-    };
-    assert_eq!(card.verbatim, detail, "prikk's sentence, verbatim");
-    let gloss = card.gloss.expect("stikk's gloss is still there at 0.60");
+
+    // prikk's own sentence at each band, as its source prints it.
+    let before_the_band = "maintainer signer key id maintainer-1 is not trusted by policy";
+    let names_the_step = "maintainer signer key id maintainer-1 is not trusted by policy; run \
+                          `prikk trust maintainer add` for it, or export a key id this repository \
+                          already trusts";
+    let with_the_ids = "maintainer signer key id maintainer-1 is not trusted by policy; run \
+                        `prikk trust maintainer add` for it, or export a key id this repository \
+                        already trusts (adopted here: maintainer-2)";
+
+    // **0.44: prikk names no command, so stikk says what has to happen.**
+    let at_44 = said_at(44, before_the_band);
     assert!(
-        gloss.contains("cannot verify adoption afterwards"),
-        "the half only stikk can say: {gloss}"
-    );
-    assert!(
-        gloss.contains("prikk trust maintainer add"),
-        "and the half prikk has said since 0.45, which is the reported question: {gloss}"
+        at_44.contains("prikk trust maintainer add"),
+        "0.44: prikk's sentence names no command, so stikk's gloss does: {at_44}"
     );
 
-    // The same at 0.59, with 0.59's own sentence: nothing about this varies by version today.
-    let older = "maintainer signer key id maintainer-1 is not trusted by policy; run `prikk \
-                 trust maintainer add` for it, or export a key id this repository already trusts";
+    // **0.45 and 0.60: prikk names it, so stikk does not.**
+    for (minor, detail) in [(45, names_the_step), (60, with_the_ids)] {
+        let said = said_at(minor, detail);
+        assert!(
+            !said.contains("prikk trust maintainer add"),
+            "0.{minor}: prikk's own sentence names the command; stikk must not repeat it: {said}"
+        );
+    }
+
+    // **And the half only stikk can say is there at all three.**
+    for (minor, detail) in [
+        (44, before_the_band),
+        (45, names_the_step),
+        (60, with_the_ids),
+    ] {
+        let said = said_at(minor, detail);
+        assert!(
+            said.contains("cannot verify adoption afterwards"),
+            "0.{minor}: the half prikk cannot say: {said}"
+        );
+    }
+
+    // An unknown version keeps both halves, for `incomplete_publication_gloss`'s reason.
     let error = stikk_model::StikkError::NotReady {
-        detail: older.to_string(),
+        detail: names_the_step.to_string(),
     };
-    let Presentation::RefusalOverlay(card_59) = present(&error, OperationContext::Verify, Some(59))
+    let Presentation::RefusalOverlay(unknown) = present(&error, OperationContext::Verify, None)
     else {
-        panic!("the same shape at 0.59");
+        panic!("the same shape when the version is unknown");
     };
-    assert_eq!(
-        card_59.gloss,
-        {
-            let Presentation::RefusalOverlay(same) = present(
-                &stikk_model::StikkError::NotReady {
-                    detail: detail.to_string(),
-                },
-                OperationContext::Verify,
-                Some(60),
-            ) else {
-                unreachable!()
-            };
-            same.gloss
-        },
-        "the gloss does not vary by version"
+    let said = unknown.gloss.expect("a gloss when the version is unknown");
+    assert!(
+        said.contains("prikk trust maintainer add") && said.contains("cannot verify adoption"),
+        "an unknown version keeps both halves: {said}"
     );
 }

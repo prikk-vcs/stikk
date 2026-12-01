@@ -75,6 +75,11 @@ verified — reaches the reader as prikk's own words.
 
 ### Breaking
 
+- **`stikk_tui::overlay::render` takes the palette's rows**, before the palette's colours: the
+  program decides what the command palette lists (`stikk_app::App::palette_matching`), and the
+  terminal's renderer draws that list instead of computing the same one beside it. A caller that
+  renders an overlay itself passes `&app.palette_matching(filter)`, or an empty slice for an
+  overlay that is not the palette.
 - **`stikk_prikk::MergePlan::Read` has three new fields** (`status`, `action`, `action_message`),
   and **`stikk_prikk::BundleVerify::Verified` is a struct variant** (`printed`, `note`) where it
   was a tuple. A `match` that names either exhaustively will not compile.

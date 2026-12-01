@@ -1,7 +1,9 @@
 # RFC 076 — The prikk 0.60.0 re-baseline
 
-**Status.** **Proposed 2026-12-01** by the architect, as 0.23.0's second conditional increment, beside RFC 074. **The
-cut doesn't wait for it.** **One open question for the owner (Q1).**
+**Status.** **Accepted by the project owner 2026-12-01** (*"Accepted."*), with **Q1 answered: yes**, decisions 4 and 5
+belong in 0.23.0. [Handoff A](../handoffs/076-prikk-0-60-rebaseline/a-the-0-60-rebaseline-handoff-v1.md).
+**Proposed 2026-12-01** by the architect, as 0.23.0's second conditional increment, beside RFC 074. **The cut doesn't
+wait for it.**
 **Measured** on `main` at `85f587d`, against prikk's 0.60.0 CHANGELOG (`git show 0.60.0:CHANGELOG.md` in
 `.git-exclude/projects/prikk`), prikk's letters 037 and 038, and stikk's readers in `stikk-prikk`. The published
 binary is installed on the owner's machine (`prikk 0.60.0`).
@@ -134,7 +136,9 @@ Where the two disagree, it's a finding, fixed in this RFC.
 prikk's refusal verbatim** (decision 2's path), and the two key-id conflict ids it reads keep their spelling. The 0.61
 re-baseline measures them.
 
-## Open question
+## Open question (answered)
+
+**Answered by the owner 2026-12-01: yes.**
 
 **Q1 — Do decisions 4 and 5 (the two JSON forms) belong in 0.23.0?**
 - **Yes (recommended):**
@@ -166,4 +170,4 @@ re-baseline measures them.
 **For 0.23.0:**
 - the validated ceiling is 0.60;
 - Verify shows the received history prikk hasn't verified, in prikk's words;
-- Merge plan shows prikk's next step, and Bundle prikk's note (if Q1 is yes).
+- Merge plan shows prikk's next step, and Bundle prikk's note.

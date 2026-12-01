@@ -4,6 +4,9 @@
 belong in 0.23.0. [Handoff A](../handoffs/076-prikk-0-60-rebaseline/a-the-0-60-rebaseline-handoff-v1.md).
 **Proposed 2026-12-01** by the architect, as 0.23.0's second conditional increment, beside RFC 074. **The cut doesn't
 wait for it.**
+**Amended 2026-12-02** by the architect, from Handoff A's measurement: **a gloss defers from the band where prikk's
+sentence began naming the step,** not from 0.60. For *"not trusted by policy"* that's 0.45. The gloss's second half,
+which only stikk can say, stays at every version.
 **Measured** on `main` at `85f587d`, against prikk's 0.60.0 CHANGELOG (`git show 0.60.0:CHANGELOG.md` in
 `.git-exclude/projects/prikk`), prikk's letters 037 and 038, and stikk's readers in `stikk-prikk`. The published
 binary is installed on the owner's machine (`prikk 0.60.0`).

@@ -15,6 +15,9 @@ Handoff C approved 2026-11-30; [Handoff D](../handoffs/070-stikk-gui-the-crate-a
 **Amended 2026-12-01**, under the same clause, from Handoff D's question: the palette can't reach the desktop's own
 entries without the program, so **`stikk-app`'s palette lists, filters and returns a front end's own entries,**
 given once, and empty for the terminal. It returns only an id from that list, and does nothing else with them.
+**Handoff D approved 2026-12-01: the four handoffs are complete for 0.23.0.** Carried to the writing cards' handoff: the
+end sensor's one-pixel tolerance (`anticipate(1.0)`) gets a boundary test once a confirmation is drawn: an end 1 px
+out is read, and one 2 px out isn't.
 
 **Proposed 2026-11-28** by the architect, as 0.23.0's increment 2 (`.git-exclude/release/0-23-0-scope.md`,
 revision 2, authorized by the project owner 2026-11-25). **No open question.**

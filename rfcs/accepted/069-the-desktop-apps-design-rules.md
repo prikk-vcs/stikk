@@ -10,6 +10,8 @@ thumb** among the marks held to 3 : 1. It already fell under *"every mark"*. Sno
 **Amended 2026-11-29** by the architect, from RFC 070 Handoff B's measurements:
 - **rule 2:** macOS names `System Font`, measured on GitHub's runner, and still unverified on a Mac;
 - **rule 6:** a held key repeats only an intent that moves.
+**Amended 2026-12-01** by the architect, from RFC 070 Handoff D: **rule 6:** a card chosen from has its list as its
+entry, and `↓` walks a list from the first press.
 **Proposed 2026-11-27** by the architect, as 0.23.0's increment 1 (`.git-exclude/release/0-23-0-scope.md`, revision 2,
 authorized by the project owner 2026-11-25).
 **Measured** on `main` at `7c77193`, against Snora 0.65.0 and iced 0.14.0 as RFC 065 measured them.
@@ -235,6 +237,10 @@ Snora style. The views live in `stikk-gui` and import from it. They never import
 - **A held key repeats only an intent that moves** (RFC 070 Handoff B: 35 repeats of one `Enter` walked the app four
   screens deep). Holding `↓` keeps reading. Holding `Enter`, `Esc` or `Ctrl +` acts once per press. The rule is about
   what the key does, not which key it is.
+- **A card chosen from has its list as its entry,** at its cursor; the palette's is its field. **Never its way out,** or
+  `Enter` never reaches the list (RFC 070 Handoffs A and D). A card that is read has its way out as its entry.
+- **`↓` walks a list from the first press,** and scrolls a text first (RFC 060 decision 3). A list is a card with a
+  cursor, and the program names every card as one or the other.
 - **A card's entry is never a control that starts a change.** On a result, it's the way out. On a confirmation, it's
   "Back", and the confirming control is reached deliberately.
 - **Tests:**

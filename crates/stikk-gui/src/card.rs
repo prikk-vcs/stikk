@@ -58,6 +58,13 @@ pub fn view<'a>(
     // view. `on_hide` is as important as `on_show` — a card scrolled back up is not read.
     let end = iced::widget::sensor(design::meta(tokens, " "))
         .key(surface)
+        // **Within a pixel of the viewport is in view** (review C6). A card that is as tall as
+        // its own text ends *exactly* at the edge of what the reader sees, and a corner on the
+        // boundary is one rounding away from being outside it: the card was then never read, and
+        // a short confirmation could never be confirmed. Measured by
+        // `a_card_drawn_to_its_end_is_read_once_the_window_has_answered` the moment a card
+        // stopped filling the window.
+        .anticipate(1.0)
         .on_show(move |_| Message::EndVisible(surface, true))
         .on_hide(Message::EndVisible(surface, false));
     let scrolling = shell::scrollable(
@@ -65,6 +72,9 @@ pub fn view<'a>(
         CARD_SCROLL,
         stikk,
         tokens,
+        // **A card is as tall as what is in it** (review C6): the ref picker with one row in it
+        // ran the window's full height, so its way out sat some 560 px below its only row.
+        iced::Length::Shrink,
         Some(move |viewport| Message::Scrolled(surface, viewport)),
     );
     // **A card only says `↓ scrolls` where `↓` scrolls** (review C2). On a card that is a list
@@ -72,6 +82,23 @@ pub fn view<'a>(
     // stikk that is not true — and the capture of the palette at 150 % showed it being made.
     // The terminal says nothing of the kind on those six cards either: its list panel carries
     // its own `lines X–Y of Z`.
+    // **Up to the room left when the two rows under it have theirs** (review C6).
+    //
+    // **The room is the window's, less what is around the card**: the dialog slot pads the card
+    // by `spacing.lg` on each side (Snora's `design::render`), and `card_chrome` is the two rows
+    // under the list. A shrinking height clamped to that makes a short card short and leaves a
+    // long one ending at the window — and **`responsive` cannot be used for it**, because a
+    // widget that measures its room fills it, which is the whole-window card C1 was about.
+    //
+    // Before the window has answered for its own size there is no number to subtract from, and
+    // the card takes the shape it had: as tall as its text, which the first draw corrects.
+    let room = stikk
+        .viewport()
+        .laid_out
+        .map_or(f32::INFINITY, |size| size.height - 2.0 * tokens.spacing.lg);
+    let scrolling = iced::widget::container(scrolling)
+        .height(Length::Shrink)
+        .max_height((room - design::card_chrome(tokens, entry_of(overlay).is_some())).max(0.0));
     let hint = if overlay.is_a_list() || stikk.app().at_end() {
         Say::CardWayOut
     } else {
@@ -114,6 +141,12 @@ pub fn view<'a>(
     // can never be wider than the window it is in.
     design::start(inside)
         .id(CARD_FRAME)
+        // **And as tall as what is in it** (review C6). Saying so is not a no-op: `container`
+        // takes its height from its content's *fluid* size hint
+        // (`iced_widget-0.14.2/src/container.rs:97`), and `Length::Shrink.fluid()` is `Fill` — so
+        // a card whose content shrinks was still given the window's whole height, and the ref
+        // picker's one row sat some 560 px above its own way out.
+        .height(Length::Shrink)
         .width(Length::Fixed(design::card_width()))
         .padding(tokens.spacing.md)
         .into()

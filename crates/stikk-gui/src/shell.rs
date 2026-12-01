@@ -152,15 +152,17 @@ pub fn scrollable<'a>(
     id: &'static str,
     stikk: &Stikk,
     tokens: &Tokens,
+    // **How tall it is.** A screen's body fills what it is given; **a card's scrolling area takes
+    // the height of what is in it**, up to the room there is (review C6), so a card with one row
+    // is one row tall and only a long card reaches the window's edge.
+    height: Length,
     // **`None` for a card that reports no reading at all** (review C2): a list is walked, not
     // read, and the terminal has never measured one either.
     on_scroll: Option<impl Fn(iced::widget::scrollable::Viewport) -> Message + 'a>,
 ) -> iced::widget::Scrollable<'a, Message> {
     let overrides = stikk.overrides();
     let styling = tokens.clone();
-    let scrollable = iced::widget::scrollable(content)
-        .id(id)
-        .height(Length::Fill);
+    let scrollable = iced::widget::scrollable(content).id(id).height(height);
     let scrollable = match on_scroll {
         Some(on_scroll) => scrollable.on_scroll(on_scroll),
         None => scrollable,

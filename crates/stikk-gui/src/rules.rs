@@ -4041,6 +4041,111 @@ fn a_text_the_card_covers_is_not_under_its_bar() {
 /// The room a card wants either side of itself before a scrim can be seen there.
 const CARD_MARGIN: f32 = 8.0;
 
+/// **C6, H: a short card is short** — the ref picker, with one row in it, is nowhere near the
+/// window's height, and the scrim shows above and below it.
+///
+/// **The run that fails it:** review v2's shape, where the card's scrolling area filled whatever
+/// height it was given, so a card with a single row ran the window's full height and its way out
+/// sat some 560 px below its only row (read off `c1-ref-picker.png`).
+///
+/// **And a long card still stops at the window**, which is the other half of the same change: a
+/// shrinking height is clamped to the room the layout has.
+#[test]
+fn a_card_is_as_tall_as_what_is_in_it() {
+    let settings = harness::drawing(Preset::DarkAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let short = Screen::opened_knowing(
+        harness::on_ref_picker(),
+        &settings,
+        size,
+        iced::theme::Mode::Dark,
+    );
+    let frame = short.survey().card_frame.expect("the ref picker is a card");
+    assert!(
+        frame.height < size.height / 2.0,
+        "one row and a way out is not half a window: the frame is {} of {}; scrollables {:?}; texts {:?}",
+        frame.height,
+        size.height,
+        short
+            .survey()
+            .scrolling()
+            .iter()
+            .map(|s| s.bounds)
+            .collect::<Vec<_>>(),
+        short
+            .survey()
+            .texts
+            .iter()
+            .filter(|t| !t.content.trim().is_empty())
+            .map(|t| (t.content.clone(), t.bounds.y, t.bounds.height))
+            .collect::<Vec<_>>()
+    );
+
+    // The picture says the same thing where a reader would see it: the scrim above and below.
+    let picture = harness::picture(
+        harness::on_ref_picker,
+        &settings,
+        size,
+        iced::theme::Mode::Dark,
+        None,
+    );
+    let middle = (size.width / 2.0) as u32;
+    let centre = picture
+        .at(middle, (size.height / 2.0) as u32)
+        .expect("a pixel at the window's centre");
+    for edge in [2_u32, (size.height as u32).saturating_sub(3)] {
+        let beside = picture
+            .at(middle, edge)
+            .expect("a pixel at the window's edge");
+        assert_ne!(
+            beside, centre,
+            "the pixel at y = {edge} is the card's own, so a one-row card reaches the window's \
+             edge and the scrim is nowhere above or below it"
+        );
+    }
+
+    // And the long card still ends inside the window.
+    let long = Screen::opened_knowing(
+        harness::on_history(),
+        &settings,
+        size,
+        iced::theme::Mode::Dark,
+    );
+    let mut long = long;
+    long.press(stikk_core::Key::Help);
+    let help = long.survey().card_frame.expect("help is a card");
+    assert!(
+        help.height <= size.height,
+        "a card longer than the window stops at the window: {} of {}",
+        help.height,
+        size.height
+    );
+    assert!(
+        help.height > frame.height,
+        "and it is taller than the one-row card: {} against {}",
+        help.height,
+        frame.height
+    );
+    // **And it fills the room it has, to the pixel**: the window less the dialog's own padding.
+    // Reserving too much would leave a gap under a long card; too little, and the rows under its
+    // list are squeezed — `the_tree_rules_over_one_survey_of_each_cell` measured *"Close was laid
+    // out 10 high"* when `card_chrome` forgot the frame's own padding.
+    let room = size.height
+        - 2.0
+            * stikk_gui_design::tokens(Preset::DarkAaa, settings.overrides)
+                .spacing
+                .lg;
+    assert!(
+        (help.height - room).abs() < 1.0,
+        "a card longer than the window is exactly the room there is: {} against {room}",
+        help.height
+    );
+    println!(
+        "C6: the ref picker's card is {:.0} px tall and help's is {:.0}, in a window of {:.0}",
+        frame.height, help.height, size.height
+    );
+}
+
 /// **C1, H: a card is a card — narrower than the window, with the scrim on both sides.**
 ///
 /// Rule 10's card-and-scrim says *you are still on the screen beneath, and this is on top of it*.
@@ -4530,4 +4635,72 @@ fn only_a_card_that_scrolls_says_that_it_scrolls() {
         );
     }
     println!("C2: no list claims to scroll");
+}
+
+/// **C5, H: a card with no cursor is a text, and `↓` reads it.**
+///
+/// *Loading* and the background operations are lists to look at and have no cursor to walk, so
+/// `↓` has a text's work to do on them: it scrolls, and the card is read when its end has been in
+/// view (RFC 060 decision 3, rule 8).
+///
+/// **The run that fails it is review v2's own classification**, which named those two lists: `↓`
+/// then did nothing at all on them, and a keyboard reader had no way left to read a long
+/// operations card — the wheel is not their tool. Measured, with those two named lists again:
+/// *"`↓` on a card with no cursor asks the front end to scroll it, and answered None"*.
+#[test]
+fn a_card_with_no_cursor_is_read_by_the_down_key() {
+    let settings = harness::drawing(Preset::DarkAaa);
+    let size = harness::logical(harness::WINDOW, 1.5);
+    let mut screen = Screen::opened_knowing(
+        harness::on_many_operations(),
+        &settings,
+        size,
+        iced::theme::Mode::Dark,
+    );
+    let surface = screen
+        .stikk()
+        .app()
+        .top_card()
+        .map(|(_, surface)| surface)
+        .expect("the operations card is open");
+    assert!(
+        !screen.stikk().app().at_end(),
+        "two dozen operations do not fit the card: {}",
+        screen.stikk().state_line()
+    );
+
+    // **`↓` asks for a scroll**, which is what a text's `↓` does, and the card is not read yet.
+    assert!(
+        !screen.stikk().app().seen_whole_card(),
+        "nothing has shown the card's end"
+    );
+    let effect = screen.stikk_mut().app_mut_for_test().nav_down();
+    assert!(
+        matches!(
+            effect,
+            stikk_app::Effect::Scroll {
+                direction: stikk_app::Direction::Down,
+                ..
+            }
+        ),
+        "`↓` on a card with no cursor asks the front end to scroll it, and answered {effect:?}"
+    );
+    assert!(
+        !screen.stikk().app().seen_whole_card(),
+        "and it is not read until a drawing shows its end: {}",
+        screen.stikk().state_line()
+    );
+
+    // And when one does, it is.
+    screen.stikk_mut().offer_reading(stikk_app::Reading {
+        surface,
+        more_above: true,
+        at_end: true,
+    });
+    assert!(
+        screen.stikk().app().seen_whole_card(),
+        "the end was in view: {}",
+        screen.stikk().state_line()
+    );
+    println!("C5: the operations card is a text — `↓` reads it, and its end is what reads it");
 }

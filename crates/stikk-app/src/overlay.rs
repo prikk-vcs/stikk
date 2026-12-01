@@ -465,31 +465,73 @@ impl RefWriteKind {
 
 impl Overlay {
     /// **Whether this card is a list to walk, rather than a text to read** (RFC 070 Handoff D's
-    /// review, C2).
+    /// review, C2 and C5).
     ///
     /// The difference decides how `↓` behaves. A card that is a *text* is read to its end before
     /// its selection moves (RFC 060 decision 3): that is what keeps a reader from agreeing to
     /// something they have not read, and it is why a refusal — a text with next steps under it —
-    /// is **not** a list. A card that *is* a list has nothing to read before choosing: walking
-    /// the rows is the reading, and the front end keeps the row the cursor is on in view.
+    /// is **not** a list. A card that *is* a list has a cursor and nothing to read before
+    /// choosing: walking the rows is the reading, and the front end keeps the row the cursor is
+    /// on in view.
     ///
-    /// **This was the terminal's decision, made six times in the shape of a function signature**
-    /// — `render_palette` and its five neighbours take no `Scroll`, so the terminal measures
-    /// nothing for them and the program keeps its defaults. The window measured every card alike
-    /// and so behaved differently on the same card: `↓` scrolled the palette instead of walking
-    /// it, and once the window also moved the card to follow its cursor, the two rules fought and
-    /// the cursor advanced once per full re-scroll (measured in `r9`). One decision, one place.
+    /// **A list is a card with a cursor to walk.** *Loading* and the background operations have
+    /// no cursor, so there is nothing to walk and `↓` has a text's work to do there: it scrolls.
+    /// Naming them lists cost a keyboard reader the only way they had to read a long operations
+    /// card, which is review v2's own regression (C5).
+    ///
+    /// **Every variant is named once**, and nothing is matched by a pattern that could swallow a
+    /// card added later: what `↓` does on a new card is a decision its author must make here.
+    ///
+    /// **This was the terminal's decision, made in the shape of a function signature** —
+    /// `render_palette` and its neighbours take no `Scroll`, so the terminal measures nothing for
+    /// them and the program keeps its defaults. The window measured every card alike and so
+    /// behaved differently on the same card: `↓` scrolled the palette instead of walking it, and
+    /// once the window also moved the card to follow its cursor, the two rules fought and the
+    /// cursor advanced once per full re-scroll (measured in `r9`). One decision, one place.
+    ///
+    /// The terminal measures only texts, which is a subset of these: it measures neither of the
+    /// two cursorless cards either, and its own guard says so.
     #[must_use]
     pub fn is_a_list(&self) -> bool {
-        matches!(
-            self,
+        match self {
+            // **Walked**: the card is the list, and the cursor is how a reader moves in it.
             Overlay::Palette { .. }
-                | Overlay::ActionList { .. }
-                | Overlay::RefPicker { .. }
-                | Overlay::Refusals { .. }
-                | Overlay::Operations { .. }
-                | Overlay::Loading { .. }
-        )
+            | Overlay::ActionList { .. }
+            | Overlay::RefPicker { .. }
+            | Overlay::Refusals { .. } => true,
+            // **Read**: a text, with or without steps under it — and the two cards that are a
+            // list to look at but have no cursor to walk.
+            Overlay::Loading { .. }
+            | Overlay::Operations { .. }
+            | Overlay::Glossary
+            | Overlay::Refusal { .. }
+            | Overlay::Stale { .. }
+            | Overlay::CommitWouldRefuse { .. }
+            | Overlay::CommitWouldRefuseDeclarations { .. }
+            | Overlay::Confirmation { .. }
+            | Overlay::CommitMessage { .. }
+            | Overlay::UndoMessage { .. }
+            | Overlay::UndoRecorded { .. }
+            | Overlay::UndoStopped { .. }
+            | Overlay::CommitResult { .. }
+            | Overlay::SealConsent { .. }
+            | Overlay::SealResult { .. }
+            | Overlay::RefName { .. }
+            | Overlay::ExportPath { .. }
+            | Overlay::SavePath { .. }
+            | Overlay::SaveResult { .. }
+            | Overlay::TrustPublicKey { .. }
+            | Overlay::TrustKeyId { .. }
+            | Overlay::TrustConflict { .. }
+            | Overlay::TrustResult { .. }
+            | Overlay::BundlePath { .. }
+            | Overlay::TagMessage { .. }
+            | Overlay::ExportResult { .. }
+            | Overlay::ImportResult { .. }
+            | Overlay::RefWriteResult { .. }
+            | Overlay::SwitchResult { .. }
+            | Overlay::MergeResult { .. } => false,
+        }
     }
 
     /// The overlay's title bar text.

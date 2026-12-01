@@ -136,6 +136,34 @@ pub fn render<'a, Message: Clone + 'a>(
     snora::design::render(layout, tokens)
 }
 
+/// **How much of a card's height is not its text** (RFC 070 Handoff D's review, C6): the gap
+/// under the scrolling area, the line that says the way out, and — on a card that has one — the
+/// gap above the way out and the way out itself.
+///
+/// **Why a card needs this at all.** iced's flex lays out a column's children in order, giving
+/// each what is left (`iced_core-0.14.0/src/layout/flex.rs:94-140`), so a scrolling area that
+/// asks for the height of its own text takes everything and the two rows under it are laid out
+/// **0 px high** — measured, on the Glossary. The card gives its scrolling area this much less
+/// than the room it has, and then a short card is short and a long one still ends at the window.
+///
+/// **Every term is a token**, and `a_cards_chrome_is_what_the_card_says_it_is` measures the
+/// drawn card against this number rather than trusting it.
+#[must_use]
+pub fn card_chrome(tokens: &Tokens, has_a_way_out: bool) -> f32 {
+    // The frame's own padding, above the list and below the last row.
+    let padding = 2.0 * tokens.spacing.md;
+    // The gap under the list, and the line that says what `↓` or `Esc` does.
+    let line = tokens.typography.body_small.size * tokens.typography.body_small.line_height;
+    let hint = tokens.spacing.md + line;
+    // The gap under that, and the way out — a control is at least a target's height (rule 5).
+    let way_out = if has_a_way_out {
+        tokens.spacing.md + tokens.targets.min
+    } else {
+        0.0
+    };
+    padding + hint + way_out
+}
+
 /// **How wide a card is drawn, at most**, in logical pixels: wide enough for a line of prikk's
 /// text to wrap rather than be clipped, and narrow enough to stay a card rather than a screen.
 ///

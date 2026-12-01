@@ -5519,16 +5519,22 @@ fn a_long_id_splits_evenly_at_60_columns() {
     assert!(joined.contains(&id), "every character survives:\n{text}");
 }
 
-/// **A list is walked and a text is read** (RFC 070 Handoff D's review, C2): the terminal
-/// measures a card that is a text, and measures nothing at all for a card that is a list — which
-/// leaves the program's defaults, and `↓` walks the rows from the first press.
+/// **The terminal measures only texts** (RFC 070 Handoff D's review, C2 and C5): a card the
+/// program calls a list is measured by nobody here, which is what leaves the program's defaults
+/// in place and lets `↓` walk the rows from the first press.
+///
+/// **A subset, not the complement.** The terminal measures neither *Loading* nor the background
+/// operations either, and those two are texts: they have no cursor to walk, so `↓` has a text's
+/// work to do on them. What this holds is the direction that matters — **no list is measured** —
+/// and the window's own guard holds the other half.
 ///
 /// **The decision is `Overlay::is_a_list`'s**, in the program, and this is the terminal holding
 /// to it. The window holds to the same one in
 /// `a_card_that_is_a_list_is_walked_from_the_first_press`; before the review it did not, and the
 /// same palette behaved differently in the two front ends.
 #[test]
-fn the_terminal_measures_a_text_and_never_a_list() {
+fn the_terminal_measures_no_list() {
+    let mut texts = 0;
     for case in cases() {
         let overlay = (case.build)(0);
         let scroll = Scroll::default();
@@ -5547,11 +5553,18 @@ fn the_terminal_measures_a_text_and_never_a_list() {
                 )
             })
             .unwrap();
-        assert_eq!(
-            scroll.was_measured(),
-            !overlay.is_a_list(),
-            "{}: a list is measured by nobody, and a text by its renderer",
-            case.name
-        );
+        if overlay.is_a_list() {
+            assert!(
+                !scroll.was_measured(),
+                "{}: a list is measured by nobody, and this one was",
+                case.name
+            );
+        } else if scroll.was_measured() {
+            texts += 1;
+        }
     }
+    assert!(
+        texts > 0,
+        "no text was measured at all, so this guard proves nothing"
+    );
 }

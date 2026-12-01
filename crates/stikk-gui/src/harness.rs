@@ -717,6 +717,14 @@ pub fn picture_and_state_after(
         move || {
             let mut stikk = Stikk::for_test(fixture(), &launch);
             let _ = stikk.update(Message::SystemTheme(mode));
+            // **The window answers for its own size, as a real one does** (review C6). A card is
+            // drawn in the room the window has, so a program that has not been told the size
+            // lays a card out differently from the same program in a `Screen` — and the two
+            // levels then measure different drawings. `Screen::window_says` is the same three
+            // messages.
+            let _ = stikk.update(Message::WindowSize(size));
+            let _ = stikk.update(Message::ScaleFactor(1.0));
+            let _ = stikk.update(Message::LaidOut(size));
             // The same scene the tree was read from: a card is opened through the ordinary
             // message path, or the picture would be of the screen without it.
             if let Some(key) = open {
@@ -1984,6 +1992,24 @@ pub fn on_operations() -> App {
     let (mut app, rx) = loaded();
     app.open_history();
     // The request History made is still in flight, so the card has a running row to draw.
+    app.open_operations();
+    let _ = rx;
+    app
+}
+
+/// **The background operations, more of them than a card can hold** (review C5).
+///
+/// Each screen opened without an answer leaves one request running, and the card lists them all —
+/// so a dozen of them is a card longer than the window, which is what `↓` has to be able to read.
+#[must_use]
+pub fn on_many_operations() -> App {
+    let (mut app, rx) = loaded();
+    for _ in 0..6 {
+        app.open_history();
+        app.open_changes();
+        app.open_verify();
+        app.open_trust();
+    }
     app.open_operations();
     let _ = rx;
     app

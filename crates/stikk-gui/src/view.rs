@@ -64,6 +64,7 @@ pub fn body<'a>(stikk: &'a Stikk, tokens: &Tokens, draws: shell::Draws) -> Eleme
         crate::BODY_SCROLL,
         stikk,
         tokens,
+        iced::Length::Fill,
         // The body reports no reading of its own; the screen's own sensors do that.
         None::<fn(iced::widget::scrollable::Viewport) -> Message>,
     ))

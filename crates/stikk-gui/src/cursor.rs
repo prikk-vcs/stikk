@@ -10,7 +10,8 @@
 //! bounds and the scrollable's own — not a count of rows times a guessed row height.
 //!
 //! So this module asks the running window, through one widget operation
-//! ([`KeepRowInView`]) that reads both and chains into iced's own `scroll_to`:
+//! (`KeepRowInView`, private to this module) that reads both and chains into iced's own
+//! `scroll_to`:
 //!
 //! - iced's `button` reports `container(None, bounds)` and never its own id
 //!   (`iced_widget-0.14.2/src/button.rs:264`), so the cursor's row is wrapped in a container that
@@ -235,8 +236,9 @@ mod tests {
     #[test]
     fn across_is_left_alone() {
         let (viewport, content, _) = card(0.0);
-        let offset = offset_for(row(23), viewport, content, Vector::new(17.0, 0.0))
-            .expect("the last row needs a scroll");
+        let Some(offset) = offset_for(row(23), viewport, content, Vector::new(17.0, 0.0)) else {
+            panic!("the last row needs a scroll");
+        };
         assert_eq!(offset.x, 17.0);
     }
 }

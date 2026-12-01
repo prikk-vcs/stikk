@@ -44,6 +44,11 @@ All notable changes to stikk are recorded here. Dates are ISO-8601.
   `theme` key both front ends already read, so a preset chosen in the window is the one the
   terminal reads next time — and **once a preset is chosen the desktop's own changes no longer
   override it**, until *Follow the desktop* gives the decision back.
+- **The desktop app's palette offers the entries the window itself has**, which is the only way
+  to the theme's chooser — those four entries have no key, by design. The program is given a front
+  end's own entries once, lists and filters them beside the catalog's own, and hands back the id of
+  the one chosen; it never runs one, and an id it was not given never comes back out. A terminal
+  gives it none, and its palette is unchanged row for row.
 - **The shortcuts sheet teaches every key the window answers to**, which now includes `Ctrl +`,
   `Ctrl −`, `Ctrl 0` and `F6` (with `Shift F6` to go back). It was built from the shared catalog
   alone, and taught none of them.
@@ -59,6 +64,12 @@ All notable changes to stikk are recorded here. Dates are ISO-8601.
 
 ### Breaking
 
+- **`stikk_app::App::select` answers `Selected`** instead of nothing: `Selected::Program` for
+  everything the program does itself, and `Selected::FrontEnd(id)` for a row a front end put in the
+  palette. Code that calls it and ignores the answer is unaffected except for a `#[must_use]`-style
+  warning; code that uses it in expression position may need a `;`.
+- **`stikk_app::Effect` has a new variant, `FrontEnd(&'static str)`** — the id of such a row, for
+  the front end to carry out. An exhaustive `match` over `Effect` will not compile.
 - **`stikk_state::Config` has a new public field, `zoom`.** Code that builds one with a struct
   literal naming every field will not compile; `..Config::default()` is unaffected.
 - **`stikk_core::Key` has a new variant, `Zone`** — Snora's `F6`, which moves between a window's
@@ -72,6 +83,15 @@ All notable changes to stikk are recorded here. Dates are ISO-8601.
 
 ### Changed
 
+- **A card that is a list is walked, and a card that is a text is read first.** `↓` moves the
+  cursor straight away on the palette, an action list, the ref picker and the session's refusals;
+  on a card that is a text — a refusal, a confirmation, the Glossary — it still scrolls to the end
+  before the selection moves, which is what keeps a reader from agreeing to something they have not
+  read. The terminal already behaved this way; the desktop app did not, and the same palette
+  answered the same key differently in the two.
+- **The desktop app's cards keep the row the cursor is on in view.** The card scrolls to it after
+  every move, by measuring the row and the card rather than counting rows, so a cursor can no
+  longer walk below the fold where the reader cannot see it.
 - **The terminal says four things it used to leave to silence or to a shorter phrase.** It now says
   *"prikk reported no failed condition."* under a sound verify verdict, where a blank space could
   read as *nothing was checked*; it says which of three things an empty Changes screen means, where
@@ -98,6 +118,16 @@ All notable changes to stikk are recorded here. Dates are ISO-8601.
   behaviour, up to five seconds, and stikk does not shorten it: waiting for a command that is
   about to finish is better than refusing at once. The wait shows as the usual loading card, and
   prikk's note about it never reads as a refusal or a warning.
+
+### Fixed
+
+- **A card in the desktop app is a card again, and not the whole window.** Since 0.22.1's
+  development the card's surface and border had run edge to edge, leaving nothing of the screen
+  beneath visible: a card read as a new screen rather than as something above one.
+- **A key pressed at an input method stays with the input method.** The window reads the raw key
+  stream so that `Escape` reaches a card even when a text field has taken it; it now ignores every
+  key while a composition is in progress, which is where `Escape` means *abandon what I am
+  composing*.
 
 ## 0.22.1 — 2026-11-25
 

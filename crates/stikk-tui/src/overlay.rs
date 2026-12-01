@@ -143,8 +143,7 @@ pub fn render(
             readiness,
             ref_focused,
         } => render_palette(
-            palette_rows,
-            filter,
+            (palette_rows, filter),
             *cursor,
             *readiness,
             *ref_focused,
@@ -992,8 +991,7 @@ fn render_action_list(
 }
 
 fn render_palette(
-    hits: &[&'static stikk_core::Action],
-    filter: &str,
+    rows: (&[&'static stikk_core::Action], &str),
     cursor: usize,
     readiness: stikk_model::Readiness,
     ref_focused: bool,
@@ -1001,6 +999,7 @@ fn render_palette(
     frame: &mut Frame,
     area: Rect,
 ) {
+    let (hits, filter) = rows;
     // **The program's own list** (review C3), so a front end that is given entries of its own
     // and one that is given none both draw exactly what the program will act on.
     // The filter box is chrome the list is read *through* — it stays put while the list scrolls under

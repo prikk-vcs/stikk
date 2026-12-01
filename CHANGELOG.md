@@ -83,12 +83,16 @@ All notable changes to stikk are recorded here. Dates are ISO-8601.
 
 ### Changed
 
+- **A card in the desktop app is as tall as what is in it.** A card with a handful of rows no
+  longer runs the window's full height with its way out far below its last row; a card longer than
+  the window still ends at the window and scrolls.
 - **A card that is a list is walked, and a card that is a text is read first.** `↓` moves the
   cursor straight away on the palette, an action list, the ref picker and the session's refusals;
   on a card that is a text — a refusal, a confirmation, the Glossary — it still scrolls to the end
   before the selection moves, which is what keeps a reader from agreeing to something they have not
-  read. The terminal already behaved this way; the desktop app did not, and the same palette
-  answered the same key differently in the two.
+  read. **A list is a card with a cursor**: *Loading* and the background operations have none, and
+  `↓` reads them as it reads any other text. The terminal already behaved this way; the desktop app
+  did not, and the same palette answered the same key differently in the two.
 - **The desktop app's cards keep the row the cursor is on in view.** The card scrolls to it after
   every move, by measuring the row and the card rather than counting rows, so a cursor can no
   longer walk below the fold where the reader cannot see it.

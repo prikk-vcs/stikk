@@ -13368,3 +13368,86 @@ fn rfc076_a_bundles_two_readings_agree_and_say_the_caveat_once() {
         ),
     }
 }
+
+/// **RFC 076 decision 6, in the suite: what a malformed `--ref` would cost, and that stikk
+/// cannot pass one.**
+///
+/// prikk 0.60 moved `log --ref <value>` and `worktree-status --ref <value>` with a value that is
+/// neither a ref name nor a block id from exit 1 to **exit 2** — a usage error, which stikk
+/// frames as its own internal fault rather than prikk's refusal. So the question is whether
+/// stikk can ever pass one.
+///
+/// **It cannot**, and this records both halves: what the seam shows if a malformed value is
+/// handed to it directly (the cost), and that the app's own gate refuses such a name before any
+/// request is made (the reason). The call sites are listed in the request.
+#[test]
+#[ignore = "real binary"]
+fn rfc076_a_malformed_ref_is_refused_by_stikk_before_prikk_sees_it() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    let fixture = Fixture::build(&bin);
+    let backend = CliBackend::with_program(&bin.path);
+    let repo = fixture.repo().to_path_buf();
+
+    // **stikk's own gate comes first**: a name that is empty or carries a control character is
+    // not a `RefName`, and nothing downstream is asked.
+    for bad in ["", "heads/\u{7}bell", "\u{1}"] {
+        assert!(
+            stikk_model::RefName::parse(bad).is_err(),
+            "0.{}: stikk parses no such name: {bad:?}",
+            bin.minor
+        );
+    }
+
+    // **And this is what it would cost if one reached prikk** — recorded, not relied on.
+    let out = std::process::Command::new(&bin.path)
+        .args(["log", "--ref", "not a ref name", "--format", "json"])
+        .current_dir(&repo)
+        .output()
+        .unwrap_or_else(|e| panic!("0.{}: spawn: {e}", bin.minor));
+    println!(
+        "RFC076-REF\t0.{}\tlog --ref 'not a ref name'\texit={:?}\tstdout={}\tstderr={}",
+        bin.minor,
+        out.status.code(),
+        String::from_utf8_lossy(&out.stdout)
+            .trim()
+            .replace('\n', " "),
+        String::from_utf8_lossy(&out.stderr)
+            .trim()
+            .replace('\n', " ")
+    );
+
+    // **A ref prikk itself printed always reads.** This is the shape every `--ref` stikk passes
+    // takes: a name that came out of prikk, or one prikk accepted when it made the ref.
+    std::fs::write(repo.join("a.txt"), "a\n").unwrap_or_else(|e| panic!("write: {e}"));
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "one")
+        .unwrap_or_else(|e| panic!("0.{}: commit: {e}", bin.minor));
+    fixture.set_maintainer_env();
+    backend
+        .seal(&repo, "heads/main")
+        .unwrap_or_else(|e| panic!("0.{}: seal: {e}", bin.minor));
+    Fixture::clear_env();
+    let listed = backend
+        .refs(&repo)
+        .unwrap_or_else(|e| panic!("0.{}: branch list: {e}", bin.minor));
+    for entry in &listed.refs {
+        backend
+            .history(&repo, &entry.name, 5)
+            .unwrap_or_else(|e| panic!("0.{}: log --ref {}: {e}", bin.minor, entry.name));
+        backend
+            .worktree_status(&repo, &entry.name)
+            .unwrap_or_else(|e| {
+                panic!("0.{}: worktree-status --ref {}: {e}", bin.minor, entry.name)
+            });
+    }
+    assert!(
+        !listed.refs.is_empty(),
+        "0.{}: prikk listed a branch to read",
+        bin.minor
+    );
+}

@@ -1025,3 +1025,73 @@ fn an_operations_word_is_three_claims() {
     assert_eq!(OperationWord::of(Some(true)), OperationWord::Done);
     assert_eq!(OperationWord::of(Some(false)), OperationWord::Failed);
 }
+
+/// **RFC 076 decision 6: neither gloss defers at 0.60, and here is what each prikk says.**
+///
+/// RFC 074 decision 3's rule is that a gloss which repeats prikk's own next step is removed from
+/// the version where prikk started saying it. §6 asked whether either of 0.60's two changed
+/// sentences crosses that line.
+///
+/// - **The *"not trusted by policy"* refusal.** What 0.60 added is `(adopted here: <ids>)` — the
+///   ids this repository has adopted, not a step. The gloss stays.
+/// - **The author-only signing refusal.** 0.60 ends it with the first step
+///   (`prikk key generate --role maintainer --out <path>`, the trust line, then
+///   `PRIKK_MAINTAINER_SEED_FILE`) — and **stikk adds no sentence there at all**: it shows
+///   prikk's own detail and offers its own Trust & Keys view. There is nothing to defer.
+///
+/// **And one thing worth the architect's eye, measured from prikk's source at eight tags**
+/// (`trust-sentences.txt`): prikk has named `prikk trust maintainer add` in that refusal **since
+/// 0.45** — 0.28 and 0.33 named no command — so the first half of stikk's gloss has repeated
+/// prikk's own step for fifteen releases. Changing that is a change below 0.60, which this RFC
+/// says it does not make, so it is reported rather than done. This test pins today's behaviour
+/// meanwhile.
+#[test]
+fn the_trust_gloss_is_the_same_at_every_version_stikk_supports() {
+    let detail = "maintainer signer key id maintainer-1 is not trusted by policy; run `prikk \
+                  trust maintainer add` for it, or export a key id this repository already \
+                  trusts (adopted here: maintainer-2)";
+    let error = stikk_model::StikkError::NotReady {
+        detail: detail.to_string(),
+    };
+    let Presentation::RefusalOverlay(card) = present(&error, OperationContext::Verify, Some(60))
+    else {
+        panic!("the trust refusal is shown as a refusal card");
+    };
+    assert_eq!(card.verbatim, detail, "prikk's sentence, verbatim");
+    let gloss = card.gloss.expect("stikk's gloss is still there at 0.60");
+    assert!(
+        gloss.contains("cannot verify adoption afterwards"),
+        "the half only stikk can say: {gloss}"
+    );
+    assert!(
+        gloss.contains("prikk trust maintainer add"),
+        "and the half prikk has said since 0.45, which is the reported question: {gloss}"
+    );
+
+    // The same at 0.59, with 0.59's own sentence: nothing about this varies by version today.
+    let older = "maintainer signer key id maintainer-1 is not trusted by policy; run `prikk \
+                 trust maintainer add` for it, or export a key id this repository already trusts";
+    let error = stikk_model::StikkError::NotReady {
+        detail: older.to_string(),
+    };
+    let Presentation::RefusalOverlay(card_59) = present(&error, OperationContext::Verify, Some(59))
+    else {
+        panic!("the same shape at 0.59");
+    };
+    assert_eq!(
+        card_59.gloss,
+        {
+            let Presentation::RefusalOverlay(same) = present(
+                &stikk_model::StikkError::NotReady {
+                    detail: detail.to_string(),
+                },
+                OperationContext::Verify,
+                Some(60),
+            ) else {
+                unreachable!()
+            };
+            same.gloss
+        },
+        "the gloss does not vary by version"
+    );
+}

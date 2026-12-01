@@ -4,11 +4,22 @@ All notable changes to stikk are recorded here. Dates are ISO-8601.
 
 ## Unreleased
 
-**stikk reads prikk 0.59.** The version it has checked its output against is now 0.59, and what
-0.59 changed about refusals reaches the reader as prikk's own words.
+**stikk reads prikk 0.60.** The version it has checked its output against is now 0.60, and the
+one behaviour 0.60 changed in what stikk shows — a sound `verify` over history nothing has
+verified — reaches the reader as prikk's own words.
 
 ### Added
 
+- **stikk now validates prikk 0.60.** The whole real-binary suite runs against it, at 0.60 and at
+  0.59.
+- **Verify says what prikk attached to a sound verdict.** From prikk 0.60, history this repository
+  received and has not adopted a key for is no longer a failed verify: prikk reports it beside a
+  sound verdict. stikk shows it — a count, and prikk's own sentence for each — so *"this
+  repository is sound"* is never the whole story over history nothing has verified. Below 0.60
+  prikk fails the verdict and stikk shows the failure, as before.
+- **Merge plan shows prikk's own next step**, and **Bundle shows prikk's note** that a bundle
+  which verifies is not a bundle that is trusted. From prikk 0.60 both screens read prikk's JSON
+  rather than parsing its text for the verdict; below it the text reader is unchanged.
 - **stikk now validates prikk 0.59.** The whole real-binary suite runs against it.
 - **`stikk_core::text` is the two rules for text stikk did not write.** `inert` (prose) and
   `identifier` (a path, a ref, an id) were `stikk-tui`'s, and the desktop app had written the same
@@ -64,6 +75,13 @@ All notable changes to stikk are recorded here. Dates are ISO-8601.
 
 ### Breaking
 
+- **`stikk_prikk::MergePlan::Read` has three new fields** (`status`, `action`, `action_message`),
+  and **`stikk_prikk::BundleVerify::Verified` is a struct variant** (`printed`, `note`) where it
+  was a tuple. A `match` that names either exhaustively will not compile.
+- **`stikk_prikk::Verification` has two new public fields** (`received_unadopted`,
+  `ref_publication_issues`), and **`stikk_core::Checked` has two** (`received`, `publications`),
+  and **`stikk_core::MergePlanView` one** (`next_step`). A struct literal naming every field will
+  not compile; `..Default::default()` is unaffected where it applies.
 - **`stikk_app::App::select` answers `Selected`** instead of nothing: `Selected::Program` for
   everything the program does itself, and `Selected::FrontEnd(id)` for a row a front end put in the
   palette. Code that calls it and ignores the answer is unaffected except for a `#[must_use]`-style

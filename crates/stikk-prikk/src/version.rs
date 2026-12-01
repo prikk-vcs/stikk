@@ -98,7 +98,8 @@ const SUPPORTED_MIN_MINOR: u32 = 28;
 /// The highest prikk minor version stikk has actually validated against (RFC 009 decision 7; raised to
 /// 31 by RFC 012 F-e, to 32 by RFC 015 §2/§8, to 33 by RFC 017 §8, to 38 by RFC 021, to 41 by RFC 026,
 /// to 42 by RFC 029, to 46 by RFC 034, to 51 by RFC 035, to 52 by RFC 043, to 53 by RFC 049, to 54
-/// by RFC 052, to 55 by RFC 055, to 58 by RFC 063, then to **59 by RFC 074** — each only after empirical
+/// by RFC 052, to 55 by RFC 055, to 58 by RFC 063, to 59 by RFC 074, then to **60 by RFC 076** — each only after
+/// empirical
 /// re-verification against a real released binary, never a changelog). RFC 017's re-verification found no output-shape
 /// drift; it found the classifier's own provenance gap instead (`classify.rs`'s module doc). A
 /// prikk above this still runs; [`Version::is_validated`] tells the caller to say so.
@@ -112,6 +113,16 @@ const SUPPORTED_MIN_MINOR: u32 = 28;
 /// first raise made **to build a view on the new version's report** rather than to absorb drift, and
 /// the order held for the same reason: the suite would not have run `show` at 0.51 at all until this
 /// constant named it.
+///
+/// **60 means prikk 0.60.0** (RFC 076). What it changes in what stikk reads is one behaviour and two
+/// new forms. **`verify` no longer fails on received history signed by a key this repository has
+/// not adopted** when only `remotes/` reaches it: it exits 0 and lists that history in
+/// `received_unadopted[]`, so a reader that shows only the verdict and the failed conditions would
+/// say *"sound"* and *"no failed condition"* over history nothing has verified. stikk reads the
+/// array and says what prikk says. **`merge-plan` and `bundle verify` gained JSON forms**, which
+/// stikk read as text until this version. Everything else 0.60
+/// changed is a refusal moving onto stdout, where stikk already reads a refusal first, or a new
+/// fact for a later release.
 ///
 /// **59 means prikk 0.59.0**, and it cost **two fixtures and one leg's assertion** (RFC 074). The
 /// suite was 100 green at 0.58.0; with only this constant moved it was **98 passed, 2 failed**, and
@@ -177,7 +188,7 @@ const SUPPORTED_MIN_MINOR: u32 = 28;
 /// machines, so only 0.54.1 was ever run (RFC 052 F3). What 0.54 changed that stikk shows is prikk's
 /// own fix: `show <block-id>` no longer refuses after consecutive text edits of one file, so Block
 /// and Patch detail open where 0.53 showed prikk's refusal verbatim.
-const VALIDATED_MAX_MINOR: u32 = 59;
+const VALIDATED_MAX_MINOR: u32 = 60;
 
 /// The first prikk minor whose reports stikk reads as **JSON** (prikk 0.39, where `log`, `branch` and
 /// `tag` gained `--format json`; RFC 026 §6).

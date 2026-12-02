@@ -1,16 +1,43 @@
 name: Supply chain
 
-# RFC 020 F4/decision 4, Q1 ruled by the owner: advisory-only, never blocking a PR, required to be read
-# by a human in release prep. RUSTSEC-2026-0009 was found by a person reading a report, not by anything
-# in CI -- this is what closes that gap, in the same shape RFC 019's real-binary suite already
-# established: workflow_dispatch only, never push/pull_request (a gate that fails for an upstream reason
-# overnight -- a newly published advisory, not anything in this diff -- must not redden an unrelated PR),
-# and a green run is a release-prep requirement, not a merge requirement.
+# **The dependency check runs on the change that can make it fail** (RFC 072 decision 1).
 #
-# Deliberately no `schedule:` trigger. Whether this should also run on a cron is a separate, open
-# question for the owner (RFC 020 Q1's own note) -- adding one quietly here would pre-empt that.
+# One tool, one config, one report: `cargo deny check` over `deny.toml` -- every advisory in the
+# tree at any depth (RFC 068), the licence rule, and the bans that keep `stikk-app` free of a
+# terminal dependency.
+#
+# **Why a dependency change is the trigger.** A push that touches `Cargo.lock`, a `Cargo.toml` or
+# `deny.toml` is the only thing in this repository that can bring a flagged crate in -- so a red
+# run here always names its cause, and is never blamed on a commit that did not cause it. That is
+# what the old `workflow_dispatch`-only shape could not do: a dependency change waited for the
+# next release prep to be noticed.
+#
+# **It is still the release gate.** Every prep dispatches it at the SHA to be tagged and reads the
+# report (`.git-exclude/specs/02-implementer-handoff.md` §5c, `docs/src/contributing/releasing.md`),
+# because a release must answer for the whole tree, not only for what the last push changed.
+#
+# **A new advisory against a crate already here changes no file,** so nothing above would start.
+# Those arrive by **GitHub's Dependabot vulnerability alerts, enabled on this repository**
+# (`GET /repos/prikk-vcs/stikk/vulnerability-alerts` answers 204, measured 2026-12-02), and are
+# caught again by every prep's dispatched run.
+#
+# **No `schedule:`, and no `pull_request:`.** RFC 020 Q1 asked for a weekly cron; **the owner
+# answered it on 2026-11-25: no schedule** (RFC 072). Its run would be blamed on a commit that did
+# not cause its failure, and would mail the owner with nothing to act on while no users are waiting
+# on a fix.
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'Cargo.lock'
+      - '**/Cargo.toml'
+      - 'deny.toml'
+      - '.github/workflows/supply-chain.yml'
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   cargo-deny:

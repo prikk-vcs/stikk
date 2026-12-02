@@ -41,3 +41,10 @@ We aim to acknowledge a report within a few days and to keep you informed as we 
 In scope: stikk's own code and its handling of prikk output, configuration, and state. Out of scope:
 vulnerabilities in prikk itself (report those to the prikk project), and the confidentiality of the
 channel over which a user moves prikk artifacts (prikk moves no bytes; the channel is the user's).
+
+## Dependencies
+
+Every dependency, its licence and its known security advisories (the RustSec database, at any depth
+in the tree) are checked with `cargo-deny` whenever the dependencies change, and before each
+release. stikk is Apache-2.0: a dependency's licence must be permissive or MPL-2.0, and a dependency
+licensed only under GPL or LGPL is never accepted.

@@ -3,9 +3,13 @@
 # licenses (stikk publishes six Apache-2.0 crates; a copyleft dependency arriving transitively is a
 # problem nobody here is currently positioned to notice) in the same run.
 #
-# Runs only in `.github/workflows/supply-chain.yml` (`workflow_dispatch`, never on push/PR — RFC 019's
-# own reasoning: a gate that fails for an upstream reason overnight must not redden an unrelated PR) and
-# is required, read by a human, in release prep (`.git-exclude/specs/02-implementer-handoff.md` §5c).
+# Runs in `.github/workflows/supply-chain.yml`, **on every push to `main` that changes the
+# dependencies** — `Cargo.lock`, a `Cargo.toml` or this file — and on dispatch (RFC 072 decision 1).
+# A red run then always names its cause. It is **also required, read by a human, in release prep**
+# (`.git-exclude/specs/02-implementer-handoff.md` §5c), because a release answers for the whole tree
+# and not only for what the last push changed. An advisory published against a crate already here
+# changes no file, so nothing starts on its own: those arrive by GitHub's Dependabot vulnerability
+# alerts, enabled on this repository.
 #
 # Every `[advisories] ignore` entry below must carry a dated reason and what would let it be removed —
 # an ignore list without both becomes permanent by default, indistinguishable from an unnoticed advisory.
@@ -106,8 +110,25 @@ ignore = [
 ]
 
 [licenses]
-# The exact set of licenses actually in the tree today (`cargo deny list`), not a generic permissive
-# preset — an addition here should mean a new license genuinely arrived, not a guess at what might.
+# **The owner's licence rule** (2026-11-24, refined 2026-12-02). stikk is Apache-2.0, and that is
+# what a dependency's licence has to fit:
+#
+#   * a **permissive** licence is accepted, and so is **MPL-2.0**;
+#   * **a crate licensed only under GPL or LGPL is never accepted** — there is no version of this
+#     project that can take one, so it is a refusal and not a question;
+#   * **an `OR` expression is taken under its permissive option**, which is how cargo-deny reads it:
+#     one satisfied term is enough. Two are in the tree today — `self_cell` 1.3.0, *Apache-2.0 OR
+#     GPL-2.0-only*, through cosmic-text, the text engine beneath iced; and `r-efi` (5.3.0 and
+#     6.0.0), *MIT OR Apache-2.0 OR LGPL-2.1-or-later*, a UEFI-target crate reached only through
+#     getrandom under build-dependencies. Both are taken under Apache-2.0 or MIT, and neither puts
+#     copyleft code in anything stikk ships.
+#   * **MPL-2.0 joins the list below only when a crate that needs it joins the tree**, named beside
+#     it, as the list's own rule says. Until then the gate refuses it, which is the point: the
+#     entry records a real arrival rather than a guess.
+#
+# The list itself is the exact set of licenses actually in the tree today (`cargo deny list`), not a
+# generic permissive preset — an addition here should mean a new license genuinely arrived, not a
+# guess at what might.
 allow = [
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
@@ -145,8 +166,8 @@ wildcards = "deny"
 # only beneath the crates named: ratatui and the colour query only under `stikk-tui`, and crossterm
 # only through ratatui's own backend, which is how stikk uses it so the two cannot drift apart.
 #
-# This is checked by the supply-chain workflow, dispatched, rather than remembered — the same run
-# as the rest of this file (see the header: never on push/PR).
+# This is checked by the supply-chain workflow rather than remembered — the same run as the rest of
+# this file, which a dependency change now starts (see the header).
 deny = [
   { crate = "ratatui", wrappers = ["stikk-tui"] },
   { crate = "terminal-colorsaurus", wrappers = ["stikk-tui"] },

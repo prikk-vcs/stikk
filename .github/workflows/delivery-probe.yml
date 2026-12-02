@@ -205,9 +205,12 @@ jobs:
           # architecture-agnostic and is what the two numbers below are computed from.
           objdump -T "$BIN" 2>/dev/null | grep -o 'GLIBC_[0-9.]*' | sort -uV || true
           echo "::endgroup::"
-          REFERENCED=$(readelf --dyn-syms "$BIN" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+          REFERENCED=$(readelf -W --dyn-syms "$BIN" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
           echo "::group::the symbols that reference $REFERENCED"
-          readelf --dyn-syms "$BIN" | grep -F "$REFERENCED"
+          # **`-W`, so the names are not truncated**: without it run 46991395919 recorded the two
+          # symbols at the aarch64 floor as `[...]@GLIBC_2.39`, and a floor whose cause has no
+          # name cannot be argued about.
+          readelf -W --dyn-syms "$BIN" | grep -F "$REFERENCED"
           echo "::endgroup::"
           echo "::group::readelf -V, the version requirements the loader enforces"
           readelf -V "$BIN" | sed -n '/version_r/,$p'

@@ -807,8 +807,18 @@ jobs:
         # says so and it becomes an item for RFC 070's next handoff.
         run: |
           set -euo pipefail
-          echo "::group::every application_id in the GUI crates"
-          grep -rn 'application_id\|app_id' crates/stikk-gui/src crates/stikk-gui-design/src || true
+          echo "::group::every app id in the GUI crates, and the value it is set from"
+          # **Case matters here**: the first run of this step searched for `app_id` only and found
+          # the assignment without the constant, so the record named no value at all. The
+          # constant is `APP_ID`, and what it holds is the whole answer §6 asks for.
+          grep -rni 'application_id\|app_id' crates/stikk-gui/src crates/stikk-gui-design/src || true
+          echo "::endgroup::"
+          echo "::group::what the window sets, read from the source"
+          VALUE=$(grep -oP 'pub const APP_ID: &str = "\K[^"]+' crates/stikk-gui/src/lib.rs)
+          echo "RFC071-APP-ID window=$VALUE desktop-file=io.github.prikk_vcs.stikk"
+          test "$VALUE" = io.github.prikk_vcs.stikk \
+            && echo "the window's app id and the .desktop file's name agree (decision 5)" \
+            || echo "they DIFFER: an item for RFC 070's next handoff, not this one's to change"
           echo "::endgroup::"
       - uses: actions/upload-artifact@v4
         if: always()

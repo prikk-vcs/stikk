@@ -7,6 +7,8 @@ wait for it.**
 **Amended 2026-12-02** by the architect, from Handoff A's measurement: **a gloss defers from the band where prikk's
 sentence began naming the step,** not from 0.60. For *"not trusted by policy"* that's 0.45. The gloss's second half,
 which only stikk can say, stays at every version.
+**Handoff A approved 2026-12-02: RFC 076 is complete for 0.23.0,** and moves to `done/` with it. The publication-in-flight
+state is held at reader level only: a shipped prikk can't reach it.
 **Measured** on `main` at `85f587d`, against prikk's 0.60.0 CHANGELOG (`git show 0.60.0:CHANGELOG.md` in
 `.git-exclude/projects/prikk`), prikk's letters 037 and 038, and stikk's readers in `stikk-prikk`. The published
 binary is installed on the owner's machine (`prikk 0.60.0`).

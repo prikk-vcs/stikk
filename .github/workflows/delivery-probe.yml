@@ -325,13 +325,36 @@ jobs:
           ldd ./window_probe || true
           # The probe's own exit code, carried out of the container: a trailing `echo` would make
           # every run exit 0, and the refusal cells would pass by accident.
-          xvfb-run -a ./window_probe --seconds 60 --settle 2
-          code=$?
+          code=0
+          xvfb-run -a ./window_probe --seconds 60 --settle 2 || code=$?
           echo "probe exit: $code"
+          if [ "$code" != 0 ]; then
+            # **What this machine can actually offer a renderer.** On run 46997929536 all three
+            # aarch64 cells reached a window and then died inside wgpu:
+            # `Shader validation error: Function 'unpack_u32' is invalid ... Shader requires
+            # capability Capabilities(SHADER_FLOAT16_IN_FLOAT32)`, on the same Debian 12 image
+            # and the same mesa 22.3.6 where every x86_64 cell started. The adapter, and the two
+            # backends asked for by name, are the difference worth recording.
+            echo "--- the adapters this container can offer"
+            apt-get install -y --no-install-recommends vulkan-tools >/dev/null 2>&1 || true
+            (xvfb-run -a vulkaninfo --summary 2>&1 || true) | head -40
+            for backend in vulkan gl; do
+              echo "--- and the probe again, with WGPU_BACKEND=$backend"
+              b=0
+              WGPU_BACKEND=$backend xvfb-run -a ./window_probe --seconds 40 --settle 2 || b=$?
+              echo "WGPU_BACKEND=$backend exit: $b"
+            done
+          fi
           exit $code
           INNER
-          docker run --rm -v "$PWD/probe:/probe:ro" "$DEBIAN_12" sh /probe/start.sh 2>&1 | tee start.log
-          echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+          # **`|| CODE=$?`, because GitHub runs the step with `bash -e`**: on run 46997929536 the
+          # failing pipeline ended the step before the next line, so every cell that did not
+          # start recorded `exit=` and not the code a user would have seen.
+          CODE=0
+          docker run --rm -v "$PWD/probe:/probe:ro" "$DEBIAN_12" sh /probe/start.sh 2>&1 \
+            | tee start.log || CODE=$?
+          echo "probe exit code, as this cell saw it: $CODE"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
       - name: What the start says, and whether it is what this cell expects
         # The assertion is on the *expectation*, so the run that fails it fails loudly when it
         # stops failing — a `current-runner` build that suddenly starts on Debian 12 would mean
@@ -453,8 +476,10 @@ jobs:
           tail -8 probe-display.log
           echo "probe exit with DISPLAY=:99: $display_code"
           INNER
-          docker run --rm -e RUNTIME_LIBS -v "$PWD/probe:/probe:ro" "$IMAGE" sh /probe/minimal.sh 2>&1 | tee minimal.log
-          echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+          CODE=0
+          docker run --rm -e RUNTIME_LIBS -v "$PWD/probe:/probe:ro" "$IMAGE" \
+            sh /probe/minimal.sh 2>&1 | tee minimal.log || CODE=$?
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
       - name: Add packages one at a time, until it starts under Xvfb
         # **Each distribution's smallest list, built up in the log**: the package, its version, and
         # the check's answer after it. The order is the order the probe asks for them in — xkb
@@ -537,9 +562,12 @@ jobs:
             fi
           done
           echo "--- the probe, once more, with everything installed"
-          xvfb-run -a ./window_probe --seconds 60 --settle 2
-          code=$?
+          code=0
+          xvfb-run -a ./window_probe --seconds 60 --settle 2 || code=$?
           echo "final exit: $code"
+          # A greppable verdict: without it a run where the probe never started once would end in
+          # a passing step, because the step's last command was an `echo`.
+          echo "RFC071-LIBS final_exit=$code"
           INNER
           # **`-e MGR="$MGR"`, with the value**: `-e MGR` forwards an *exported* variable,
           # and the `case` above sets a plain shell variable, so the container answered

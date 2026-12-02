@@ -26,11 +26,10 @@ const MIN_HEIGHT: u16 = 15;
 /// **What the last frame actually drew** (RFC 073 decision 2).
 ///
 /// Below 60 × 15 (`MIN_WIDTH` × `MIN_HEIGHT`, which are this module's) the shell draws the
-/// *"window too small"* notice and
-/// nothing else, so there is no row, no card and no screen for a key to act on. The run loop keeps
-/// this answer from the frame it just drew and hands it to [`crate::keys::handle_key`] with the next
-/// key: **the size is never asked a second time**, because the frame the reader is looking at is the
-/// one that was drawn (F1).
+/// *"window too small"* notice and nothing else, so there is no row, no card and no screen for a
+/// key to act on. The run loop keeps this answer from the frame it just drew and hands it to
+/// [`crate::keys::handle_key`] with the next key: **the size is never asked a second time**,
+/// because the frame the reader is looking at is the one that was drawn (F1).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Drawn {
     /// The shell: the header, a view, the key line, the status bar, and any overlay above them.
@@ -441,7 +440,7 @@ fn the_keys_that_still_work(text_entry: bool) -> String {
 ///
 /// It must itself fit down to 20 × 5 (RFC 060 decision 6), and below that it draws as much of the
 /// first sentence as there is room for — which is still the sentence that names the size needed.
-/// Left-aligned from the top row, because three sentences read as a paragraph and a centred
+/// Left-aligned from the top row, because four sentences read as a paragraph and a centred
 /// paragraph in a tiny window reads as a shrug.
 fn render_too_small(_palette: &Palette, frame: &mut Frame, area: Rect, text_entry: bool) {
     let width = usize::from(area.width).max(1);

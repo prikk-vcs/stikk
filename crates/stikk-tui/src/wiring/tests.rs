@@ -2065,6 +2065,15 @@ fn behind_the_notice_a_text_field_keeps_its_text_and_q_does_not_quit() {
 /// **What is not a key keeps running** (RFC 073 decision 1): a worker's answer arriving while the
 /// notice is up is applied, so when the window grows back the data is fresh and the place is the
 /// same.
+///
+/// **What this holds is the program's side**, and it holds it by naming data only the answer
+/// carries — the state alone would not, because [`OrientationState::Loading`] lives in the same
+/// [`Focus::Orientation`].
+///
+/// **The run loop's side holds by construction, not by this test**: it applies a response without
+/// looking at `drawn` at all (`lib.rs`'s drain, which takes no `Drawn`), and only
+/// [`crate::keys::handle_key`] is given one. A test here calls [`App::apply`] itself, so it could
+/// not catch a drain that did read it.
 #[test]
 fn behind_the_notice_a_workers_answer_is_still_applied() {
     let (mut app, rx) = open("/repo");
@@ -2087,9 +2096,16 @@ fn behind_the_notice_a_workers_answer_is_still_applied() {
         "the notice is gone:\n{grown}"
     );
     assert!(
-        matches!(app.focus(), Focus::Orientation(_)),
-        "the screen stikk started on, with the answer in it: {:?}",
+        matches!(app.focus(), Focus::Orientation(OrientationState::Loaded(_))),
+        "the screen stikk started on, with the answer loaded into it: {:?}",
         app.focus()
+    );
+    // **Something only the answer carries.** `Focus::Orientation` also holds `Loading`, which is
+    // what the screen shows before any answer arrives, so the state alone would pass with the
+    // answer never applied: the fixture's own prikk version is what fails then.
+    assert!(
+        flattened(&grown).contains("prikk 0.30.0"),
+        "the answer's own data is on the grown screen:\n{grown}"
     );
     assert!(
         !matches!(

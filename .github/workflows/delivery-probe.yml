@@ -290,42 +290,42 @@ jobs:
             echo "code=skipped" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # **The binary goes in on stdin, through `tar`, and not through the bind mount.** On run
-          # 46991395919 every cell of §2 and §3 died at `cp /probe/window_probe` -- `cp: cannot
-          # stat`, with the host's `chmod +x probe/window_probe` in the same step raising no
-          # error, so the file was there and `-v "$PWD/probe:/probe:ro"` showed a container
-          # without it. (§1's own `-v "$PWD:/src"` mount, in the same workflow and on the same
-          # runner image, worked: it built the probe from the mounted source.) The cause is not
-          # established, so the mount stays, and `ls -la /probe` and `docker info` now record
-          # what it holds and which docker this is -- while the measurement no longer depends on
-          # it: what the host can read, `tar` hands over.
+          # **The container script is a file now, and not a quoted argument -- the quoting was
+          # the whole fault behind runs 46991395919 and 46994215472.** Passed as `sh -uc '...'`,
+          # an apostrophe in an English comment *inside* the script -- `glibc's`, `root's`,
+          # `distribution's` -- closes the quote: the lines above it run in the container, and
+          # the lines below it run **on the runner**. That is what produced `cp: cannot stat
+          # '/probe/window_probe'` (the runner has no `/probe`), `ldd (Ubuntu GLIBC 2.43)` inside
+          # a Debian 12 container, `no useradd here` on an image that has `/usr/sbin/useradd`,
+          # and the runner's own `/usr/bin/xvfb-run` answering for a binary that was sitting in
+          # the container's `/tmp`. Nothing was ever wrong with the mount or with docker. A
+          # heredoc with a quoted delimiter has no such edge, and `probe/` is mounted anyway.
           ls -l probe/
-          docker info --format '{{json .SecurityOptions}}'
-          tar -C probe -cf probe.tar window_probe
-          docker run --rm -i -v "$PWD/probe:/probe:ro" "$DEBIAN_12" sh -uxc '
-            cat /etc/os-release | head -2
-            ldd --version | head -1
-            ls -la /probe || echo "(the mount shows nothing)"
-            cd /tmp
-            tar -xf -
-            ls -l window_probe
-            chmod +x window_probe
-            apt-get update >/dev/null
-            apt-get install -y --no-install-recommends \
-              xvfb libwayland-client0 libxkbcommon0 libxkbcommon-x11-0 libx11-6 libxcb1 \
-              libxcursor1 libxi6 libxrandr2 libegl1 libgl1 libglx-mesa0 mesa-vulkan-drivers \
-              fonts-dejavu-core >/dev/null
-            dpkg-query -W -f="\${Package} \${Version}\n" libwayland-client0 libxkbcommon0 libgl1 mesa-vulkan-drivers
-            # The loader speaks first if the floor is too high, which is the whole point of the
-            # `refuses` cells: its message is glibc's own.
-            ldd ./window_probe || true
-            # The probe's own code, carried out of the container: a trailing `echo` would make
-            # every run exit 0 and the refusal cells would pass by accident.
-            xvfb-run -a ./window_probe --seconds 60 --settle 2
-            code=$?
-            echo "probe exit: $code"
-            exit $code
-          ' <probe.tar 2>&1 | tee start.log
+          cat > probe/start.sh <<'INNER'
+          set -ux
+          cat /etc/os-release | head -2
+          ldd --version | head -1
+          ls -la /probe
+          cp /probe/window_probe /tmp/
+          cd /tmp
+          chmod +x window_probe
+          apt-get update >/dev/null
+          apt-get install -y --no-install-recommends \
+            xvfb libwayland-client0 libxkbcommon0 libxkbcommon-x11-0 libx11-6 libxcb1 \
+            libxcursor1 libxi6 libxrandr2 libegl1 libgl1 libglx-mesa0 mesa-vulkan-drivers \
+            fonts-dejavu-core >/dev/null
+          dpkg-query -W -f='${Package} ${Version}\n' libwayland-client0 libxkbcommon0 libgl1 mesa-vulkan-drivers
+          # The loader speaks first if the floor is too high, which is the whole point of the
+          # cells marked `refuses`: the words a user would see are glibc's own.
+          ldd ./window_probe || true
+          # The probe's own exit code, carried out of the container: a trailing `echo` would make
+          # every run exit 0, and the refusal cells would pass by accident.
+          xvfb-run -a ./window_probe --seconds 60 --settle 2
+          code=$?
+          echo "probe exit: $code"
+          exit $code
+          INNER
+          docker run --rm -v "$PWD/probe:/probe:ro" "$DEBIAN_12" sh /probe/start.sh 2>&1 | tee start.log
           echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
       - name: What the start says, and whether it is what this cell expects
         # The assertion is on the *expectation*, so the run that fails it fails loudly when it
@@ -396,54 +396,59 @@ jobs:
             arch)       IMAGE=$ARCH_BASE ;;
           esac
           echo "image: $IMAGE"
-          # The binary goes in on stdin, for the reason §2 records.
+          # The container script is a file, for the reason §2's step records.
           ls -l probe/
-          tar -C probe -cf probe.tar window_probe
-          docker run --rm -i -e RUNTIME_LIBS -v "$PWD/probe:/probe:ro" "$IMAGE" sh -uc '
-            cat /etc/os-release | head -3
-            # **Each distribution's own glibc, measured and not remembered**: the floors §1
-            # records mean nothing without the number the distribution actually carries, and
-            # "Debian 12 has 2.36" is a claim this workflow should be making, not a reader.
-            (ldd --version 2>&1 || true) | head -1
-            echo "--- what the bind mount shows, and what came in on stdin"
-            ls -la /probe || echo "(the mount shows nothing)"
-            mkdir -p /opt/probe && cd /opt/probe && tar -xf - && ls -l window_probe
-            chmod +x window_probe
-            echo "--- where is ldconfig, and is it on an ORDINARY user PATH?"
-            # Decision 2 checks with `ldconfig -p`, so where `ldconfig` lives decides whether the
-            # installer may call it by name at all. **Asked as a plain user, not as root**: a
-            # container is root, root's PATH carries `/usr/sbin`, and the installer will not.
-            # Measured under podman on this image before the workflow was written: as root
-            # `command -v ldconfig` answers `/usr/sbin/ldconfig`, which says nothing about a user.
-            command -v ldconfig || echo "as root: ldconfig is not even on root PATH"
-            ls -l /sbin/ldconfig /usr/sbin/ldconfig 2>/dev/null || true
-            # **No `2>/dev/null`**: on run 46991395919 this answered "no useradd here" on an
-            # image that has `/usr/sbin/useradd` (checked under podman on the same digest), and
-            # the hidden stderr is the reason the answer cannot be read. A measurement does not
-            # throw away the words it is measuring.
-            useradd -m tester || echo "(no useradd here: the user answer is unmeasured)"
-            if id tester >/dev/null 2>&1; then
-              # `su - tester`, a LOGIN shell: plain `su` keeps root's PATH, which was
-              # measured under podman and answered `/usr/sbin/ldconfig` for a user who
-              # would not have it. With `-` Debian 12 answers: NOT on PATH.
-              su - tester -c "echo PATH=\$PATH; command -v ldconfig || echo \"as a login user: ldconfig is NOT on PATH\""
+          cat > probe/minimal.sh <<'INNER'
+          set -u
+          cat /etc/os-release | head -3
+          # **Each distribution's own glibc, measured and not remembered**: a floor of
+          # GLIBC_2.35 says nothing without the number the distribution actually carries, and
+          # "Debian 12 has 2.36" is a claim this workflow should be making, not its reader.
+          (ldd --version 2>&1 || true) | head -1
+          ls -la /probe
+          echo "--- where is ldconfig, and is it on an ORDINARY user PATH?"
+          # Decision 2 checks with `ldconfig -p`, so where `ldconfig` lives decides whether the
+          # installer may call it by name at all. **Asked as a plain user, not as root**: a
+          # container is root, root's PATH carries `/usr/sbin`, and the installer will not.
+          command -v ldconfig || echo "as root: ldconfig is not even on root PATH"
+          ls -l /sbin/ldconfig /usr/sbin/ldconfig 2>/dev/null || true
+          # **No `2>/dev/null` on useradd**: its stderr is the only thing that can say why the
+          # user answer is missing, and a measurement does not discard the words it measures.
+          useradd -m tester || echo "(no useradd here: the user answer is unmeasured)"
+          if id tester >/dev/null 2>&1; then
+            # `su - tester`, a LOGIN shell: plain `su` keeps root's PATH, and the answer would be
+            # root's answer. With `-`, the user's own PATH is the one that answers.
+            su - tester -c 'echo PATH=$PATH; command -v ldconfig || echo "as a login user: ldconfig is NOT on PATH"'
+          fi
+          echo "--- decision 2 check, minimal image"
+          for lib in $RUNTIME_LIBS; do
+            if (command -v ldconfig >/dev/null 2>&1 && ldconfig -p 2>/dev/null | grep -q " $lib ") \
+               || (/sbin/ldconfig -p 2>/dev/null | grep -q " $lib "); then
+              echo "found   $lib"
+            else
+              echo "MISSING $lib"
             fi
-            echo "--- decision 2 check, minimal image"
-            for lib in $RUNTIME_LIBS; do
-              if (command -v ldconfig >/dev/null 2>&1 && ldconfig -p 2>/dev/null | grep -q " $lib ") \
-                 || (/sbin/ldconfig -p 2>/dev/null | grep -q " $lib "); then
-                echo "found   $lib"
-              else
-                echo "MISSING $lib"
-              fi
-            done
-            echo "--- and how the probe fails on this minimal image"
-            cd /opt/probe
-            ./window_probe --seconds 20 >probe.log 2>&1
-            code=$?
-            tail -20 probe.log
-            echo "probe exit: $code"
-          ' <probe.tar 2>&1 | tee minimal.log
+          done
+          echo "--- and how the probe fails on this minimal image"
+          cp /probe/window_probe /tmp/
+          cd /tmp
+          chmod +x window_probe
+          ./window_probe --seconds 20 >probe.log 2>&1
+          code=$?
+          tail -20 probe.log
+          echo "probe exit: $code"
+          echo "--- and again with a display named, so that the failure names a library"
+          # **With neither DISPLAY nor WAYLAND_DISPLAY set, winit stops before it opens anything**
+          # and the words are about the environment: `neither WAYLAND_DISPLAY nor WAYLAND_SOCKET
+          # nor DISPLAY is set`. That says nothing about decision 2's list. With a display named
+          # and nothing listening, winit opens the X libraries, and the error is the name of the
+          # first one missing -- which is the run that fails the check.
+          DISPLAY=:99 ./window_probe --seconds 20 >probe-display.log 2>&1
+          display_code=$?
+          tail -8 probe-display.log
+          echo "probe exit with DISPLAY=:99: $display_code"
+          INNER
+          docker run --rm -e RUNTIME_LIBS -v "$PWD/probe:/probe:ro" "$IMAGE" sh /probe/minimal.sh 2>&1 | tee minimal.log
           echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
       - name: Add packages one at a time, until it starts under Xvfb
         # **Each distribution's smallest list, built up in the log**: the package, its version, and
@@ -462,73 +467,80 @@ jobs:
             arch)       IMAGE=$ARCH_BASE;   MGR=pacman ;;
           esac
           echo "image: $IMAGE"
-          tar -C probe -cf probe.tar window_probe
-          docker run --rm -i -e MGR -e RUNTIME_LIBS "$IMAGE" sh -uc '
-            set -u
-            mkdir -p /opt/probe && cd /opt/probe && tar -xf - && chmod +x window_probe
-            case "$MGR" in
-              apt)
-                export DEBIAN_FRONTEND=noninteractive
-                apt-get update >/dev/null
-                INSTALL="apt-get install -y --no-install-recommends"
-                VERSION="dpkg-query -W -f=\${Version}"
-                PKGS="xvfb libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 libx11-6 libxcb1 libxcursor1 libxi6 libxrandr2 libegl1 libgl1 libglx-mesa0 mesa-vulkan-drivers fonts-dejavu-core"
-                ;;
-              dnf)
-                INSTALL="dnf install -y --setopt=install_weak_deps=False"
-                VERSION="rpm -q --qf %{VERSION}-%{RELEASE}"
-                PKGS="xorg-x11-server-Xvfb libxkbcommon libxkbcommon-x11 libwayland-client libX11 libxcb libXcursor libXi libXrandr libglvnd-egl libglvnd-glx mesa-dri-drivers mesa-vulkan-drivers dejavu-sans-fonts"
-                ;;
-              pacman)
-                pacman -Sy --noconfirm >/dev/null
-                INSTALL="pacman -S --noconfirm --needed"
-                VERSION="pacman -Q"
-                PKGS="xorg-server-xvfb libxkbcommon libxkbcommon-x11 wayland libx11 libxcb libxcursor libxi libxrandr libglvnd mesa vulkan-swrast ttf-dejavu"
-                ;;
-            esac
-            for pkg in $PKGS; do
-              echo "::group::+ $pkg"
-              if $INSTALL "$pkg" >/dev/null 2>&1; then
-                echo "installed $pkg $($VERSION "$pkg" 2>/dev/null | head -1)"
-              else
-                echo "REFUSED   $pkg (no such package on this distribution)"
-                echo "::endgroup::"
-                continue
-              fi
-              MISSING=0
-              for lib in $RUNTIME_LIBS; do
-                if (command -v ldconfig >/dev/null 2>&1 && ldconfig -p 2>/dev/null | grep -q " $lib ") \
-                   || (/sbin/ldconfig -p 2>/dev/null | grep -q " $lib "); then :; else
-                  MISSING=$((MISSING + 1))
-                fi
-              done
-              echo "after $pkg: $MISSING of the checked libraries still missing"
-              if command -v xvfb-run >/dev/null 2>&1; then
-                if xvfb-run -a ./window_probe --seconds 30 --settle 2 >probe.log 2>&1; then
-                  echo "STARTS after $pkg"
-                  tail -5 probe.log
-                  echo "::endgroup::"
-                  break
-                else
-                  echo "not yet: $(tail -3 probe.log | tr "\n" " ")"
-                fi
-              fi
+          # The container script is a file, for the reason §2's step records.
+          cat > probe/buildup.sh <<'INNER'
+          set -u
+          cp /probe/window_probe /tmp/
+          cd /tmp
+          chmod +x window_probe
+          case "$MGR" in
+            apt)
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update >/dev/null
+              INSTALL="apt-get install -y --no-install-recommends"
+              VERSION="dpkg-query -W -f=\${Version}"
+              PKGS="xvfb libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 libx11-6 libxcb1 libxcursor1 libxi6 libxrandr2 libegl1 libgl1 libglx-mesa0 mesa-vulkan-drivers fonts-dejavu-core"
+              ;;
+            dnf)
+              INSTALL="dnf install -y --setopt=install_weak_deps=False"
+              VERSION="rpm -q --qf %{VERSION}-%{RELEASE}"
+              PKGS="xorg-x11-server-Xvfb libxkbcommon libxkbcommon-x11 libwayland-client libX11 libxcb libXcursor libXi libXrandr libglvnd-egl libglvnd-glx mesa-dri-drivers mesa-vulkan-drivers dejavu-sans-fonts"
+              ;;
+            pacman)
+              pacman -Sy --noconfirm >/dev/null
+              INSTALL="pacman -S --noconfirm --needed"
+              VERSION="pacman -Q"
+              PKGS="xorg-server-xvfb libxkbcommon libxkbcommon-x11 wayland libx11 libxcb libxcursor libxi libxrandr libglvnd mesa vulkan-swrast ttf-dejavu"
+              ;;
+          esac
+          for pkg in $PKGS; do
+            echo "::group::+ $pkg"
+            if $INSTALL "$pkg" >/dev/null 2>&1; then
+              echo "installed $pkg $($VERSION "$pkg" 2>/dev/null | head -1)"
+            else
+              echo "REFUSED   $pkg (no such package on this distribution)"
               echo "::endgroup::"
-            done
-            echo "--- decision 2 check, after the packages above"
+              continue
+            fi
+            MISSING=0
             for lib in $RUNTIME_LIBS; do
               if (command -v ldconfig >/dev/null 2>&1 && ldconfig -p 2>/dev/null | grep -q " $lib ") \
-                 || (/sbin/ldconfig -p 2>/dev/null | grep -q " $lib "); then
-                echo "found   $lib"
-              else
-                echo "MISSING $lib"
+                 || (/sbin/ldconfig -p 2>/dev/null | grep -q " $lib "); then :; else
+                MISSING=$((MISSING + 1))
               fi
             done
-            echo "--- the probe, once more, with everything installed"
-            xvfb-run -a ./window_probe --seconds 60 --settle 2
-            code=$?
-            echo "final exit: $code"
-          ' <probe.tar 2>&1 | tee build-up.log
+            echo "after $pkg: $MISSING of the checked libraries still missing"
+            if command -v xvfb-run >/dev/null 2>&1; then
+              if xvfb-run -a ./window_probe --seconds 30 --settle 2 >probe.log 2>&1; then
+                echo "STARTS after $pkg"
+                tail -5 probe.log
+                echo "::endgroup::"
+                break
+              else
+                echo "not yet: $(tail -3 probe.log | tr "\n" " ")"
+              fi
+            fi
+            echo "::endgroup::"
+          done
+          echo "--- decision 2 check, after the packages above"
+          for lib in $RUNTIME_LIBS; do
+            if (command -v ldconfig >/dev/null 2>&1 && ldconfig -p 2>/dev/null | grep -q " $lib ") \
+               || (/sbin/ldconfig -p 2>/dev/null | grep -q " $lib "); then
+              echo "found   $lib"
+            else
+              echo "MISSING $lib"
+            fi
+          done
+          echo "--- the probe, once more, with everything installed"
+          xvfb-run -a ./window_probe --seconds 60 --settle 2
+          code=$?
+          echo "final exit: $code"
+          INNER
+          # **`-e MGR="$MGR"`, with the value**: `-e MGR` forwards an *exported* variable,
+          # and the `case` above sets a plain shell variable, so the container answered
+          # `sh: 4: MGR: parameter not set` on runs 46991395919 and 46994215472.
+          docker run --rm -e MGR="$MGR" -e RUNTIME_LIBS -v "$PWD/probe:/probe:ro" "$IMAGE" \
+            sh /probe/buildup.sh 2>&1 | tee build-up.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

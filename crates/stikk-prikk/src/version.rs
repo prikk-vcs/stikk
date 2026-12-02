@@ -98,8 +98,8 @@ const SUPPORTED_MIN_MINOR: u32 = 28;
 /// The highest prikk minor version stikk has actually validated against (RFC 009 decision 7; raised to
 /// 31 by RFC 012 F-e, to 32 by RFC 015 §2/§8, to 33 by RFC 017 §8, to 38 by RFC 021, to 41 by RFC 026,
 /// to 42 by RFC 029, to 46 by RFC 034, to 51 by RFC 035, to 52 by RFC 043, to 53 by RFC 049, to 54
-/// by RFC 052, to 55 by RFC 055, to 58 by RFC 063, to 59 by RFC 074, then to **60 by RFC 076** — each only after
-/// empirical
+/// by RFC 052, to 55 by RFC 055, to 58 by RFC 063, to 59 by RFC 074, to 60 by RFC 076, then to **62 by RFC 077**
+/// — each only after empirical
 /// re-verification against a real released binary, never a changelog). RFC 017's re-verification found no output-shape
 /// drift; it found the classifier's own provenance gap instead (`classify.rs`'s module doc). A
 /// prikk above this still runs; [`Version::is_validated`] tells the caller to say so.
@@ -113,6 +113,24 @@ const SUPPORTED_MIN_MINOR: u32 = 28;
 /// first raise made **to build a view on the new version's report** rather than to absorb drift, and
 /// the order held for the same reason: the suite would not have run `show` at 0.51 at all until this
 /// constant named it.
+///
+/// **62 means prikk 0.62.0** (RFC 077), and 0.61 is not a suite binary: nothing it does that
+/// matters to stikk is missing from 0.62. **0.61 makes the trust list a chain and a new repository
+/// format, 9; 0.62 lets `init` choose the format.** Two of those changes reach what stikk shows.
+/// `trust-list-v1` gains `keys[].defect` and `defect_message`, which prikk sets on a key an
+/// earlier prikk adopted under an id that is not the key's own — 0.61 refuses that adoption now,
+/// and marks the old ones — so a reader taking `key_id` and `public_key` alone would list such a
+/// key beside the sound ones with nothing said. And `verify-report-v1` gains
+/// `temp_files.stale[]` and `unjudgeable[]`, the debris an interrupted atomic write leaves, which
+/// prikk prints a `warning:` line for and stikk showed *"sound"* over. stikk reads both and says
+/// what prikk says (RFC 077 decisions 2 and 3).
+///
+/// **A format-9 repository is what 0.62's `init` makes**, so the whole suite at this ceiling runs
+/// on one, and **0.60 and earlier refuse it at open** — `unsupported format version: 9`, which
+/// `classify` already reads as a prikk too old rather than a damaged repository. 0.61 also adds
+/// three blocking trust findings to `verify`, a broken chain that makes every reader of the adopted
+/// set refuse, and two new `trust maintainer add` refusals: stikk reads failed conditions and
+/// refusals generically and shows prikk's words for each.
 ///
 /// **60 means prikk 0.60.0** (RFC 076). What it changes in what stikk reads is one behaviour and two
 /// new forms. **`verify` no longer fails on received history signed by a key this repository has
@@ -188,7 +206,7 @@ const SUPPORTED_MIN_MINOR: u32 = 28;
 /// machines, so only 0.54.1 was ever run (RFC 052 F3). What 0.54 changed that stikk shows is prikk's
 /// own fix: `show <block-id>` no longer refuses after consecutive text edits of one file, so Block
 /// and Patch detail open where 0.53 showed prikk's refusal verbatim.
-const VALIDATED_MAX_MINOR: u32 = 60;
+const VALIDATED_MAX_MINOR: u32 = 62;
 
 /// The first prikk minor whose reports stikk reads as **JSON** (prikk 0.39, where `log`, `branch` and
 /// `tag` gained `--format json`; RFC 026 §6).

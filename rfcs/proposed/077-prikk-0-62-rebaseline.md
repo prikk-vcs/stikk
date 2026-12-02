@@ -3,7 +3,13 @@
 **Status.** **Proposed 2026-12-02** by the architect, after prikk's letter 039 (*0.61.0 and 0.62.0 are out*).
 **Read** against prikk's published release notes for 0.61.0 and 0.62.0 (GitHub releases), letter 039, and stikk's
 readers in `stikk-prikk` on `main` at `77651f6`.
-**Not yet measured on the binaries:** this machine still runs prikk 0.60.0. **Every "to measure" below is Handoff A's.**
+**Checked on the binary, a fresh repository only** (prikk 0.62.0, installed by the owner 2026-12-02; isolated `HOME`):
+- `init --format json` gives `{"schema_version": "init-v1", "format": 9}`, and `format show` agrees;
+- `trust-list-v1` carries `trust_tip`, `chain` and `for_a_statement`, with `keys` empty;
+- `verify-report-v1` carries `temp_files` (`stale` and `unjudgeable`, both empty) and
+  `warning_counts.stale_temp_files`, `unjudgeable_temp_files` and `object_temp_files` (all 0).
+
+**Every other "to measure" below is Handoff A's,** including `defect`'s set of values, which needs a key with one.
 **Tracks.**
 - RFC 076, the 0.60 re-baseline, whose order and method this follows;
 - prikk RFC 172 (the trust chain), the row in `ROADMAP.md`'s table of prikk designs;

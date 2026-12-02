@@ -1,6 +1,8 @@
 # RFC 077 — The prikk 0.62.0 re-baseline
 
-**Status.** **Proposed 2026-12-02** by the architect, after prikk's letter 039 (*0.61.0 and 0.62.0 are out*).
+**Status.** **Accepted by the project owner 2026-12-02,** with **Q1 answered: yes** (*"Yes."*): RFC 077 belongs in
+0.23.0. [Handoff A](../handoffs/077-prikk-0-62-rebaseline/a-the-0-62-rebaseline-handoff-v1.md).
+**Proposed 2026-12-02** by the architect, after prikk's letter 039 (*0.61.0 and 0.62.0 are out*).
 **Read** against prikk's published release notes for 0.61.0 and 0.62.0 (GitHub releases), letter 039, and stikk's
 readers in `stikk-prikk` on `main` at `77651f6`.
 **Checked on the binary, a fresh repository only** (prikk 0.62.0, installed by the owner 2026-12-02; isolated `HOME`):
@@ -115,7 +117,9 @@ The trust chain, the trust tip, statements, `retire` and `rotate`, `export` and 
 `init --repository-format` are **new facts and commands**, not changes to what stikk already says. They join the
 features batch after 0.23.0. `ROADMAP.md`'s RFC 172 row says what 0.61 built and what this RFC adopted.
 
-## Open question
+## Open question (answered)
+
+**Answered by the owner 2026-12-02: yes.** The recommendation was the architect's.
 
 **Q1 — Does RFC 077 belong in 0.23.0?**
 - **Yes (recommended):**

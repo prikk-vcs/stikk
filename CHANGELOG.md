@@ -28,10 +28,13 @@ reaches the reader as prikk's own words.
   says only *"repository has publication-trust issues"*; the finding itself — a damaged trust
   chain, a block signed after its signer was retired — is beside it, with prikk's own code and
   sentence, and now reaches the reader.
-- **A repository written by a newer prikk says so.** prikk answers `unsupported format version: 9`
-  and nothing else, which leaves a reader unable to tell a broken repository from a prikk that is
-  behind it. stikk now says which it is, and that the repository needs no repair, while keeping
-  prikk's own words.
+- **A format the prikk in use does not read says so.** prikk answers `unsupported format
+  version: 9` and nothing else, which leaves a reader unable to tell whether anything is wrong with
+  their repository or their prikk simply does not read it. stikk now names what that refusal
+  establishes — this prikk does not read this format, and a newer prikk having made it is the
+  usual cause — and the two ways out, while keeping prikk's own words. **It claims nothing about
+  the repository itself:** prikk refused at open, before reading anything, so nothing has checked
+  it.
 - **stikk now validates prikk 0.60.** The whole real-binary suite runs against it, at 0.60 and at
   0.59.
 - **Verify says what prikk attached to a sound verdict.** From prikk 0.60, history this repository

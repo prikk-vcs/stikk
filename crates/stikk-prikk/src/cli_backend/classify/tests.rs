@@ -503,36 +503,63 @@ fn a_repository_newer_than_the_binary_is_environment_and_no_number_is_read() {
     );
 }
 
-/// **RFC 077 §5 (finding F-B): the state says which of the two is behind.**
+/// **stikk's own words in a classified message, with prikk's own words cut away.**
+///
+/// Every claim stikk makes about this state is in the part before `prikk said:`; after it is
+/// prikk's sentence, which stikk does not write and must not be asserted against. Splitting here
+/// is what lets the next two tests say *this word appears nowhere stikk speaks* without the
+/// assertion depending on prikk's wording.
+fn stikks_own_words(said: &str) -> &str {
+    said.split("prikk said:").next().unwrap_or(said)
+}
+
+/// **RFC 077 §5 (finding F-B): the state says what prikk's refusal establishes, and no more.**
 ///
 /// prikk's whole message for this is `unsupported format version: 9` -- measured at 0.60.0 against
 /// a repository prikk 0.62.0 made, in
 /// `.git-exclude/reports/077-prikk-0-62-rebaseline/evidence/refusals.txt`, for `log`, `status`,
-/// `verify` and `trust maintainer list` alike. A reader shown that alone cannot tell whether their
-/// repository is broken or their prikk is behind it, and **from prikk 0.61 every new repository is
-/// format 9**, so this is what a user with an older `STIKK_PRIKK_BIN` meets at their first read.
+/// `verify` and `trust maintainer list` alike. A reader shown that alone cannot tell whether
+/// anything is wrong with their repository or their prikk simply does not read it, and **from
+/// prikk 0.61 every new repository is format 9**, so this is what a user with an older
+/// `STIKK_PRIKK_BIN` meets at their first read.
 ///
-/// **The run that fails it** is the arm as it was: the detail was prikk's message and nothing
-/// else, so neither of the first two assertions below held.
+/// **No claim about the repository, either way** (the Handoff A review): prikk refused at open,
+/// before reading anything, so nothing has checked it -- and a newer prikk is the *usual* cause of
+/// an unread format marker, not the only one prikk's words rule in.
+///
+/// **The run that fails it** is the arm as it was at the first push: its sentence ended *"the
+/// repository itself is sound and needs no repair"*, which fails the third assertion below, and
+/// stated the newer prikk as fact, which fails the second.
 #[test]
-fn a_repository_newer_than_the_binary_says_the_prikk_is_too_old_and_keeps_prikks_words() {
+fn a_repository_newer_than_the_binary_says_the_prikk_does_not_read_it_and_keeps_prikks_words() {
     let (out, err) = on_stderr("error: unsupported format version: 9");
     let e = classify(out, err, RequestCategory::ReadHistory);
     assert_eq!(e.class(), "environment", "stikk's own to fix, not prikk's");
     let said = e.to_string();
-    // **stikk's sentence**: which of the two is behind, and the way out.
+    let stikks = stikks_own_words(&said);
+    // **stikk's sentence**: what prikk's refusal establishes, and the way out.
     assert!(
-        said.contains("written by a newer prikk than the one in use"),
-        "the cause, named: {said}"
+        stikks.contains("does not read this repository's format"),
+        "what prikk's refusal establishes: {said}"
+    );
+    assert!(
+        stikks.contains("usually means a newer prikk made it"),
+        "the usual cause, as a likelihood and not a fact: {said}"
     );
     assert!(said.contains("STIKK_PRIKK_BIN"), "and the way out: {said}");
-    // **Never that the repository is damaged** -- it is not, and a newer prikk opens it unchanged.
-    assert!(
-        said.contains("needs no repair"),
-        "said in so many words: {said}"
-    );
-    for word in ["damaged", "corrupt", "broken"] {
-        assert!(!said.contains(word), "{word} must not appear: {said}");
+    // **No claim about the repository's condition, either way.** Nothing has checked it.
+    for claim in [
+        "sound",
+        "needs no repair",
+        "damaged",
+        "corrupt",
+        "broken",
+        "repair",
+    ] {
+        assert!(
+            !stikks.contains(claim),
+            "{claim} must not appear where stikk speaks: {said}"
+        );
     }
     // **And prikk's own words are kept, whole and attributed** (`ER-02`).
     assert!(
@@ -541,7 +568,8 @@ fn a_repository_newer_than_the_binary_says_the_prikk_is_too_old_and_keeps_prikks
     );
 }
 
-/// The same for every number prikk names, and for the other commands measured at 0.60.
+/// The same for every number prikk names, and for the other commands measured at 0.60 -- including
+/// **the same silence about the repository's condition**, whichever message prikk sent.
 #[test]
 fn every_too_old_refusal_says_the_same_thing() {
     for message in [
@@ -551,10 +579,22 @@ fn every_too_old_refusal_says_the_same_thing() {
     ] {
         let (out, err) = on_stderr(message);
         let said = classify(out, err, RequestCategory::ReadHistory).to_string();
+        let stikks = stikks_own_words(&said);
         assert!(
-            said.contains("written by a newer prikk than the one in use"),
+            stikks.contains("does not read this repository's format")
+                && stikks.contains("usually means a newer prikk made it"),
             "{message}: {said}"
         );
+        for claim in [
+            "sound",
+            "needs no repair",
+            "damaged",
+            "corrupt",
+            "broken",
+            "repair",
+        ] {
+            assert!(!stikks.contains(claim), "{message}: {claim}: {said}");
+        }
         assert!(said.contains(message), "{message}: kept whole: {said}");
     }
 }

@@ -37,13 +37,13 @@ pub fn classify(stdout: &str, stderr: &str, _category: RequestCategory) -> Stikk
     let message = pick_message(stdout, stderr);
     let lowered = message.to_ascii_lowercase();
 
-    // **A repository this prikk is too old for** (RFC 077 §5, finding F-B). Checked before the
+    // **A format the prikk in use does not read** (RFC 077 §5, finding F-B). Checked before the
     // other environment clauses, and worded, because prikk's own message for it is
     // `unsupported format version: 9` and nothing else: a reader shown that alone cannot tell
-    // whether their repository is broken or their prikk is behind it -- and from prikk 0.61 every
-    // new repository is format 9, so this is the state a user with an older `STIKK_PRIKK_BIN`
-    // meets at the first read. **stikk's sentence says which, and prikk's words are kept whole
-    // after it** (`ER-02`).
+    // whether anything is wrong with their repository or their prikk simply does not read it --
+    // and from prikk 0.61 every new repository is format 9, so this is the state a user with an
+    // older `STIKK_PRIKK_BIN` meets at the first read. **stikk's sentence says what prikk's
+    // refusal establishes and no more, and prikk's words are kept whole after it** (`ER-02`).
     if is_binary_too_old(&lowered) {
         return StikkError::environment_msg(format!("{PRIKK_TOO_OLD} prikk said: {message}"));
     }
@@ -127,16 +127,22 @@ pub(super) fn pick_message(stdout: &str, stderr: &str) -> String {
 /// stikk never causes the format state: it writes nothing inside a repository (`CON-1`) and runs no
 /// `format` verb. It reaches stikk only when a user's `STIKK_PRIKK_BIN` is older than their repository
 /// (RFC 034 F4), which is exactly a "your prikk is too old for this repository" answer to give.
-/// **stikk's own sentence for a repository the prikk in use is too old to open** (RFC 077 §5,
-/// F-B).
+/// **stikk's own sentence for a format the prikk in use does not read** (RFC 077 §5, F-B;
+/// reworded at the Handoff A review).
 ///
-/// It names the cause and the two ways out, and says nothing about the repository being damaged,
-/// because it is not: a newer prikk opens it unchanged. stikk writes nothing inside a repository
-/// and runs no `format` verb, so stikk never causes this state and never offers to repair it.
+/// **It says only what prikk's refusal establishes:** that this prikk does not read this
+/// repository's format, and the two ways out. prikk refused **at open, before reading anything**,
+/// so *nothing has checked this repository* -- and `unsupported format version` is prikk's answer
+/// to a marker it does not read, which a newer prikk's repository is only the usual cause of
+/// (prikk 0.61's release notes name a damaged format marker as another, restored by
+/// `format upgrade`). So the sentence claims **nothing about the repository's condition, either
+/// way**: not that it is damaged, and not that it is sound.
+///
+/// stikk writes nothing inside a repository (`CON-1`) and runs no `format` verb, so **stikk never
+/// causes this state and never offers to repair it**.
 pub const PRIKK_TOO_OLD: &str = concat!(
-    "this repository was written by a newer prikk than the one in use, which will not ",
-    "open it. Install a newer prikk, or point `STIKK_PRIKK_BIN` at one; the repository ",
-    "itself is sound and needs no repair."
+    "the prikk in use does not read this repository's format, which usually means a newer ",
+    "prikk made it. Install a newer prikk, or point `STIKK_PRIKK_BIN` at one."
 );
 
 /// Whether prikk refused because **this binary** is too old for the repository.

@@ -14206,18 +14206,19 @@ fn rfc077_a_block_signed_after_retirement_fails_the_verdict_in_prikks_words() {
     );
 }
 
-/// **RFC 077 decision 5, in the suite: a repository newer than the prikk opening it.**
+/// **RFC 077 decision 5, in the suite: a format the prikk in use does not read.**
 ///
 /// From prikk 0.61 every `init` makes a **format-9** repository, and prikk 0.60 and earlier refuse
 /// to open one: `unsupported format version: 9`, and nothing else. This is the state a user whose
 /// `STIKK_PRIKK_BIN` is older than their repository meets at their first read, so what stikk says
-/// about it has to name which of the two is behind.
+/// about it has to say what that refusal establishes -- and **no more**: prikk refused at open,
+/// before reading anything, so nothing here has checked the repository (the Handoff A review).
 ///
 /// Both binaries are real: the ceiling makes the repository, the maker (0.60) opens it.
 ///
-/// **The run that fails it** is the arm as it was: the message was prikk's and nothing else, so
-/// *"written by a newer prikk"* appeared nowhere and a reader could not tell a repository they
-/// should not touch from one that is perfectly sound.
+/// **The run that fails it:** the arm before finding F-B said only prikk's message, so the first
+/// two assertions below failed; the sentence as first pushed ended *"the repository itself is
+/// sound and needs no repair"*, which fails the third.
 #[test]
 #[ignore = "real binary"]
 fn rfc077_a_format_9_repository_tells_an_older_prikk_it_is_too_old() {
@@ -14270,9 +14271,14 @@ fn rfc077_a_format_9_repository_tells_an_older_prikk_it_is_too_old() {
             bin.minor
         );
         let said = error.to_string();
-        // **stikk says which of the two is behind**, and how to get out.
+        // Everything stikk claims is before `prikk said:`; after it is prikk's own sentence, which
+        // the assertions about stikk's words must not reach.
+        let stikks = said.split("prikk said:").next().unwrap_or(&said);
+        // **stikk says what prikk's refusal establishes**, the usual cause as a likelihood, and
+        // how to get out.
         assert!(
-            said.contains("written by a newer prikk than the one in use"),
+            stikks.contains("does not read this repository's format")
+                && stikks.contains("usually means a newer prikk made it"),
             "0.{}: {what}: {said}",
             bin.minor
         );
@@ -14281,11 +14287,18 @@ fn rfc077_a_format_9_repository_tells_an_older_prikk_it_is_too_old() {
             "0.{}: {what}: and the way out: {said}",
             bin.minor
         );
-        // **Never that the repository is damaged.**
-        for word in ["damaged", "corrupt", "broken"] {
+        // **No claim about the repository's condition, either way** -- nothing has checked it.
+        for claim in [
+            "sound",
+            "needs no repair",
+            "damaged",
+            "corrupt",
+            "broken",
+            "repair",
+        ] {
             assert!(
-                !said.contains(word),
-                "0.{}: {what}: {word} must not appear: {said}",
+                !stikks.contains(claim),
+                "0.{}: {what}: {claim} must not appear where stikk speaks: {said}",
                 bin.minor
             );
         }

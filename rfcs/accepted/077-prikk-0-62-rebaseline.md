@@ -2,6 +2,8 @@
 
 **Status.** **Accepted by the project owner 2026-12-02,** with **Q1 answered: yes** (*"Yes."*): RFC 077 belongs in
 0.23.0. [Handoff A](../handoffs/077-prikk-0-62-rebaseline/a-the-0-62-rebaseline-handoff-v1.md).
+**Amended 2026-12-02** by the architect, from Handoff A's reading of prikk's page: decision 2 said `defect` was a
+closed set without reading the page. It's open, and stikk carries it without matching on it.
 **Proposed 2026-12-02** by the architect, after prikk's letter 039 (*0.61.0 and 0.62.0 are out*).
 **Read** against prikk's published release notes for 0.61.0 and 0.62.0 (GitHub releases), letter 039, and stikk's
 readers in `stikk-prikk` on `main` at `77651f6`.
@@ -78,8 +80,10 @@ from prikk's published release, checked against its `.sha256`, never built local
   - **A missing field is an environment error,** as for the other required fields.
 - **Core decides the claim:** a key with a defect is shown with prikk's `defect_message` **verbatim** under the prose
   rule, beside the key. **The key isn't hidden:** prikk still trusts it, and hiding it would be a second untruth.
-  - `defect`'s value is matched exhaustively: a closed set, from prikk's JSON page. **A value outside it is an
-    environment error that names it.** Measure the set first.
+  - **`defect`'s value is carried as prikk's string and never matched on** (amended 2026-12-02). prikk's JSON page
+    calls it **open** (*"open: id-looks-derived-but-is-not-the-keys, public-key-cannot-verify"*), so a closed
+    parse would turn a later prikk's defect into an error instead of showing it. **The closed claim is core's**
+    (sound, or defective with prikk's sentence), matched with no `_` arm.
   - **Both front ends draw it.**
 - **Below 0.61 nothing changes:** the fields don't exist.
 

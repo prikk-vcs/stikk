@@ -58,16 +58,16 @@ jobs:
       - uses: actions/checkout@v5
       - name: Read the workspace version from Cargo.toml
         id: read
-        # **The same command `release.yml`'s `guard` uses**, so the trial builds the version a tag
-        # would build. `guard` additionally refuses a tag that disagrees with it; there is no tag
-        # here, so there is nothing to compare it against -- the workspace version is the answer.
+        # **The same script `release.yml`'s `guard` uses** (RFC 072 decision 2), so the trial
+        # builds the version a tag would build, read the release's own way. `guard` additionally
+        # refuses a tag that disagrees with it; there is no tag here, so there is nothing to
+        # compare it against -- the workspace version is the answer.
         #
-        # The command is written out in both files. It belongs in one place, and the one place
-        # would be a script both call; that is a change to `guard`, which RFC 066's handoff puts
-        # out of scope for this increment. Carried.
+        # The command used to be written out in both files, which RFC 066's handoff carried as out
+        # of scope. This is that carried item closed.
         run: |
           set -euo pipefail
-          ws="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="stikk") | .version')"
+          ws="$(.github/scripts/workspace-version.sh)"
           echo "workspace version: ${ws}"
           echo "version=${ws}" >> "$GITHUB_OUTPUT"
 

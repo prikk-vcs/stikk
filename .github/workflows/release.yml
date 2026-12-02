@@ -38,10 +38,14 @@ jobs:
       - uses: actions/checkout@v5
       - name: Tag must equal the workspace version
         id: check
+        # **The version is read by `.github/scripts/workspace-version.sh`** (RFC 072 decision 2),
+        # the same script `release-trial.yml` calls, so the trial reads the release's own rule
+        # rather than a copy of it (RFC 066 F3). What this step then does with the answer is
+        # unchanged: a tag that disagrees stops the release.
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME}"
-          ws="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="stikk") | .version')"
+          ws="$(.github/scripts/workspace-version.sh)"
           echo "tag=$tag  workspace=$ws"
           if [ "$tag" != "$ws" ]; then
             echo "::error::tag ($tag) does not match the workspace version in Cargo.toml ($ws)"

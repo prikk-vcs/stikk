@@ -111,18 +111,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          dist="stikk-${VERSION}-${TARGET}"
-          mkdir "$dist"
-          cp "target/${TARGET}/release/stikk" "$dist/"
-          cp README.md LICENSE CHANGELOG.md "$dist/"
-          tar -czf "${dist}.tar.gz" "$dist"
-          if command -v sha256sum >/dev/null; then
-            sha256sum "${dist}.tar.gz" > "${dist}.tar.gz.sha256"
-          else
-            shasum -a 256 "${dist}.tar.gz" > "${dist}.tar.gz.sha256"
-          fi
-          echo "ASSET=${dist}.tar.gz" >> "$GITHUB_ENV"
-          echo "ASSET_SHA=${dist}.tar.gz.sha256" >> "$GITHUB_ENV"
+          # **The packaging is `.github/scripts/package-unix.sh`** (RFC 072 decision 2), which
+          # `installers.yml`'s glibc leg calls to build the archive it serves from a local
+          # mirror -- so the archive that leg installs is packaged by the release's own script
+          # (RFC 066 F3). It prints the two file names it made, in order.
+          names="$(.github/scripts/package-unix.sh "${VERSION}" "${TARGET}" "target/${TARGET}/release/stikk")"
+          echo "ASSET=$(printf '%s\n' "$names" | sed -n 1p)" >> "$GITHUB_ENV"
+          echo "ASSET_SHA=$(printf '%s\n' "$names" | sed -n 2p)" >> "$GITHUB_ENV"
 
       - name: Package (windows)
         if: runner.os == 'Windows'
@@ -217,18 +212,17 @@ jobs:
           PRIKK_VERSION: ${{ steps.prikk.outputs.version }}
         run: |
           set -euo pipefail
-          mkdir -p dist
+          # **The fill is `.github/scripts/fill-installers.sh`** (RFC 072 decision 2), which
+          # `installers.yml` calls too: what a release publishes and what the installer tests run
+          # are filled by one script, so a test can no longer pass against a copy that has
+          # drifted (RFC 066 F3). **No placeholder may survive into a published script**, and the
+          # script refuses one, naming the file, for every caller.
+          .github/scripts/fill-installers.sh dist \
+            "${VERSION}" "${PRIKK_FLOOR}" "${PRIKK_VERSION}" \
+            install.sh uninstall.sh install.ps1 uninstall.ps1
+          # The checksums are this job's own: a published asset carries one, and the installer
+          # tests have no use for it. The same checksum shape every other asset uses.
           for f in install.sh uninstall.sh install.ps1 uninstall.ps1; do
-            sed -e "s/@STIKK_VERSION@/${VERSION}/g" \
-                -e "s/@PRIKK_FLOOR@/${PRIKK_FLOOR}/g" \
-                -e "s/@PRIKK_VERSION@/${PRIKK_VERSION}/g" \
-                "scripts/$f" > "dist/$f"
-            # No placeholder may survive into a published script.
-            if grep -q '@STIKK_VERSION@\|@PRIKK_FLOOR@\|@PRIKK_VERSION@' "dist/$f"; then
-              echo "::error::$f still holds a placeholder after substitution"
-              exit 1
-            fi
-            # The same checksum shape every other asset uses.
             ( cd dist && sha256sum "$f" > "$f.sha256" )
           done
           echo "== filled for stikk ${VERSION}, prikk 0.${PRIKK_FLOOR} through ${PRIKK_VERSION}"

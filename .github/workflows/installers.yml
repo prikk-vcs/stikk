@@ -80,16 +80,8 @@ jobs:
       - name: Fill the placeholders the way build-release.yml does
         run: |
           set -euo pipefail
-          mkdir -p filled
-          for f in install.sh uninstall.sh; do
-            sed -e "s/@STIKK_VERSION@/${STIKK_VER}/g" \
-                -e "s/@PRIKK_FLOOR@/${PRIKK_FLOOR}/g" \
-                -e "s/@PRIKK_VERSION@/${PRIKK_VER}/g" \
-              "scripts/$f" > "filled/$f"
-            chmod +x "filled/$f"
-          done
-          ! grep -q '@STIKK_VERSION@\|@PRIKK_FLOOR@\|@PRIKK_VERSION@' filled/* \
-            || { echo "::error::placeholder survived"; exit 1; }
+          .github/scripts/fill-installers.sh filled \
+            "${STIKK_VER}" "${PRIKK_FLOOR}" "${PRIKK_VER}" install.sh uninstall.sh
 
       - name: The unfilled template refuses to run
         run: |
@@ -307,15 +299,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p filled
-          for f in install.ps1 uninstall.ps1; do
-            sed -e "s/@STIKK_VERSION@/${STIKK_VER}/g" \
-                -e "s/@PRIKK_FLOOR@/${PRIKK_FLOOR}/g" \
-                -e "s/@PRIKK_VERSION@/${PRIKK_VER}/g" \
-              "scripts/$f" > "filled/$f"
-          done
-          ! grep -q '@STIKK_VERSION@\|@PRIKK_FLOOR@\|@PRIKK_VERSION@' filled/* \
-            || { echo "::error::placeholder survived"; exit 1; }
+          .github/scripts/fill-installers.sh filled \
+            "${STIKK_VER}" "${PRIKK_FLOOR}" "${PRIKK_VER}" install.ps1 uninstall.ps1
 
       # Run it as its own process: the script refuses by calling `exit 1`, and invoked inline that
       # ends the step itself before anything can be checked (its first run failed exactly so,
@@ -581,14 +566,8 @@ jobs:
       - name: Fill the placeholders the way build-release.yml does
         run: |
           set -euo pipefail
-          mkdir -p filled
-          sed -e "s/@STIKK_VERSION@/${STIKK_VER}/g" \
-              -e "s/@PRIKK_FLOOR@/${PRIKK_FLOOR}/g" \
-              -e "s/@PRIKK_VERSION@/${PRIKK_VER}/g" \
-            scripts/install.sh > filled/install.sh
-          chmod +x filled/install.sh
-          ! grep -q '@STIKK_VERSION@\|@PRIKK_FLOOR@\|@PRIKK_VERSION@' filled/install.sh \
-            || { echo "::error::placeholder survived"; exit 1; }
+          .github/scripts/fill-installers.sh filled \
+            "${STIKK_VER}" "${PRIKK_FLOOR}" "${PRIKK_VER}" install.sh
 
       - name: Build and package the archive exactly as build-release.yml does
         run: |
@@ -607,16 +586,12 @@ jobs:
                     | jq -r '.packages[] | select(.name=="stikk") | .version')"
           echo "BUILT_VER=${built}" >> "$GITHUB_ENV"
           echo "archive named for the published ${STIKK_VER}; the binary in it is ${built}"
-          # **The same four lines `build-release.yml`'s "Package (unix)" step runs**, with the
-          # published version's name so the installer asks for this file and not another.
-          dist="stikk-${STIKK_VER}-${TARGET}"
-          mkdir "$dist"
-          cp "target/${TARGET}/release/stikk" "$dist/"
-          cp README.md LICENSE CHANGELOG.md "$dist/"
-          tar -czf "${dist}.tar.gz" "$dist"
-          sha256sum "${dist}.tar.gz" > "${dist}.tar.gz.sha256"
+          # **The script `build-release.yml`'s "Package (unix)" step runs**, with the published
+          # version's name so the installer asks for this file and not another.
+          names="$(.github/scripts/package-unix.sh "${STIKK_VER}" "${TARGET}" "target/${TARGET}/release/stikk")"
           mirror="$RUNNER_TEMP/mirror"; mkdir -p "$mirror"
-          mv "${dist}.tar.gz" "${dist}.tar.gz.sha256" "$mirror/"
+          mv "$(printf '%s\n' "$names" | sed -n 1p)" \
+             "$(printf '%s\n' "$names" | sed -n 2p)" "$mirror/"
           ls -l "$mirror"
 
       - name: It is static — no interpreter, no shared library, no glibc requirement

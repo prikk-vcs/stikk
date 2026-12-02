@@ -310,8 +310,13 @@ jobs:
           cd /tmp
           chmod +x window_probe
           apt-get update >/dev/null
+          # **`xauth` is in the list because `xvfb-run` needs it.** With
+          # `--no-install-recommends`, `xvfb` does not bring it, and `xvfb-run` then stops with
+          # `xvfb-run: error: xauth command not found` and exit 3 before the probe is reached at
+          # all (run 46996288623). It is `xvfb-run`'s own dependency and not the app's: the
+          # library list the release needs is §3's, measured without Xvfb.
           apt-get install -y --no-install-recommends \
-            xvfb libwayland-client0 libxkbcommon0 libxkbcommon-x11-0 libx11-6 libxcb1 \
+            xvfb xauth libwayland-client0 libxkbcommon0 libxkbcommon-x11-0 libx11-6 libxcb1 \
             libxcursor1 libxi6 libxrandr2 libegl1 libgl1 libglx-mesa0 mesa-vulkan-drivers \
             fonts-dejavu-core >/dev/null
           dpkg-query -W -f='${Package} ${Version}\n' libwayland-client0 libxkbcommon0 libgl1 mesa-vulkan-drivers
@@ -479,18 +484,18 @@ jobs:
               apt-get update >/dev/null
               INSTALL="apt-get install -y --no-install-recommends"
               VERSION="dpkg-query -W -f=\${Version}"
-              PKGS="xvfb libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 libx11-6 libxcb1 libxcursor1 libxi6 libxrandr2 libegl1 libgl1 libglx-mesa0 mesa-vulkan-drivers fonts-dejavu-core"
+              PKGS="xvfb xauth libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 libx11-6 libxcb1 libxcursor1 libxi6 libxrandr2 libegl1 libgl1 libglx-mesa0 mesa-vulkan-drivers fonts-dejavu-core"
               ;;
             dnf)
               INSTALL="dnf install -y --setopt=install_weak_deps=False"
               VERSION="rpm -q --qf %{VERSION}-%{RELEASE}"
-              PKGS="xorg-x11-server-Xvfb libxkbcommon libxkbcommon-x11 libwayland-client libX11 libxcb libXcursor libXi libXrandr libglvnd-egl libglvnd-glx mesa-dri-drivers mesa-vulkan-drivers dejavu-sans-fonts"
+              PKGS="xorg-x11-server-Xvfb xorg-x11-xauth libxkbcommon libxkbcommon-x11 libwayland-client libX11 libxcb libXcursor libXi libXrandr libglvnd-egl libglvnd-glx mesa-dri-drivers mesa-vulkan-drivers dejavu-sans-fonts"
               ;;
             pacman)
               pacman -Sy --noconfirm >/dev/null
               INSTALL="pacman -S --noconfirm --needed"
               VERSION="pacman -Q"
-              PKGS="xorg-server-xvfb libxkbcommon libxkbcommon-x11 wayland libx11 libxcb libxcursor libxi libxrandr libglvnd mesa vulkan-swrast ttf-dejavu"
+              PKGS="xorg-server-xvfb xorg-xauth libxkbcommon libxkbcommon-x11 wayland libx11 libxcb libxcursor libxi libxrandr libglvnd mesa vulkan-swrast ttf-dejavu"
               ;;
           esac
           for pkg in $PKGS; do

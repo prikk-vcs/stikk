@@ -168,7 +168,10 @@ jobs:
           export PATH="$RUNNER_TEMP/bin:$PATH"
           cargo install cargo-zigbuild --version "$CARGO_ZIGBUILD_VERSION" --locked
           # Both pins, printed: a floor measured with an unnamed tool version reproduces nothing.
-          cargo zigbuild --version
+          # **`cargo-zigbuild --version`, not `cargo zigbuild --version`**: through the subcommand
+          # the flag is passed on to the build and refused (`unexpected argument '--version'`,
+          # run 46986807036), which is how this cell failed on its first run.
+          cargo-zigbuild --version
           zig version
           TARGET='${{ matrix.arch == 'aarch64' && 'aarch64-unknown-linux-gnu' || 'x86_64-unknown-linux-gnu' }}'
           rustup target add "$TARGET"
@@ -234,7 +237,11 @@ jobs:
   debian12-start:
     name: "§2 start on Debian 12: ${{ matrix.method }} (${{ matrix.arch }})"
     needs: [plan, floor]
-    if: needs.plan.outputs.s2 == 'true'
+    # **`always()`, because a failed build method is a finding and not a reason to measure
+    # nothing** (handoff §1: "A failed method is a finding, not a gap"). Without it, one failed
+    # cell of §1 skipped §2 and §3 entirely -- which is what happened on run 46986807036. A cell
+    # whose own binary is missing fails at its download, and says so.
+    if: always() && needs.plan.outputs.s2 == 'true'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -338,7 +345,8 @@ jobs:
   libraries:
     name: "§3 minimal system: ${{ matrix.distro }}"
     needs: [plan, floor]
-    if: needs.plan.outputs.s3 == 'true'
+    # As §2: a failed method elsewhere in §1 must not take these four containers with it.
+    if: always() && needs.plan.outputs.s3 == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -516,13 +524,22 @@ jobs:
       - name: Build the probe as today, and again as a GUI-subsystem binary
         # **No code change** (handoff §4): the subsystem comes from link arguments, so this
         # measures what decision 3 would do without deciding it in a crate.
+        #
+        # **The link arguments go through `cargo rustc`, not `RUSTFLAGS`** -- a finding of this
+        # handoff's own first run (`46986824192`, 2026-12-02). `RUSTFLAGS` reaches *every* crate in
+        # the invocation, including the proc-macro crates, which are DLLs: `futures-macro`,
+        # `bytemuck_derive` and `thiserror-impl` each failed to link with
+        # `msvcrt.lib(exe_main.obj) : error LNK2019: unresolved external symbol main`, because
+        # `/ENTRY:mainCRTStartup` was applied to a library. `cargo rustc` passes them to the one
+        # target being built and nothing else. **That is a fact the publishing release needs:** a
+        # workflow that sets these in `RUSTFLAGS` cannot build the desktop app at all.
         shell: bash
         run: |
           set -euo pipefail
           cargo build -p stikk-gui --example window_probe --release --locked
           cp target/release/examples/window_probe.exe probe-console.exe
-          RUSTFLAGS="-C link-arg=/SUBSYSTEM:WINDOWS -C link-arg=/ENTRY:mainCRTStartup" \
-            cargo build -p stikk-gui --example window_probe --release --locked
+          cargo rustc -p stikk-gui --example window_probe --release --locked -- \
+            -C link-arg=/SUBSYSTEM:WINDOWS -C link-arg=/ENTRY:mainCRTStartup
           cp target/release/examples/window_probe.exe probe-gui.exe
           cargo build -p stikk --release --locked
           cp target/release/stikk.exe stikk-today.exe

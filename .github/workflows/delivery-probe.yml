@@ -1,0 +1,818 @@
+name: Delivery probe (RFC 071 Handoff A)
+
+# **RFC 071 decision 7's measurements, and nothing else.** This workflow builds the desktop app's
+# window probe (`crates/stikk-gui/examples/window_probe.rs`, RFC 070 Handoff A §1) by each method
+# RFC 071 F3 names, measures what each produces, and starts it where a user would start it.
+#
+# **It publishes nothing.** No release, no tag, no upload to any registry, no installer, no change
+# to any crate. `workflow_dispatch` only: it is a measurement, taken when the dev team asks for it,
+# never on a push. Nothing here runs on the owner's desktop (the handoff's own rule).
+#
+# **The record rule** (handoff §0): each measurement is a step, and that step's log is the record.
+# The report quotes the log and the run's URL and adds nothing typed by hand. So every step prints
+# what it measured even when it passes, and a step that measures something is allowed to fail
+# without stopping the rest (`continue-on-error` where the answer is the finding, never where the
+# answer would be silently missing).
+#
+# **The repeat rule:** a runner that fails is reported, not retried in a loop.
+on:
+  workflow_dispatch:
+    inputs:
+      sections:
+        description: >-
+          Which of the handoff's sections to run: "all", or a comma-separated list of
+          1,2,3,4,5,6 (the floor; Debian 12; the libraries; Windows; macOS; the .desktop file).
+          A section is re-run on its own so a fixed step costs one section's minutes, not six.
+        type: string
+        default: all
+
+env:
+  # **The images, pinned by digest** (decision 1: "an image by digest, or a tool by exact
+  # version"). Each digest is the registry's own index digest, resolved 2026-12-03, so the pull
+  # takes the right architecture and the bytes cannot change under the pin.
+  #
+  # A tag beside each is a comment, not what is pulled.
+  DEBIAN_12: debian@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75
+  UBUNTU_2204: ubuntu@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+  # fedora:45 — `fedora:latest`'s digest on 2026-12-03, which is Fedora 45's.
+  FEDORA: fedora@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
+  ARCH_BASE: archlinux@sha256:2c5ac1ad1892a11f26b77c0de62d15556ab4b11e97c166db9706f13e35ab77a7
+  # **The tool method's pins** (F3's third choice), exact versions, not "latest".
+  CARGO_ZIGBUILD_VERSION: 0.24.1
+  ZIGLANG_VERSION: 0.17.1
+  # **The libraries decision 2's check asks about**, by their own file names rather than by any
+  # distribution's package names — the check runs on the user's machine, where only the file names
+  # are the same everywhere. RFC 071 F2's list, plus the two the CI job found it needed in
+  # practice (`libxkbcommon-x11.so.0`, `libXrandr.so.2`).
+  RUNTIME_LIBS: >-
+    libwayland-client.so.0 libxkbcommon.so.0 libxkbcommon-x11.so.0
+    libX11.so.6 libxcb.so.1 libXcursor.so.1 libXi.so.6 libXrandr.so.2
+    libEGL.so.1 libGL.so.1 libvulkan.so.1
+
+jobs:
+  # ---------------------------------------------------------------------------------------------
+  # Which sections run. One place, so each job's `if` is a word and not an expression.
+  # ---------------------------------------------------------------------------------------------
+  plan:
+    name: which sections run
+    runs-on: ubuntu-latest
+    outputs:
+      s1: ${{ steps.p.outputs.s1 }}
+      s2: ${{ steps.p.outputs.s2 }}
+      s3: ${{ steps.p.outputs.s3 }}
+      s4: ${{ steps.p.outputs.s4 }}
+      s5: ${{ steps.p.outputs.s5 }}
+      s6: ${{ steps.p.outputs.s6 }}
+    steps:
+      - name: Read the sections asked for
+        id: p
+        run: |
+          set -euo pipefail
+          ASKED='${{ inputs.sections }}'
+          for n in 1 2 3 4 5 6; do
+            if [ "$ASKED" = all ] || printf '%s' ",$ASKED," | grep -q ",$n,"; then
+              echo "s$n=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "s$n=false" >> "$GITHUB_OUTPUT"
+            fi
+          done
+          echo "sections asked for: $ASKED"
+
+  # ---------------------------------------------------------------------------------------------
+  # §1 — the glibc floor, per build method, on both architectures.
+  # ---------------------------------------------------------------------------------------------
+  floor:
+    name: "§1 floor: ${{ matrix.method }} (${{ matrix.arch }})"
+    needs: plan
+    # §2 and §3 both start the binaries this job builds, so either one needs it too.
+    if: needs.plan.outputs.s1 == 'true' || needs.plan.outputs.s2 == 'true' || needs.plan.outputs.s3 == 'true'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # **The control, and the run that fails §1's premise.** F3 says a build on the current
+          # runner image carries a floor newer than the systems users have. If this cell's floor
+          # is not newer than Debian 12's 2.36, F3's premise is wrong and the report says so.
+          - { method: current-runner, arch: x86_64, runner: ubuntu-latest }
+          - { method: current-runner, arch: aarch64, runner: ubuntu-24.04-arm }
+          # An older runner image (F3's first choice). GitHub retires these, which is why
+          # decision 1 asks for a pin and why this cell's answer is only half the story.
+          - { method: older-runner, arch: x86_64, runner: ubuntu-22.04 }
+          - { method: older-runner, arch: aarch64, runner: ubuntu-22.04-arm }
+          # A container pinned by digest (F3's second choice).
+          - { method: debian12-container, arch: x86_64, runner: ubuntu-latest }
+          - { method: debian12-container, arch: aarch64, runner: ubuntu-24.04-arm }
+          # A tool that links an older symbol set, with no container (F3's third choice).
+          - { method: zigbuild-2.31, arch: x86_64, runner: ubuntu-latest }
+          - { method: zigbuild-2.31, arch: aarch64, runner: ubuntu-latest }
+    steps:
+      - uses: actions/checkout@v5
+      - name: What this runner is
+        # Part of the record: the image, its glibc, and its architecture, in the log of the job
+        # whose numbers depend on all three.
+        run: |
+          set -euo pipefail
+          uname -m
+          cat /etc/os-release | head -3
+          ldd --version | head -1
+      - name: Install Rust (the MSRV, derived)
+        id: rust
+        if: matrix.method != 'debian12-container'
+        run: echo "v=$(grep '^rust-version' Cargo.toml | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@stable
+        if: matrix.method != 'debian12-container'
+        with:
+          toolchain: ${{ steps.rust.outputs.v }}
+
+      # -- the three build methods -------------------------------------------------------------
+      - name: Build the probe on the runner itself
+        # **No system libraries are needed to build it.** winit and wgpu load the display
+        # libraries at run time, so the probe links only libc, libm, libgcc_s and the loader
+        # (measured on the owner's machine with `objdump -p`, RFC 065 M8). That is what makes a
+        # bare container a workable build host at all.
+        if: matrix.method == 'current-runner' || matrix.method == 'older-runner'
+        run: cargo build -p stikk-gui --example window_probe --release --locked
+      - name: Build the probe inside the pinned Debian 12 container
+        if: matrix.method == 'debian12-container'
+        # The container is the *build* host here. Rust comes from rustup inside it, so the
+        # measured floor is Debian 12's glibc and not the runner's.
+        run: |
+          set -euo pipefail
+          echo "image: $DEBIAN_12"
+          docker run --rm -v "$PWD:/src" -w /src "$DEBIAN_12" sh -eux -c '
+            cat /etc/os-release | head -2
+            ldd --version | head -1
+            apt-get update
+            apt-get install -y --no-install-recommends curl ca-certificates build-essential pkg-config
+            curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal \
+              --default-toolchain "$(grep "^rust-version" Cargo.toml | cut -d\" -f2)"
+            . "$HOME/.cargo/env"
+            rustc --version
+            cargo build -p stikk-gui --example window_probe --release --locked
+          '
+      - name: Build the probe with cargo-zigbuild against glibc 2.31
+        if: matrix.method == 'zigbuild-2.31'
+        # **The pins are exact** (decision 1), and both are printed: a floor measured with an
+        # unnamed tool version is not a pin anybody can reproduce.
+        run: |
+          set -euo pipefail
+          # **Zig comes from its own PyPI package, in a virtual environment**: a current Ubuntu
+          # refuses a system-wide `pip install` (PEP 668), and `cargo-zigbuild` looks for a `zig`
+          # on PATH, so the environment gets a two-line shim that runs the pinned one.
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install --quiet "ziglang==$ZIGLANG_VERSION"
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\nexec %s -m ziglang "$@"\n' "$RUNNER_TEMP/zig/bin/python" > "$RUNNER_TEMP/bin/zig"
+          chmod +x "$RUNNER_TEMP/bin/zig"
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+          cargo install cargo-zigbuild --version "$CARGO_ZIGBUILD_VERSION" --locked
+          # Both pins, printed: a floor measured with an unnamed tool version reproduces nothing.
+          cargo zigbuild --version
+          zig version
+          TARGET='${{ matrix.arch == 'aarch64' && 'aarch64-unknown-linux-gnu' || 'x86_64-unknown-linux-gnu' }}'
+          rustup target add "$TARGET"
+          cargo zigbuild -p stikk-gui --example window_probe --release --locked \
+            --target "$TARGET.2.31"
+
+      # -- the measurement ----------------------------------------------------------------------
+      - name: The floor, its symbols, and what the loader will enforce
+        # **Two numbers, because they are two different facts** (RFC 048 F4's lesson, measured on
+        # real aarch64 hardware): `objdump -T`'s highest `GLIBC_` is the newest version any symbol
+        # references, while the loader checks `.gnu.version_r` and skips only an entry flagged
+        # WEAK. RFC 048 inferred a floor from symbol weakness and was wrong on aarch64, where the
+        # verneed entry for the same symbols was not weak. So the report gives the enforced floor,
+        # and the referenced one beside it.
+        run: |
+          set -euo pipefail
+          TARGET='${{ matrix.arch == 'aarch64' && 'aarch64-unknown-linux-gnu' || 'x86_64-unknown-linux-gnu' }}'
+          if [ '${{ matrix.method }}' = zigbuild-2.31 ]; then
+            BIN="target/$TARGET/release/examples/window_probe"
+          else
+            BIN=target/release/examples/window_probe
+          fi
+          ls -l "$BIN"
+          file "$BIN"
+          echo "::group::readelf -d (what it needs at all)"
+          readelf -d "$BIN" | grep NEEDED
+          echo "::endgroup::"
+          echo "::group::objdump -T, every GLIBC_ version referenced"
+          # **`|| true` on objdump, never on readelf**: a host binutils may not know a foreign
+          # architecture, and the floor must not depend on which runner looked. `readelf` is
+          # architecture-agnostic and is what the two numbers below are computed from.
+          objdump -T "$BIN" 2>/dev/null | grep -o 'GLIBC_[0-9.]*' | sort -uV || true
+          echo "::endgroup::"
+          REFERENCED=$(readelf --dyn-syms "$BIN" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+          echo "::group::the symbols that reference $REFERENCED"
+          readelf --dyn-syms "$BIN" | grep -F "$REFERENCED"
+          echo "::endgroup::"
+          echo "::group::readelf -V, the version requirements the loader enforces"
+          readelf -V "$BIN" | sed -n '/version_r/,$p'
+          echo "::endgroup::"
+          # The enforced floor: the highest GLIBC_ verneed entry that is NOT flagged WEAK.
+          ENFORCED=$(readelf -V "$BIN" \
+            | sed -n '/version_r/,$p' \
+            | grep -E 'Name: GLIBC_' \
+            | grep -v 'Flags: WEAK' \
+            | sed -E 's/.*Name: (GLIBC_[0-9.]+).*/\1/' \
+            | sort -uV | tail -1)
+          echo "RFC071-FLOOR method=${{ matrix.method }} arch=${{ matrix.arch }} enforced=$ENFORCED referenced=$REFERENCED"
+          echo "RFC071-FLOOR method=${{ matrix.method }} arch=${{ matrix.arch }} enforced=$ENFORCED referenced=$REFERENCED" >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p probe-out
+          cp "$BIN" "probe-out/window_probe"
+          printf '%s\n' "$ENFORCED" > probe-out/enforced-floor.txt
+      - name: Keep the binary for §2, which starts it on a real Debian 12
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-${{ matrix.method }}-${{ matrix.arch }}
+          path: probe-out/
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------------------------
+  # §2 — does it start on Debian 12?
+  # ---------------------------------------------------------------------------------------------
+  debian12-start:
+    name: "§2 start on Debian 12: ${{ matrix.method }} (${{ matrix.arch }})"
+    needs: [plan, floor]
+    if: needs.plan.outputs.s2 == 'true'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Every method whose floor could be 2.36 or lower, on its own architecture — and
+          # **`current-runner` as the run that fails it**: in the same container, on the same
+          # display, it must refuse to start with glibc's own words.
+          - { method: debian12-container, arch: x86_64, runner: ubuntu-latest, expect: starts }
+          - { method: debian12-container, arch: aarch64, runner: ubuntu-24.04-arm, expect: starts }
+          - { method: older-runner, arch: x86_64, runner: ubuntu-latest, expect: starts }
+          - { method: older-runner, arch: aarch64, runner: ubuntu-24.04-arm, expect: starts }
+          - { method: zigbuild-2.31, arch: x86_64, runner: ubuntu-latest, expect: starts }
+          - { method: zigbuild-2.31, arch: aarch64, runner: ubuntu-24.04-arm, expect: starts }
+          - { method: current-runner, arch: x86_64, runner: ubuntu-latest, expect: refuses }
+          - { method: current-runner, arch: aarch64, runner: ubuntu-24.04-arm, expect: refuses }
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: probe-${{ matrix.method }}-${{ matrix.arch }}
+          path: probe
+      - name: Start it in the pinned Debian 12, under Xvfb
+        # **The libraries a desktop has** (§3's list, met with Debian 12's own package names) plus
+        # `Xvfb` and a font, and nothing else: this measures the start, not a desktop.
+        #
+        # `continue-on-error`, because **both outcomes are the measurement**: the cell marked
+        # `refuses` is the run that fails it, and its failure is the evidence. The step prints its
+        # own verdict line, which the assertion below reads.
+        id: start
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          chmod +x probe/window_probe
+          echo "image: $DEBIAN_12"
+          FLOOR=$(cat probe/enforced-floor.txt)
+          echo "enforced floor of this build: $FLOOR"
+          # **§2 asks only about builds whose floor is 2.36 or lower** (Debian 12's). A `starts`
+          # cell whose floor came out higher is not a failure of this measurement: it is §1's
+          # answer, already recorded, and starting it here would only measure the loader again.
+          if [ '${{ matrix.expect }}' = starts ] \
+             && [ "$(printf '%s\n' "${FLOOR#GLIBC_}" 2.36 | sort -V | tail -1)" != 2.36 ]; then
+            echo "RFC071-START method=${{ matrix.method }} arch=${{ matrix.arch }} NOT-RUN: floor $FLOOR is above Debian 12's 2.36"
+            echo "code=skipped" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          docker run --rm -v "$PWD/probe:/probe:ro" "$DEBIAN_12" sh -uxc '
+            cat /etc/os-release | head -2
+            ldd --version | head -1
+            apt-get update >/dev/null
+            apt-get install -y --no-install-recommends \
+              xvfb libwayland-client0 libxkbcommon0 libxkbcommon-x11-0 libx11-6 libxcb1 \
+              libxcursor1 libxi6 libxrandr2 libegl1 libgl1 libglx-mesa0 mesa-vulkan-drivers \
+              fonts-dejavu-core >/dev/null
+            dpkg-query -W -f="\${Package} \${Version}\n" libwayland-client0 libxkbcommon0 libgl1 mesa-vulkan-drivers
+            cd /tmp
+            cp /probe/window_probe .
+            # The loader speaks first if the floor is too high, which is the whole point of the
+            # `refuses` cells: its message is glibc's own.
+            ldd ./window_probe || true
+            # The probe's own code, carried out of the container: a trailing `echo` would make
+            # every run exit 0 and the refusal cells would pass by accident.
+            xvfb-run -a ./window_probe --seconds 60 --settle 2
+            code=$?
+            echo "probe exit: $code"
+            exit $code
+          ' 2>&1 | tee start.log
+          echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+      - name: What the start says, and whether it is what this cell expects
+        # The assertion is on the *expectation*, so the run that fails it fails loudly when it
+        # stops failing — a `current-runner` build that suddenly starts on Debian 12 would mean
+        # F3's premise had changed, and that must not pass quietly.
+        run: |
+          set -euo pipefail
+          CODE='${{ steps.start.outputs.code }}'
+          if [ "$CODE" = skipped ]; then
+            echo "RFC071-START method=${{ matrix.method }} arch=${{ matrix.arch }} NOT-RUN (see the step above)"
+            exit 0
+          fi
+          echo "::group::the renderer and the window facts, from the probe's own log"
+          grep -E 'probe:|wgpu|vulkan|Vulkan|software|llvmpipe|fallback|GLIBC_|not found' start.log || true
+          echo "::endgroup::"
+          echo "RFC071-START method=${{ matrix.method }} arch=${{ matrix.arch }} expect=${{ matrix.expect }} exit=$CODE"
+          if [ '${{ matrix.expect }}' = starts ]; then
+            test "$CODE" = 0 || { echo "expected a start, got exit $CODE"; exit 1; }
+            grep -q 'the viewport is confirmed' start.log
+          else
+            test "$CODE" != 0 || { echo "expected a refusal, but it started"; exit 1; }
+            # glibc's own words, which is what a user would see.
+            grep -qE "version \`GLIBC_[0-9.]+' not found" start.log
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: start-${{ matrix.method }}-${{ matrix.arch }}
+          path: start.log
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------------------------
+  # §3 — the libraries a minimal system lacks, and each distribution's smallest package list.
+  # ---------------------------------------------------------------------------------------------
+  libraries:
+    name: "§3 minimal system: ${{ matrix.distro }}"
+    needs: [plan, floor]
+    if: needs.plan.outputs.s3 == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [debian12, ubuntu2204, fedora, arch]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          # **The binary a user would have on the oldest system**: the Debian 12 build, x86_64.
+          # Measuring the library list with a build that cannot start for an unrelated reason
+          # would measure the loader, not the libraries.
+          name: probe-debian12-container-x86_64
+          path: probe
+      - name: Minimal, as pulled — the check's answer, then how the probe fails
+        # **This is the run that fails decision 2's check** (handoff §3.1): the check must report
+        # *missing* for each library the probe then dies on. If the probe starts on a minimal
+        # image, the check has nothing to report and decision 2's premise is wrong for that
+        # distribution — which is itself the finding.
+        id: minimal
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          chmod +x probe/window_probe
+          case '${{ matrix.distro }}' in
+            debian12)   IMAGE=$DEBIAN_12 ;;
+            ubuntu2204) IMAGE=$UBUNTU_2204 ;;
+            fedora)     IMAGE=$FEDORA ;;
+            arch)       IMAGE=$ARCH_BASE ;;
+          esac
+          echo "image: $IMAGE"
+          docker run --rm -e RUNTIME_LIBS -v "$PWD/probe:/probe:ro" "$IMAGE" sh -uc '
+            cat /etc/os-release | head -3
+            echo "--- where is ldconfig, and is it on an ORDINARY user PATH?"
+            # Decision 2 checks with `ldconfig -p`, so where `ldconfig` lives decides whether the
+            # installer may call it by name at all. **Asked as a plain user, not as root**: a
+            # container is root, root's PATH carries `/usr/sbin`, and the installer will not.
+            # Measured under podman on this image before the workflow was written: as root
+            # `command -v ldconfig` answers `/usr/sbin/ldconfig`, which says nothing about a user.
+            command -v ldconfig || echo "as root: ldconfig is not even on root PATH"
+            ls -l /sbin/ldconfig /usr/sbin/ldconfig 2>/dev/null || true
+            useradd -m tester 2>/dev/null || echo "(no useradd here: the user answer is unmeasured)"
+            if id tester >/dev/null 2>&1; then
+              # `su - tester`, a LOGIN shell: plain `su` keeps root's PATH, which was
+              # measured under podman and answered `/usr/sbin/ldconfig` for a user who
+              # would not have it. With `-` Debian 12 answers: NOT on PATH.
+              su - tester -c "echo PATH=\$PATH; command -v ldconfig || echo \"as a login user: ldconfig is NOT on PATH\""
+            fi
+            echo "--- decision 2 check, minimal image"
+            for lib in $RUNTIME_LIBS; do
+              if (command -v ldconfig >/dev/null 2>&1 && ldconfig -p 2>/dev/null | grep -q " $lib ") \
+                 || (/sbin/ldconfig -p 2>/dev/null | grep -q " $lib "); then
+                echo "found   $lib"
+              else
+                echo "MISSING $lib"
+              fi
+            done
+            echo "--- and how the probe fails on this minimal image"
+            cp /probe/window_probe /tmp/ && cd /tmp && chmod +x window_probe
+            ./window_probe --seconds 20 >probe.log 2>&1
+            code=$?
+            tail -20 probe.log
+            echo "probe exit: $code"
+          ' 2>&1 | tee minimal.log
+          echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+      - name: Add packages one at a time, until it starts under Xvfb
+        # **Each distribution's smallest list, built up in the log**: the package, its version, and
+        # the check's answer after it. The order is the order the probe asks for them in — xkb
+        # first, because that is where it died in CI (RFC 070's own note), then the display
+        # libraries, then a GL stack, then a font.
+        #
+        # The list is a candidate, not an assumption: each step prints whether the probe starts
+        # *yet*, so the report can name the first point at which it does.
+        run: |
+          set -uo pipefail
+          case '${{ matrix.distro }}' in
+            debian12)   IMAGE=$DEBIAN_12;   MGR=apt ;;
+            ubuntu2204) IMAGE=$UBUNTU_2204; MGR=apt ;;
+            fedora)     IMAGE=$FEDORA;      MGR=dnf ;;
+            arch)       IMAGE=$ARCH_BASE;   MGR=pacman ;;
+          esac
+          echo "image: $IMAGE"
+          docker run --rm -e MGR -e RUNTIME_LIBS -v "$PWD/probe:/probe:ro" "$IMAGE" sh -uc '
+            set -u
+            case "$MGR" in
+              apt)
+                export DEBIAN_FRONTEND=noninteractive
+                apt-get update >/dev/null
+                INSTALL="apt-get install -y --no-install-recommends"
+                VERSION="dpkg-query -W -f=\${Version}"
+                PKGS="xvfb libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 libx11-6 libxcb1 libxcursor1 libxi6 libxrandr2 libegl1 libgl1 libglx-mesa0 mesa-vulkan-drivers fonts-dejavu-core"
+                ;;
+              dnf)
+                INSTALL="dnf install -y --setopt=install_weak_deps=False"
+                VERSION="rpm -q --qf %{VERSION}-%{RELEASE}"
+                PKGS="xorg-x11-server-Xvfb libxkbcommon libxkbcommon-x11 libwayland-client libX11 libxcb libXcursor libXi libXrandr libglvnd-egl libglvnd-glx mesa-dri-drivers mesa-vulkan-drivers dejavu-sans-fonts"
+                ;;
+              pacman)
+                pacman -Sy --noconfirm >/dev/null
+                INSTALL="pacman -S --noconfirm --needed"
+                VERSION="pacman -Q"
+                PKGS="xorg-server-xvfb libxkbcommon libxkbcommon-x11 wayland libx11 libxcb libxcursor libxi libxrandr libglvnd mesa vulkan-swrast ttf-dejavu"
+                ;;
+            esac
+            cp /probe/window_probe /tmp/ && cd /tmp && chmod +x window_probe
+            for pkg in $PKGS; do
+              echo "::group::+ $pkg"
+              if $INSTALL "$pkg" >/dev/null 2>&1; then
+                echo "installed $pkg $($VERSION "$pkg" 2>/dev/null | head -1)"
+              else
+                echo "REFUSED   $pkg (no such package on this distribution)"
+                echo "::endgroup::"
+                continue
+              fi
+              MISSING=0
+              for lib in $RUNTIME_LIBS; do
+                if (command -v ldconfig >/dev/null 2>&1 && ldconfig -p 2>/dev/null | grep -q " $lib ") \
+                   || (/sbin/ldconfig -p 2>/dev/null | grep -q " $lib "); then :; else
+                  MISSING=$((MISSING + 1))
+                fi
+              done
+              echo "after $pkg: $MISSING of the checked libraries still missing"
+              if command -v xvfb-run >/dev/null 2>&1; then
+                if xvfb-run -a ./window_probe --seconds 30 --settle 2 >probe.log 2>&1; then
+                  echo "STARTS after $pkg"
+                  tail -5 probe.log
+                  echo "::endgroup::"
+                  break
+                else
+                  echo "not yet: $(tail -3 probe.log | tr "\n" " ")"
+                fi
+              fi
+              echo "::endgroup::"
+            done
+            echo "--- decision 2 check, after the packages above"
+            for lib in $RUNTIME_LIBS; do
+              if (command -v ldconfig >/dev/null 2>&1 && ldconfig -p 2>/dev/null | grep -q " $lib ") \
+                 || (/sbin/ldconfig -p 2>/dev/null | grep -q " $lib "); then
+                echo "found   $lib"
+              else
+                echo "MISSING $lib"
+              fi
+            done
+            echo "--- the probe, once more, with everything installed"
+            xvfb-run -a ./window_probe --seconds 60 --settle 2
+            code=$?
+            echo "final exit: $code"
+          ' 2>&1 | tee build-up.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: libraries-${{ matrix.distro }}
+          path: |
+            minimal.log
+            build-up.log
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------------------------
+  # §4 — Windows: the GUI-subsystem .exe, and a Start menu entry.
+  # ---------------------------------------------------------------------------------------------
+  windows:
+    name: "§4 Windows: subsystem and Start menu"
+    needs: plan
+    if: needs.plan.outputs.s4 == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Rust (the MSRV, derived)
+        id: rust
+        shell: bash
+        run: echo "v=$(grep '^rust-version' Cargo.toml | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ steps.rust.outputs.v }}
+      - name: Build the probe as today, and again as a GUI-subsystem binary
+        # **No code change** (handoff §4): the subsystem comes from link arguments, so this
+        # measures what decision 3 would do without deciding it in a crate.
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build -p stikk-gui --example window_probe --release --locked
+          cp target/release/examples/window_probe.exe probe-console.exe
+          RUSTFLAGS="-C link-arg=/SUBSYSTEM:WINDOWS -C link-arg=/ENTRY:mainCRTStartup" \
+            cargo build -p stikk-gui --example window_probe --release --locked
+          cp target/release/examples/window_probe.exe probe-gui.exe
+          cargo build -p stikk --release --locked
+          cp target/release/stikk.exe stikk-today.exe
+      - name: The subsystem of each, by dumpbin (with `file` as the stated fallback)
+        # **The run that fails it:** the terminal's own `stikk.exe` must stay `Windows CUI`. If
+        # the link arguments ever reached it, this step says so.
+        #
+        # **`dumpbin` is what the handoff asks for, and it is not always runnable:** it needs the
+        # MSVC toolset's own DLLs beside it, which a plain PowerShell session may not find. RFC 071
+        # §7 names `file` or `dumpbin`, so the step tries `dumpbin` first, falls back to Git's
+        # `file.exe`, and **records which one answered** -- an unrecorded fallback would leave the
+        # report quoting a tool nobody can tell from the other.
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = Get-ChildItem -Path "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1 -ExpandProperty FullName
+          "dumpbin: $dumpbin"
+          $tool = 'none'
+          function Subsystem-Of([string]$exe) {
+            if ($dumpbin) {
+              $out = & $dumpbin /headers $exe 2>&1 | Out-String
+              if ($LASTEXITCODE -eq 0 -and $out -match 'subsystem') {
+                $script:tool = 'dumpbin'
+                return $out
+              }
+              "dumpbin could not answer for ${exe}: $($out | Select-Object -First 1)"
+            }
+            $file = 'C:\Program Files\Git\usr\bin\file.exe'
+            if (Test-Path $file) {
+              $script:tool = 'file'
+              return (& $file $exe | Out-String)
+            }
+            throw "neither dumpbin nor file could be run on $exe"
+          }
+          $answers = @{}
+          foreach ($exe in 'probe-console.exe', 'probe-gui.exe', 'stikk-today.exe') {
+            "::group::$exe"
+            $a = Subsystem-Of $exe
+            $answers[$exe] = $a
+            ($a -split "`n" | Select-String -Pattern 'subsystem|machine|PE32' -CaseSensitive:$false)
+            "::endgroup::"
+          }
+          "RFC071-SUBSYSTEM tool=$tool"
+          foreach ($exe in $answers.Keys) {
+            $line = (($answers[$exe] -split "`n" | Select-String -Pattern 'subsystem|PE32' -CaseSensitive:$false) -join ' ')
+            "RFC071-SUBSYSTEM $exe => $($line -replace '\s+',' ')"
+          }
+          # Both tools name it: `dumpbin` says "Windows GUI"/"Windows CUI", `file` says
+          # "(GUI)"/"(console)". The assertion accepts either wording and nothing else.
+          $gui = $answers['probe-gui.exe']
+          $cui = $answers['stikk-today.exe']
+          if (-not ($gui -match 'Windows GUI' -or $gui -match '\(GUI\)')) { throw "the GUI build is not a GUI-subsystem binary" }
+          if (-not ($cui -match 'Windows CUI' -or $cui -match '\(console\)')) { throw "the terminal binary is no longer a console binary" }
+      - name: Does a GUI-subsystem program's output reach a redirected file?
+        # A finding either way (handoff §4): a GUI-subsystem program has no console of its own,
+        # so whether `println!` survives redirection decides whether the probe can be measured
+        # this way at all — and, later, whether the app can log anything a user could send.
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $p = Start-Process -FilePath .\probe-gui.exe -ArgumentList '--seconds','60','--settle','2' `
+            -RedirectStandardOutput gui-out.txt -RedirectStandardError gui-err.txt -PassThru -Wait
+          "exit: $($p.ExitCode)"
+          "::group::redirected stdout"
+          if (Test-Path gui-out.txt) { Get-Content gui-out.txt } else { "no file" }
+          "::endgroup::"
+          "::group::redirected stderr"
+          if (Test-Path gui-err.txt) { Get-Content gui-err.txt } else { "no file" }
+          "::endgroup::"
+          $bytes = if (Test-Path gui-out.txt) { (Get-Item gui-out.txt).Length } else { 0 }
+          "RFC071-GUI-LOG exit=$($p.ExitCode) stdout_bytes=$bytes"
+      - name: The same, from the console-subsystem build, for comparison
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $p = Start-Process -FilePath .\probe-console.exe -ArgumentList '--seconds','60','--settle','2' `
+            -RedirectStandardOutput cui-out.txt -RedirectStandardError cui-err.txt -PassThru -Wait
+          "exit: $($p.ExitCode)"
+          if (Test-Path cui-out.txt) { Get-Content cui-out.txt }
+          $bytes = if (Test-Path cui-out.txt) { (Get-Item cui-out.txt).Length } else { 0 }
+          "RFC071-CUI-LOG exit=$($p.ExitCode) stdout_bytes=$bytes"
+      - name: A per-user Start menu shortcut, made and read back and removed
+        # **No administrator rights** (handoff §4), and the user it ran as is recorded. This is
+        # exactly what `install.ps1` would do, by PowerShell's own means and nothing else.
+        shell: pwsh
+        run: |
+          whoami
+          "is this an elevated session? $(([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))"
+          $menu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
+          $lnk = Join-Path $menu 'stikk.lnk'
+          "menu: $menu"
+          $shell = New-Object -ComObject WScript.Shell
+          $s = $shell.CreateShortcut($lnk)
+          $s.TargetPath = (Resolve-Path .\probe-gui.exe).Path
+          $s.Description = 'stikk'
+          $s.Save()
+          "created: $(Test-Path $lnk)"
+          $read = $shell.CreateShortcut($lnk)
+          "RFC071-SHORTCUT target=$($read.TargetPath)"
+          if ($read.TargetPath -ne (Resolve-Path .\probe-gui.exe).Path) { throw 'the shortcut does not point at the probe' }
+          Remove-Item $lnk
+          "removed, still there? $(Test-Path $lnk)"
+          if (Test-Path $lnk) { throw 'the shortcut was not removed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-logs
+          path: |
+            gui-out.txt
+            gui-err.txt
+            cui-out.txt
+            cui-err.txt
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------------------------
+  # §5 — macOS: the .app bundle.
+  # ---------------------------------------------------------------------------------------------
+  macos:
+    name: "§5 macOS: the .app bundle"
+    needs: plan
+    if: needs.plan.outputs.s5 == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Rust (the MSRV, derived)
+        id: rust
+        run: echo "v=$(grep '^rust-version' Cargo.toml | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ steps.rust.outputs.v }}
+          targets: x86_64-apple-darwin
+      - name: Build the probe, for this Mac and for x86_64
+        run: |
+          set -euo pipefail
+          uname -m
+          cargo build -p stikk-gui --example window_probe --release --locked
+          cargo build -p stikk-gui --example window_probe --release --locked --target x86_64-apple-darwin
+          file target/release/examples/window_probe
+          file target/x86_64-apple-darwin/release/examples/window_probe
+      - name: Assemble stikk.app, with the app ID RFC 071 Q1 settled
+        # **The workflow writes the plist and the report quotes it** (handoff §5). The executable
+        # is named `stikk-desktop`, as Q1 ruled, so the bundle is the one decision 4 describes and
+        # not a sketch of it.
+        run: |
+          set -euo pipefail
+          APP=stikk.app
+          mkdir -p "$APP/Contents/MacOS"
+          cp target/release/examples/window_probe "$APP/Contents/MacOS/stikk-desktop"
+          # **Written line by line, not by a heredoc**, because a heredoc inside this workflow's
+          # own indentation would carry that indentation into the file, and `plutil` would then be
+          # linting something other than what ships.
+          {
+            printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>'
+            printf '%s\n' '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">'
+            printf '%s\n' '<plist version="1.0">'
+            printf '%s\n' '<dict>'
+            printf '%s\n' '  <key>CFBundleIdentifier</key><string>io.github.prikk_vcs.stikk</string>'
+            printf '%s\n' '  <key>CFBundleExecutable</key><string>stikk-desktop</string>'
+            printf '%s\n' '  <key>CFBundleName</key><string>stikk</string>'
+            printf '%s\n' '  <key>CFBundlePackageType</key><string>APPL</string>'
+            printf '%s\n' '</dict>'
+            printf '%s\n' '</plist>'
+          } > "$APP/Contents/Info.plist"
+          echo "::group::Info.plist, as written"
+          cat "$APP/Contents/Info.plist"
+          echo "::endgroup::"
+          find "$APP" -type f | sort
+      - name: plutil -lint, and the signature
+        # **The run that fails it** (handoff §5): the same verify on a bundle whose binary was
+        # changed after signing must refuse. A verify that passes on a tampered bundle would mean
+        # the check decision 4 relies on checks nothing.
+        run: |
+          set -euo pipefail
+          plutil -lint stikk.app/Contents/Info.plist
+          codesign --sign - --force --deep stikk.app
+          if codesign --verify --strict --verbose=2 stikk.app >verify.log 2>&1; then
+            echo "RFC071-CODESIGN verify=clean"
+          else
+            echo "RFC071-CODESIGN verify=FAILED"
+            cat verify.log
+            exit 1
+          fi
+          cat verify.log
+          echo "::group::the run that fails it: the same verify after the binary is changed"
+          cp -R stikk.app tampered.app
+          printf '\n' >> tampered.app/Contents/MacOS/stikk-desktop
+          if codesign --verify --strict --verbose=2 tampered.app 2>&1 | tee tampered.log; then
+            echo "a tampered bundle verified: the check proves nothing"
+            exit 1
+          fi
+          cat tampered.log
+          echo "::endgroup::"
+      - name: Start it, from inside the bundle and through LaunchServices
+        # Both ways, because they are different paths: `open -W` is what a double-click does.
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          echo "::group::directly from Contents/MacOS"
+          ./stikk.app/Contents/MacOS/stikk-desktop --seconds 60 --settle 2
+          echo "direct exit: $?"
+          echo "::endgroup::"
+          echo "::group::through open -W, as a double-click does"
+          # **`open`'s own exit code is not the app's** -- it reports whether LaunchServices
+          # started it -- and a bundle's stdout goes nowhere by default, so the app's own log is
+          # asked for explicitly. Both facts are the measurement.
+          open -W --stdout open-out.txt --stderr open-err.txt stikk.app --args --seconds 60 --settle 2
+          echo "open exit: $?"
+          echo "-- the app's own stdout, through open:"
+          cat open-out.txt 2>/dev/null || echo "(no stdout file)"
+          echo "-- and its stderr:"
+          cat open-err.txt 2>/dev/null || echo "(no stderr file)"
+          echo "::endgroup::"
+      - name: The x86_64 build — run it if Rosetta is here, and say so if it is not
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          BIN=target/x86_64-apple-darwin/release/examples/window_probe
+          file "$BIN"
+          if /usr/bin/pgrep oahd >/dev/null 2>&1 || arch -x86_64 /usr/bin/true 2>/dev/null; then
+            echo "Rosetta is here; running the x86_64 build"
+            arch -x86_64 "$BIN" --seconds 60 --settle 2
+            echo "x86_64 exit: $?"
+          else
+            echo "RFC071-X86-64 built, not run: no Rosetta on this runner"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-logs
+          path: |
+            verify.log
+            tampered.log
+            open-out.txt
+            open-err.txt
+            stikk.app/Contents/Info.plist
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------------------------
+  # §6 — the .desktop file, and the window's own app_id.
+  # ---------------------------------------------------------------------------------------------
+  desktop-file:
+    name: "§6 the .desktop file"
+    needs: plan
+    if: needs.plan.outputs.s6 == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Write the draft, validate it, and refuse the one without a Type
+        # **The run that fails it** (handoff §6): the same file with `Type` removed must be
+        # refused by the validator. A validator that accepts both would not be checking the file.
+        run: |
+          set -euo pipefail
+          sudo apt-get update >/dev/null
+          sudo apt-get install -y desktop-file-utils >/dev/null
+          desktop-file-validate --version
+          cat > io.github.prikk_vcs.stikk.desktop <<'DESKTOP'
+          [Desktop Entry]
+          Type=Application
+          Name=stikk
+          Comment=Read and write a prikk repository
+          Exec=stikk-desktop
+          Icon=io.github.prikk_vcs.stikk
+          Terminal=false
+          Categories=Development;RevisionControl;
+          DESKTOP
+          echo "::group::the file, as written"
+          cat io.github.prikk_vcs.stikk.desktop
+          echo "::endgroup::"
+          desktop-file-validate io.github.prikk_vcs.stikk.desktop
+          echo "RFC071-DESKTOP valid=yes"
+          echo "::group::the run that fails it: the same file with Type removed"
+          grep -v '^Type=' io.github.prikk_vcs.stikk.desktop > no-type.desktop
+          if desktop-file-validate no-type.desktop; then
+            echo "a file with no Type validated: the check proves nothing"
+            exit 1
+          fi
+          desktop-file-validate no-type.desktop || true
+          echo "::endgroup::"
+      - name: What the window actually sets as its app_id — read, never changed
+        # **RFC 070's to change, not this handoff's** (§6). If it is not the app ID, the report
+        # says so and it becomes an item for RFC 070's next handoff.
+        run: |
+          set -euo pipefail
+          echo "::group::every application_id in the GUI crates"
+          grep -rn 'application_id\|app_id' crates/stikk-gui/src crates/stikk-gui-design/src || true
+          echo "::endgroup::"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-file
+          path: io.github.prikk_vcs.stikk.desktop
+          retention-days: 7

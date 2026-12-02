@@ -1,7 +1,9 @@
 # RFC 072 — Checks follow their causes, and the release steps are written once
 
-**Status.** **Accepted by the project owner 2026-11-25**; [Handoff A](../handoffs/072-checks-follow-their-causes/a-checks-and-shared-steps-handoff-v1.md). **Proposed 2026-11-25** by the architect, as 0.23.0's increments 4 and 5
+**Status.** **Accepted by the project owner 2026-11-25**; [Handoff A](../handoffs/072-checks-follow-their-causes/a-checks-and-shared-steps-handoff-v2.md). **Proposed 2026-11-25** by the architect, as 0.23.0's increments 4 and 5
 (`.git-exclude/release/0-23-0-scope.md`, authorized by the project owner 2026-11-25). **No open question.**
+**Handoff A reissued as v2 on 2026-12-02:** v1's baseline trial run had expired; the owner's licence rule (2026-12-02)
+goes into `deny.toml`, and `SECURITY.md` says what's checked.
 **Measured** on `main` at `baed649` (the 0.22.0 tag).
 **Tracks.**
 - RFC 020, whose Q1 (a schedule for the supply-chain check) **the owner answered on 2026-11-25: no schedule, a trigger

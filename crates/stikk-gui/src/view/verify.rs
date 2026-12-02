@@ -7,11 +7,11 @@
 //! condition's id and message, each stage's status word. stikk adds the labels and nothing else.
 
 use iced::Element;
-use stikk_core::{Attached, Conditions, Showing, VerifyView};
+use stikk_core::{Attached, Conditions, Showing, TempsFound, VerifyView};
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
 
-use super::facts::{fact, facts, heading, instead, lines, pieces, said, sentences};
+use super::facts::{fact, facts, heading, inside, instead, lines, named, pieces, said, sentences};
 use crate::words::{Label, Say};
 use crate::{Message, Stikk};
 
@@ -69,6 +69,37 @@ pub fn view<'a>(
         }
     }
 
+    // **And what prikk found wrong with publication trust** (RFC 077 §4, finding F-A). The
+    // condition above says only *"repository has publication-trust issues"*: a reader was told
+    // their repository failed and not what failed, while prikk's own `verify` named the damaged
+    // chain and said how to get out of it. prikk's sentence, whole, with prikk's code beside it.
+    if !checked.trust_issues.is_empty() {
+        let mut issues = lines(tokens);
+        for issue in &checked.trust_issues {
+            let about = issue
+                .object_id
+                .as_deref()
+                .map(|id| ("block", id))
+                .or_else(|| issue.key_id.as_deref().map(|id| ("key", id)));
+            issues = issues.push(design::body(
+                tokens,
+                match about {
+                    None => Say::VerifyTrustIssue.fill(&[
+                        ("code", &inside(&issue.code)),
+                        ("message", &inside(&issue.message)),
+                    ]),
+                    Some((label, value)) => Say::VerifyTrustIssueAbout.fill(&[
+                        ("code", &inside(&issue.code)),
+                        ("message", &inside(&issue.message)),
+                        ("label", &inside(label)),
+                        ("value", &inside(value)),
+                    ]),
+                },
+            ));
+        }
+        rows = rows.push(fact(tokens, Label::PublicationTrust, issues.into()));
+    }
+
     // **And what prikk attached to the verdict without failing it** (RFC 076 decision 3): at 0.60
     // received history signed by a key this repository has not adopted is information beside a
     // sound verdict, not a failure, and a screen that drew only the verdict and the conditions
@@ -104,6 +135,47 @@ pub fn view<'a>(
         rows = rows.push(fact(tokens, Label::Attached, attached.into()));
     }
 
+    // **And the temporary files prikk warned about** (RFC 077 decision 3): prikk 0.61 reports the
+    // debris an atomic replace left and leaves the verdict sound, so this screen would have drawn
+    // *sound* over files prikk had just named. The claim is core's, the paths are prikk's, and
+    // **no action is offered** -- removing files inside `.prikk/` is not stikk's to do, so prikk's
+    // own way out is named as words. No `_` arm.
+    let count = |n: usize| stikk_core::text::inert(&n.to_string());
+    let temps = match checked.temps_found() {
+        TempsFound::Nothing => None,
+        TempsFound::Stale(n) => Some(Say::VerifyStaleTemps.fill(&[("count", &count(n))])),
+        TempsFound::CannotJudge(n) => {
+            Some(Say::VerifyUnjudgeableTemps.fill(&[("count", &count(n))]))
+        }
+        TempsFound::Both(stale, cannot) => {
+            Some(Say::VerifyTempsBoth.fill(&[("stale", &count(stale)), ("cannot", &count(cannot))]))
+        }
+    };
+    if let Some(heading) = temps {
+        let mut found = lines(tokens);
+        found = found.push(design::body(tokens, heading));
+        for row in &checked.temps.stale {
+            found = found.push(named(tokens, &row.path));
+        }
+        for row in &checked.temps.unjudgeable {
+            found = found.push(design::body(
+                tokens,
+                Say::VerifyTempRow.fill(&[
+                    ("path", &inside(&row.path)),
+                    ("why", &inside(why_not_judged(row.reason))),
+                ]),
+            ));
+        }
+        found = found.push(design::meta(
+            tokens,
+            Say::VerifyTempsWayOut.fill(&[
+                ("plan", &inside(stikk_core::REMOVE_STALE_TEMPS_PLAN)),
+                ("command", &inside(stikk_core::REMOVE_STALE_TEMPS)),
+            ]),
+        ));
+        rows = rows.push(fact(tokens, Label::TempFiles, found.into()));
+    }
+
     // Every stage prikk ran, the same way.
     if checked.stages.is_empty() {
         rows = rows.push(design::body(tokens, Say::ScreenEmpty.template()));
@@ -121,4 +193,27 @@ pub fn view<'a>(
         rows = rows.push(fields);
     }
     rows.into()
+}
+
+/// **Why prikk could not judge a temporary file's writer, in stikk's words** (RFC 077 decision 3).
+///
+/// prikk's JSON gives an id here and no sentence -- the prose is in its text output, which stikk
+/// does not read -- so this is stikk's own wording of prikk's closed set, matched with no `_` arm:
+/// a reason prikk adds is refused by the reader, never worded by a guess here. The terminal's
+/// `why_not_judged` says the same of each; one claim, two front ends, each in its own voice.
+fn why_not_judged(reason: stikk_prikk::UnjudgeableReason) -> &'static str {
+    match reason {
+        stikk_prikk::UnjudgeableReason::OldStyleName => {
+            "its name does not say which machine wrote it (an earlier prikk)"
+        }
+        stikk_prikk::UnjudgeableReason::OtherMachineOrNamespace => {
+            "its name says another machine, or another pid namespace, wrote it"
+        }
+        stikk_prikk::UnjudgeableReason::MachineNotEstablished => {
+            "this machine's own identity cannot be read, so the name cannot be compared"
+        }
+        stikk_prikk::UnjudgeableReason::PidUnreadable => {
+            "the system would not say whether that writer is still running"
+        }
+    }
 }

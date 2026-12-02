@@ -186,6 +186,22 @@ fn lines<'a>(
                         Style::default().fg(palette.dim),
                     )));
                 }
+                // **And prikk's own sentence where prikk marks the binding** (RFC 077 decision
+                // 2): prikk 0.61 refuses two bindings it used to store and marks the ones an
+                // earlier prikk stored, so a row drawn with the id alone would let a reader take
+                // that id for a fingerprint of the key above it. The claim is core's, the
+                // sentence is prikk's, drawn verbatim. **The key stays listed.** No `_` arm.
+                match &key.soundness {
+                    stikk_core::KeySoundness::Sound => {}
+                    stikk_core::KeySoundness::Defective(message) => {
+                        for row in wrap_indented(&inert(message), width, UNDER) {
+                            lines.push(Line::from(Span::styled(
+                                row,
+                                Style::default().fg(palette.warn),
+                            )));
+                        }
+                    }
+                }
             }
             (lines, cursor_row)
         }

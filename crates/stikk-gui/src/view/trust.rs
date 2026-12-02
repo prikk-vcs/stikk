@@ -8,11 +8,11 @@
 //! The adopt and remove cards are writing cards, which the desktop app does not open yet.
 
 use iced::Element;
-use stikk_core::{TrustView, TrustWriting};
+use stikk_core::{KeySoundness, TrustView, TrustWriting};
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
 
-use super::facts::{facts, failed, heading, inside, instead, lines, named};
+use super::facts::{facts, failed, heading, inside, instead, lines, named, said};
 use crate::words::{Label, Say};
 use crate::{Message, Stikk};
 
@@ -61,6 +61,17 @@ pub fn view<'a>(
                 body = body.push(named(tokens, &key.public_key));
                 if key.yours {
                     body = body.push(design::meta(tokens, Say::TrustYours.template()));
+                }
+                // **And prikk's own sentence where prikk marks the binding** (RFC 077 decision
+                // 2): prikk 0.61 refuses two bindings it used to store and marks the ones an
+                // earlier prikk stored, so a row drawn with the id alone would let a reader take
+                // that id for a fingerprint of the key beside it. The claim is core's, the
+                // sentence is prikk's, drawn verbatim. **The key stays listed.** No `_` arm.
+                match &key.soundness {
+                    KeySoundness::Sound => {}
+                    KeySoundness::Defective(message) => {
+                        body = body.push(said(tokens, message));
+                    }
                 }
                 rows = rows.push(body);
             }

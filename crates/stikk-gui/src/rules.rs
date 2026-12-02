@@ -4761,3 +4761,174 @@ fn verify_says_what_prikk_attached_to_a_sound_verdict() {
     );
     println!("RFC 076 §3: the window says what prikk attached to a sound verdict");
 }
+
+/// **RFC 077 decision 2, H: the window says when prikk marks a trusted key.**
+///
+/// prikk 0.61 refuses an adoption under an id that is not the key's own, and marks the ones an
+/// earlier prikk stored. A screen drawing the id and the public key alone would list such a key
+/// beside the sound ones with nothing said -- and a reader may take that id for a fingerprint of
+/// the key beside it, which is exactly what prikk's own sentence warns about.
+///
+/// **The run that fails it:** today's Trust screen, with the soundness arm drawn as nothing. The
+/// same list then draws both keys and says nothing, which the `said` assertions here are.
+#[test]
+fn trust_says_when_prikk_marks_a_key_as_defective() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let screen = Screen::opened_knowing(
+        harness::on_trust_with_a_defect(),
+        &settings,
+        size,
+        iced::theme::Mode::Light,
+    );
+    let drawn: Vec<String> = screen
+        .survey()
+        .texts
+        .iter()
+        .map(|text| text.content.clone())
+        .collect();
+    let said = |needle: &str| drawn.iter().any(|text| text.contains(needle));
+
+    // **The key is not hidden**: prikk still trusts it, and hiding it would be a second untruth.
+    assert!(
+        said("ed25519-d7835618377a6b6b"),
+        "the marked key is still listed: {drawn:?}"
+    );
+    // **prikk's own sentence, verbatim** -- not a summary, and not stikk's own wording.
+    assert!(
+        said(harness::PRIKKS_DEFECT),
+        "prikk's words, whole: {drawn:?}"
+    );
+    // The sound key above it is still drawn, and says nothing of the kind.
+    assert!(
+        said("the-maintainer-whose-id-is-long"),
+        "the sound key is untouched: {drawn:?}"
+    );
+    assert_eq!(
+        drawn
+            .iter()
+            .filter(|text| text.contains("has the shape of a fingerprint"))
+            .count(),
+        1,
+        "said once, under the key it is about: {drawn:?}"
+    );
+    println!("RFC 077 §2: the window says when prikk marks a trusted key as defective");
+}
+
+/// **RFC 077 decision 3, H: the window says what else prikk warned about.**
+///
+/// prikk 0.61 reports the temporary files an interrupted write left and **leaves the verdict
+/// sound**. A screen drawing the verdict and the conditions alone would say *"prikk reports this
+/// repository sound"* and *"prikk reported no failed condition."* over three files prikk had just
+/// named -- RFC 076's F2 again, smaller.
+///
+/// **The run that fails it:** today's Verify, with the temporary-file block drawn as nothing. The
+/// same report then draws the verdict and B1's sentence and nothing else, which every assertion
+/// after the first two here is.
+#[test]
+fn verify_says_what_else_prikk_warned_about() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let screen = Screen::opened_knowing(
+        harness::on_verify_with_temp_files(),
+        &settings,
+        size,
+        iced::theme::Mode::Light,
+    );
+    let drawn: Vec<String> = screen
+        .survey()
+        .texts
+        .iter()
+        .map(|text| text.content.clone())
+        .collect();
+    let said = |needle: &str| drawn.iter().any(|text| text.contains(needle));
+
+    assert!(
+        said("prikk reports this repository sound"),
+        "prikk's verdict is still what it is: {drawn:?}"
+    );
+    assert!(
+        said("prikk reported no failed condition."),
+        "B1's sentence stays true, and is never shown alone over these warnings: {drawn:?}"
+    );
+    // The two counts, each of its own kind, in one sentence -- and the reader's first question
+    // answered where it is asked.
+    assert!(
+        said(
+            "1 temporary file(s) left by a writer that is gone, and 2 whose writer cannot be \
+              judged"
+        ),
+        "both counts: {drawn:?}"
+    );
+    assert!(said("nothing is lost"), "{drawn:?}");
+    // prikk's paths, and why prikk could not judge the two.
+    for path in [
+        ".prikk/cache/commit-index.v1.tmp.999999.b4d031bf6b03caa6",
+        ".prikk/FORMAT.tmp.999999.1234567890abcdef",
+        ".prikk/containers/index.container.tmp.424242",
+    ] {
+        assert!(said(path), "prikk's path {path}: {drawn:?}");
+    }
+    assert!(
+        said("its name says another machine, or another pid namespace, wrote it"),
+        "{drawn:?}"
+    );
+    assert!(
+        said("its name does not say which machine wrote it"),
+        "{drawn:?}"
+    );
+    // **prikk's way out, as words, planned first** -- and no action offered anywhere on screen.
+    assert!(
+        said("prikk doctor --remove-stale-temps --plan-only"),
+        "prikk's command, planned first: {drawn:?}"
+    );
+    assert!(
+        !drawn
+            .iter()
+            .any(|text| text.to_lowercase().contains("remove them now")),
+        "**stikk offers no action**: {drawn:?}"
+    );
+    println!("RFC 077 §3: the window says what else prikk warned about");
+}
+
+/// **RFC 077 §4, H: the window says what prikk found wrong with publication trust** (finding
+/// F-A).
+///
+/// prikk's own condition for a damaged trust chain says *"repository has publication-trust
+/// issues"* and nothing else; the chain, and the way out of it, are named only in
+/// `publication_trust_issues[]`.
+///
+/// **The run that fails it:** today's Verify, with the rows drawn as nothing. The screen then
+/// says a condition failed and not what failed, which the last two assertions here are.
+#[test]
+fn verify_says_what_prikk_found_wrong_with_publication_trust() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let screen = Screen::opened_knowing(
+        harness::on_verify_with_a_publication_trust_failure(),
+        &settings,
+        size,
+        iced::theme::Mode::Light,
+    );
+    let drawn: Vec<String> = screen
+        .survey()
+        .texts
+        .iter()
+        .map(|text| text.content.clone())
+        .collect();
+    let said = |needle: &str| drawn.iter().any(|text| text.contains(needle));
+
+    assert!(
+        said("repository has publication-trust issues"),
+        "prikk's condition, as before: {drawn:?}"
+    );
+    assert!(
+        said("PRIKK-TRUST-CHAIN-BROKEN"),
+        "and prikk's code for what it is: {drawn:?}"
+    );
+    assert!(
+        said("the trust chain is damaged (the chain holds 0 record(s)"),
+        "prikk's own sentence, verbatim: {drawn:?}"
+    );
+    println!("RFC 077 §4: the window says what prikk found wrong with publication trust");
+}

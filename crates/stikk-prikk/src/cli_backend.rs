@@ -661,10 +661,11 @@ impl Prikk for CliBackend {
         // reported). The rule is deliberately narrow -- only exit 1, and only when stdout really is
         // a `verify-report-v1`.
         match code {
-            Some(0) => parse_json::verify(&stdout).map(crate::VerifyReport::Listed),
+            Some(0) => parse_json::verify(&stdout)
+                .map(|report| crate::VerifyReport::Listed(Box::new(report))),
             Some(1) => match parse_json::verify(&stdout) {
                 // A report. stderr only repeats the failing condition, so it is not read.
-                Ok(report) => Ok(crate::VerifyReport::Listed(report)),
+                Ok(report) => Ok(crate::VerifyReport::Listed(Box::new(report))),
                 // **prikk printed a report and stikk could not read it** (review v1 §2). That is
                 // stikk's environment error, exactly as it is at exit 0 -- never a refusal. A
                 // future prikk could add a stage status this reader rejects, or print an `ok`

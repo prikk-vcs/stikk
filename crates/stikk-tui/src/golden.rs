@@ -365,9 +365,38 @@ fn trust() -> stikk_core::TrustView {
                 key_id: format!("maintainer-{n}"),
                 public_key: id(char::from_digit(n, 16).unwrap()),
                 yours: n == 1,
+                soundness: stikk_core::KeySoundness::Sound,
             })
             .collect(),
         own_key_unknown: None,
+    }
+}
+
+/// The same list with **prikk's defect on the last key** (RFC 077 decision 2), and prikk's own
+/// sentence for it — the one measured on prikk 0.62.0 in
+/// `.git-exclude/reports/077-prikk-0-62-rebaseline/evidence/defect.txt`, with its ids kept.
+fn trust_with_a_defect() -> stikk_core::TrustView {
+    let stikk_core::TrustView::Listed {
+        mut rows,
+        own_key_unknown,
+    } = trust()
+    else {
+        unreachable!("the fixture above is a listed view")
+    };
+    if let Some(last) = rows.last_mut() {
+        last.key_id = "ed25519-d7835618377a6b6b".to_string();
+        last.soundness = stikk_core::KeySoundness::Defective(
+            concat!(
+                "ed25519-d7835618377a6b6b has the shape of a fingerprint but is not this key's ",
+                "own id, which is ed25519-ba87c2bb58dcf5fd; what it signed verifies as ",
+                "before, and a reader may take the id for a fingerprint"
+            )
+            .to_string(),
+        );
+    }
+    stikk_core::TrustView::Listed {
+        rows,
+        own_key_unknown,
     }
 }
 
@@ -385,7 +414,7 @@ fn merge_plan() -> stikk_core::MergePlanView {
 }
 
 fn verify() -> stikk_core::VerifyView {
-    stikk_core::VerifyView::Checked(stikk_core::Checked {
+    stikk_core::VerifyView::Checked(Box::new(stikk_core::Checked {
         ok: true,
         conditions: Vec::new(),
         stages: [
@@ -412,8 +441,10 @@ fn verify() -> stikk_core::VerifyView {
         }),
         received: Vec::new(),
         publications: Vec::new(),
+        temps: stikk_prikk::TempFiles::default(),
+        trust_issues: Vec::new(),
         raw: vec!["{\"verdict\":{\"ok\":true}}".to_string()],
-    })
+    }))
 }
 
 /// **A sound verdict with received history beside it** (RFC 076 decision 3): prikk 0.60 reports
@@ -442,6 +473,50 @@ fn verify_with_received() -> stikk_core::VerifyView {
         message: "publication of heads/main is still in flight".to_string(),
         reff: Some("heads/main".to_string()),
     }];
+    stikk_core::VerifyView::Checked(checked)
+}
+
+/// **A failed verdict whose reason is only in prikk's publication-trust rows** (RFC 077 §4,
+/// F-A), with prikk 0.62.0's own code and sentence.
+fn verify_with_a_trust_issue() -> stikk_core::VerifyView {
+    let stikk_core::VerifyView::Checked(mut checked) = verify() else {
+        unreachable!("the fixture above is a checked verdict")
+    };
+    checked.ok = false;
+    checked.conditions = vec![stikk_core::ConditionRow {
+        id: "publication-trust".to_string(),
+        message: "repository has publication-trust issues".to_string(),
+    }];
+    checked.trust_issues = vec![stikk_core::TrustIssueRow {
+        code: "PRIKK-TRUST-CHAIN-BROKEN".to_string(),
+        message: "the trust chain is damaged (the chain holds 0 record(s) and its witness \
+                  (outside the chain file) records 1: the chain file was lost or cut); no writer \
+                  trusts a damaged chain"
+            .to_string(),
+        object_id: None,
+        key_id: None,
+    }];
+    stikk_core::VerifyView::Checked(checked)
+}
+
+/// A sound verdict with one temporary of each kind (RFC 077 decision 3).
+fn verify_with_temps() -> stikk_core::VerifyView {
+    let stikk_core::VerifyView::Checked(mut checked) = verify() else {
+        unreachable!("the fixture above is a checked verdict")
+    };
+    checked.temps = stikk_prikk::TempFiles {
+        stale: vec![stikk_prikk::StaleTemp {
+            path: ".prikk/cache/commit-index.v1.tmp.999999.b4d031bf6b03caa6.0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d"
+                .to_string(),
+            pid: 999_999,
+        }],
+        unjudgeable: vec![stikk_prikk::UnjudgeableTemp {
+            path: ".prikk/containers/index.container.tmp.424242.beefbeefbeefbeefbeefbeefbeefbeef"
+                .to_string(),
+            pid: 424_242,
+            reason: stikk_prikk::UnjudgeableReason::OldStyleName,
+        }],
+    };
     stikk_core::VerifyView::Checked(checked)
 }
 
@@ -659,6 +734,27 @@ fn scene_verify(palette: Palette) -> Staged {
 }
 
 /// **RFC 076 decision 3**: the same screen with what prikk attached to a sound verdict.
+/// **Verify with the temporary files prikk warned about** (RFC 077 decision 3), beside the sound
+/// verdict it leaves standing. The paths and the reasons are the ones measured on prikk 0.62.0
+/// (`evidence/temp-files-ceiling-0.62.txt`).
+/// **Verify with the publication-trust finding prikk named** (RFC 077 §4, F-A), beside the
+/// condition that says only that one failed.
+fn scene_verify_trust_issue(palette: Palette) -> Staged {
+    with(palette, |app, rx| {
+        app.open_verify();
+        answer(app, rx, |_| {
+            ResponseKind::Verify(Ok(verify_with_a_trust_issue()))
+        });
+    })
+}
+
+fn scene_verify_temps(palette: Palette) -> Staged {
+    with(palette, |app, rx| {
+        app.open_verify();
+        answer(app, rx, |_| ResponseKind::Verify(Ok(verify_with_temps())));
+    })
+}
+
 fn scene_verify_received(palette: Palette) -> Staged {
     with(palette, |app, rx| {
         app.open_verify();
@@ -672,6 +768,18 @@ fn scene_trust(palette: Palette) -> Staged {
     with(palette, |app, rx| {
         app.open_trust();
         answer(app, rx, |_| ResponseKind::TrustRead(Ok(trust())));
+    })
+}
+
+/// **The Trust screen with a key prikk marks as defective** (RFC 077 decision 2). Its own scene,
+/// beside `trust`, as `verify-received` is beside `verify`: the sound list's frames keep saying
+/// what a sound list draws.
+fn scene_trust_defect(palette: Palette) -> Staged {
+    with(palette, |app, rx| {
+        app.open_trust();
+        answer(app, rx, |_| {
+            ResponseKind::TrustRead(Ok(trust_with_a_defect()))
+        });
     })
 }
 
@@ -1127,7 +1235,10 @@ const SCENES: &[(&str, Build)] = &[
     ("bundle", scene_bundle),
     ("verify", scene_verify),
     ("verify-received", scene_verify_received),
+    ("verify-temps", scene_verify_temps),
+    ("verify-trust-issue", scene_verify_trust_issue),
     ("trust", scene_trust),
+    ("trust-defect", scene_trust_defect),
     // The thirty-four `Overlay` variants.
     ("glossary", scene_glossary),
     ("loading-overlay", scene_loading_overlay),

@@ -289,8 +289,8 @@ fn scene_verify() -> Buffer {
     let seq = rx.recv().expect("a Verify request").seq;
     app.apply(Response {
         seq,
-        kind: ResponseKind::Verify(Ok(stikk_core::VerifyView::Checked(stikk_core::checked(
-            verification(),
+        kind: ResponseKind::Verify(Ok(stikk_core::VerifyView::Checked(Box::new(
+            stikk_core::checked(verification()),
         )))),
     });
     draw(&app)
@@ -333,6 +333,8 @@ fn verification() -> stikk_prikk::Verification {
             })
             .collect(),
         received_unadopted: Vec::new(),
+        publication_trust_issues: Vec::new(),
+        temp_files: stikk_prikk::TempFiles::default(),
         ref_publication_issues: Vec::new(),
         raw: String::new(),
     }

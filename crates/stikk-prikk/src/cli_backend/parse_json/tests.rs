@@ -3769,6 +3769,248 @@ fn an_unmeasured_stage_status_is_kept_as_prikks_word() {
     );
 }
 
+// ------------------------- RFC 077 §4 (F-A): what prikk found wrong with publication trust
+//
+// **Captured from prikk 0.62.0**, 2026-12-02, by
+// `.git-exclude/reports/077-prikk-0-62-rebaseline/chain.sh`: a format-9 repository whose
+// `.prikk/trust/transitions.container` was removed while its witness stayed -- the state a
+// half-restored backup leaves. Captured, never written: the code and the sentence are prikk's.
+
+/// prikk 0.62.0's own report for a damaged trust chain, trimmed to the fields this reads.
+const VERIFY_CHAIN_BROKEN_0_62: &str = r##"{
+  "schema_version": "verify-report-v1",
+  "verdict": {
+    "ok": false,
+    "failed_conditions": [
+      {"id": "publication-trust", "message": "repository has publication-trust issues"}
+    ]
+  },
+  "active_sessions": {"count": 1, "verified_count": 1},
+  "publication_trust_issues": [
+    {"code": "PRIKK-TRUST-CHAIN-BROKEN", "object_type": null, "object_id": null, "key_id": null, "outcome": null, "message": "the trust chain is damaged (the chain holds 0 record(s) and its witness (outside the chain file) records 1: the chain file was lost or cut); no writer trusts a damaged chain, and nothing repairs one automatically (that would change what is trusted)"}
+  ],
+  "ref_publication_issues": [],
+  "stages": [
+    {"stage": "objects", "status": "evaluated"}
+  ]
+}"##;
+
+/// **prikk's code and prikk's sentence, both read** (RFC 077 §4, F-A) -- and the three fields
+/// prikk writes `null` for a repository-wide finding are read as absent, not refused.
+#[test]
+fn a_publication_trust_issue_carries_prikks_code_and_prikks_sentence() {
+    let report = verify(VERIFY_CHAIN_BROKEN_0_62).expect("prikk 0.62.0's own report reads");
+    assert!(!report.verdict.ok, "a damaged chain fails the verdict");
+    assert_eq!(report.publication_trust_issues.len(), 1);
+    let issue = &report.publication_trust_issues[0];
+    assert_eq!(issue.code, "PRIKK-TRUST-CHAIN-BROKEN");
+    assert!(
+        issue.message.starts_with("the trust chain is damaged"),
+        "prikk's words, verbatim: {}",
+        issue.message
+    );
+    assert_eq!(issue.object_id, None, "`null` is nothing to say");
+    assert_eq!(issue.object_type, None);
+    assert_eq!(issue.key_id, None);
+    // **The condition says far less**, which is the whole finding.
+    assert_eq!(
+        report.verdict.failed_conditions[0].message,
+        "repository has publication-trust issues"
+    );
+}
+
+/// **A code stikk has never seen is carried**, like `ReceivedUnadopted::code`: prikk names a new
+/// kind of trust failure with each release, and a reader that routed on the code would turn one
+/// into an error over a finding prikk had worded perfectly well.
+#[test]
+fn a_publication_trust_code_stikk_has_never_seen_is_still_prikks_sentence() {
+    let text =
+        VERIFY_CHAIN_BROKEN_0_62.replace("PRIKK-TRUST-CHAIN-BROKEN", "PRIKK-TRUST-SOMETHING-NEW");
+    let report = verify(&text).expect("an open set's new value is not an error");
+    assert_eq!(
+        report.publication_trust_issues[0].code,
+        "PRIKK-TRUST-SOMETHING-NEW"
+    );
+}
+
+/// The object and the key **where prikk names them**, as a per-object finding does.
+#[test]
+fn a_publication_trust_issue_about_one_object_keeps_what_it_is_about() {
+    let text = VERIFY_CHAIN_BROKEN_0_62
+        .replace(r#""object_id": null"#, r#""object_id": "aaaa""#)
+        .replace(r#""object_type": null"#, r#""object_type": "block""#)
+        .replace(
+            r#""key_id": null"#,
+            r#""key_id": "ed25519-0f1e2d3c4b5a6978""#,
+        );
+    let report = verify(&text).expect("a per-object finding reads");
+    let issue = &report.publication_trust_issues[0];
+    assert_eq!(issue.object_id.as_deref(), Some("aaaa"));
+    assert_eq!(issue.object_type.as_deref(), Some("block"));
+    assert_eq!(issue.key_id.as_deref(), Some("ed25519-0f1e2d3c4b5a6978"));
+}
+
+/// Absent means none: every prikk that reports no such array, and every sound repository.
+#[test]
+fn a_report_without_publication_trust_issues_has_none() {
+    let report = verify(VERIFY_SOUND_0_51).expect("the captured 0.51 report reads");
+    assert!(report.publication_trust_issues.is_empty());
+}
+
+/// The two fields a row states as fact are required.
+#[test]
+fn a_publication_trust_issue_missing_its_words_is_an_environment_error() {
+    for (label, text) in [
+        (
+            "no code",
+            VERIFY_CHAIN_BROKEN_0_62.replace(r#""code": "PRIKK-TRUST-CHAIN-BROKEN", "#, ""),
+        ),
+        (
+            "no message",
+            VERIFY_CHAIN_BROKEN_0_62.replace(
+                r#", "message": "the trust chain is damaged"#,
+                r#", "msg": "the trust chain is damaged"#,
+            ),
+        ),
+    ] {
+        let err = verify(&text)
+            .err()
+            .unwrap_or_else(|| panic!("{label} must be refused"));
+        assert_eq!(err.class(), "environment", "{label}");
+    }
+}
+
+// ------------------------------------------- RFC 077: the temporary files prikk warns about
+//
+// **Captured from prikk 0.62.0**, 2026-12-02, by
+// `.git-exclude/reports/077-prikk-0-62-rebaseline/temp-files.sh`: a format-9 repository with
+// three temporaries planted under prikk's own naming rule -- one whose writer is this machine's
+// and gone, one naming another machine's writer token, and one in the old style prikk wrote
+// before 0.61. Captured, never written: the paths, the pids and the reasons are prikk's.
+
+/// prikk 0.62.0's own `temp_files` block, with the rest of the report as 0.51's.
+const VERIFY_TEMPS_0_62: &str = r##"{
+  "schema_version": "verify-report-v1",
+  "verdict": {
+    "ok": true,
+    "failed_conditions": []
+  },
+  "active_sessions": {"count": 1, "verified_count": 1},
+  "temp_files": {
+    "stale": [
+      {"path": ".prikk/cache/commit-index.v1.tmp.999999.b4d031bf6b03caa6.0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d", "pid": 999999}
+    ],
+    "unjudgeable": [
+      {"path": ".prikk/FORMAT.tmp.999999.1234567890abcdef.0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d", "pid": 999999, "reason": "other-machine-or-namespace"},
+      {"path": ".prikk/containers/index.container.tmp.424242.beefbeefbeefbeefbeefbeefbeefbeef", "pid": 424242, "reason": "old-style-name"}
+    ]
+  },
+  "warning_counts": {"stale_temp_files": 1, "unjudgeable_temp_files": 2, "object_temp_files": 0},
+  "stages": [
+    {"stage": "objects", "status": "evaluated"},
+    {"stage": "refs", "status": "evaluated"}
+  ]
+}"##;
+
+/// **prikk's two lists, in prikk's order, with prikk's reasons** (RFC 077 decision 3).
+#[test]
+fn the_temporary_files_prikk_warned_about_are_read_as_prikk_reported_them() {
+    let report = verify(VERIFY_TEMPS_0_62).expect("prikk 0.62.0's own report reads");
+    assert!(
+        report.verdict.ok,
+        "the verdict is sound, and these warnings do not change that -- which is why stikk has \
+         to say them"
+    );
+    assert_eq!(report.temp_files.stale.len(), 1);
+    assert_eq!(
+        report.temp_files.stale[0].path,
+        ".prikk/cache/commit-index.v1.tmp.999999.b4d031bf6b03caa6.\
+         0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d"
+    );
+    assert_eq!(report.temp_files.stale[0].pid, 999_999);
+    // **prikk's order, kept**: the other machine's first, as prikk listed them.
+    let reasons: Vec<UnjudgeableReason> = report
+        .temp_files
+        .unjudgeable
+        .iter()
+        .map(|row| row.reason)
+        .collect();
+    assert_eq!(
+        reasons,
+        vec![
+            UnjudgeableReason::OtherMachineOrNamespace,
+            UnjudgeableReason::OldStyleName,
+        ]
+    );
+    assert_eq!(report.temp_files.unjudgeable[1].pid, 424_242);
+}
+
+/// **Below 0.61 the block does not exist, and absent is none** -- so the reader needs no version
+/// band, as RFC 076's own 0.60 arrays do not.
+#[test]
+fn a_verify_report_without_the_block_has_no_temporary_files() {
+    let report = verify(VERIFY_SOUND_0_51).expect("the captured 0.51 report reads");
+    assert!(
+        report.temp_files.is_empty(),
+        "a prikk that said nothing about temporary files has said nothing: {:?}",
+        report.temp_files
+    );
+    let report = verify(VERIFY_SOUND_0_39).expect("the captured 0.39 report reads");
+    assert!(report.temp_files.is_empty());
+}
+
+/// **`unjudgeable[].reason` is a closed set**, unlike a key's `defect`: each value is a sentence
+/// stikk writes itself, because prikk's JSON gives the id alone. A value stikk cannot word is an
+/// environment error **that names it**, never a row drawn with the reason left blank.
+#[test]
+fn a_reason_stikk_cannot_word_is_an_environment_error_that_names_it() {
+    let text = VERIFY_TEMPS_0_62.replace("old-style-name", "something-prikk-adds-in-0-63");
+    let err = verify(&text).expect_err("a reason stikk has no sentence for must be refused");
+    assert_eq!(err.class(), "environment");
+    assert!(
+        err.to_string().contains("something-prikk-adds-in-0-63"),
+        "the error names the value: {err}"
+    );
+}
+
+/// The block's own required fields, each one something a row states as fact.
+#[test]
+fn a_temporary_file_missing_a_field_is_an_environment_error() {
+    for (label, text) in [
+        (
+            "no path",
+            VERIFY_TEMPS_0_62.replace(
+                r#""path": ".prikk/cache/commit-index.v1.tmp.999999.b4d031bf6b03caa6.0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d", "#,
+                "",
+            ),
+        ),
+        (
+            "an empty path",
+            VERIFY_TEMPS_0_62.replace(
+                ".prikk/cache/commit-index.v1.tmp.999999.b4d031bf6b03caa6.0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d",
+                "",
+            ),
+        ),
+        (
+            "no pid",
+            VERIFY_TEMPS_0_62.replace(r#", "pid": 999999}"#, "}"),
+        ),
+        (
+            "no reason",
+            VERIFY_TEMPS_0_62.replace(r#", "reason": "old-style-name""#, ""),
+        ),
+        (
+            "stale is not an array",
+            VERIFY_TEMPS_0_62.replace(r#""stale": ["#, r#""stale": {"0": ["#),
+        ),
+    ] {
+        let err = verify(&text)
+            .err()
+            .unwrap_or_else(|| panic!("{label} must be refused"));
+        assert_eq!(err.class(), "environment", "{label}");
+    }
+}
+
 // ---------------------------------------------------------------- RFC 053: the files readers
 //
 // **Captured from a real prikk 0.54.1 and 0.55.0**, 2026-10-29, by
@@ -4038,6 +4280,123 @@ fn a_truncated_trust_list_is_a_shape_error() {
             .err()
             .unwrap_or_else(|| panic!("{label} must be refused"));
         assert_eq!(err.class(), "environment", "{label}");
+    }
+}
+
+// ---------------------------------------------------------- RFC 077: a key prikk marks defective
+//
+// **Captured from prikk 0.62.0**, 2026-12-02, by
+// `.git-exclude/reports/077-prikk-0-62-rebaseline/defect.sh`: a format-8 repository made at 0.60,
+// where key A was adopted under key B's own derived id -- the binding 0.61 began refusing -- read
+// back at 0.62. Captured, never written. The ids and the sentence are prikk's.
+
+/// prikk 0.62.0's own answer for that repository: one sound key, one marked.
+const TRUST_DEFECT_0_62: &str = r#"{
+  "schema_version": "trust-list-v1",
+  "keys": [
+    {"key_id": "m1", "public_key": "9e45a6236bd70b9de3f346b92d3f90294f85033ebe774a165e15f550530c463f", "defect": null, "defect_message": null},
+    {"key_id": "ed25519-d7835618377a6b6b", "public_key": "ba87c2bb58dcf5fd1e9357fcb574b0ac7c576909e76ea948914a6288b5d85fdb", "defect": "id-looks-derived-but-is-not-the-keys", "defect_message": "ed25519-d7835618377a6b6b has the shape of a fingerprint but is not this key's own id, which is ed25519-ba87c2bb58dcf5fd; what it signed verifies as before, and a reader may take the id for a fingerprint"}
+  ],
+  "trust_tip": "7cb9e438fa8a4841a93940f6951fe6f6a82248cb241206ec8694c5342be04bff",
+  "chain": [],
+  "for_a_statement": {"trust_tip": "7cb9e438fa8a4841a93940f6951fe6f6a82248cb241206ec8694c5342be04bff", "in_history": null}
+}"#;
+
+/// **prikk's defect, and prikk's sentence for it** (RFC 077 decision 2).
+///
+/// `null` is nothing to say, which is what prikk writes for every sound binding, and the fields
+/// the chain brought with it (`trust_tip`, `chain`, `for_a_statement`) are skipped: they are the
+/// features batch's, not this RFC's.
+#[test]
+fn a_defective_key_carries_prikks_id_and_prikks_sentence() {
+    let keys = trust_list(TRUST_DEFECT_0_62).expect("prikk 0.62.0's own report reads");
+    assert_eq!(
+        keys.len(),
+        2,
+        "both keys are listed: prikk still trusts both"
+    );
+    assert_eq!(keys[0].defect, None, "`null` is nothing to say");
+    assert_eq!(keys[0].defect_message, None);
+    assert_eq!(
+        keys[1].defect.as_deref(),
+        Some("id-looks-derived-but-is-not-the-keys")
+    );
+    assert!(
+        keys[1]
+            .defect_message
+            .as_deref()
+            .expect("prikk's sentence")
+            .starts_with("ed25519-d7835618377a6b6b has the shape of a fingerprint"),
+        "prikk's words, verbatim: {:?}",
+        keys[1].defect_message
+    );
+}
+
+/// **Below 0.61 the two fields do not exist, and absent is nothing to say** -- so the reader needs
+/// no version band, as the verify report's own 0.60 arrays do not.
+///
+/// The fixture is prikk 0.60.0's answer for the same repository, from the same record.
+#[test]
+fn a_trust_list_without_the_defect_fields_reads_as_nothing_to_say() {
+    let keys = trust_list(TRUST_TWO_0_54).expect("a 0.54--0.60 report reads");
+    assert!(
+        keys.iter()
+            .all(|key| key.defect.is_none() && key.defect_message.is_none()),
+        "a prikk that says nothing about a defect has said nothing: {keys:?}"
+    );
+}
+
+/// **The run that fails a guess, the other way round** (RFC 077 decision 2, and the departure the
+/// review request names): prikk's JSON page calls `defect` an **open** set, so a value stikk has
+/// never seen is **carried**, not refused -- *"a reader that meets one it does not know carries it
+/// as a string"*. A reader that matched the two values prikk has today would make a prikk 0.63
+/// upgrade an environment error, over a key prikk had worded perfectly well.
+#[test]
+fn a_defect_stikk_has_never_seen_is_still_prikks_sentence() {
+    let text = TRUST_DEFECT_0_62.replace(
+        "id-looks-derived-but-is-not-the-keys",
+        "something-prikk-adds-in-0-63",
+    );
+    let keys = trust_list(&text).expect("an open set's new value is not an error");
+    assert_eq!(
+        keys[1].defect.as_deref(),
+        Some("something-prikk-adds-in-0-63"),
+        "carried as a string, for the record"
+    );
+    assert!(
+        keys[1].defect_message.is_some(),
+        "and prikk's sentence is what the reader is shown"
+    );
+}
+
+/// **One without the other is an environment error**: the row stikk draws is the sentence, and an
+/// id with no words would leave a reader a defect nobody worded.
+#[test]
+fn a_defect_without_a_sentence_is_refused_and_so_is_a_sentence_without_a_defect() {
+    for (label, text) in [
+        (
+            "a defect with no sentence",
+            TRUST_DEFECT_0_62.replace(
+                r#", "defect_message": "ed25519-d7835618377a6b6b has the shape of a fingerprint but is not this key's own id, which is ed25519-ba87c2bb58dcf5fd; what it signed verifies as before, and a reader may take the id for a fingerprint""#,
+                "",
+            ),
+        ),
+        (
+            "a sentence with no defect",
+            TRUST_DEFECT_0_62.replace(
+                r#""defect": "id-looks-derived-but-is-not-the-keys", "#,
+                "",
+            ),
+        ),
+    ] {
+        let err = trust_list(&text)
+            .err()
+            .unwrap_or_else(|| panic!("{label} must be refused"));
+        assert_eq!(err.class(), "environment", "{label}");
+        assert!(
+            err.to_string().contains("ed25519-d7835618377a6b6b"),
+            "{label}: the error names the key: {err}"
+        );
     }
 }
 

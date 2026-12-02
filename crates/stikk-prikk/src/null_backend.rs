@@ -874,7 +874,7 @@ impl NullBackend {
     /// Answer [`Prikk::verify`] with `verification` (RFC 040).
     #[must_use]
     pub fn with_verification(mut self, verification: crate::Verification) -> Self {
-        self.verify = Ok(crate::VerifyReport::Listed(verification));
+        self.verify = Ok(crate::VerifyReport::Listed(Box::new(verification)));
         self
     }
 

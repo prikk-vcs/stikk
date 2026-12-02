@@ -177,6 +177,62 @@ fn verify_lines<'a>(
         }
     }
 
+    // **And the temporary files prikk warned about** (RFC 077 decision 3): prikk 0.61 reports the
+    // debris an atomic replace left and leaves the verdict sound, so this view would have said
+    // *sound* over files prikk had just named. The claim is core's; the paths are prikk's. **No
+    // action is offered** -- removing files inside `.prikk/` is not stikk's to do, so prikk's own
+    // way out is named as text. No `_` arm.
+    let temps = match checked.temps_found() {
+        stikk_core::TempsFound::Nothing => None,
+        stikk_core::TempsFound::Stale(count) => Some(format!(
+            "{count} temporary file(s) left by a writer that is gone \u{2014} nothing is lost"
+        )),
+        stikk_core::TempsFound::CannotJudge(count) => Some(format!(
+            "{count} temporary file(s) whose writer cannot be judged \u{2014} nothing is lost"
+        )),
+        stikk_core::TempsFound::Both(stale, cannot) => Some(format!(
+            "{stale} temporary file(s) left by a writer that is gone, and {cannot} whose writer \
+             cannot be judged \u{2014} nothing is lost"
+        )),
+    };
+    if let Some(heading) = temps {
+        lines.push(Line::from(""));
+        say(&mut lines, &heading, TOP, Style::default().fg(palette.warn));
+        for row in &checked.temps.stale {
+            let text = compose(&[stikk_core::Piece::name(&row.path)]);
+            for line in crate::view::wrap_hanging(&text, width, &format!("{ROW}\u{b7} "), DETAIL) {
+                lines.push(Line::from(Span::styled(
+                    line,
+                    Style::default().fg(palette.fg),
+                )));
+            }
+        }
+        for row in &checked.temps.unjudgeable {
+            let text = compose(&[
+                stikk_core::Piece::name(&row.path),
+                stikk_core::Piece::said("  \u{2014}  "),
+                stikk_core::Piece::said(why_not_judged(row.reason)),
+            ]);
+            for line in crate::view::wrap_hanging(&text, width, &format!("{ROW}\u{b7} "), DETAIL) {
+                lines.push(Line::from(Span::styled(
+                    line,
+                    Style::default().fg(palette.fg),
+                )));
+            }
+        }
+        // **prikk's way out, as words.** Planned first, which is what prikk's own warning says.
+        say(
+            &mut lines,
+            &format!(
+                "prikk removes them: run `{}` first, then `{}`.",
+                stikk_core::REMOVE_STALE_TEMPS_PLAN,
+                stikk_core::REMOVE_STALE_TEMPS
+            ),
+            DETAIL,
+            Style::default().fg(palette.dim),
+        );
+    }
+
     if !checked.conditions.is_empty() {
         lines.push(Line::from(""));
         for condition in &checked.conditions {
@@ -197,6 +253,45 @@ fn verify_lines<'a>(
             for rest in rows {
                 lines.push(Line::from(Span::styled(
                     rest,
+                    Style::default().fg(palette.fg),
+                )));
+            }
+        }
+    }
+
+    // **And what prikk found wrong with publication trust** (RFC 077 §4, finding F-A). prikk's
+    // `publication-trust` condition above says only *"repository has publication-trust issues"*;
+    // a reader was told their repository failed and not what failed, while prikk's own `verify`
+    // named the damaged chain and said how to get out of it. prikk's sentence, whole, with
+    // prikk's code as its label and the object or key it is about where prikk names one.
+    if !checked.trust_issues.is_empty() {
+        lines.push(Line::from(""));
+        say(
+            &mut lines,
+            &format!(
+                "publication trust \u{2014} {} reported by prikk:",
+                checked.trust_issues.len()
+            ),
+            TOP,
+            Style::default().fg(palette.warn),
+        );
+        for issue in &checked.trust_issues {
+            let mut pieces = vec![
+                stikk_core::Piece::name(&issue.code),
+                stikk_core::Piece::said("  "),
+                stikk_core::Piece::said(&issue.message),
+            ];
+            for (label, value) in [("block", &issue.object_id), ("key", &issue.key_id)] {
+                if let Some(value) = value {
+                    pieces.push(stikk_core::Piece::said(format!("  ({label} ")));
+                    pieces.push(stikk_core::Piece::name(value));
+                    pieces.push(stikk_core::Piece::said(")"));
+                }
+            }
+            let text = compose(&pieces);
+            for line in crate::view::wrap_hanging(&text, width, &format!("{ROW}! "), DETAIL) {
+                lines.push(Line::from(Span::styled(
+                    line,
                     Style::default().fg(palette.fg),
                 )));
             }
@@ -270,6 +365,28 @@ fn verify_lines<'a>(
     }
 
     lines
+}
+
+/// **Why prikk could not judge a temporary file's writer, in stikk's words** (RFC 077 decision 3).
+///
+/// prikk's JSON gives an id here and no sentence -- the prose is in its text output, which stikk
+/// does not read -- so this is stikk's own wording of prikk's closed set, matched with no `_` arm:
+/// a reason prikk adds is refused by the reader, never worded by a guess here.
+fn why_not_judged(reason: stikk_prikk::UnjudgeableReason) -> &'static str {
+    match reason {
+        stikk_prikk::UnjudgeableReason::OldStyleName => {
+            "its name does not say which machine wrote it (an earlier prikk)"
+        }
+        stikk_prikk::UnjudgeableReason::OtherMachineOrNamespace => {
+            "its name says another machine, or another pid namespace, wrote it"
+        }
+        stikk_prikk::UnjudgeableReason::MachineNotEstablished => {
+            "this machine's own identity cannot be read, so the name cannot be compared"
+        }
+        stikk_prikk::UnjudgeableReason::PidUnreadable => {
+            "the system would not say whether that writer is still running"
+        }
+    }
 }
 
 #[cfg(test)]

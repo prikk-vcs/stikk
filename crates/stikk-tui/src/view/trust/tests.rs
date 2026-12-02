@@ -23,6 +23,7 @@ fn row(id: &str, public: &str, yours: bool) -> TrustRow {
         key_id: id.to_string(),
         public_key: public.to_string(),
         yours,
+        soundness: stikk_core::KeySoundness::Sound,
     }
 }
 
@@ -39,6 +40,20 @@ fn drawn_at(view: &TrustView, cursor: usize, width: u16, height: u16) -> String 
         .draw(|f| render(view, cursor, &scrolled, &Palette::default(), f, f.area()))
         .unwrap();
     buffer_text(terminal.backend().buffer())
+}
+
+/// **prikk 0.62.0's own sentence for a key it marks** (RFC 077 decision 2), from
+/// `.git-exclude/reports/077-prikk-0-62-rebaseline/evidence/defect.txt`.
+const PRIKKS_DEFECT: &str = "ed25519-d7835618377a6b6b has the shape of a fingerprint but is not \
+                             this key's own id, which is ed25519-ba87c2bb58dcf5fd; what it signed \
+                             verifies as before, and a reader may take the id for a fingerprint";
+
+/// The same row, with prikk's defect on it.
+fn defective_row(id: &str, public: &str, yours: bool) -> TrustRow {
+    TrustRow {
+        soundness: stikk_core::KeySoundness::Defective(PRIKKS_DEFECT.to_string()),
+        ..row(id, public, yours)
+    }
 }
 
 fn listed(rows: Vec<TrustRow>) -> TrustView {
@@ -183,4 +198,111 @@ fn an_unknown_own_key_is_said_once_above_the_list() {
         !text.contains("this is the key that would sign here"),
         "and nothing is marked: {text}"
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// RFC 077 decision 2: a key prikk marks as defective
+// ---------------------------------------------------------------------------------------------
+
+/// **Capture: the marked key is listed, and prikk's sentence is under it.**
+///
+/// **This is the run that fails today's view**: before this decision the row drew the id and the
+/// public key and nothing else, so the `contains` below finds nothing and the key reads as
+/// plainly trusted beside the sound one.
+#[test]
+fn capture_a_defective_key_is_listed_with_prikks_own_sentence() {
+    let text = drawn(
+        &listed(vec![
+            row(MINE_ID, MINE_KEY, true),
+            defective_row(THEIRS_ID, THEIRS_KEY, false),
+        ]),
+        80,
+        24,
+    );
+    println!("{text}");
+    let flat = crate::test_util::flattened(&text);
+    // **The key is not hidden**: prikk still trusts it.
+    assert!(flat.contains(THEIRS_ID), "the key is still listed: {text}");
+    assert!(flat.contains(THEIRS_KEY), "with its public key: {text}");
+    // **prikk's words, verbatim** -- the whole sentence, not a summary of it.
+    assert!(
+        flat.contains(&crate::test_util::flattened(PRIKKS_DEFECT)),
+        "prikk's sentence, verbatim: {text}"
+    );
+    // And the sound key above it says nothing of the kind.
+    assert!(flat.contains(MINE_ID), "{text}");
+    assert_eq!(
+        flat.matches("has the shape of a fingerprint").count(),
+        1,
+        "said once, under the key it is about: {text}"
+    );
+}
+
+/// **A sound list says nothing about defects**, which is what makes the sentence above mean
+/// something when it appears.
+#[test]
+fn a_sound_list_says_nothing_about_a_defect() {
+    let text = drawn(
+        &listed(vec![
+            row(MINE_ID, MINE_KEY, true),
+            row(THEIRS_ID, THEIRS_KEY, false),
+        ]),
+        80,
+        24,
+    );
+    let flat = crate::test_util::flattened(&text);
+    assert!(!flat.contains("fingerprint"), "{text}");
+    assert!(flat.contains(MINE_ID) && flat.contains(THEIRS_ID), "{text}");
+}
+
+/// **The sentence survives the narrow terminal**, where the view wraps everything: prikk's words
+/// are drawn whole at the minimum width, not cut to fit.
+#[test]
+fn prikks_sentence_is_whole_at_the_minimum_width() {
+    for (width, height) in [(60, 15), (72, 20), (80, 24)] {
+        let text = drawn(
+            &listed(vec![defective_row(MINE_ID, MINE_KEY, true)]),
+            width,
+            height,
+        );
+        let flat = crate::test_util::flattened(&text);
+        assert!(
+            flat.contains(&crate::test_util::flattened(PRIKKS_DEFECT)),
+            "at {width}x{height}: {text}"
+        );
+    }
+}
+
+/// **A marked key that is yours is still yours** (RFC 054 §7 trap 3 is untouched): both the
+/// marking and prikk's sentence are drawn, and neither replaces the other.
+#[test]
+fn a_defect_does_not_take_the_marking_off_your_own_key() {
+    let text = drawn(
+        &listed(vec![defective_row(MINE_ID, MINE_KEY, true)]),
+        80,
+        24,
+    );
+    let flat = crate::test_util::flattened(&text);
+    assert!(
+        flat.contains("this is the key that would sign here"),
+        "{text}"
+    );
+    assert!(
+        flat.contains(&crate::test_util::flattened(PRIKKS_DEFECT)),
+        "{text}"
+    );
+}
+
+/// **No key material, still** (`NFR-S03`): prikk's sentence names ids, and a defect must not
+/// become a way for a seed or a path to reach the screen.
+#[test]
+fn a_defective_row_carries_no_path_and_no_seed() {
+    let text = drawn(
+        &listed(vec![defective_row(MINE_ID, MINE_KEY, true)]),
+        80,
+        24,
+    );
+    for word in ["seed", "/home/", ".prikk/keys", "private"] {
+        assert!(!text.contains(word), "{word} must not be drawn: {text}");
+    }
 }

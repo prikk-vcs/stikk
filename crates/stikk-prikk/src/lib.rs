@@ -27,10 +27,10 @@ pub use null_backend::NullBackend;
 pub use version::{
     ALREADY_SEALED_FROM_MINOR, BUNDLE_VERIFY_JSON_FROM_MINOR, CURRENT_BRANCH_FROM_MINOR,
     DIFF_FROM_MINOR, EXCHANGE_FROM_MINOR, FILES_FROM_MINOR, IMPORT_REFUSALS_FROM_MINOR,
-    JSON_REPORTS_FROM_MINOR, MERGE_INTO_CURRENT_FROM_MINOR, MERGE_PLAN_JSON_FROM_MINOR,
-    ORIENTATION_JSON_FROM_MINOR, PATCH_PATH_AT_PATCH_FROM_MINOR, SEAL_OUTCOMES_FROM_MINOR,
-    TREE_FROM_MINOR, TRUST_ADD_JSON_FROM_MINOR, UNPUBLISHED_BRANCH_FROM_MINOR, Version,
-    validated_ceiling_display,
+    JSON_REPORTS_FROM_MINOR, KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR, MERGE_INTO_CURRENT_FROM_MINOR,
+    MERGE_PLAN_JSON_FROM_MINOR, ORIENTATION_JSON_FROM_MINOR, PATCH_PATH_AT_PATCH_FROM_MINOR,
+    SEAL_OUTCOMES_FROM_MINOR, TREE_FROM_MINOR, TRUST_ADD_JSON_FROM_MINOR,
+    UNPUBLISHED_BRANCH_FROM_MINOR, Version, validated_ceiling_display,
 };
 
 use std::path::Path;
@@ -1254,6 +1254,19 @@ pub struct TrustedKey {
     pub key_id: String,
     /// The public key, as prikk reports it. Public, never secret.
     pub public_key: String,
+    /// **prikk's id for the defect it marks this binding with** (prikk ≥ 0.61,
+    /// `keys[].defect`), or `None` where prikk has nothing to say — which is every key below
+    /// 0.61, where the field does not exist, and every sound binding at or above it.
+    ///
+    /// **An open set, carried and never matched on.** prikk's JSON page lists its values as
+    /// `open` (`id-looks-derived-but-is-not-the-keys`, `public-key-cannot-verify` at 0.62), and an
+    /// open set may gain a value in any release: *"a reader that meets one it does not know
+    /// carries it as a string"*. So stikk keeps the id for the record and reads the **message**
+    /// for the reader, exactly as it keeps `ReceivedUnadopted::code`.
+    pub defect: Option<String>,
+    /// **prikk's own sentence for that defect**, shown verbatim under the prose rule and never
+    /// parsed. `None` exactly when [`Self::defect`] is.
+    pub defect_message: Option<String>,
 }
 
 /// The adopted maintainer keys, or why stikk did not ask.
@@ -1402,7 +1415,12 @@ pub enum SwitchResult {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VerifyReport {
     /// prikk >= [`crate::JSON_REPORTS_FROM_MINOR`]: the report, as prikk wrote it.
-    Listed(Verification),
+    ///
+    /// **Boxed** (RFC 077): a `verify-report-v1` carries seven collections now -- the conditions,
+    /// the stages, the received history, the ref publications, the publication-trust findings and
+    /// the two temporary-file lists -- and the other variant carries nothing, so the whole enum
+    /// would be the size of a report wherever one is only *not* there.
+    Listed(Box<Verification>),
     /// Below the band. stikk spawns nothing and says so in its own voice (`C-T4d`).
     Unreported,
 }
@@ -1431,6 +1449,13 @@ pub struct Verification {
     /// `ref_publication_issues[]`). A publication still in flight is `blocking: false` and the
     /// verdict stays sound; empty below 0.60.
     pub ref_publication_issues: Vec<RefPublicationIssue>,
+    /// **The temporary files an atomic replace left** (prikk ≥ 0.61, `temp_files`), which prikk
+    /// warns about without failing the verdict; both lists are empty below 0.61.
+    pub temp_files: TempFiles,
+    /// **What prikk found wrong with publication trust** (`publication_trust_issues[]`), in
+    /// prikk's order — the detail behind the `publication-trust` condition, which says only
+    /// *"repository has publication-trust issues"* (RFC 077 §4, F-A).
+    pub publication_trust_issues: Vec<PublicationTrustIssue>,
     /// prikk's own JSON for the whole report, for the raw view (`v`). Bounded by the frontend,
     /// never here.
     pub raw: String,
@@ -1454,6 +1479,127 @@ pub struct ReceivedUnadopted {
     pub object_id: String,
     /// What that object is (`block` or `ref-state` at 0.60; stikk routes on neither).
     pub object_type: String,
+}
+
+/// One thing prikk found wrong with publication trust (`publication_trust_issues[]`).
+///
+/// **The detail prikk's failed condition leaves out.** `verdict.failed_conditions` carries one
+/// `publication-trust` entry whose whole message is *"repository has publication-trust issues"*;
+/// what the issue **is** — a damaged trust chain, an invalid transition, a block signed after its
+/// signer was retired — is only here, with prikk's own sentence and its way out inside it (RFC
+/// 077 §4, finding F-A, measured at 0.62 in
+/// `.git-exclude/reports/077-prikk-0-62-rebaseline/evidence/chain.txt`).
+///
+/// **`code` is carried, never matched on**, like [`ReceivedUnadopted::code`]: prikk's set grows
+/// with each kind of trust failure it learns to name, and a reader that routed on it would turn a
+/// new one into an error over a finding prikk had worded perfectly well.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublicationTrustIssue {
+    /// prikk's code for the finding (`PRIKK-TRUST-CHAIN-BROKEN` and its kin; open, not matched
+    /// on).
+    pub code: String,
+    /// **prikk's own sentence**, shown verbatim under the prose rule and never parsed.
+    pub message: String,
+    /// The object the finding is about, where prikk names one.
+    pub object_id: Option<String>,
+    /// What that object is, where prikk says (`block`, `ref-state`); stikk routes on neither.
+    pub object_type: Option<String>,
+    /// The signing key the finding is about, where prikk names one.
+    pub key_id: Option<String>,
+}
+
+/// **The temporary files an atomic replace left** (prikk ≥ 0.61, RFC 077 decision 3).
+///
+/// prikk writes a file whole beside its destination and renames it over it, so **removing one
+/// loses nothing**: the destination holds the real bytes. A command that stopped can leave one
+/// behind, and prikk prints a `warning:` line for each — while the verdict stays sound, which is
+/// why a screen showing only the verdict would say *"sound"* over debris prikk named.
+///
+/// **A live writer's temporary is in neither list**, judged from the pid and the writer token in
+/// its name.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TempFiles {
+    /// Whose writer prikk **judges gone**: the name proves it was made on this machine, and that
+    /// pid is not running. `prikk doctor --remove-stale-temps` removes them.
+    pub stale: Vec<StaleTemp>,
+    /// Whose writer prikk **cannot judge**, each with prikk's reason. Only
+    /// `doctor --remove-stale-temps --force` removes these, which is a person's decision.
+    pub unjudgeable: Vec<UnjudgeableTemp>,
+}
+
+impl TempFiles {
+    /// Whether prikk reported none of either kind.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.stale.is_empty() && self.unjudgeable.is_empty()
+    }
+}
+
+/// One temporary file whose writer prikk judges gone (prikk ≥ 0.61).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StaleTemp {
+    /// Its path, from the repository's root, as prikk spells it.
+    pub path: String,
+    /// The pid in its name — the writer that is no longer running.
+    pub pid: u64,
+}
+
+/// One temporary file whose writer prikk cannot judge (prikk ≥ 0.61).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnjudgeableTemp {
+    /// Its path, from the repository's root, as prikk spells it.
+    pub path: String,
+    /// The pid in its name, which here proves nothing.
+    pub pid: u64,
+    /// **Why prikk cannot judge its writer.**
+    pub reason: UnjudgeableReason,
+}
+
+/// **Why prikk cannot judge a temporary file's writer** (prikk ≥ 0.61).
+///
+/// **A closed set**, read from prikk's own JSON page at 0.62.0, which lists
+/// `temp_files.unjudgeable[].reason` among its closed sets. A value outside it is an environment
+/// error that names the value — stikk does not guess at a reason prikk has added, because the
+/// reason is what stikk's own sentence for the row is chosen by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnjudgeableReason {
+    /// `old-style-name`: the name carries no writer token, so it was made by a prikk before
+    /// 0.61.0, or on a platform with no machine identity.
+    OldStyleName,
+    /// `other-machine-or-namespace`: the name's token is another machine's, or another pid
+    /// namespace of this one — where that pid means nothing.
+    OtherMachineOrNamespace,
+    /// `machine-not-established`: this machine's own identity cannot be read, so no token can be
+    /// compared with the name's.
+    MachineNotEstablished,
+    /// `pid-unreadable`: the token matches, and the operating system would not say whether that
+    /// pid is running.
+    PidUnreadable,
+}
+
+impl UnjudgeableReason {
+    /// prikk's own id for this reason.
+    #[must_use]
+    pub fn as_id(self) -> &'static str {
+        match self {
+            Self::OldStyleName => "old-style-name",
+            Self::OtherMachineOrNamespace => "other-machine-or-namespace",
+            Self::MachineNotEstablished => "machine-not-established",
+            Self::PidUnreadable => "pid-unreadable",
+        }
+    }
+
+    /// Recognize prikk's id, or `None` for a value outside the page's closed set.
+    #[must_use]
+    pub fn parse(id: &str) -> Option<Self> {
+        match id {
+            "old-style-name" => Some(Self::OldStyleName),
+            "other-machine-or-namespace" => Some(Self::OtherMachineOrNamespace),
+            "machine-not-established" => Some(Self::MachineNotEstablished),
+            "pid-unreadable" => Some(Self::PidUnreadable),
+            _ => None,
+        }
+    }
 }
 
 /// One ref-publication finding (prikk ≥ 0.60), blocking or not.

@@ -4848,6 +4848,7 @@ fn trust_row(id: &str, public: &str, yours: bool) -> stikk_core::TrustRow {
         key_id: id.to_string(),
         public_key: public.to_string(),
         yours,
+        soundness: stikk_core::KeySoundness::Sound,
     }
 }
 
@@ -6170,6 +6171,8 @@ fn a_trust_confirmation_does_not_inherit_the_loading_cards_reading() {
         .with_trusted_keys(vec![stikk_prikk::TrustedKey {
             key_id: RFC056_MINE.to_string(),
             public_key: RFC056_MINE_KEY.to_string(),
+            defect: None,
+            defect_message: None,
         }]);
     let stikk_core::AdoptPreview::Ready { token } = stikk_core::adopt_preview(
         &backend,

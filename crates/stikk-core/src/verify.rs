@@ -21,7 +21,8 @@ use std::path::Path;
 
 use stikk_model::Result;
 use stikk_prikk::{
-    ActiveSessions, FailedCondition, Prikk, StageStatus, Verification, VerifyReport, VerifyStage,
+    ActiveSessions, FailedCondition, Prikk, StageStatus, TempFiles, Verification, VerifyReport,
+    VerifyStage,
 };
 
 use crate::patch::bounded_rows;
@@ -45,7 +46,11 @@ pub const JSON_OMITS: &str = "prikk's JSON report does not list which objects or
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VerifyView {
     /// prikk ran, and this is what it said.
-    Checked(Checked),
+    ///
+    /// **Boxed** (RFC 077), as [`stikk_prikk::VerifyReport::Listed`] is and for the same reason: a
+    /// shaped report carries seven collections, and the other variant carries a version number, so
+    /// the whole view would be the size of a report wherever there is no report at all.
+    Checked(Box<Checked>),
     /// **Below prikk 0.39**, carrying prikk's minor. stikk's own voice (`C-T4d`): it reads prikk's
     /// verify report from 0.39 on. **Never a sound verdict**, which would say stikk had checked.
     Unreported(u32),
@@ -92,8 +97,38 @@ pub struct Checked {
     /// **A ref publication prikk did not fail the verdict over** (prikk ≥ 0.60): in flight, not
     /// broken. A blocking one is already a failed condition and is not repeated here.
     pub publications: Vec<PublicationRow>,
+    /// **The temporary files prikk warned about** (prikk ≥ 0.61, RFC 077 decision 3), as prikk
+    /// reported them: both lists empty below 0.61, and empty here whenever prikk warned about
+    /// none.
+    pub temps: TempFiles,
+    /// **What prikk found wrong with publication trust**, in prikk's order (RFC 077 §4, finding
+    /// F-A) — the detail its `publication-trust` condition leaves out.
+    pub trust_issues: Vec<TrustIssueRow>,
     /// prikk's own JSON, as bounded rows for `v`.
     pub raw: Vec<String>,
+}
+
+/// **One publication-trust finding, as a row to draw** (RFC 077 §4, finding F-A).
+///
+/// prikk's `publication-trust` condition says only *"repository has publication-trust issues"*.
+/// What the issue is — a damaged trust chain, an invalid transition, a block signed after its
+/// signer was retired — is in `publication_trust_issues[]`, which stikk did not read: a reader
+/// was told their repository failed and not what failed, while prikk's own `verify` named it and
+/// said how to get out.
+///
+/// **prikk's sentence, verbatim**, with prikk's code beside it. The two optional fields are the
+/// object and the key the finding is about, where prikk names them — a repository-wide finding,
+/// such as a damaged chain, names neither.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrustIssueRow {
+    /// prikk's code for the finding, shown as a label and **never routed on**.
+    pub code: String,
+    /// prikk's own sentence, drawn whole.
+    pub message: String,
+    /// The object the finding is about, where prikk names one.
+    pub object_id: Option<String>,
+    /// The signing key the finding is about, where prikk names one.
+    pub key_id: Option<String>,
 }
 
 /// One object of received history whose signing key this repository has not adopted.
@@ -156,6 +191,22 @@ impl Checked {
         }
     }
 
+    /// **What prikk warned about beside the verdict** (RFC 077 decision 3) — the claim, for a
+    /// front end to word.
+    ///
+    /// **Not conditional on the verdict being sound**, for [`Self::attached`]'s reason: prikk
+    /// reports these beside a failed verdict too, and hiding them under a failure would be the
+    /// same defect in the other direction.
+    #[must_use]
+    pub fn temps_found(&self) -> TempsFound {
+        match (self.temps.stale.len(), self.temps.unjudgeable.len()) {
+            (0, 0) => TempsFound::Nothing,
+            (stale, 0) => TempsFound::Stale(stale),
+            (0, cannot) => TempsFound::CannotJudge(cannot),
+            (stale, cannot) => TempsFound::Both(stale, cannot),
+        }
+    }
+
     /// prikk's session coverage as a sentence, or `None` where prikk reported none.
     ///
     /// **Not reported is silence, never `0 of 0`** (`C-T2c'`).
@@ -169,6 +220,44 @@ impl Checked {
         })
     }
 }
+
+/// **What prikk warned about beside the verdict** (RFC 077 decision 3).
+///
+/// prikk 0.61 reports the temporary files an atomic replace left: a file written whole beside its
+/// destination and renamed over it, so **removing one loses nothing**. prikk prints a `warning:`
+/// line for each and **leaves the verdict sound**, so a screen showing the verdict alone would say
+/// *"prikk reports this repository sound"* over debris prikk had just named. **This is RFC 076's
+/// F2 again, smaller**: not integrity, but something prikk said and stikk did not.
+///
+/// **A claim of its own, beside [`Attached`], not inside it.** `Attached`'s four variants are
+/// already the product of two counts; a third count would make eight, and the two say different
+/// things — received history is about what the verdict covers, while a temporary file is debris
+/// beside the containers, with prikk's own way out. The two headings are drawn one after the
+/// other.
+///
+/// **Which of the four it is, is decided here**, and each front end only words it, with no `_`
+/// arm. The way out is named as **words** ([`REMOVE_STALE_TEMPS`]); **stikk offers no action**,
+/// because removing files inside `.prikk/` is not stikk's to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TempsFound {
+    /// prikk warned about none.
+    Nothing,
+    /// **This many whose writer prikk judges gone**, which `doctor` can remove.
+    Stale(usize),
+    /// **This many prikk cannot judge**, which only a person can decide about.
+    CannotJudge(usize),
+    /// Both, with their own counts: the gone writers' first.
+    Both(usize, usize),
+}
+
+/// **prikk's own way out of a stale temporary** (RFC 077 decision 3), named as words.
+///
+/// prikk's report says to run it `--plan-only` first, and [`REMOVE_STALE_TEMPS_PLAN`] is that
+/// form. **Neither is ever run by stikk**: the command is shown, and the reader decides.
+pub const REMOVE_STALE_TEMPS: &str = "prikk doctor --remove-stale-temps";
+
+/// prikk's way out, **planned first** — what prikk's own warning line names.
+pub const REMOVE_STALE_TEMPS_PLAN: &str = "prikk doctor --remove-stale-temps --plan-only";
 
 /// **What prikk attached to this verdict** (RFC 076 decision 3).
 ///
@@ -301,7 +390,7 @@ impl StageRow {
 pub fn verify(prikk: &impl Prikk, repo: &Path) -> Result<VerifyView> {
     match prikk.verify(repo)? {
         VerifyReport::Unreported => Ok(VerifyView::Unreported(prikk.handshake()?.version.minor)),
-        VerifyReport::Listed(report) => Ok(VerifyView::Checked(checked(report))),
+        VerifyReport::Listed(report) => Ok(VerifyView::Checked(Box::new(checked(*report)))),
     }
 }
 
@@ -340,6 +429,22 @@ pub fn checked(report: Verification) -> Checked {
                 reff: item.ref_name.clone(),
             })
             .collect(),
+        // **The detail behind prikk's `publication-trust` condition** (RFC 077 §4, F-A). Nothing
+        // is filtered: every one of these is the reason a condition stikk already shows failed,
+        // and prikk's own `verify` prints them all.
+        trust_issues: report
+            .publication_trust_issues
+            .iter()
+            .map(|issue| TrustIssueRow {
+                code: issue.code.clone(),
+                message: issue.message.clone(),
+                object_id: issue.object_id.clone(),
+                key_id: issue.key_id.clone(),
+            })
+            .collect(),
+        // **prikk's two lists, as prikk reported them** (RFC 077 decision 3). Nothing is filtered:
+        // unlike a blocking publication, a temporary file is never also a failed condition.
+        temps: report.temp_files.clone(),
         // The same bound and the same helper as Patch detail's and Compare's raw views: a toggle
         // must not be the way around a bound that exists to keep a large report off the screen.
         raw: bounded_rows(&report.raw),

@@ -47,7 +47,7 @@ fn all_evaluated() -> Vec<VerifyStage> {
 }
 
 fn view(ok: bool, conditions: Vec<(&str, &str)>, stages: Vec<VerifyStage>) -> VerifyView {
-    VerifyView::Checked(checked(Verification {
+    VerifyView::Checked(Box::new(checked(Verification {
         verdict: Verdict {
             ok,
             failed_conditions: conditions
@@ -64,9 +64,11 @@ fn view(ok: bool, conditions: Vec<(&str, &str)>, stages: Vec<VerifyStage>) -> Ve
         }),
         stages,
         received_unadopted: Vec::new(),
+        publication_trust_issues: Vec::new(),
+        temp_files: stikk_prikk::TempFiles::default(),
         ref_publication_issues: Vec::new(),
         raw: "{\n  \"schema_version\": \"verify-report-v1\"\n}".to_string(),
-    }))
+    })))
 }
 
 /// **80 columns**, the width every capture in this project is read at.
@@ -314,13 +316,15 @@ fn the_raw_view_is_bounded_and_says_what_it_withheld() {
         active_sessions: None,
         stages: Vec::new(),
         received_unadopted: Vec::new(),
+        publication_trust_issues: Vec::new(),
+        temp_files: stikk_prikk::TempFiles::default(),
         ref_publication_issues: Vec::new(),
         raw: String::new(),
     };
     report.raw = "y".repeat(stikk_core::CONTENT_DISPLAY_BYTES + 400);
     // Scrolled to the bottom, where the withheld count is: the point is that the cut is **said**,
     // not silently made.
-    let text = draw_scrolled_to_end(&VerifyView::Checked(checked(report)), true);
+    let text = draw_scrolled_to_end(&VerifyView::Checked(Box::new(checked(report))), true);
     assert!(prose(&text).contains("more bytes not shown"), "{text}");
 }
 
@@ -436,15 +440,17 @@ fn a_sound_verdict_says_what_prikk_attached_to_it() {
             object_id: "b".repeat(64),
             object_type: "block".to_string(),
         }],
+        publication_trust_issues: Vec::new(),
         ref_publication_issues: vec![stikk_prikk::RefPublicationIssue {
             code: "PRIKK-VERIFY-REF-PUBLICATION-IN-FLIGHT".to_string(),
             ref_name: Some("heads/main".to_string()),
             message: "publication of heads/main is still in flight".to_string(),
             blocking: false,
         }],
+        temp_files: stikk_prikk::TempFiles::default(),
         raw: "{}".to_string(),
     };
-    let text = draw(&VerifyView::Checked(checked(report)), false);
+    let text = draw(&VerifyView::Checked(Box::new(checked(report))), false);
 
     assert!(
         text.contains("prikk reports this repository sound"),
@@ -487,4 +493,313 @@ fn a_sound_verdict_with_nothing_attached_says_nothing_more() {
         !text.contains("received history") && !text.contains("in flight"),
         "nothing is attached, so nothing is said about it:\n{text}"
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// RFC 077 decision 3: the temporary files prikk warned about
+// ---------------------------------------------------------------------------------------------
+
+/// prikk 0.62.0's own three, from
+/// `.git-exclude/reports/077-prikk-0-62-rebaseline/evidence/temp-files-ceiling-0.62.txt`.
+const STALE_PATH: &str =
+    ".prikk/cache/commit-index.v1.tmp.999999.b4d031bf6b03caa6.0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d";
+const OTHER_MACHINE_PATH: &str =
+    ".prikk/FORMAT.tmp.999999.1234567890abcdef.0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d";
+const OLD_STYLE_PATH: &str =
+    ".prikk/containers/index.container.tmp.424242.beefbeefbeefbeefbeefbeefbeefbeef";
+
+/// The screen with **every** space gone, for a value the view hard-split across two rows: a path
+/// is one thing, and the split is the view's, not prikk's.
+fn squeezed(text: &str) -> String {
+    text.chars()
+        .filter(|c| !c.is_whitespace() && *c != '\u{2502}')
+        .collect()
+}
+
+/// A sound report with prikk's temporary files on it.
+fn with_temps(ok: bool, temps: stikk_prikk::TempFiles) -> VerifyView {
+    VerifyView::Checked(Box::new(checked(Verification {
+        verdict: Verdict {
+            ok,
+            failed_conditions: if ok {
+                Vec::new()
+            } else {
+                vec![FailedCondition {
+                    id: "item-failure".to_string(),
+                    message: "see item outcomes above".to_string(),
+                }]
+            },
+        },
+        active_sessions: Some(ActiveSessions {
+            count: 1,
+            verified_count: 1,
+        }),
+        stages: all_evaluated(),
+        received_unadopted: Vec::new(),
+        publication_trust_issues: Vec::new(),
+        temp_files: temps,
+        ref_publication_issues: Vec::new(),
+        raw: "{}".to_string(),
+    })))
+}
+
+/// prikk's measured three: one stale, two it cannot judge.
+fn prikks_three() -> stikk_prikk::TempFiles {
+    stikk_prikk::TempFiles {
+        stale: vec![stikk_prikk::StaleTemp {
+            path: STALE_PATH.to_string(),
+            pid: 999_999,
+        }],
+        unjudgeable: vec![
+            stikk_prikk::UnjudgeableTemp {
+                path: OTHER_MACHINE_PATH.to_string(),
+                pid: 999_999,
+                reason: stikk_prikk::UnjudgeableReason::OtherMachineOrNamespace,
+            },
+            stikk_prikk::UnjudgeableTemp {
+                path: OLD_STYLE_PATH.to_string(),
+                pid: 424_242,
+                reason: stikk_prikk::UnjudgeableReason::OldStyleName,
+            },
+        ],
+    }
+}
+
+/// **Capture: a sound verdict, and the files prikk warned about under it** (RFC 077 decision 3).
+///
+/// **The run that fails it** is the screen as it was: with the block removed, this same report
+/// draws *"prikk reports this repository sound"* and *"no failed condition"* over three files
+/// prikk had just named -- RFC 076's F2 again, smaller.
+#[test]
+fn a_sound_verdict_says_what_else_prikk_warned_about() {
+    let text = draw(&with_temps(true, prikks_three()), false);
+    println!("--- RFC 077 decision 3: Verify, sound, with prikk's warnings, at 80 columns\n{text}");
+    let flat = prose(&text);
+
+    // prikk's verdict is still prikk's verdict.
+    assert!(
+        flat.contains("prikk reports this repository sound"),
+        "{text}"
+    );
+    assert!(
+        flat.contains("prikk reported no failed condition."),
+        "**B1's sentence stays true, and is never shown alone over these warnings**: {text}"
+    );
+    // The counts, each of its own kind.
+    assert!(
+        flat.contains(
+            "1 temporary file(s) left by a writer that is gone, and 2 whose writer cannot be \
+             judged"
+        ),
+        "the two counts, in one sentence: {text}"
+    );
+    // **Nothing is lost** -- the reader's first question, answered where it is asked.
+    assert!(flat.contains("nothing is lost"), "{text}");
+    // prikk's paths, each one of them, and why prikk could not judge the two. **A path is one
+    // value**, so the view hard-splits it rather than wrapping it on nothing (as Block detail
+    // splits a 64-hex id) -- which is why this reads the screen with the whitespace gone.
+    let joined = squeezed(&text);
+    for path in [STALE_PATH, OTHER_MACHINE_PATH, OLD_STYLE_PATH] {
+        assert!(joined.contains(path), "prikk's path {path}: {text}");
+    }
+    assert!(
+        flat.contains("its name says another machine, or another pid namespace, wrote it"),
+        "{text}"
+    );
+    assert!(
+        flat.contains("its name does not say which machine wrote it"),
+        "{text}"
+    );
+    // **prikk's way out, as words, planned first -- and no action offered.**
+    assert!(
+        flat.contains("prikk doctor --remove-stale-temps --plan-only")
+            && flat.contains("then `prikk doctor --remove-stale-temps`"),
+        "prikk's command, planned first: {text}"
+    );
+}
+
+/// **Each kind alone says only what it is** -- a count of one kind must not name the other.
+#[test]
+fn one_kind_of_temporary_file_names_only_that_kind() {
+    let stale_only = stikk_prikk::TempFiles {
+        unjudgeable: Vec::new(),
+        ..prikks_three()
+    };
+    let flat = prose(&draw(&with_temps(true, stale_only), false));
+    assert!(
+        flat.contains("1 temporary file(s) left by a writer that is gone"),
+        "{flat}"
+    );
+    assert!(
+        !flat.contains("cannot be judged"),
+        "nothing is said about a kind prikk did not report: {flat}"
+    );
+
+    let cannot_only = stikk_prikk::TempFiles {
+        stale: Vec::new(),
+        ..prikks_three()
+    };
+    let flat = prose(&draw(&with_temps(true, cannot_only), false));
+    assert!(
+        flat.contains("2 temporary file(s) whose writer cannot be judged"),
+        "{flat}"
+    );
+    assert!(
+        !flat.contains("left by a writer that is gone"),
+        "likewise: {flat}"
+    );
+}
+
+/// **A report with none says nothing**, which is what makes the heading mean something when it
+/// appears -- and is every prikk below 0.61.
+#[test]
+fn a_report_with_no_temporary_files_says_nothing_about_them() {
+    let flat = prose(&draw(&view(true, Vec::new(), all_evaluated()), false));
+    assert!(!flat.contains("temporary file"), "{flat}");
+    assert!(!flat.contains("remove-stale-temps"), "{flat}");
+}
+
+/// **A failed verdict says them too** (RFC 077 decision 3): prikk reports these beside a failure
+/// as well, and hiding them under one would be the same defect in the other direction.
+#[test]
+fn a_failed_verdict_still_says_what_prikk_warned_about() {
+    let text = draw(&with_temps(false, prikks_three()), false);
+    let flat = prose(&text);
+    assert!(flat.contains("prikk reports"), "{flat}");
+    assert!(
+        flat.contains("1 temporary file(s) left by a writer"),
+        "{flat}"
+    );
+    assert!(squeezed(&text).contains(STALE_PATH), "{text}");
+}
+
+/// **stikk offers no action**: the way out is prikk's command as text, and no key acts on it.
+/// The Verify view's own keys are unchanged, so this asserts the one thing that could have
+/// slipped -- a sentence that reads as an offer.
+#[test]
+fn no_action_is_offered_for_a_temporary_file() {
+    let flat = prose(&draw(&with_temps(true, prikks_three()), false));
+    for offer in ["press", "remove them now", "stikk will remove", "[r]"] {
+        assert!(
+            !flat.to_lowercase().contains(offer),
+            "no offer to act: {offer} in {flat}"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// RFC 077 §4 (F-A): what prikk found wrong with publication trust
+// ---------------------------------------------------------------------------------------------
+
+/// **Capture: prikk's own words for a damaged trust chain** (RFC 077 §4, finding F-A), measured
+/// at 0.62 in `.git-exclude/reports/077-prikk-0-62-rebaseline/evidence/chain.txt`.
+///
+/// **The run that fails it** is the screen as it was: with the block removed, this same report
+/// says `publication-trust: repository has publication-trust issues` and nothing more, so the
+/// reader is told their repository failed and not what failed -- while prikk's own `verify`
+/// named the damaged chain and the way out of it.
+#[test]
+fn a_publication_trust_failure_says_what_prikk_found() {
+    let report = Verification {
+        verdict: Verdict {
+            ok: false,
+            failed_conditions: vec![FailedCondition {
+                id: "publication-trust".to_string(),
+                message: "repository has publication-trust issues".to_string(),
+            }],
+        },
+        active_sessions: Some(ActiveSessions {
+            count: 1,
+            verified_count: 1,
+        }),
+        stages: all_evaluated(),
+        received_unadopted: Vec::new(),
+        publication_trust_issues: vec![stikk_prikk::PublicationTrustIssue {
+            code: "PRIKK-TRUST-CHAIN-BROKEN".to_string(),
+            message: "the trust chain is damaged (the chain holds 0 record(s) and its witness \
+                      (outside the chain file) records 1: the chain file was lost or cut); no \
+                      writer trusts a damaged chain"
+                .to_string(),
+            object_id: None,
+            object_type: None,
+            key_id: None,
+        }],
+        temp_files: stikk_prikk::TempFiles::default(),
+        ref_publication_issues: Vec::new(),
+        raw: "{}".to_string(),
+    };
+    let text = draw(&VerifyView::Checked(Box::new(checked(report))), false);
+    println!("--- RFC 077 §4: Verify, a damaged trust chain, at 80 columns\n{text}");
+    let flat = prose(&text);
+
+    // prikk's condition, as before.
+    assert!(
+        flat.contains("publication-trust") && flat.contains("repository has publication-trust"),
+        "{text}"
+    );
+    // **And what it is**: prikk's code, and prikk's sentence, whole.
+    assert!(
+        flat.contains("publication trust \u{2014} 1 reported by prikk"),
+        "a heading with prikk's count: {text}"
+    );
+    assert!(flat.contains("PRIKK-TRUST-CHAIN-BROKEN"), "{text}");
+    assert!(
+        flat.contains("the trust chain is damaged (the chain holds 0 record(s)"),
+        "prikk's words, verbatim: {text}"
+    );
+    assert!(
+        flat.contains("no writer trusts a damaged chain"),
+        "to the end of the sentence: {text}"
+    );
+}
+
+/// **A per-object finding says which object and which key** -- prikk names them, so the screen
+/// does.
+#[test]
+fn a_per_object_publication_trust_failure_names_the_object_and_the_key() {
+    let report = Verification {
+        verdict: Verdict {
+            ok: false,
+            failed_conditions: vec![FailedCondition {
+                id: "publication-trust".to_string(),
+                message: "repository has publication-trust issues".to_string(),
+            }],
+        },
+        active_sessions: None,
+        stages: all_evaluated(),
+        received_unadopted: Vec::new(),
+        publication_trust_issues: vec![stikk_prikk::PublicationTrustIssue {
+            code: "PRIKK-TRUST-SIGNED-AFTER-RETIREMENT".to_string(),
+            message: "a block was signed after its signer was retired".to_string(),
+            object_id: Some("b".repeat(64)),
+            object_type: Some("block".to_string()),
+            key_id: Some("ed25519-0f1e2d3c4b5a6978".to_string()),
+        }],
+        temp_files: stikk_prikk::TempFiles::default(),
+        ref_publication_issues: Vec::new(),
+        raw: "{}".to_string(),
+    };
+    let text = draw(&VerifyView::Checked(Box::new(checked(report))), false);
+    let flat = prose(&text);
+    assert!(
+        flat.contains("PRIKK-TRUST-SIGNED-AFTER-RETIREMENT"),
+        "{text}"
+    );
+    assert!(
+        flat.contains("a block was signed after its signer was retired"),
+        "{text}"
+    );
+    assert!(flat.contains("ed25519-0f1e2d3c4b5a6978"), "the key: {text}");
+    assert!(
+        squeezed(&text).contains(&"b".repeat(64)),
+        "and the block, hard-split as an id is: {text}"
+    );
+}
+
+/// **A sound repository says nothing about publication trust**, which is what makes the heading
+/// mean something when it appears.
+#[test]
+fn a_sound_report_says_nothing_about_publication_trust() {
+    let flat = prose(&draw(&view(true, Vec::new(), all_evaluated()), false));
+    assert!(!flat.contains("publication trust \u{2014}"), "{flat}");
 }

@@ -140,8 +140,8 @@ pub use switch::{
 pub use trust::{
     ADOPT_CONSEQUENCE, ADOPT_OPERATION, ALREADY_TRUSTED, AdoptPreview, HOW_TO_ADOPT,
     ID_REMOVED_BUT_BOUND, INVALID_SEAL, INVALID_SEAL_HEADING, KEY_ID_SHAPE,
-    KEY_TRUSTED_HERE_UNREAD, LAST_KEY, NAMES_BUT_DOES_NOT_PROVE, NO_LONGER_TRUSTED, NONE_ADOPTED,
-    OWN_KEY_UNKNOWN, PRIKK_REFUSED_ADOPT, PUBLIC_KEY_SHAPE, REMOVE_CONSEQUENCE,
+    KEY_TRUSTED_HERE_UNREAD, KeySoundness, LAST_KEY, NAMES_BUT_DOES_NOT_PROVE, NO_LONGER_TRUSTED,
+    NONE_ADOPTED, OWN_KEY_UNKNOWN, PRIKK_REFUSED_ADOPT, PUBLIC_KEY_SHAPE, REMOVE_CONSEQUENCE,
     REMOVE_MAY_FAIL_VERIFY, REMOVE_OPERATION, REMOVE_YOUR_OWN, REMOVED_SEE_VERIFY, RemovePreview,
     Sealer, SealerTrust, SealerTrustRead, SecurityWarning, TRUST_FROM_MINOR, TWO_KEYS_ONE_ID,
     TWO_KEYS_ONE_ID_HEADING, TrustRow, TrustView, TrustWriteResult, TrustWriting, TwoKeysOneId,
@@ -160,6 +160,7 @@ pub use undo::{
     undo_preview, undo_unavailable, unsafe_path,
 };
 pub use verify::{
-    Attached, Checked, ConditionRow, Conditions, JSON_OMITS, PublicationRow, ReceivedRow, Showing,
-    StageRow, VERIFY_FROM_MINOR, VerifyView, checked, verify,
+    Attached, Checked, ConditionRow, Conditions, JSON_OMITS, PublicationRow, REMOVE_STALE_TEMPS,
+    REMOVE_STALE_TEMPS_PLAN, ReceivedRow, Showing, StageRow, TempsFound, TrustIssueRow,
+    VERIFY_FROM_MINOR, VerifyView, checked, verify,
 };

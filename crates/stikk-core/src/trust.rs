@@ -120,6 +120,32 @@ pub struct TrustRow {
     /// choose, so a row carrying your id under someone else's public key is not yours, and
     /// marking it so would be the one mistake this view exists to prevent.
     pub yours: bool,
+    /// **Whether prikk vouches for this binding as it stands** (RFC 077 decision 2).
+    pub soundness: KeySoundness,
+}
+
+/// **Whether prikk vouches for a listed binding as it stands** (RFC 077 decision 2).
+///
+/// prikk 0.61 began refusing two bindings it used to store — an id of the derived shape
+/// (`ed25519-` and 16 hex digits) that is not the key's own, and a public key that can verify
+/// nothing — and **marks the ones an earlier prikk stored**. A list that showed only the id and
+/// the key would put such a binding beside the sound ones with nothing said, and a reader would
+/// take its id for a fingerprint of the key beside it. **stikk says what prikk says.**
+///
+/// **The key stays listed.** prikk still trusts it, and what it signed verifies as before; hiding
+/// it would be a second untruth.
+///
+/// **Which it is, is decided here**, and each front end only words it, matching both variants
+/// with no `_` arm. **prikk's id for the defect is not matched on**: its JSON page calls that set
+/// *open*, so stikk carries it (`stikk_prikk::TrustedKey::defect`) and draws prikk's **sentence**,
+/// which is what tells a reader what is wrong.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeySoundness {
+    /// prikk marked nothing: a binding prikk would still make today.
+    Sound,
+    /// **prikk marks this binding as defective**, and this is prikk's own sentence for it, to be
+    /// drawn verbatim beside the key under the prose rule.
+    Defective(String),
 }
 
 /// What the Trust view shows.
@@ -198,6 +224,12 @@ pub fn read(prikk: &impl Prikk, repo: &Path) -> Result<TrustView> {
         .into_iter()
         .map(|key| TrustRow {
             yours: is_yours(&key, mine.as_ref()),
+            // **prikk's sentence, or nothing** (RFC 077 decision 2). The reader has already
+            // refused a defect without one, so a defect here always has words.
+            soundness: match key.defect_message {
+                Some(message) => KeySoundness::Defective(message),
+                None => KeySoundness::Sound,
+            },
             key_id: key.key_id,
             public_key: key.public_key,
         })
@@ -939,6 +971,10 @@ pub fn remove_preview(
                 &TrustedKey {
                     key_id: key_id.clone(),
                     public_key: row.public_key.clone(),
+                    // **Not part of *yours***: a defect is prikk's judgement of the binding, and
+                    // `is_yours` compares the id and the key, which is the whole of it.
+                    defect: None,
+                    defect_message: None,
                 },
                 mine.as_ref(),
             ) {

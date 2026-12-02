@@ -282,8 +282,8 @@ fn verifys_report_scrolls_when_it_is_taller_than_the_panel() {
         .collect();
     app.apply(Response {
         seq,
-        kind: ResponseKind::Verify(Ok(stikk_core::VerifyView::Checked(stikk_core::checked(
-            stikk_prikk::Verification {
+        kind: ResponseKind::Verify(Ok(stikk_core::VerifyView::Checked(Box::new(
+            stikk_core::checked(stikk_prikk::Verification {
                 verdict: stikk_prikk::Verdict {
                     ok: false,
                     failed_conditions: conditions,
@@ -291,9 +291,11 @@ fn verifys_report_scrolls_when_it_is_taller_than_the_panel() {
                 active_sessions: None,
                 stages: Vec::new(),
                 received_unadopted: Vec::new(),
+                publication_trust_issues: Vec::new(),
+                temp_files: stikk_prikk::TempFiles::default(),
                 ref_publication_issues: Vec::new(),
                 raw: String::new(),
-            },
+            }),
         )))),
     });
 
@@ -414,7 +416,7 @@ fn the_security_event_has_no_confirmation_and_sends_nothing() {
         app.top_overlay(),
         Some(Overlay::TrustConflict { .. })
     ));
-    let text = flattened(&top_overlay_text(&mut app));
+    let text = crate::test_util::flattened(&top_overlay_text(&mut app));
     assert!(text.contains("Two keys cannot share an id"), "{text}");
     assert!(!text.contains("to confirm"), "nothing to approve: {text}");
     app.select();
@@ -437,10 +439,14 @@ fn a_removal_is_confirmed_by_typing_the_id_and_points_at_verify() {
             stikk_prikk::TrustedKey {
                 key_id: RFC056_MINE.to_string(),
                 public_key: RFC056_MINE_KEY.to_string(),
+                defect: None,
+                defect_message: None,
             },
             stikk_prikk::TrustedKey {
                 key_id: RFC056_THEIRS.to_string(),
                 public_key: RFC056_THEIRS_KEY.to_string(),
+                defect: None,
+                defect_message: None,
             },
         ])
         .with_trust_write(vec![
@@ -470,7 +476,7 @@ fn a_removal_is_confirmed_by_typing_the_id_and_points_at_verify() {
         }
         other => panic!("expected a confirmation, got {other:?}"),
     }
-    let card = flattened(&top_overlay_text(&mut app));
+    let card = crate::test_util::flattened(&top_overlay_text(&mut app));
     assert!(card.contains("Verify will fail them"), "{card}");
     assert!(
         card.contains(&format!("Type \"{RFC056_THEIRS}\"")),
@@ -508,7 +514,7 @@ fn a_removal_is_confirmed_by_typing_the_id_and_points_at_verify() {
             },
         })),
     });
-    let text = flattened(&top_overlay_text(&mut app));
+    let text = crate::test_util::flattened(&top_overlay_text(&mut app));
     assert!(
         text.contains("revoked maintainer key"),
         "prikk's line: {text}"
@@ -575,7 +581,7 @@ fn rfc063_an_invalid_seal_opens_the_warning_over_the_bundle_card() {
         .unwrap();
     let text = crate::test_util::buffer_text(terminal.backend().buffer());
     assert!(
-        flattened(&text).contains("prikk would refuse this import"),
+        crate::test_util::flattened(&text).contains("prikk would refuse this import"),
         "and the card still says why: {text}"
     );
 }
@@ -593,6 +599,8 @@ fn rfc063_a_refused_adopt_opens_the_warning_card() {
         .with_trusted_keys(vec![stikk_prikk::TrustedKey {
             key_id: RFC056_MINE.to_string(),
             public_key: RFC056_MINE_KEY.to_string(),
+            defect: None,
+            defect_message: None,
         }]);
     let stikk_core::AdoptPreview::Ready { token } = stikk_core::adopt_preview(
         &backend,
@@ -644,7 +652,7 @@ fn rfc063_a_refused_adopt_opens_the_warning_card() {
             },
         })),
     });
-    let text = flattened(&top_overlay_text(&mut app));
+    let text = crate::test_util::flattened(&top_overlay_text(&mut app));
     assert!(
         matches!(app.top_overlay(), Some(Overlay::TrustConflict { .. })),
         "the security event, not the generic gloss: {text}"
@@ -887,8 +895,8 @@ fn a_scrolled_view_keeps_its_offset_under_a_card_and_a_deeper_screen() {
         .collect();
     app.apply(Response {
         seq,
-        kind: ResponseKind::Verify(Ok(stikk_core::VerifyView::Checked(stikk_core::checked(
-            stikk_prikk::Verification {
+        kind: ResponseKind::Verify(Ok(stikk_core::VerifyView::Checked(Box::new(
+            stikk_core::checked(stikk_prikk::Verification {
                 verdict: stikk_prikk::Verdict {
                     ok: false,
                     failed_conditions: conditions,
@@ -896,9 +904,11 @@ fn a_scrolled_view_keeps_its_offset_under_a_card_and_a_deeper_screen() {
                 active_sessions: None,
                 stages: Vec::new(),
                 received_unadopted: Vec::new(),
+                publication_trust_issues: Vec::new(),
+                temp_files: stikk_prikk::TempFiles::default(),
                 ref_publication_issues: Vec::new(),
                 raw: String::new(),
-            },
+            }),
         )))),
     });
 
@@ -1283,23 +1293,6 @@ fn files_orientation_view() -> stikk_core::OrientationView {
     }
 }
 
-/// A rendered panel with its borders dropped and its whitespace collapsed, so an assertion can
-/// name a sentence the card wrapped across rows.
-fn flattened(screen: &str) -> String {
-    screen
-        .chars()
-        .filter(|c| {
-            !matches!(
-                c,
-                '\u{2502}' | '\u{250c}' | '\u{2510}' | '\u{2514}' | '\u{2518}' | '\u{2500}'
-            )
-        })
-        .collect::<String>()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 fn from_state(repo: &str, state: OrientationState) -> (App, mpsc::Receiver<Request>) {
     let (tx, rx) = mpsc::channel();
     (App::from_state(repo, state, tx), rx)
@@ -1568,6 +1561,7 @@ fn trust_row(id: &str, public: &str, yours: bool) -> stikk_core::TrustRow {
         key_id: id.to_string(),
         public_key: public.to_string(),
         yours,
+        soundness: stikk_core::KeySoundness::Sound,
     }
 }
 
@@ -2045,11 +2039,11 @@ fn behind_the_notice_a_text_field_keeps_its_text_and_q_does_not_quit() {
         // **The notice says so**: there, it names Ctrl-C and not `q`. Read flattened, because the
         // sentence wraps across rows at every size the notice is drawn at.
         assert!(
-            flattened(&notice).contains("except Ctrl-C, which quits stikk"),
+            crate::test_util::flattened(&notice).contains("except Ctrl-C, which quits stikk"),
             "the notice must name Ctrl-C alone with a field open:\n{notice}"
         );
         assert!(
-            !flattened(&notice).contains("except q or"),
+            !crate::test_util::flattened(&notice).contains("except q or"),
             "and must not name `q`, which does nothing there:\n{notice}"
         );
     }
@@ -2104,7 +2098,7 @@ fn behind_the_notice_a_workers_answer_is_still_applied() {
     // what the screen shows before any answer arrives, so the state alone would pass with the
     // answer never applied: the fixture's own prikk version is what fails then.
     assert!(
-        flattened(&grown).contains("prikk 0.30.0"),
+        crate::test_util::flattened(&grown).contains("prikk 0.30.0"),
         "the answer's own data is on the grown screen:\n{grown}"
     );
     assert!(
@@ -2127,7 +2121,7 @@ fn the_notice_names_the_keys_that_still_work() {
     let (mut app, _rx, mut viewports) = orientation_front();
     let wide = one_turn_at(&mut app, &mut viewports, 59, 15).0;
     assert!(
-        flattened(&wide).contains(
+        crate::test_util::flattened(&wide).contains(
             "Until it is bigger, no key does anything here except q or Ctrl-C, which quit stikk."
         ),
         "59x15:\n{wide}"
@@ -2135,20 +2129,21 @@ fn the_notice_names_the_keys_that_still_work() {
     // The help link went first, the keys stayed.
     let short = one_turn_at(&mut app, &mut viewports, 40, 10).0;
     assert!(
-        flattened(&short).contains("except q or Ctrl-C, which quit stikk."),
+        crate::test_util::flattened(&short).contains("except q or Ctrl-C, which quit stikk."),
         "40x10:\n{short}"
     );
     assert!(
-        !flattened(&short).contains("Making the text bigger"),
+        !crate::test_util::flattened(&short).contains("Making the text bigger"),
         "the help link is the first sentence dropped:\n{short}"
     );
     let tiny = one_turn_at(&mut app, &mut viewports, 20, 5).0;
     assert!(
-        flattened(&tiny).contains("it needs 60 columns and 15 rows, and has 20 \u{d7} 5."),
+        crate::test_util::flattened(&tiny)
+            .contains("it needs 60 columns and 15 rows, and has 20 \u{d7} 5."),
         "20x5 keeps the size sentence, and only it:\n{tiny}"
     );
     assert!(
-        !flattened(&tiny).contains("except"),
+        !crate::test_util::flattened(&tiny).contains("except"),
         "there is no room for the keys at 20x5:\n{tiny}"
     );
 }
@@ -2173,7 +2168,7 @@ fn capture_rfc073_the_notice_at_every_size() {
             }
             let (screen, drawn) = one_turn_at(&mut app, &mut viewports, width, height);
             assert_eq!(drawn, Drawn::TheNoticeAlone);
-            let said = flattened(&screen);
+            let said = crate::test_util::flattened(&screen);
             println!(
                 "--- RFC 073: the notice at {width}x{height}, {}\n{screen}",
                 if field {

@@ -405,6 +405,22 @@ pub const MERGE_PLAN_JSON_FROM_MINOR: u32 = 60;
 /// wherever stikk shows the verification.
 pub const BUNDLE_VERIFY_JSON_FROM_MINOR: u32 = 60;
 
+/// The first prikk minor that **refuses an `ed25519-`-shaped key id that is not the key's own**:
+/// prikk 0.61 (RFC 077 §1.3, measured on the suite at 0.62).
+///
+/// prikk 0.61 made the derived form of an id mean what it looks like. An id of the shape
+/// `ed25519-` plus 16 hex digits is now accepted **only** when it is that key's own derived id;
+/// anything else is the refusal `maintainer-key-id-not-the-keys`, and prikk names both the id it
+/// would accept and the labels that are always allowed.
+///
+/// **It refuses earlier than the two key-id conflicts** ([`crate::KeyIdConflict`]), so from here
+/// an adopt that would have met one of those meets this instead: the suite's leg 4 offers a
+/// *removed* derived id under another key, which 0.60 answered with
+/// `maintainer-key-id-bound-to-removed-key` and 0.61 refuses on the shape alone. stikk shows
+/// prikk's refusal, verbatim -- [`crate::KeyIdConflict::parse`] does not know this id, and a
+/// reader must not be told *two keys, one id* about a refusal that is about neither.
+pub const KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR: u32 = 61;
+
 /// A parsed semantic version.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Version {

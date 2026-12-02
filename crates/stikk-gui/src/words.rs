@@ -338,6 +338,20 @@ pub enum Say {
     VerifyPublicationsInFlight,
     /// Both of them, with a count each.
     VerifyReceivedAndPublications,
+    /// **One publication-trust finding** (RFC 077 §4, F-A): prikk's code, and prikk's sentence.
+    VerifyTrustIssue,
+    /// The same, with the object or the key prikk named it about.
+    VerifyTrustIssueAbout,
+    /// **Temporary files whose writer prikk judges gone** (RFC 077 decision 3), by their count.
+    VerifyStaleTemps,
+    /// **Temporary files prikk cannot judge the writer of** (RFC 077 decision 3), by their count.
+    VerifyUnjudgeableTemps,
+    /// Both kinds of temporary file, with a count each.
+    VerifyTempsBoth,
+    /// prikk's way out of them, named as words -- planned first, and never run by stikk.
+    VerifyTempsWayOut,
+    /// One temporary file prikk cannot judge: its path, and why.
+    VerifyTempRow,
     /// Bundle: prikk's connectivity word.
     BundleConnectivity,
     /// Bundle: prikk's conflict word, where prikk gave one.
@@ -605,6 +619,29 @@ impl Say {
                 "{received} object(s) of received history signed by keys this repository has not \
                  adopted — not verified, and {publications} ref publication(s) still in flight"
             }
+            // **What prikk found wrong with publication trust** (RFC 077 §4, F-A): prikk's
+            // condition says only *"repository has publication-trust issues"*, so the finding
+            // itself -- a damaged chain, a block signed after its signer was retired -- reaches
+            // the reader only here, in prikk's own sentence.
+            Self::VerifyTrustIssue => "{code}  {message}",
+            Self::VerifyTrustIssueAbout => "{code}  {message} ({label} {value})",
+            // **The debris prikk warns about beside a sound verdict** (RFC 077 decision 3).
+            // *"nothing is lost"* is said because it is the reader's first question: each
+            // temporary is a copy written beside a destination that holds the real bytes.
+            Self::VerifyStaleTemps => {
+                "{count} temporary file(s) left by a writer that is gone — nothing is lost"
+            }
+            Self::VerifyUnjudgeableTemps => {
+                "{count} temporary file(s) whose writer cannot be judged — nothing is lost"
+            }
+            Self::VerifyTempsBoth => {
+                "{stale} temporary file(s) left by a writer that is gone, and {cannot} whose \
+                 writer cannot be judged — nothing is lost"
+            }
+            // **prikk's own command, as words.** stikk runs nothing here: removing files inside
+            // `.prikk/` is not stikk's to do.
+            Self::VerifyTempsWayOut => "prikk removes them: run `{plan}` first, then `{command}`.",
+            Self::VerifyTempRow => "{path} — {why}",
             Self::BundleConnectivity => "connectivity: {word}",
             Self::BundleConflict => "conflict: {word}",
             Self::WarningRow => "{label}: {value}",
@@ -798,6 +835,13 @@ impl Say {
             Self::VerifyReceivedHistory,
             Self::VerifyPublicationsInFlight,
             Self::VerifyReceivedAndPublications,
+            Self::VerifyTrustIssue,
+            Self::VerifyTrustIssueAbout,
+            Self::VerifyStaleTemps,
+            Self::VerifyUnjudgeableTemps,
+            Self::VerifyTempsBoth,
+            Self::VerifyTempsWayOut,
+            Self::VerifyTempRow,
             Self::BundleConnectivity,
             Self::BundleConflict,
             Self::WarningRow,
@@ -865,6 +909,10 @@ pub enum Label {
     Attached,
     /// **prikk's own next step for a merge plan** (RFC 076 decision 4).
     NextStep,
+    /// **The temporary files prikk warned about** (RFC 077 decision 3).
+    TempFiles,
+    /// **What prikk found wrong with publication trust** (RFC 077 §4, F-A).
+    PublicationTrust,
     /// prikk's stages.
     Stages,
     /// The sessions prikk counted.
@@ -922,6 +970,8 @@ impl Label {
             Self::Conditions => "conditions",
             Self::Attached => "also reported",
             Self::NextStep => "prikk's next step",
+            Self::TempFiles => "temporary files",
+            Self::PublicationTrust => "publication trust",
             Self::Stages => "stages",
             Self::Sessions => "sessions",
             Self::Unreported => "not reported",

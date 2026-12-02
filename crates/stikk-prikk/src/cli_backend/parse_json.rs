@@ -44,12 +44,13 @@ use crate::{
     ActiveSessions, Authoring, BinaryBlob, BlockRow, BundleConflict, BundleEffect,
     BundlePreviewRead, Comparison, Connectivity, DeclarationResolution, Diff, DiffEntry, DiffFile,
     DiffSide, DiffTarget, EffectKind, ExtractReport, FailedCondition, FileContent, FileMeta,
-    History, ImportRefusal, OperationContent, Orientation, PatchMessage, PatchOperation, Queue,
-    QueueTarget, QueueThreshold, QueuedElsewhere, QueuedMessage, QueuedOnSide, QueuedOperation,
-    QueuedPatch, QueuedPath, ReceivedUnadopted, RefEntry, RefPublicationIssue, RenameDeclaration,
-    SealOutcome, SealVerdict, ShownPatch, StageStatus, StateFile, StateFiles, ThresholdStatus,
-    TrustAdded, TrustedKey, UnpublishedBranch, UnsupportedPath, Verdict, Verification, VerifyStage,
-    WorktreeEntry, WorktreeStatus,
+    History, ImportRefusal, OperationContent, Orientation, PatchMessage, PatchOperation,
+    PublicationTrustIssue, Queue, QueueTarget, QueueThreshold, QueuedElsewhere, QueuedMessage,
+    QueuedOnSide, QueuedOperation, QueuedPatch, QueuedPath, ReceivedUnadopted, RefEntry,
+    RefPublicationIssue, RenameDeclaration, SealOutcome, SealVerdict, ShownPatch, StageStatus,
+    StaleTemp, StateFile, StateFiles, TempFiles, ThresholdStatus, TrustAdded, TrustedKey,
+    UnjudgeableReason, UnjudgeableTemp, UnpublishedBranch, UnsupportedPath, Verdict, Verification,
+    VerifyStage, WorktreeEntry, WorktreeStatus,
 };
 
 type Result<T> = std::result::Result<T, StikkError>;
@@ -482,6 +483,26 @@ pub(super) fn verify(text: &str) -> Result<Verification> {
             })
             .collect::<Result<Vec<_>>>()?,
     };
+    // **The detail behind the `publication-trust` condition** (RFC 077 §4, F-A). Absent means
+    // none, as above; `code` and `message` are required, because each is something a row states as
+    // fact, and the three that name what the finding is about are optional -- prikk writes `null`
+    // for a repository-wide one, such as a damaged chain.
+    let publication_trust_issues = match value.get("publication_trust_issues") {
+        None => Vec::new(),
+        Some(_) => value
+            .array_field("publication_trust_issues")?
+            .iter()
+            .map(|item| {
+                Ok(PublicationTrustIssue {
+                    code: item.str_field("code")?.to_string(),
+                    message: item.str_field("message")?.to_string(),
+                    object_id: item.opt_str_field("object_id")?.map(ToString::to_string),
+                    object_type: item.opt_str_field("object_type")?.map(ToString::to_string),
+                    key_id: item.opt_str_field("key_id")?.map(ToString::to_string),
+                })
+            })
+            .collect::<Result<Vec<_>>>()?,
+    };
     let ref_publication_issues = match value.get("ref_publication_issues") {
         None => Vec::new(),
         Some(_) => value
@@ -499,6 +520,47 @@ pub(super) fn verify(text: &str) -> Result<Verification> {
             .collect::<Result<Vec<_>>>()?,
     };
 
+    // **The temporary files an atomic replace left** (prikk ≥ 0.61, RFC 077 decision 3). As with
+    // the two arrays above, the object is *always written* at 0.61 and absent below it, and absent
+    // means none — so no version band. `reason` is a **closed set** on prikk's own JSON page: a
+    // value outside it is an environment error that names it, because stikk's sentence for the row
+    // is chosen by the reason.
+    let temp_files = match value.get("temp_files") {
+        None => TempFiles::default(),
+        Some(files) => TempFiles {
+            stale: files
+                .array_field("stale")?
+                .iter()
+                .map(|item| {
+                    Ok(StaleTemp {
+                        path: temp_path(item)?,
+                        pid: item.u64_field("pid")?,
+                    })
+                })
+                .collect::<Result<Vec<_>>>()?,
+            unjudgeable: files
+                .array_field("unjudgeable")?
+                .iter()
+                .map(|item| {
+                    let word = item.str_field("reason")?;
+                    let reason = UnjudgeableReason::parse(word).ok_or_else(|| {
+                        let mut escaped = String::new();
+                        crate::escape::escape_into(&mut escaped, word);
+                        verify_rule(format!(
+                            "reports a temporary file stikk cannot place: `reason` {escaped}. \
+                             stikk does not guess at why prikk could not judge a writer"
+                        ))
+                    })?;
+                    Ok(UnjudgeableTemp {
+                        path: temp_path(item)?,
+                        pid: item.u64_field("pid")?,
+                        reason,
+                    })
+                })
+                .collect::<Result<Vec<_>>>()?,
+        },
+    };
+
     Ok(Verification {
         verdict: Verdict {
             ok,
@@ -507,11 +569,28 @@ pub(super) fn verify(text: &str) -> Result<Verification> {
         active_sessions,
         stages,
         received_unadopted,
+        publication_trust_issues,
         ref_publication_issues,
+        temp_files,
         // prikk's own JSON, re-rendered the way the other raw views carry it. The frontend bounds
         // it; nothing is dropped here.
         raw: value.render(),
     })
+}
+
+/// One temporary file's path, **required and never empty** (RFC 077 decision 3).
+///
+/// The path is the whole of what a row says: a reader shown a blank one would be told a temporary
+/// file exists and not which. `non_empty_path` says *diff report* in its words, so this is the
+/// verify report's own.
+fn temp_path(item: &Json) -> Result<String> {
+    let path = item.str_field("path")?;
+    if path.is_empty() {
+        return Err(verify_rule(
+            "reports a temporary file whose `path` is empty".to_string(),
+        ));
+    }
+    Ok(path.to_string())
 }
 
 /// One stage. **The status word decides which field is required** -- and an unmeasured word
@@ -1887,16 +1966,41 @@ fn trust_rule(detail: impl std::fmt::Display) -> StikkError {
 /// Both fields are required of every entry. A key with no `public_key` could not be compared with
 /// `key status`'s, which is the whole of how a row is marked *yours*.
 ///
+/// **And prikk's defect, where prikk says there is one** (prikk ≥ 0.61, RFC 077 decision 2).
+/// `defect` and `defect_message` are *always written* at 0.61 and **absent below it**, and absent
+/// is the same as `null` — nothing to say — so the reader needs no version band, exactly as the
+/// verify report's two 0.60 arrays do not. The pair is read together: **a defect with no sentence,
+/// or a sentence with no defect, is an environment error**, because the row stikk draws is the
+/// sentence and the id alone would leave the reader a defect nobody worded.
+///
 /// # Errors
-/// [`StikkError::Environment`] if the text is not JSON, announces another schema, or is missing a
-/// field this shape requires.
+/// [`StikkError::Environment`] if the text is not JSON, announces another schema, is missing a
+/// field this shape requires, or carries one of `defect` and `defect_message` without the other.
 pub(super) fn trust_list(text: &str) -> Result<Vec<TrustedKey>> {
     let value = report(text, TRUST_LIST_SCHEMA)?;
     let mut keys = Vec::new();
     for entry in value.array_field("keys")? {
+        let key_id = entry.str_field("key_id")?.to_string();
+        let defect = entry.opt_str_field("defect")?.map(ToString::to_string);
+        let defect_message = entry
+            .opt_str_field("defect_message")?
+            .map(ToString::to_string);
+        if defect.is_some() != defect_message.is_some() {
+            let which = if defect.is_some() {
+                "a defect and no sentence for it"
+            } else {
+                "a sentence for a defect it does not name"
+            };
+            return Err(trust_rule(format!(
+                "marks the key `{key_id}` with {which}. prikk writes the two together, and \
+                 stikk shows the sentence"
+            )));
+        }
         keys.push(TrustedKey {
-            key_id: entry.str_field("key_id")?.to_string(),
+            key_id,
             public_key: entry.str_field("public_key")?.to_string(),
+            defect,
+            defect_message,
         });
     }
     Ok(keys)

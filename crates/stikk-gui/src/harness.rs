@@ -2041,15 +2041,53 @@ pub fn trust_view() -> stikk_core::TrustView {
                 key_id: "the-maintainer-whose-id-is-long".to_string(),
                 public_key: long_id('5'),
                 yours: true,
+                soundness: stikk_core::KeySoundness::Sound,
             },
             stikk_core::TrustRow {
                 key_id: "someone-else".to_string(),
                 public_key: long_id('6'),
                 yours: false,
+                soundness: stikk_core::KeySoundness::Sound,
             },
         ],
         own_key_unknown: None,
     }
+}
+
+/// **prikk 0.62.0's own sentence for a key it marks** (RFC 077 decision 2), from
+/// `.git-exclude/reports/077-prikk-0-62-rebaseline/evidence/defect.txt`.
+pub const PRIKKS_DEFECT: &str = "ed25519-d7835618377a6b6b has the shape of a fingerprint but is \
+                                 not this key's own id, which is ed25519-ba87c2bb58dcf5fd; what \
+                                 it signed verifies as before, and a reader may take the id for a \
+                                 fingerprint";
+
+/// **Trust with a key prikk marks as defective** (RFC 077 decision 2): prikk 0.61 began refusing
+/// an adoption under an id that is not the key's own, and marks the ones an earlier prikk stored.
+/// The key stays adopted, so it stays listed -- with prikk's sentence under it.
+#[must_use]
+pub fn on_trust_with_a_defect() -> App {
+    let (mut app, rx) = loaded();
+    app.open_trust();
+    let stikk_core::TrustView::Listed {
+        mut rows,
+        own_key_unknown,
+    } = trust_view()
+    else {
+        panic!("the fixture is a listed policy");
+    };
+    if let Some(last) = rows.last_mut() {
+        last.key_id = "ed25519-d7835618377a6b6b".to_string();
+        last.soundness = stikk_core::KeySoundness::Defective(PRIKKS_DEFECT.to_string());
+    }
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::TrustRead(Ok(stikk_core::TrustView::Listed {
+            rows,
+            own_key_unknown,
+        })),
+    );
+    app
 }
 
 /// A program on Trust.
@@ -2085,7 +2123,7 @@ pub fn on_trust_with_nothing() -> App {
 /// prikk's own fields.
 #[must_use]
 pub fn verify_view() -> stikk_core::VerifyView {
-    stikk_core::VerifyView::Checked(stikk_core::Checked {
+    stikk_core::VerifyView::Checked(Box::new(stikk_core::Checked {
         ok: false,
         conditions: vec![
             stikk_core::ConditionRow {
@@ -2125,8 +2163,10 @@ pub fn verify_view() -> stikk_core::VerifyView {
         }),
         received: Vec::new(),
         publications: Vec::new(),
+        temps: stikk_prikk::TempFiles::default(),
+        trust_issues: Vec::new(),
         raw: vec!["{\"verdict\":{\"ok\":false}}".to_string()],
-    })
+    }))
 }
 
 /// A program on Verify.
@@ -2168,6 +2208,88 @@ pub fn on_verify_with_received_history() -> App {
     app
 }
 
+/// **The three temporary files prikk 0.62.0 warned about** (RFC 077 decision 3), measured in
+/// `.git-exclude/reports/077-prikk-0-62-rebaseline/evidence/temp-files-ceiling-0.62.txt`: one
+/// whose writer is gone, and two prikk cannot judge, for two different reasons.
+#[must_use]
+pub fn prikks_temp_files() -> stikk_prikk::TempFiles {
+    stikk_prikk::TempFiles {
+        stale: vec![stikk_prikk::StaleTemp {
+            path: ".prikk/cache/commit-index.v1.tmp.999999.b4d031bf6b03caa6.\
+                   0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d"
+                .to_string(),
+            pid: 999_999,
+        }],
+        unjudgeable: vec![
+            stikk_prikk::UnjudgeableTemp {
+                path: ".prikk/FORMAT.tmp.999999.1234567890abcdef.0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d"
+                    .to_string(),
+                pid: 999_999,
+                reason: stikk_prikk::UnjudgeableReason::OtherMachineOrNamespace,
+            },
+            stikk_prikk::UnjudgeableTemp {
+                path: ".prikk/containers/index.container.tmp.424242.\
+                       beefbeefbeefbeefbeefbeefbeefbeef"
+                    .to_string(),
+                pid: 424_242,
+                reason: stikk_prikk::UnjudgeableReason::OldStyleName,
+            },
+        ],
+    }
+}
+
+/// **A failed verdict whose reason prikk names only in `publication_trust_issues[]`** (RFC 077
+/// §4, finding F-A): the condition says *"repository has publication-trust issues"*, and the
+/// damaged chain is named only in the rows beside it. prikk 0.62.0's own code and sentence.
+#[must_use]
+pub fn on_verify_with_a_publication_trust_failure() -> App {
+    let (mut app, rx) = loaded();
+    app.open_verify();
+    let stikk_core::VerifyView::Checked(mut checked) = verify_view() else {
+        panic!("the fixture is a run prikk answered");
+    };
+    checked.conditions = vec![stikk_core::ConditionRow {
+        id: "publication-trust".to_string(),
+        message: "repository has publication-trust issues".to_string(),
+    }];
+    checked.trust_issues = vec![stikk_core::TrustIssueRow {
+        code: "PRIKK-TRUST-CHAIN-BROKEN".to_string(),
+        message: "the trust chain is damaged (the chain holds 0 record(s) and its witness \
+                  (outside the chain file) records 1: the chain file was lost or cut); no writer \
+                  trusts a damaged chain"
+            .to_string(),
+        object_id: None,
+        key_id: None,
+    }];
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Verify(Ok(stikk_core::VerifyView::Checked(checked))),
+    );
+    app
+}
+
+/// **A sound verdict with the files prikk warned about beside it** (RFC 077 decision 3): prikk
+/// 0.61 reports the debris an interrupted write left and **leaves the verdict sound**, so a
+/// screen drawing the verdict alone would say *sound* over files prikk had just named.
+#[must_use]
+pub fn on_verify_with_temp_files() -> App {
+    let (mut app, rx) = loaded();
+    app.open_verify();
+    let stikk_core::VerifyView::Checked(mut checked) = verify_view() else {
+        panic!("the fixture is a run prikk answered");
+    };
+    checked.ok = true;
+    checked.conditions = Vec::new();
+    checked.temps = prikks_temp_files();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Verify(Ok(stikk_core::VerifyView::Checked(checked))),
+    );
+    app
+}
+
 /// **A sound verdict** (Handoff C §3, B1): prikk ran and reported no failing condition, which is
 /// the state both front ends now say rather than leaving blank.
 #[must_use]
@@ -2187,7 +2309,7 @@ pub fn on_verify_sound() -> App {
     app
 }
 
-/// **Verify below the band**, where stikk asked for nothing and says so./// **Verify below the band**, where stikk asked for nothing and says so.
+/// **Verify below the band**, where stikk asked for nothing and says so.
 #[must_use]
 pub fn on_verify_unreported() -> App {
     let (mut app, rx) = loaded();

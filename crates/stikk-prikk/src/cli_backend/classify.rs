@@ -37,6 +37,16 @@ pub fn classify(stdout: &str, stderr: &str, _category: RequestCategory) -> Stikk
     let message = pick_message(stdout, stderr);
     let lowered = message.to_ascii_lowercase();
 
+    // **A repository this prikk is too old for** (RFC 077 §5, finding F-B). Checked before the
+    // other environment clauses, and worded, because prikk's own message for it is
+    // `unsupported format version: 9` and nothing else: a reader shown that alone cannot tell
+    // whether their repository is broken or their prikk is behind it -- and from prikk 0.61 every
+    // new repository is format 9, so this is the state a user with an older `STIKK_PRIKK_BIN`
+    // meets at the first read. **stikk's sentence says which, and prikk's words are kept whole
+    // after it** (`ER-02`).
+    if is_binary_too_old(&lowered) {
+        return StikkError::environment_msg(format!("{PRIKK_TOO_OLD} prikk said: {message}"));
+    }
     // Environment first: a wrong/missing repository, a launch/IO problem, or a repository format
     // prikk no longer reads at all is not a semantic refusal.
     if is_environment(&lowered) {
@@ -117,6 +127,28 @@ pub(super) fn pick_message(stdout: &str, stderr: &str) -> String {
 /// stikk never causes the format state: it writes nothing inside a repository (`CON-1`) and runs no
 /// `format` verb. It reaches stikk only when a user's `STIKK_PRIKK_BIN` is older than their repository
 /// (RFC 034 F4), which is exactly a "your prikk is too old for this repository" answer to give.
+/// **stikk's own sentence for a repository the prikk in use is too old to open** (RFC 077 §5,
+/// F-B).
+///
+/// It names the cause and the two ways out, and says nothing about the repository being damaged,
+/// because it is not: a newer prikk opens it unchanged. stikk writes nothing inside a repository
+/// and runs no `format` verb, so stikk never causes this state and never offers to repair it.
+pub const PRIKK_TOO_OLD: &str = concat!(
+    "this repository was written by a newer prikk than the one in use, which will not ",
+    "open it. Install a newer prikk, or point `STIKK_PRIKK_BIN` at one; the repository ",
+    "itself is sound and needs no repair."
+);
+
+/// Whether prikk refused because **this binary** is too old for the repository.
+///
+/// The clause, never the number: prikk names `0` where the repository is format 7 (stikk letter
+/// 015) and `9` for a repository prikk 0.61 made, and the class must not depend on either value.
+/// Distinct from the retired-format clause in [`is_environment`], where the repository is too old
+/// for **every** prikk and no newer binary helps.
+fn is_binary_too_old(lowered: &str) -> bool {
+    lowered.contains("unsupported format version")
+}
+
 fn is_environment(lowered: &str) -> bool {
     lowered.contains("no such file")
         || lowered.contains("permission denied")

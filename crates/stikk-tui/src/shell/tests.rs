@@ -17,7 +17,7 @@ use stikk_prikk::{NullBackend, Orientation};
 use stikk_state::Config;
 
 use super::*;
-use crate::test_util::buffer_text;
+use crate::test_util::{buffer_text, flattened};
 use stikk_app::Request;
 
 fn draw(app: &App, w: u16, h: u16) -> String {
@@ -1059,6 +1059,8 @@ fn stocked() -> NullBackend {
                 })
                 .collect(),
             received_unadopted: Vec::new(),
+            publication_trust_issues: Vec::new(),
+            temp_files: stikk_prikk::TempFiles::default(),
             ref_publication_issues: Vec::new(),
             raw: String::new(),
         })
@@ -1111,10 +1113,14 @@ fn stocked() -> NullBackend {
             stikk_prikk::TrustedKey {
                 key_id: "ed25519-0123456789abcdef".to_string(),
                 public_key: "A".repeat(64),
+                defect: None,
+                defect_message: None,
             },
             stikk_prikk::TrustedKey {
                 key_id: "ed25519-fedcba9876543210".to_string(),
                 public_key: "B".repeat(64),
+                defect: None,
+                defect_message: None,
             },
         ])
 }
@@ -2288,23 +2294,6 @@ fn every_title_names_no_key() {
 /// A key press, as the run loop makes it.
 fn key(code: ratatui::crossterm::event::KeyCode) -> ratatui::crossterm::event::KeyEvent {
     ratatui::crossterm::event::KeyEvent::new(code, ratatui::crossterm::event::KeyModifiers::NONE)
-}
-
-/// A screen with its box border dropped and its whitespace collapsed, so a phrase that wrapped still
-/// matches.
-fn flattened(screen: &str) -> String {
-    screen
-        .chars()
-        .filter(|c| {
-            !matches!(
-                c,
-                '\u{2502}' | '\u{250c}' | '\u{2510}' | '\u{2514}' | '\u{2518}' | '\u{2500}'
-            )
-        })
-        .collect::<String>()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 /// The `lines a–b of c` the title says, or `None` where the surface does not say one.

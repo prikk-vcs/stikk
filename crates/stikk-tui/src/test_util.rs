@@ -27,3 +27,24 @@ pub(crate) fn scrolled_to(offset: u16) -> crate::overlay::Scroll {
     scrolled.set_offset(offset);
     scrolled
 }
+
+/// **A screen with its box border dropped and its whitespace collapsed**, so a sentence that
+/// wrapped across rows still matches a `contains` assertion.
+///
+/// Every view wraps prose, so a test that asserts a phrase has to read the screen this way or
+/// assert only the fragments that happen to fit one row -- which is an assertion about the
+/// terminal's width, not about what the view said.
+pub(crate) fn flattened(screen: &str) -> String {
+    screen
+        .chars()
+        .filter(|c| {
+            !matches!(
+                c,
+                '\u{2502}' | '\u{250c}' | '\u{2510}' | '\u{2518}' | '\u{2514}' | '\u{2500}'
+            )
+        })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}

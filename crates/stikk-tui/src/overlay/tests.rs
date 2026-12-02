@@ -4781,10 +4781,14 @@ fn capture_rfc056_cards_at_80_columns() {
             TrustedKey {
                 key_id: MINE.to_string(),
                 public_key: MINE_KEY.to_string(),
+                defect: None,
+                defect_message: None,
             },
             TrustedKey {
                 key_id: THEIRS.to_string(),
                 public_key: THEIRS_KEY.to_string(),
+                defect: None,
+                defect_message: None,
             },
         ])
         .with_readiness(stikk_prikk::ReadinessReport {

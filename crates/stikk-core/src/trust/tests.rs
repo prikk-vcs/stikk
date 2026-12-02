@@ -20,6 +20,17 @@ fn key(id: &str, public: &str) -> TrustedKey {
     TrustedKey {
         key_id: id.to_string(),
         public_key: public.to_string(),
+        defect: None,
+        defect_message: None,
+    }
+}
+
+/// The same key, with prikk's defect and prikk's sentence for it (RFC 077 decision 2).
+fn defective_key(id: &str, public: &str, defect: &str, message: &str) -> TrustedKey {
+    TrustedKey {
+        defect: Some(defect.to_string()),
+        defect_message: Some(message.to_string()),
+        ..key(id, public)
     }
 }
 
@@ -102,6 +113,70 @@ fn an_unreadable_key_status_leaves_the_list_whole_and_unmarked() {
         }
         other => panic!("expected a list, got {other:?}"),
     }
+}
+
+/// **prikk's defect becomes core's claim, and the key stays listed** (RFC 077 decision 2).
+///
+/// The sentence is prikk 0.62.0's own, from
+/// `.git-exclude/reports/077-prikk-0-62-rebaseline/evidence/defect.txt`.
+#[test]
+fn a_key_prikk_marks_is_listed_with_prikks_sentence() {
+    const PRIKKS_WORDS: &str = "ed25519-d7835618377a6b6b has the shape of a fingerprint but is \
+                                not this key's own id, which is ed25519-ba87c2bb58dcf5fd; what it \
+                                signed verifies as before, and a reader may take the id for a \
+                                fingerprint";
+    let listed = rows(&trusting(vec![
+        key(MINE_ID, MINE_KEY),
+        defective_key(
+            THEIRS_ID,
+            THEIRS_KEY,
+            "id-looks-derived-but-is-not-the-keys",
+            PRIKKS_WORDS,
+        ),
+    ]));
+    assert_eq!(
+        listed.len(),
+        2,
+        "**the key is not hidden**: prikk still trusts it, and hiding it would be a second untruth"
+    );
+    assert_eq!(listed[0].soundness, KeySoundness::Sound);
+    assert_eq!(
+        listed[1].soundness,
+        KeySoundness::Defective(PRIKKS_WORDS.to_string()),
+        "prikk's words, verbatim -- stikk writes no sentence of its own here"
+    );
+}
+
+/// **A defect is not part of *yours***: the two halves still decide that, and a key marked by
+/// prikk that is yours is still said to be yours -- with prikk's sentence under it.
+#[test]
+fn a_defect_changes_nothing_about_whose_key_it_is() {
+    let listed = rows(&trusting(vec![defective_key(
+        MINE_ID,
+        MINE_KEY,
+        "id-looks-derived-but-is-not-the-keys",
+        "prikk's sentence",
+    )]));
+    assert!(listed[0].yours, "both halves match: it is still yours");
+    assert_eq!(
+        listed[0].soundness,
+        KeySoundness::Defective("prikk's sentence".to_string())
+    );
+}
+
+/// **Below 0.61, every key is sound** -- not because stikk checked a version, but because a prikk
+/// that says nothing about a defect has said nothing (the reader's own rule).
+#[test]
+fn a_prikk_that_says_nothing_about_a_defect_leaves_every_key_sound() {
+    let listed = rows(&trusting(vec![
+        key(MINE_ID, MINE_KEY),
+        key(THEIRS_ID, THEIRS_KEY),
+    ]));
+    assert!(
+        listed
+            .iter()
+            .all(|row| row.soundness == KeySoundness::Sound)
+    );
 }
 
 /// An empty list is an answer: a repository made with `init` alone.

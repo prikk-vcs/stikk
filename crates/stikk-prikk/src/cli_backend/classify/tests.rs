@@ -503,6 +503,62 @@ fn a_repository_newer_than_the_binary_is_environment_and_no_number_is_read() {
     );
 }
 
+/// **RFC 077 §5 (finding F-B): the state says which of the two is behind.**
+///
+/// prikk's whole message for this is `unsupported format version: 9` -- measured at 0.60.0 against
+/// a repository prikk 0.62.0 made, in
+/// `.git-exclude/reports/077-prikk-0-62-rebaseline/evidence/refusals.txt`, for `log`, `status`,
+/// `verify` and `trust maintainer list` alike. A reader shown that alone cannot tell whether their
+/// repository is broken or their prikk is behind it, and **from prikk 0.61 every new repository is
+/// format 9**, so this is what a user with an older `STIKK_PRIKK_BIN` meets at their first read.
+///
+/// **The run that fails it** is the arm as it was: the detail was prikk's message and nothing
+/// else, so neither of the first two assertions below held.
+#[test]
+fn a_repository_newer_than_the_binary_says_the_prikk_is_too_old_and_keeps_prikks_words() {
+    let (out, err) = on_stderr("error: unsupported format version: 9");
+    let e = classify(out, err, RequestCategory::ReadHistory);
+    assert_eq!(e.class(), "environment", "stikk's own to fix, not prikk's");
+    let said = e.to_string();
+    // **stikk's sentence**: which of the two is behind, and the way out.
+    assert!(
+        said.contains("written by a newer prikk than the one in use"),
+        "the cause, named: {said}"
+    );
+    assert!(said.contains("STIKK_PRIKK_BIN"), "and the way out: {said}");
+    // **Never that the repository is damaged** -- it is not, and a newer prikk opens it unchanged.
+    assert!(
+        said.contains("needs no repair"),
+        "said in so many words: {said}"
+    );
+    for word in ["damaged", "corrupt", "broken"] {
+        assert!(!said.contains(word), "{word} must not appear: {said}");
+    }
+    // **And prikk's own words are kept, whole and attributed** (`ER-02`).
+    assert!(
+        said.contains("prikk said: error: unsupported format version: 9"),
+        "prikk's message, verbatim: {said}"
+    );
+}
+
+/// The same for every number prikk names, and for the other commands measured at 0.60.
+#[test]
+fn every_too_old_refusal_says_the_same_thing() {
+    for message in [
+        "error: unsupported format version: 0",
+        "error: unsupported format version: 9",
+        "unsupported format version: 9",
+    ] {
+        let (out, err) = on_stderr(message);
+        let said = classify(out, err, RequestCategory::ReadHistory).to_string();
+        assert!(
+            said.contains("written by a newer prikk than the one in use"),
+            "{message}: {said}"
+        );
+        assert!(said.contains(message), "{message}: kept whole: {said}");
+    }
+}
+
 #[test]
 fn the_retired_format_refusal_is_still_its_own_state() {
     // The clause added above must not swallow the older one: a **retired** format (too old for every

@@ -557,6 +557,8 @@ fn a_sealer_naming_a_trusted_key_carries_the_sentence_above_prikks_note() {
         .with_trusted_keys(vec![stikk_prikk::TrustedKey {
             key_id: "z-maint".to_string(),
             public_key: "ab".repeat(32),
+            defect: None,
+            defect_message: None,
         }]);
     let ImportPreview::Ready { token } = previewed(&backend, 200) else {
         panic!("a newer bundle imports");
@@ -892,6 +894,8 @@ fn importing_at(
         .with_trusted_keys(vec![stikk_prikk::TrustedKey {
             key_id: "z-maint".to_string(),
             public_key: "e".repeat(64),
+            defect: None,
+            defect_message: None,
         }])
 }
 

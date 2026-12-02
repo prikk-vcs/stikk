@@ -34,6 +34,8 @@ fn report(ok: bool, conditions: Vec<(&str, &str)>, stages: Vec<VerifyStage>) -> 
         }),
         stages,
         received_unadopted: Vec::new(),
+        publication_trust_issues: Vec::new(),
+        temp_files: stikk_prikk::TempFiles::default(),
         ref_publication_issues: Vec::new(),
         raw: r#"{"schema_version": "verify-report-v1"}"#.to_string(),
     }
@@ -261,6 +263,8 @@ fn a_run_with_nothing_failing_claims_so() {
         sessions: None,
         received: Vec::new(),
         publications: Vec::new(),
+        temps: stikk_prikk::TempFiles::default(),
+        trust_issues: Vec::new(),
         raw: Vec::new(),
     };
     assert_eq!(checked.condition_claim(), Conditions::NoneFailed);
@@ -285,6 +289,8 @@ fn a_run_with_conditions_claims_their_count() {
         sessions: None,
         received: Vec::new(),
         publications: Vec::new(),
+        temps: stikk_prikk::TempFiles::default(),
+        trust_issues: Vec::new(),
         raw: Vec::new(),
     };
     assert_eq!(checked.condition_claim(), Conditions::Failed(2));
@@ -333,6 +339,8 @@ fn what_prikk_attached_to_the_verdict_is_one_of_four_claims() {
         sessions: None,
         received: r,
         publications: p,
+        temps: stikk_prikk::TempFiles::default(),
+        trust_issues: Vec::new(),
         raw: Vec::new(),
     };
 
@@ -356,6 +364,182 @@ fn what_prikk_attached_to_the_verdict_is_one_of_four_claims() {
     );
 }
 
+/// **RFC 077 §4 (F-A): prikk's publication-trust findings reach the view, whole.**
+///
+/// prikk's own condition for them says *"repository has publication-trust issues"* and nothing
+/// else, so a view built from the verdict and the conditions alone told a reader that their
+/// repository failed and not what failed. The rows carry prikk's code, prikk's sentence, and what
+/// prikk named the finding about.
+#[test]
+fn prikks_publication_trust_findings_reach_the_view() {
+    let report = Verification {
+        verdict: Verdict {
+            ok: false,
+            failed_conditions: vec![FailedCondition {
+                id: "publication-trust".to_string(),
+                message: "repository has publication-trust issues".to_string(),
+            }],
+        },
+        active_sessions: None,
+        stages: Vec::new(),
+        received_unadopted: Vec::new(),
+        publication_trust_issues: vec![
+            stikk_prikk::PublicationTrustIssue {
+                code: "PRIKK-TRUST-CHAIN-BROKEN".to_string(),
+                message: "the trust chain is damaged".to_string(),
+                object_id: None,
+                object_type: None,
+                key_id: None,
+            },
+            stikk_prikk::PublicationTrustIssue {
+                code: "PRIKK-TRUST-SIGNED-AFTER-RETIREMENT".to_string(),
+                message: "a block was signed after its signer was retired".to_string(),
+                object_id: Some("a".repeat(64)),
+                object_type: Some("block".to_string()),
+                key_id: Some("ed25519-0f1e2d3c4b5a6978".to_string()),
+            },
+        ],
+        temp_files: stikk_prikk::TempFiles::default(),
+        ref_publication_issues: Vec::new(),
+        raw: "{}".to_string(),
+    };
+    let checked = checked(report);
+    assert_eq!(checked.trust_issues.len(), 2, "both, in prikk's order");
+    assert_eq!(checked.trust_issues[0].code, "PRIKK-TRUST-CHAIN-BROKEN");
+    assert_eq!(
+        checked.trust_issues[0].message,
+        "the trust chain is damaged"
+    );
+    assert_eq!(
+        checked.trust_issues[0].object_id, None,
+        "a repository-wide finding is about no one object"
+    );
+    assert_eq!(
+        checked.trust_issues[1].key_id.as_deref(),
+        Some("ed25519-0f1e2d3c4b5a6978"),
+        "and a per-object one keeps what prikk named"
+    );
+    // The condition is still what it was: these rows are its detail, not a second finding.
+    assert_eq!(checked.condition_claim(), Conditions::Failed(1));
+}
+
+/// **RFC 077 decision 3: the temporary files prikk warned about, every variant.**
+///
+/// A claim of its own, beside RFC 076's: `Attached`'s four variants are already two counts, and a
+/// third would make eight. This drives all four of this one.
+#[test]
+fn the_temporary_files_prikk_warned_about_are_one_of_four_claims() {
+    let stale = |n: usize| {
+        (0..n)
+            .map(|i| stikk_prikk::StaleTemp {
+                path: format!(".prikk/cache/c.v1.tmp.99999{i}.b4d031bf6b03caa6.0d0d"),
+                pid: 999_990 + u64::try_from(i).expect("a small count"),
+            })
+            .collect::<Vec<_>>()
+    };
+    let cannot = |n: usize| {
+        (0..n)
+            .map(|i| stikk_prikk::UnjudgeableTemp {
+                path: format!(".prikk/containers/i.container.tmp.42424{i}.beef"),
+                pid: 424_240 + u64::try_from(i).expect("a small count"),
+                reason: stikk_prikk::UnjudgeableReason::OldStyleName,
+            })
+            .collect::<Vec<_>>()
+    };
+    let checked = |s: Vec<stikk_prikk::StaleTemp>, c: Vec<stikk_prikk::UnjudgeableTemp>| Checked {
+        ok: true,
+        conditions: Vec::new(),
+        stages: Vec::new(),
+        sessions: None,
+        received: Vec::new(),
+        publications: Vec::new(),
+        temps: stikk_prikk::TempFiles {
+            stale: s,
+            unjudgeable: c,
+        },
+        trust_issues: Vec::new(),
+        raw: Vec::new(),
+    };
+
+    assert_eq!(
+        checked(Vec::new(), Vec::new()).temps_found(),
+        TempsFound::Nothing,
+        "prikk warned about none"
+    );
+    assert_eq!(
+        checked(stale(2), Vec::new()).temps_found(),
+        TempsFound::Stale(2)
+    );
+    assert_eq!(
+        checked(Vec::new(), cannot(1)).temps_found(),
+        TempsFound::CannotJudge(1)
+    );
+    assert_eq!(
+        checked(stale(1), cannot(2)).temps_found(),
+        TempsFound::Both(1, 2),
+        "both, each with its own count -- as prikk 0.62.0 reported for the planted three"
+    );
+}
+
+/// **The two claims are independent, and a sound verdict does not silence this one** (RFC 077
+/// decision 3): prikk leaves the verdict sound over these warnings, which is the whole reason
+/// stikk has to say them -- and it reports them beside a failed verdict too, where hiding them
+/// would be the same defect in the other direction.
+#[test]
+fn the_temporary_files_are_claimed_beside_the_verdict_whichever_way_it_went() {
+    let temps = stikk_prikk::TempFiles {
+        stale: vec![stikk_prikk::StaleTemp {
+            path: ".prikk/cache/commit-index.v1.tmp.999999.b4d031bf6b03caa6.0d0d".to_string(),
+            pid: 999_999,
+        }],
+        unjudgeable: Vec::new(),
+    };
+    let sound = Checked {
+        ok: true,
+        conditions: Vec::new(),
+        stages: Vec::new(),
+        sessions: None,
+        received: Vec::new(),
+        publications: Vec::new(),
+        temps: temps.clone(),
+        trust_issues: Vec::new(),
+        raw: Vec::new(),
+    };
+    assert_eq!(sound.condition_claim(), Conditions::NoneFailed);
+    assert_eq!(
+        sound.temps_found(),
+        TempsFound::Stale(1),
+        "**B1's sentence stays true, and is never shown alone over such warnings**"
+    );
+    let failed = Checked {
+        ok: false,
+        conditions: vec![ConditionRow {
+            id: "item-failure".to_string(),
+            message: "see item outcomes above".to_string(),
+        }],
+        temps,
+        ..sound
+    };
+    assert_eq!(failed.temps_found(), TempsFound::Stale(1));
+    assert_eq!(failed.condition_claim(), Conditions::Failed(1));
+}
+
+/// **prikk's way out is named, and never run.** The two constants are prikk's own command, and
+/// the planned form is the one prikk's warning line itself names.
+#[test]
+fn prikks_way_out_of_a_stale_temporary_is_prikks_own_command_planned_first() {
+    assert_eq!(
+        crate::REMOVE_STALE_TEMPS_PLAN,
+        format!("{} --plan-only", crate::REMOVE_STALE_TEMPS),
+        "the planned form is the same command, planned -- not a second one"
+    );
+    assert!(
+        crate::REMOVE_STALE_TEMPS.starts_with("prikk doctor"),
+        "prikk's own words: {}",
+        crate::REMOVE_STALE_TEMPS
+    );
+}
+
 /// **A blocking publication is not attached to the verdict** (RFC 076 decision 3): it already
 /// failed it, and listing it twice would read as two findings.
 #[test]
@@ -371,6 +555,8 @@ fn a_blocking_publication_is_a_failed_condition_and_not_also_an_attachment() {
         active_sessions: None,
         stages: Vec::new(),
         received_unadopted: Vec::new(),
+        publication_trust_issues: Vec::new(),
+        temp_files: stikk_prikk::TempFiles::default(),
         ref_publication_issues: vec![
             stikk_prikk::RefPublicationIssue {
                 code: "PRIKK-VERIFY-REF-INCOMPLETE".to_string(),

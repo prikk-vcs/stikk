@@ -443,6 +443,10 @@ jobs:
           # **No `2>/dev/null` on useradd**: its stderr is the only thing that can say why the
           # user answer is missing, and a measurement does not discard the words it measures.
           useradd -m tester || echo "(no useradd here: the user answer is unmeasured)"
+          # **The PATH a login shell would give, read from where the distribution writes it.**
+          # `su` is not in every minimal image -- Fedora answered `su: command not found` on run
+          # 46997929536 -- and `/etc/login.defs` carries the answer whether `su` is there or not.
+          grep -E "^ENV_(SU)?PATH" /etc/login.defs 2>/dev/null || echo "(no ENV_PATH in /etc/login.defs)"
           if id tester >/dev/null 2>&1; then
             # `su - tester`, a LOGIN shell: plain `su` keeps root's PATH, and the answer would be
             # root's answer. With `-`, the user's own PATH is the one that answers.

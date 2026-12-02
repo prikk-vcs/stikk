@@ -10400,12 +10400,58 @@ fn rfc056_removing_shrinks_the_list_and_a_removed_id_is_prikks_refusal_at_the_ce
         &their_id,
         &mine.public_key,
     );
+    // **And from 0.61 prikk refuses it earlier, on the shape of the id alone** (RFC 077 §1.3):
+    // `their_id` is a derived `ed25519-` id, and 0.61 accepts that shape only for the key it was
+    // derived from. The removed-id conflict is never reached, so there is **no *Two keys, one
+    // id* card here** -- stikk shows prikk's refusal, verbatim, and
+    // `KeyIdConflict::parse` does not know this refusal's id. Telling a reader *two keys, one
+    // id* about a refusal that is about neither would be stikk wording prikk's words for it.
+    if bin.minor >= stikk_prikk::KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR {
+        let err = adopted.unwrap_err();
+        let refusal = err.to_string();
+        assert!(
+            refusal.contains("has the shape of a fingerprint"),
+            "0.{}: prikk's words, verbatim: {refusal}",
+            bin.minor
+        );
+        assert!(
+            refusal.contains("is not this key's own id"),
+            "0.{}: and what is wrong with it: {refusal}",
+            bin.minor
+        );
+        // prikk names the id it would accept, and the labels that are always allowed -- both
+        // reach the reader because stikk carries the refusal whole.
+        assert!(
+            refusal.contains("--key-id ed25519-") && refusal.contains("legacy-maintainer"),
+            "0.{}: prikk's way out, carried whole: {refusal}",
+            bin.minor
+        );
+        // **The refusal is not one of the two key-id conflicts**, by prikk's own id for it.
+        assert_eq!(
+            stikk_prikk::KeyIdConflict::parse("maintainer-key-id-not-the-keys"),
+            None,
+            "0.{}: this is prikk's refusal to show, not stikk's security card",
+            bin.minor
+        );
+        assert!(
+            !refusal.contains(stikk_core::TWO_KEYS_ONE_ID_HEADING),
+            "0.{}: and stikk's card's heading is nowhere in it: {refusal}",
+            bin.minor
+        );
+        // **And the list is unchanged**: nothing was adopted.
+        let rows = rfc056_list(&counting, &repo, bin.minor);
+        assert!(
+            !rows.iter().any(|row| row.key_id == their_id),
+            "0.{}: the removed id is still not adopted: {rows:?}",
+            bin.minor
+        );
+    }
     // **prikk's own words, and they changed at 0.56** as stikk's letter asked (RFC 063 F7): the
     // refusal now says the id was *removed* and stays bound to the key it was first adopted
     // with. **From 0.56 stikk reads prikk's typed `refusal-v1` id** and answers with the *Two
     // keys, one id* card instead of an error, which is why the two bands are read differently
     // here (RFC 063 decision 7).
-    if bin.minor >= stikk_prikk::TRUST_ADD_JSON_FROM_MINOR {
+    else if bin.minor >= stikk_prikk::TRUST_ADD_JSON_FROM_MINOR {
         let outcome = adopted
             .unwrap_or_else(|e| panic!("0.{}: a typed refusal is an answer: {e}", bin.minor));
         let warning = outcome
@@ -13449,5 +13495,841 @@ fn rfc076_a_malformed_ref_is_refused_by_stikk_before_prikk_sees_it() {
         !listed.refs.is_empty(),
         "0.{}: prikk listed a branch to read",
         bin.minor
+    );
+}
+
+// =================================================================================================
+// RFC 077: the prikk 0.62 re-baseline
+// =================================================================================================
+
+/// **The binary that can still make a defective adoption**, or `None`.
+///
+/// Below 0.61 the ceiling itself can: prikk accepted a fingerprint-shaped id that was not the
+/// key's own, which is the adoption 0.61 refuses. From 0.61 the state cannot be reached at the
+/// ceiling at all, so the leg needs the optional maker binary.
+fn rfc077_maker(bin: &PrikkBin) -> Option<PrikkBin> {
+    if bin.minor < stikk_prikk::KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR {
+        return Some(bin.clone());
+    }
+    PrikkBin::before_the_id_shape_rule(stikk_prikk::KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR - 1)
+}
+
+/// **RFC 077 decision 2, in the suite: a key prikk marks as defective.**
+///
+/// Built the way a user meets it -- **their repository is older than their prikk**. A format-8
+/// repository made by prikk 0.60 adopts a maintainer key under a *second* key's own derived id,
+/// which 0.60 stores and 0.61 refuses outright (`maintainer-key-id-not-the-keys`, §5's first
+/// row). The same repository is then read by the ceiling.
+///
+/// - **at 0.62** `trust-list-v1` carries `defect` and `defect_message`, and **stikk says prikk's
+///   sentence beside the key, which stays listed**;
+/// - **at 0.60** the fields do not exist, so the key is listed and nothing more.
+///
+/// **The run that fails it at 0.62** is a reader that stops at `key_id` and `public_key`:
+/// `soundness` is then `Sound` for every row, and the Trust screen lists a key prikk marked as
+/// if nothing were wrong with it.
+#[test]
+#[ignore = "real binary"]
+fn rfc077_a_key_prikk_marks_as_defective_is_said_at_0_62_and_silent_below_0_61() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if !rfc056_in_band(&bin) {
+        return;
+    }
+    let Some(maker) = rfc077_maker(&bin) else {
+        return;
+    };
+    let making = CliBackend::with_program(&maker.path);
+    let reading = CliBackend::with_program(&bin.path);
+
+    // The repository, and two more keys: **A** is adopted, **B** only lends its id. Both are real
+    // key pairs, read as prikk's own list reports them -- no seed is read here (`C-I1`).
+    let fixture = Fixture::build(&maker);
+    let repo = fixture.repo().to_path_buf();
+    let (public_a, _a) = rfc056_another_key(&maker, &making);
+    let (public_b, _b) = rfc056_another_key(&maker, &making);
+    // **B's own derived id**, by stikk's own rule -- the shape prikk 0.61 now holds to its
+    // meaning.
+    let id_b = stikk_core::default_key_id(&public_b);
+    assert!(
+        id_b.starts_with("ed25519-"),
+        "the id has the shape prikk judges: {id_b}"
+    );
+    assert_ne!(
+        id_b,
+        stikk_core::default_key_id(&public_a),
+        "and it is not key A's own id, which is the whole defect"
+    );
+
+    // **stikk cannot see this one coming** (the same F2 as leg 4): the id is not adopted, so both
+    // guards pass and prikk 0.60 stores the binding.
+    rfc056_adopt(&making, &repo, maker.minor, &id_b, &public_a);
+
+    let rows = rfc056_list(&reading, &repo, bin.minor);
+    let marked = rows
+        .iter()
+        .find(|row| row.key_id == id_b)
+        .unwrap_or_else(|| panic!("0.{}: the adopted key is listed: {rows:?}", bin.minor));
+    assert_eq!(
+        marked.public_key, public_a,
+        "0.{}: under key A, which is what makes the id a lie",
+        bin.minor
+    );
+
+    if bin.minor >= stikk_prikk::KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR {
+        let stikk_core::KeySoundness::Defective(message) = &marked.soundness else {
+            panic!(
+                "0.{}: prikk marks this binding, and stikk says so: {:?}",
+                bin.minor, marked.soundness
+            );
+        };
+        // **prikk's own sentence**, which is the whole of what stikk shows here.
+        assert!(
+            message.contains(&id_b),
+            "0.{}: prikk names the id: {message}",
+            bin.minor
+        );
+        assert!(
+            message.contains("is not this key's own id")
+                || message.contains("not this key's own id"),
+            "0.{}: and says what is wrong with it: {message}",
+            bin.minor
+        );
+        // **The sound keys are untouched**: `setup`'s own key says nothing.
+        assert!(
+            rows.iter()
+                .any(|row| row.key_id != id_b && row.soundness == stikk_core::KeySoundness::Sound),
+            "0.{}: the repository's own key is still sound: {rows:?}",
+            bin.minor
+        );
+        println!(
+            "RFC077-DEFECT\t0.{}\tmade by 0.{}\tkeys={}\tdefect={}",
+            bin.minor,
+            maker.minor,
+            rows.len(),
+            message
+        );
+    } else {
+        assert_eq!(
+            marked.soundness,
+            stikk_core::KeySoundness::Sound,
+            "0.{}: prikk said nothing about a defect, so stikk says nothing",
+            bin.minor
+        );
+        println!(
+            "RFC077-DEFECT\t0.{}\tmade by 0.{}\tkeys={}\tdefect=(none: prikk 0.{} has no such field)",
+            bin.minor,
+            maker.minor,
+            rows.len(),
+            bin.minor
+        );
+    }
+}
+
+/// **This machine's prikk writer token**, or `None` where prikk would read no machine identity.
+///
+/// prikk 0.62.0 names a temporary file `<stem>.tmp.<pid>.<token>.<random>`, where the token is the
+/// first 8 bytes, in hex, of a SHA-256 over a context string, the machine identity and the pid
+/// namespace (`lock_holder.rs:326`, kept in
+/// `.git-exclude/reports/077-prikk-0-62-rebaseline/sources/`). **Only a name carrying this token
+/// can be judged `stale`**, because only then do the pid's numbers mean anything here.
+///
+/// The digest is taken by `sha256sum`, which this fixture shells out to rather than making the
+/// suite depend on a hash crate for one leg.
+fn rfc077_writer_token() -> Option<String> {
+    let machine = ["/etc/machine-id", "/var/lib/dbus/machine-id"]
+        .into_iter()
+        .filter_map(|path| std::fs::read_to_string(path).ok())
+        .map(|text| text.trim().to_string())
+        .find(|text| !text.is_empty() && text != "uninitialized")?;
+    let pidns = std::fs::read_link("/proc/self/ns/pid")
+        .map(|link| link.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut input = Vec::new();
+    input.extend_from_slice(b"prikk temporary-file writer v1\0");
+    input.extend_from_slice(machine.as_bytes());
+    input.push(0);
+    input.extend_from_slice(pidns.as_bytes());
+
+    let mut child = std::process::Command::new("sha256sum")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .ok()?;
+    {
+        use std::io::Write;
+        child.stdin.as_mut()?.write_all(&input).ok()?;
+    }
+    let out = child.wait_with_output().ok()?;
+    let hex = String::from_utf8_lossy(&out.stdout);
+    let digest = hex.split_whitespace().next()?;
+    (digest.len() >= 16).then(|| digest[..16].to_string())
+}
+
+/// **RFC 077 decision 3, in the suite: the temporary files prikk warns about.**
+///
+/// The fixture is prikk's own state, not a guess: three files planted under **prikk's naming
+/// rule** in a format-9 repository, and prikk's `verify` is asked what it makes of them --
+/// - one whose writer is **this machine** and a pid that is not running: `stale`;
+/// - one whose token names **another machine**: `unjudgeable`;
+/// - one in the **old shape** an earlier prikk wrote: `unjudgeable`.
+///
+/// prikk prints a `warning:` line for each and **leaves the verdict sound**, which is why stikk
+/// has to say them. The counts asserted here are prikk's own lists' lengths, so a leg that
+/// planted a name prikk judged differently fails loudly rather than quietly measuring something
+/// else.
+///
+/// **The run that fails it** is a reader that stops at the verdict: `temps_found()` is then
+/// `Nothing`, and Verify says *"prikk reports this repository sound"* alone over three files
+/// prikk had just named.
+#[test]
+#[ignore = "real binary"]
+fn rfc077_the_temporary_files_prikk_warns_about_are_said_beside_a_sound_verdict() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    let backend = CliBackend::with_program(&bin.path);
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+
+    // A sound repository first: one commit, sealed, so the verdict under the warnings is a real
+    // one and not an empty repository's.
+    std::fs::write(repo.join("a.txt"), "a\n").unwrap_or_else(|e| panic!("write: {e}"));
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "one block")
+        .unwrap_or_else(|e| panic!("0.{}: commit: {e}", bin.minor));
+    Fixture::clear_env();
+
+    // **The names follow prikk's rule.** A pid no process holds, and 32 hex digits of filler.
+    const DEAD_PID: u32 = 999_999;
+    const FILLER: &str = "0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d";
+    let prikk_dir = repo.join(".prikk");
+    let token = rfc077_writer_token();
+    let mut planted: Vec<std::path::PathBuf> = Vec::new();
+    if let Some(token) = &token {
+        let path = prikk_dir
+            .join("cache")
+            .join(format!("commit-index.v1.tmp.{DEAD_PID}.{token}.{FILLER}"));
+        std::fs::create_dir_all(prikk_dir.join("cache"))
+            .unwrap_or_else(|e| panic!("the cache directory: {e}"));
+        std::fs::write(&path, b"planted\n").unwrap_or_else(|e| panic!("plant: {e}"));
+        planted.push(path);
+    } else {
+        eprintln!(
+            "NOTE: this machine has no identity prikk would read, so no `stale` temporary can be \
+             named here; the two unjudgeable ones still run."
+        );
+    }
+    // Another machine's token: 16 hex digits that are not this machine's.
+    let other_machine = prikk_dir.join(format!("FORMAT.tmp.{DEAD_PID}.1234567890abcdef.{FILLER}"));
+    std::fs::write(&other_machine, b"planted\n").unwrap_or_else(|e| panic!("plant: {e}"));
+    planted.push(other_machine);
+    // The old shape: a pid and the random part, with no token between them.
+    let old_style = prikk_dir
+        .join("containers")
+        .join("index.container.tmp.424242.beefbeefbeefbeefbeefbeefbeefbeef");
+    std::fs::create_dir_all(prikk_dir.join("containers"))
+        .unwrap_or_else(|e| panic!("the containers directory: {e}"));
+    std::fs::write(&old_style, b"planted\n").unwrap_or_else(|e| panic!("plant: {e}"));
+    planted.push(old_style);
+
+    let view = stikk_core::verify(&backend, &repo)
+        .unwrap_or_else(|e| panic!("0.{}: verify: {e}", bin.minor));
+    let stikk_core::VerifyView::Checked(checked) = view else {
+        panic!("0.{}: prikk answered no verdict", bin.minor);
+    };
+
+    if bin.minor < 61 {
+        assert!(
+            checked.temps.is_empty(),
+            "0.{}: prikk said nothing about temporary files, so stikk says nothing: {:?}",
+            bin.minor,
+            checked.temps
+        );
+        println!(
+            "RFC077-TEMPS\t0.{}\tok={}\tstale=0\tcannot=0\t(prikk 0.{} does not report them)",
+            bin.minor, checked.ok, bin.minor
+        );
+        return;
+    }
+
+    // **The verdict is sound, and that is the point** -- these warnings do not fail it.
+    assert!(
+        checked.ok,
+        "0.{}: prikk leaves the verdict sound over temporary files: {:?}",
+        bin.minor, checked.conditions
+    );
+    assert_eq!(
+        checked.condition_claim(),
+        stikk_core::Conditions::NoneFailed,
+        "0.{}: and B1's sentence is still true",
+        bin.minor
+    );
+    // prikk judged each planted name, and the claim counts prikk's own lists.
+    let stale = checked.temps.stale.len();
+    let cannot = checked.temps.unjudgeable.len();
+    assert_eq!(
+        stale + cannot,
+        planted.len(),
+        "0.{}: prikk judged every planted name: stale={:?} unjudgeable={:?}",
+        bin.minor,
+        checked.temps.stale,
+        checked.temps.unjudgeable
+    );
+    assert_eq!(
+        checked.temps_found(),
+        match (stale, cannot) {
+            (0, 0) => stikk_core::TempsFound::Nothing,
+            (s, 0) => stikk_core::TempsFound::Stale(s),
+            (0, c) => stikk_core::TempsFound::CannotJudge(c),
+            (s, c) => stikk_core::TempsFound::Both(s, c),
+        },
+        "0.{}: the claim counts prikk's own lists",
+        bin.minor
+    );
+    if token.is_some() {
+        assert_eq!(
+            stale, 1,
+            "0.{}: the name carrying this machine's token and a dead pid is stale: {:?}",
+            bin.minor, checked.temps
+        );
+        assert_eq!(
+            cannot, 2,
+            "0.{}: and the other two: {:?}",
+            bin.minor, checked.temps
+        );
+        let reasons: std::collections::BTreeSet<&str> = checked
+            .temps
+            .unjudgeable
+            .iter()
+            .map(|row| row.reason.as_id())
+            .collect();
+        assert!(
+            reasons.contains("old-style-name") && reasons.contains("other-machine-or-namespace"),
+            "0.{}: each for its own reason: {reasons:?}",
+            bin.minor
+        );
+    }
+    // Every planted path reaches the reader, by prikk's own report.
+    for path in &planted {
+        let name = path
+            .file_name()
+            .unwrap_or_else(|| panic!("a planted name"))
+            .to_string_lossy()
+            .into_owned();
+        assert!(
+            checked
+                .temps
+                .stale
+                .iter()
+                .any(|row| row.path.contains(&name))
+                || checked
+                    .temps
+                    .unjudgeable
+                    .iter()
+                    .any(|row| row.path.contains(&name)),
+            "0.{}: prikk reported {name}: {:?} {:?}",
+            bin.minor,
+            checked.temps.stale,
+            checked.temps.unjudgeable
+        );
+    }
+    println!(
+        "RFC077-TEMPS\t0.{}\tok={}\tstale={stale}\tcannot={cannot}\tclaim={:?}",
+        bin.minor,
+        checked.ok,
+        checked.temps_found()
+    );
+}
+
+/// prikk's own run of one command in `repo`, with its output, whatever it exited.
+///
+/// Unlike [`prikk_ok`] this asserts nothing: §4's fixtures reach states prikk is *meant* to
+/// refuse, and the record wants prikk's words for each.
+fn prikk_run(bin: &PrikkBin, repo: &std::path::Path, args: &[&str]) -> (bool, String) {
+    let out = std::process::Command::new(&bin.path)
+        .args(args)
+        .current_dir(repo)
+        .output()
+        .unwrap_or_else(|e| panic!("0.{}: spawn prikk {args:?}: {e}", bin.minor));
+    let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
+    text.push_str(&String::from_utf8_lossy(&out.stderr));
+    (out.status.success(), text.trim().to_string())
+}
+
+/// **RFC 077 decision 4.1, in the suite: a broken trust chain.**
+///
+/// prikk 0.61 keeps the adopted set as a chain, and from 0.61 **every reader and writer of that
+/// set refuses when the chain is broken**. The fixture breaks it the way a half-restored backup
+/// would: `.prikk/trust/transitions.container` is removed while `witness.container` stays.
+///
+/// **Expectation: no code change.** stikk reads failed conditions and refusals generically, so
+/// both screens should already say what prikk says -- and the Trust screen must show **prikk's
+/// refusal, never an empty list**, which would read as *this repository trusts nobody*.
+#[test]
+#[ignore = "real binary"]
+fn rfc077_a_broken_trust_chain_is_prikks_failure_and_prikks_refusal() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if bin.minor < stikk_prikk::KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR {
+        eprintln!(
+            "RFC 077 §4.1 SKIPPED at 0.{}: the trust chain is prikk 0.61's.",
+            bin.minor
+        );
+        return;
+    }
+    let backend = CliBackend::with_program(&bin.path);
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+
+    // The chain exists before it is broken -- otherwise this leg would measure nothing.
+    let transitions = repo
+        .join(".prikk")
+        .join("trust")
+        .join("transitions.container");
+    let witness = repo.join(".prikk").join("trust").join("witness.container");
+    assert!(
+        transitions.exists() && witness.exists(),
+        "0.{}: a format-9 repository keeps both: {transitions:?} {witness:?}",
+        bin.minor
+    );
+    std::fs::remove_file(&transitions)
+        .unwrap_or_else(|e| panic!("0.{}: remove the transitions: {e}", bin.minor));
+
+    // **Verify fails, in prikk's words.**
+    let view = stikk_core::verify(&backend, &repo)
+        .unwrap_or_else(|e| panic!("0.{}: verify: {e}", bin.minor));
+    let verdict = match &view {
+        stikk_core::VerifyView::Checked(checked) => {
+            assert!(
+                !checked.ok,
+                "0.{}: a broken chain is not a sound repository: {checked:?}",
+                bin.minor
+            );
+            let conditions: Vec<String> = checked
+                .conditions
+                .iter()
+                .map(|row| format!("{}: {}", row.id, row.message))
+                .collect();
+            assert!(
+                !conditions.is_empty(),
+                "0.{}: prikk names what failed",
+                bin.minor
+            );
+            // **And what it is** (finding F-A, fixed here): prikk's condition says only
+            // *"repository has publication-trust issues"*, so the damaged chain reaches the
+            // reader through the rows beside it -- or not at all, which is what it did before.
+            assert!(
+                checked
+                    .trust_issues
+                    .iter()
+                    .any(|row| row.code == "PRIKK-TRUST-CHAIN-BROKEN"),
+                "0.{}: prikk's own code for this failure: {:?}",
+                bin.minor,
+                checked.trust_issues
+            );
+            assert!(
+                checked
+                    .trust_issues
+                    .iter()
+                    .any(|row| row.message.contains("the trust chain is damaged")),
+                "0.{}: and prikk's own sentence: {:?}",
+                bin.minor,
+                checked.trust_issues
+            );
+            let named: Vec<String> = checked
+                .trust_issues
+                .iter()
+                .map(|row| format!("[{}] {}", row.code, row.message))
+                .collect();
+            format!("{} \u{2014} {}", conditions.join(" | "), named.join(" | "))
+        }
+        // A verify prikk refuses outright is also prikk's words, said whole.
+        other => format!("{other:?}"),
+    };
+
+    // **The Trust screen shows prikk's refusal, never an empty list.**
+    let trust = stikk_core::trust::read(&backend, &repo)
+        .unwrap_or_else(|e| panic!("0.{}: the trust read: {e}", bin.minor));
+    let shown = match &trust {
+        stikk_core::TrustView::Failed(sentence) => sentence.clone(),
+        stikk_core::TrustView::Listed { rows, .. } => {
+            assert!(
+                !rows.is_empty(),
+                "0.{}: **an empty list would be the one untruth here**: prikk refused the read, \
+                 it did not answer *nobody*",
+                bin.minor
+            );
+            format!("listed {} key(s)", rows.len())
+        }
+        other => panic!("0.{}: unexpected trust view: {other:?}", bin.minor),
+    };
+    // prikk's own text for the same state, for the record.
+    let (_, prikks_text) = prikk_run(&bin, &repo, &["trust", "maintainer", "list"]);
+    println!("RFC077-CHAIN\t0.{}\tverify={verdict}", bin.minor);
+    println!("RFC077-CHAIN\t0.{}\ttrust={shown}", bin.minor);
+    println!(
+        "RFC077-CHAIN\t0.{}\tprikk's own line={}",
+        bin.minor,
+        prikks_text.lines().next().unwrap_or("")
+    );
+}
+
+/// **RFC 077 decision 4.2, in the suite: a key retired at the current tips.**
+///
+/// `trust maintainer retire` is prikk 0.61's, and **stikk does not run it** (decision 6) -- the
+/// fixture does, through prikk itself, to reach the state. What this leg measures is the one thing
+/// stikk must not get wrong: **the Trust screen says what prikk says about that key.**
+#[test]
+#[ignore = "real binary"]
+fn rfc077_a_retired_key_is_said_as_prikk_says_it() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if bin.minor < stikk_prikk::KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR {
+        eprintln!(
+            "RFC 077 §4.2 SKIPPED at 0.{}: `retire` is prikk 0.61's.",
+            bin.minor
+        );
+        return;
+    }
+    let backend = CliBackend::with_program(&bin.path);
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+
+    // A second key to retire, so the repository is never left with none.
+    let (public, _other) = rfc056_another_key(&bin, &backend);
+    let id = "a-second-maintainer";
+    rfc056_adopt(&backend, &repo, bin.minor, id, &public);
+    let before = rfc056_list(&backend, &repo, bin.minor);
+    assert!(
+        before.iter().any(|row| row.key_id == id),
+        "0.{}: adopted first: {before:?}",
+        bin.minor
+    );
+
+    fixture.set_maintainer_env();
+    let (ok, retired) = prikk_run(
+        &bin,
+        &repo,
+        &["trust", "maintainer", "retire", "--key-id", id],
+    );
+    Fixture::clear_env();
+    assert!(ok, "0.{}: prikk's own retire: {retired}", bin.minor);
+
+    let after = rfc056_list(&backend, &repo, bin.minor);
+    let row = after.iter().find(|row| row.key_id == id);
+    // prikk's own text and JSON for the same state, so the record says what stikk is reading.
+    let (_, text) = prikk_run(&bin, &repo, &["trust", "maintainer", "list"]);
+    println!(
+        "RFC077-RETIRED\t0.{}\tin keys[]={}\tsoundness={:?}",
+        bin.minor,
+        row.is_some(),
+        row.map(|row| row.soundness.clone())
+    );
+    println!(
+        "RFC077-RETIRED\t0.{}\tprikk's own list:\n{}",
+        bin.minor, text
+    );
+    // **What stikk shows must be what prikk shows** -- of the *adopted set*, which is what the
+    // Trust screen draws. prikk's text prints the chain under that set, and a retired key stays
+    // named there for good (`3. retire a-second-maintainer`): that is a transition's record, not
+    // an adoption, and reading the whole text would compare stikk's list against prikk's history.
+    let adopted_section = text
+        .split("trust chain,")
+        .next()
+        .unwrap_or(&text)
+        .to_string();
+    let named_in_text = adopted_section.contains(id);
+    assert_eq!(
+        row.is_some(),
+        named_in_text,
+        "0.{}: prikk's own list names this id ({named_in_text}) and stikk's reader {}; a screen \
+         that dropped a key prikk still names, or named one prikk dropped, would be saying \
+         something prikk did not:\n{adopted_section}",
+        bin.minor,
+        if row.is_some() {
+            "lists it"
+        } else {
+            "does not"
+        }
+    );
+}
+
+/// **RFC 077 decision 4.3, in the suite: a block signed after its signer was retired.**
+///
+/// `retire --at REF=BLOCK` counts the retirement from an earlier block, so work the key signed
+/// **after** that block stops verifying for good. prikk fails the verdict
+/// (`PRIKK-TRUST-SIGNED-AFTER-RETIREMENT`), and stikk shows the failure in prikk's words.
+#[test]
+#[ignore = "real binary"]
+fn rfc077_a_block_signed_after_retirement_fails_the_verdict_in_prikks_words() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if bin.minor < stikk_prikk::KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR {
+        eprintln!(
+            "RFC 077 §4.3 SKIPPED at 0.{}: `retire --at` is prikk 0.61's.",
+            bin.minor
+        );
+        return;
+    }
+    let backend = CliBackend::with_program(&bin.path);
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+
+    // **A second maintainer key, adopted under its own id** -- prikk refuses to retire the last
+    // adopted key ("a repository must not be left adopting nobody"), so the key whose retirement
+    // this leg measures cannot be the repository's own. It is a real key pair, belonging to a
+    // second fixture, whose environment seals the later block here.
+    let other = Fixture::build(&bin);
+    let others_public = rfc056_list(&backend, other.repo(), bin.minor)
+        .first()
+        .map(|row| row.public_key.clone())
+        .unwrap_or_else(|| panic!("0.{}: `setup` adopts its own key", bin.minor));
+    let others_id = other.maintainer_key_id().to_string();
+    rfc056_adopt(&backend, &repo, bin.minor, &others_id, &others_public);
+
+    // The first block, sealed by the repository's own key: this one stays verified.
+    std::fs::write(repo.join("first.txt"), "first\n").unwrap_or_else(|e| panic!("write: {e}"));
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "the first block")
+        .unwrap_or_else(|e| panic!("0.{}: commit: {e}", bin.minor));
+    fixture.set_maintainer_env();
+    backend
+        .seal(&repo, "heads/main")
+        .unwrap_or_else(|e| panic!("0.{}: seal: {e}", bin.minor));
+    Fixture::clear_env();
+    // The second block, **sealed by the key that will be retired as of the first** -- so this
+    // seal is work it signed after its retirement point.
+    std::fs::write(repo.join("second.txt"), "second\n").unwrap_or_else(|e| panic!("write: {e}"));
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "the second block")
+        .unwrap_or_else(|e| panic!("0.{}: commit: {e}", bin.minor));
+    other.set_maintainer_env();
+    backend
+        .seal(&repo, "heads/main")
+        .unwrap_or_else(|e| panic!("0.{}: seal by the second key: {e}", bin.minor));
+    Fixture::clear_env();
+    let history = backend
+        .history(&repo, "heads/main", 10)
+        .unwrap_or_else(|e| panic!("0.{}: history: {e}", bin.minor));
+    assert!(
+        history.blocks.len() >= 2,
+        "0.{}: two blocks: {:?}",
+        bin.minor,
+        history.blocks
+    );
+    // The *older* block: prikk's own order is newest first.
+    let first_block = history
+        .blocks
+        .last()
+        .map(|block| block.block_id.clone())
+        .unwrap_or_else(|| panic!("0.{}: the first block", bin.minor));
+
+    // **Retired as of that first block**, by the repository's own maintainer: what the second key
+    // signed after it -- the second seal -- stops verifying for good.
+    fixture.set_maintainer_env();
+    let at = format!("heads/main={first_block}");
+    let (ok, retired) = prikk_run(
+        &bin,
+        &repo,
+        &[
+            "trust",
+            "maintainer",
+            "retire",
+            "--key-id",
+            &others_id,
+            "--at",
+            &at,
+        ],
+    );
+    Fixture::clear_env();
+    assert!(ok, "0.{}: prikk's own retire --at: {retired}", bin.minor);
+
+    let view = stikk_core::verify(&backend, &repo)
+        .unwrap_or_else(|e| panic!("0.{}: verify: {e}", bin.minor));
+    let stikk_core::VerifyView::Checked(checked) = view else {
+        panic!("0.{}: prikk answered no verdict", bin.minor);
+    };
+    assert!(
+        !checked.ok,
+        "0.{}: work signed after a retirement does not verify: {checked:?}",
+        bin.minor
+    );
+    let conditions: Vec<String> = checked
+        .conditions
+        .iter()
+        .map(|row| format!("{}: {}", row.id, row.message))
+        .collect();
+    assert!(
+        !conditions.is_empty(),
+        "0.{}: and prikk says which condition failed",
+        bin.minor
+    );
+    // **And what it is** (finding F-A, fixed here): prikk's code for this one names the
+    // retirement, which the generic condition does not.
+    let named: Vec<String> = checked
+        .trust_issues
+        .iter()
+        .map(|row| format!("[{}] {}", row.code, row.message))
+        .collect();
+    assert!(
+        checked
+            .trust_issues
+            .iter()
+            .any(|row| row.code.contains("RETIRE") || row.message.contains("retire")),
+        "0.{}: prikk names the retirement: {named:?}",
+        bin.minor
+    );
+    println!(
+        "RFC077-AFTER-RETIREMENT\t0.{}\tok={}\t{}\t{}",
+        bin.minor,
+        checked.ok,
+        conditions.join(" | "),
+        named.join(" | ")
+    );
+}
+
+/// **RFC 077 decision 5, in the suite: a repository newer than the prikk opening it.**
+///
+/// From prikk 0.61 every `init` makes a **format-9** repository, and prikk 0.60 and earlier refuse
+/// to open one: `unsupported format version: 9`, and nothing else. This is the state a user whose
+/// `STIKK_PRIKK_BIN` is older than their repository meets at their first read, so what stikk says
+/// about it has to name which of the two is behind.
+///
+/// Both binaries are real: the ceiling makes the repository, the maker (0.60) opens it.
+///
+/// **The run that fails it** is the arm as it was: the message was prikk's and nothing else, so
+/// *"written by a newer prikk"* appeared nowhere and a reader could not tell a repository they
+/// should not touch from one that is perfectly sound.
+#[test]
+#[ignore = "real binary"]
+fn rfc077_a_format_9_repository_tells_an_older_prikk_it_is_too_old() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if bin.minor < stikk_prikk::KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR {
+        eprintln!(
+            "RFC 077 §5 SKIPPED at 0.{}: a format-9 repository is prikk 0.61's.",
+            bin.minor
+        );
+        return;
+    }
+    let Some(older) =
+        PrikkBin::before_the_id_shape_rule(stikk_prikk::KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR - 1)
+    else {
+        return;
+    };
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+    // The repository really is newer than the older binary: prikk's own `format show` says so.
+    let (_, format) = prikk_run(&bin, &repo, &["format", "show", "--format", "json"]);
+    assert!(
+        format.contains("\"format\": 9"),
+        "0.{}: `init` makes a format-9 repository: {format}",
+        bin.minor
+    );
+
+    // **Every read stikk makes, through the older binary.** One class, one sentence, whichever
+    // command asked -- prikk refuses all of them at open.
+    let behind = CliBackend::with_program(&older.path);
+    let errors = [
+        ("history", behind.history(&repo, "heads/main", 10).err()),
+        ("orientation", behind.orientation(&repo).err()),
+        ("trust", behind.trusted_keys(&repo).err()),
+    ];
+    for (what, error) in errors {
+        let error = error.unwrap_or_else(|| {
+            panic!(
+                "0.{}: prikk 0.{} refuses a format-9 repository at open ({what})",
+                bin.minor, older.minor
+            )
+        });
+        assert_eq!(
+            error.class(),
+            "environment",
+            "0.{}: {what}: stikk's own to fix, not prikk's repository to refuse: {error}",
+            bin.minor
+        );
+        let said = error.to_string();
+        // **stikk says which of the two is behind**, and how to get out.
+        assert!(
+            said.contains("written by a newer prikk than the one in use"),
+            "0.{}: {what}: {said}",
+            bin.minor
+        );
+        assert!(
+            said.contains("STIKK_PRIKK_BIN"),
+            "0.{}: {what}: and the way out: {said}",
+            bin.minor
+        );
+        // **Never that the repository is damaged.**
+        for word in ["damaged", "corrupt", "broken"] {
+            assert!(
+                !said.contains(word),
+                "0.{}: {what}: {word} must not appear: {said}",
+                bin.minor
+            );
+        }
+        // **And prikk's own words are kept.**
+        assert!(
+            said.contains("unsupported format version"),
+            "0.{}: {what}: prikk's message, kept: {said}",
+            bin.minor
+        );
+        println!(
+            "RFC077-TOO-OLD\t0.{} repository, prikk 0.{}\t{what}\tclass={}\t{said}",
+            bin.minor,
+            older.minor,
+            error.class()
+        );
+    }
+}
+
+/// **RFC 077 decision 5: prikk's two new `trust maintainer add` refusals are not stikk's security
+/// card.**
+///
+/// Both are measured at 0.62 in
+/// `.git-exclude/reports/077-prikk-0-62-rebaseline/evidence/defect.txt`. `KeyIdConflict::parse`
+/// knows prikk's two key-id conflicts and must not claim either of these: *two keys, one id* is a
+/// specific thing to tell a reader, and neither refusal is about it.
+#[test]
+fn rfc077_the_two_new_add_refusals_are_not_key_id_conflicts() {
+    for id in [
+        "maintainer-key-id-not-the-keys",
+        "maintainer-public-key-unusable",
+    ] {
+        assert_eq!(
+            stikk_prikk::KeyIdConflict::parse(id),
+            None,
+            "{id} is prikk's refusal to show, verbatim, not stikk's security card"
+        );
+    }
+    // And the two it does know are untouched.
+    assert_eq!(
+        stikk_prikk::KeyIdConflict::parse("maintainer-key-id-adopted-with-different-key"),
+        Some(stikk_prikk::KeyIdConflict::AdoptedWithDifferentKey)
+    );
+    assert_eq!(
+        stikk_prikk::KeyIdConflict::parse("maintainer-key-id-bound-to-removed-key"),
+        Some(stikk_prikk::KeyIdConflict::BoundToRemovedKey)
     );
 }

@@ -8,6 +8,11 @@ use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 /// One resolved, real `prikk` binary this suite drives, at a known minor version.
+///
+/// **`Clone` is a copy of a resolution, never a second one**: a leg that uses the ceiling as its
+/// own fixture maker (RFC 077 §2) hands the same confirmed binary to two roles, and re-resolving
+/// it would re-run the version check for nothing.
+#[derive(Clone)]
 pub struct PrikkBin {
     /// The binary's path, as given by the environment variable this was resolved from.
     pub path: PathBuf,
@@ -74,6 +79,36 @@ impl PrikkBin {
             return None;
         }
         Some(Self::resolve(BELOW_SWITCH_BIN, expected))
+    }
+
+    /// The binary from **before prikk made a fingerprint-shaped key id mean what it looks like** --
+    /// prikk 0.60 while `stikk_prikk::KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR` is 61 -- from
+    /// `STIKK_TEST_PRIKK_BEFORE_ID_SHAPE_BIN`.
+    ///
+    /// **A fourth binary, optional, and a *maker* rather than an end.** RFC 077 decision 2 is about
+    /// a key prikk **marks** as defective, and only a prikk below 0.61 can adopt one: from 0.61 the
+    /// adoption is refused outright, so the state cannot be reached at the ceiling at all. The leg
+    /// makes the repository with this binary and then reads it with the ceiling, which is exactly
+    /// how a user meets it -- their repository is older than their prikk.
+    ///
+    /// **`None` when the variable is unset**, with the same rule as
+    /// [`PrikkBin::below_the_switch_band`]: the leg says so loudly and does nothing else, while a
+    /// variable set to the wrong version still fails. At a ceiling below 0.61 the leg needs no
+    /// maker at all -- the ceiling is one.
+    ///
+    /// `expected` is derived by the caller, so a later raise of that constant moves this with it.
+    #[must_use]
+    pub fn before_the_id_shape_rule(expected: u32) -> Option<Self> {
+        if env::var_os(BEFORE_ID_SHAPE_BIN).is_none() {
+            eprintln!(
+                "NOT RUN: this leg needs prikk 0.{expected} and {BEFORE_ID_SHAPE_BIN} is unset."
+            );
+            eprintln!(
+                "Install it and set {BEFORE_ID_SHAPE_BIN}=<dir>/bin/prikk to make the fixture; the rest of the suite is unaffected."
+            );
+            return None;
+        }
+        Some(Self::resolve(BEFORE_ID_SHAPE_BIN, expected))
     }
 
     /// Resolve one end of the matrix from its environment variable, confirming the binary really is the
@@ -183,6 +218,10 @@ pub struct Fixture {
 /// The environment variable naming the binary from below the switch band -- see
 /// [`PrikkBin::below_the_switch_band`].
 pub const BELOW_SWITCH_BIN: &str = "STIKK_TEST_PRIKK_BELOW_SWITCH_BIN";
+
+/// The environment variable naming the binary that can still adopt a key under a
+/// fingerprint-shaped id that is not its own -- see [`PrikkBin::before_the_id_shape_rule`].
+pub const BEFORE_ID_SHAPE_BIN: &str = "STIKK_TEST_PRIKK_BEFORE_ID_SHAPE_BIN";
 
 /// Whether fixture construction has already failed once in this process (RFC 022 F3/§5).
 static HARNESS_ALREADY_FAILED: AtomicBool = AtomicBool::new(false);

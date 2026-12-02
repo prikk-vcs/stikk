@@ -4,6 +4,8 @@
 
 use std::sync::mpsc;
 
+use crate::shell::Drawn;
+
 use stikk_app::{
     App, Focus, OrientRead, OrientationState, Overlay, RefFocus, Request, RequestKind, Response,
     ResponseKind,
@@ -237,7 +239,7 @@ fn capture_the_into_current_refusal_at_80x24() {
                 &look(),
                 &mut crate::viewports::Viewports::default(),
                 frame,
-            )
+            );
         })
         .expect("a draw");
     let text = crate::test_util::buffer_text(terminal.backend().buffer());
@@ -568,7 +570,7 @@ fn rfc063_an_invalid_seal_opens_the_warning_over_the_bundle_card() {
                 &look(),
                 &mut crate::viewports::Viewports::default(),
                 f,
-            )
+            );
         })
         .unwrap();
     let text = crate::test_util::buffer_text(terminal.backend().buffer());
@@ -836,10 +838,10 @@ fn a_card_opened_and_closed_a_hundred_times_leaves_no_offsets_behind() {
     let mut viewports = crate::viewports::Viewports::default();
 
     for _ in 0..100 {
-        crate::keys::handle_key(&mut app, key(KeyCode::Char('?')));
+        crate::keys::handle_key(&mut app, key(KeyCode::Char('?')), Drawn::Shell);
         let _ = shell_text(&mut app, &mut viewports, 24);
         assert!(app.top_overlay().is_some(), "the card opened");
-        crate::keys::handle_key(&mut app, key(KeyCode::Char('q')));
+        crate::keys::handle_key(&mut app, key(KeyCode::Char('q')), Drawn::Shell);
         let _ = shell_text(&mut app, &mut viewports, 24);
         assert!(app.top_overlay().is_none(), "and closed again");
     }
@@ -909,17 +911,21 @@ fn a_scrolled_view_keeps_its_offset_under_a_card_and_a_deeper_screen() {
     // Five presses of the key path, each carried out as the run loop carries it out.
     let _ = shell_text(&mut app, &mut viewports, 24);
     for _ in 0..5 {
-        viewports.apply(crate::keys::handle_key(&mut app, key(KeyCode::Down)));
+        viewports.apply(crate::keys::handle_key(
+            &mut app,
+            key(KeyCode::Down),
+            Drawn::Shell,
+        ));
         let _ = shell_text(&mut app, &mut viewports, 24);
     }
     let scrolled = viewports.of(surface).offset();
     assert!(scrolled > 0, "the report scrolled, or this proves nothing");
 
     // A card opened over it, and closed again.
-    crate::keys::handle_key(&mut app, key(KeyCode::Char('?')));
+    crate::keys::handle_key(&mut app, key(KeyCode::Char('?')), Drawn::Shell);
     let _ = shell_text(&mut app, &mut viewports, 24);
     assert!(app.top_overlay().is_some(), "a card is on top");
-    crate::keys::handle_key(&mut app, key(KeyCode::Char('q')));
+    crate::keys::handle_key(&mut app, key(KeyCode::Char('q')), Drawn::Shell);
     let _ = shell_text(&mut app, &mut viewports, 24);
     assert_eq!(
         viewports.of(surface).offset(),
@@ -990,7 +996,11 @@ fn the_two_latches_agree_after_every_report_on_a_card_taller_than_the_window() {
         if app.at_end() {
             break;
         }
-        viewports.apply(crate::keys::handle_key(&mut app, key(KeyCode::Down)));
+        viewports.apply(crate::keys::handle_key(
+            &mut app,
+            key(KeyCode::Down),
+            Drawn::Shell,
+        ));
         scrolls += 1;
         assert!(scrolls < 200, "the card never reached its end");
     }
@@ -1002,7 +1012,11 @@ fn the_two_latches_agree_after_every_report_on_a_card_taller_than_the_window() {
 
     // **Past the end**, where `↓` moves the highlight instead of the text: still agreeing.
     for _ in 0..3 {
-        viewports.apply(crate::keys::handle_key(&mut app, key(KeyCode::Down)));
+        viewports.apply(crate::keys::handle_key(
+            &mut app,
+            key(KeyCode::Down),
+            Drawn::Shell,
+        ));
         let _ = shell_text_at(&mut app, &mut viewports, 60, 15);
         let surface = app.reading_surface().expect("a card is on top");
         assert_eq!(
@@ -1506,15 +1520,33 @@ fn shell_text_at(
     width: u16,
     height: u16,
 ) -> String {
+    one_turn_at(app, viewports, width, height).0
+}
+
+/// **One turn of the run loop's draw: the screen, and what it drew** (RFC 073 decision 2).
+///
+/// A test that presses a key afterwards needs the second half, because that is what the run loop
+/// hands to `handle_key` — below the minimum size it is [`Drawn::TheNoticeAlone`], and every key
+/// but the ones that quit stops there.
+fn one_turn_at(
+    app: &mut App,
+    viewports: &mut crate::viewports::Viewports,
+    width: u16,
+    height: u16,
+) -> (String, Drawn) {
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height))
         .expect("a terminal");
+    let mut drawn = Drawn::Shell;
     terminal
-        .draw(|frame| crate::shell::render(app, &look(), viewports, frame))
+        .draw(|frame| drawn = crate::shell::render(app, &look(), viewports, frame))
         .expect("a draw");
     if let Some(reading) = app.reading_surface().and_then(|s| viewports.reading(s)) {
         app.report_reading(reading);
     }
-    crate::test_util::buffer_text(terminal.backend().buffer())
+    (
+        crate::test_util::buffer_text(terminal.backend().buffer()),
+        drawn,
+    )
 }
 
 /// The status bar at 120 columns: wide enough that nothing is shed, so these tests see prikk's text
@@ -1750,7 +1782,8 @@ fn a_card_behind_the_too_small_notice_cannot_be_confirmed() {
     let mut viewports = crate::viewports::Viewports::default();
 
     // One turn of the run loop at a window too small to draw anything but the notice.
-    let notice = shell_text_at(&mut app, &mut viewports, 60, 14);
+    let (notice, drawn) = one_turn_at(&mut app, &mut viewports, 60, 14);
+    assert_eq!(drawn, Drawn::TheNoticeAlone);
     assert!(
         !notice.contains("Confirm"),
         "the card is not on screen at 60x14:\n{notice}"
@@ -1760,7 +1793,13 @@ fn a_card_behind_the_too_small_notice_cannot_be_confirmed() {
         "and nothing drew it, so nothing can have read it"
     );
 
-    crate::keys::handle_key(&mut app, key(ratatui::crossterm::event::KeyCode::Enter));
+    // **Pressed with what the frame drew** (RFC 073 decision 2): at 60 x 14 that is the notice
+    // alone, which is now itself a reason the card cannot be confirmed.
+    crate::keys::handle_key(
+        &mut app,
+        key(ratatui::crossterm::event::KeyCode::Enter),
+        drawn,
+    );
     assert!(
         rx.try_recv().is_err(),
         "a card nobody has seen must dispatch nothing at all"
@@ -1812,10 +1851,328 @@ fn the_two_latches_agree_through_a_loading_to_confirmation_swap() {
         if app.at_end() {
             break;
         }
-        viewports.apply(crate::keys::handle_key(&mut app, key(KeyCode::Down)));
+        viewports.apply(crate::keys::handle_key(
+            &mut app,
+            key(KeyCode::Down),
+            Drawn::Shell,
+        ));
         scrolls += 1;
         assert!(scrolls < 200, "the card never reached its end");
     }
     assert!(scrolls > 0, "the card must not fit, or this proves nothing");
     assert!(app.seen_whole_card(), "and reaching the end reads it");
+}
+
+// ---------------------------------------------------------------------------------------------
+// The notice is a stop (RFC 073 decisions 1-4)
+// ---------------------------------------------------------------------------------------------
+
+use ratatui::crossterm::event::{KeyCode as Code, KeyEvent as Press, KeyModifiers as Mods};
+
+/// Ctrl-C, the key that quits whatever is open.
+fn ctrl_c() -> Press {
+    Press::new(Code::Char('c'), Mods::CONTROL)
+}
+
+/// **Everything a key could have changed**: the screen, its cursor, what is on top of it, and
+/// whether stikk is still running. Compared as one string, so a test can say *nothing changed*
+/// once instead of listing what to look at.
+fn the_whole_program(app: &App) -> String {
+    format!(
+        "{:?} | {:?} | quit {}",
+        app.focus(),
+        app.top_overlay(),
+        app.should_quit()
+    )
+}
+
+/// **Every key a reader could press**, apart from the ones that quit: each catalog letter, the
+/// arrows and their letters, `Enter`, `Esc`, `?`, `:` and space. Taken from the catalog, so a key
+/// bound later is pressed here too without anyone remembering to add it.
+fn every_key_but_the_quits() -> Vec<Press> {
+    let mut keys = vec![
+        key(Code::Enter),
+        key(Code::Right),
+        key(Code::Left),
+        key(Code::Up),
+        key(Code::Down),
+        key(Code::Esc),
+        key(Code::Char('?')),
+        key(Code::Char(':')),
+        key(Code::Char(' ')),
+        key(Code::Char('j')),
+        key(Code::Char('k')),
+        key(Code::Backspace),
+    ];
+    for action in stikk_core::actions::all() {
+        if let Some(stikk_core::Key::Letter(c)) = action.key {
+            keys.push(key(Code::Char(c)));
+            keys.push(key(Code::Char(c.to_ascii_uppercase())));
+        }
+    }
+    keys
+}
+
+/// A fresh Orientation, drained, with its own front end's offsets.
+fn orientation_front() -> (App, mpsc::Receiver<Request>, crate::viewports::Viewports) {
+    let (mut app, rx) = from_state("/repo", loaded(author_orientation_view()));
+    while rx.try_recv().is_ok() {}
+    let _ = &mut app;
+    (app, rx, crate::viewports::Viewports::default())
+}
+
+/// **Behind the notice, no key acts** (RFC 073 decision 1): not a catalog letter, not `Enter`, not
+/// an arrow, not `Esc`, not `?` or `:`. The program is not called at all, so there is nothing for
+/// it to change and nothing it can ask prikk for.
+#[test]
+fn behind_the_notice_no_key_acts() {
+    for pressed in every_key_but_the_quits() {
+        let (mut app, rx, mut viewports) = orientation_front();
+        let (notice, drawn) = one_turn_at(&mut app, &mut viewports, 60, 14);
+        assert_eq!(drawn, Drawn::TheNoticeAlone, "60x14 draws the notice");
+        assert!(notice.contains("too small for stikk"), "{notice}");
+        let before = the_whole_program(&app);
+        crate::keys::handle_key(&mut app, pressed, drawn);
+        assert_eq!(
+            the_whole_program(&app),
+            before,
+            "{pressed:?} changed the program behind the notice"
+        );
+        assert!(
+            rx.try_recv().is_err(),
+            "{pressed:?} asked prikk for something behind the notice"
+        );
+    }
+}
+
+/// **`q`, `Q` and Ctrl-C quit** (RFC 073 decision 1). Quitting is the one thing a reader can still
+/// do, because a window they cannot read is a window they may want to leave.
+#[test]
+fn behind_the_notice_the_quit_keys_quit() {
+    for pressed in [key(Code::Char('q')), key(Code::Char('Q')), ctrl_c()] {
+        let (mut app, _rx, mut viewports) = orientation_front();
+        let (_notice, drawn) = one_turn_at(&mut app, &mut viewports, 60, 14);
+        crate::keys::handle_key(&mut app, pressed, drawn);
+        assert!(app.should_quit(), "{pressed:?} did not quit");
+    }
+}
+
+/// **The stop is the notice's alone** (RFC 073 decision 1; handoff §3's third test, and the run
+/// that fails the two above).
+///
+/// At 60 × 15, the minimum, the same keys do exactly what they did: `c` opens the commit flow,
+/// `?` the Glossary, `:` the palette. One row short of it, none of them does anything. **That
+/// contrast is the whole change** — and `c` is the key the handoff names, because behind the
+/// notice it used to take a message and reach a preview on a screen nobody could see.
+#[test]
+fn the_stop_is_the_notices_alone() {
+    for (width, height, drawn_expected) in [
+        (60, 15, Drawn::Shell),
+        (60, 14, Drawn::TheNoticeAlone),
+        (59, 15, Drawn::TheNoticeAlone),
+    ] {
+        for (pressed, opens) in [
+            (key(Code::Char('c')), "CommitMessage"),
+            (key(Code::Char('?')), "Glossary"),
+            (key(Code::Char(':')), "Palette"),
+        ] {
+            let (mut app, _rx, mut viewports) = orientation_front();
+            let (_screen, drawn) = one_turn_at(&mut app, &mut viewports, width, height);
+            assert_eq!(drawn, drawn_expected, "{width}x{height}");
+            crate::keys::handle_key(&mut app, pressed, drawn);
+            let on_top = format!("{:?}", app.top_overlay());
+            match drawn {
+                Drawn::Shell => assert!(
+                    on_top.contains(opens),
+                    "{width}x{height}: {pressed:?} must still open {opens}, found {on_top}"
+                ),
+                Drawn::TheNoticeAlone => assert!(
+                    app.top_overlay().is_none(),
+                    "{width}x{height}: {pressed:?} opened {on_top} behind the notice"
+                ),
+            }
+        }
+    }
+}
+
+/// **A text field behind the notice keeps what was typed, and only Ctrl-C quits there** (RFC 073
+/// decision 1, Q1 answered B).
+///
+/// **The run that fails it is Q1's option A**, under which `q` quits in a text field: a reader
+/// typing a message with a `q` in it, at the moment the window shrank, would lose the message and
+/// the session. Here `q` is a letter like any other behind the notice — it does nothing, and the
+/// field still says what it said.
+#[test]
+fn behind_the_notice_a_text_field_keeps_its_text_and_q_does_not_quit() {
+    let typed_is = |app: &App| match app.top_overlay() {
+        Some(Overlay::CommitMessage { typed, .. }) => typed.clone(),
+        other => panic!("the commit message is not open: {other:?}"),
+    };
+    for pressed in [
+        key(Code::Char('q')),
+        key(Code::Char('Q')),
+        key(Code::Char('x')),
+        key(Code::Enter),
+        key(Code::Backspace),
+        key(Code::Esc),
+    ] {
+        let (mut app, rx, mut viewports) = orientation_front();
+        // Opened and typed into at a size that draws it, as a reader would.
+        let (_screen, drawn) = one_turn_at(&mut app, &mut viewports, 80, 24);
+        crate::keys::handle_key(&mut app, key(Code::Char('c')), drawn);
+        for c in "stopped".chars() {
+            crate::keys::handle_key(&mut app, key(Code::Char(c)), drawn);
+        }
+        assert_eq!(typed_is(&app), "stopped");
+        while rx.try_recv().is_ok() {}
+        // Then the window shrinks under it.
+        let (notice, drawn) = one_turn_at(&mut app, &mut viewports, 60, 14);
+        assert_eq!(drawn, Drawn::TheNoticeAlone);
+        assert!(app.wants_text_input(), "the field is still open");
+        let before = the_whole_program(&app);
+        crate::keys::handle_key(&mut app, pressed, drawn);
+        assert_eq!(typed_is(&app), "stopped", "{pressed:?} changed the text");
+        assert_eq!(
+            the_whole_program(&app),
+            before,
+            "{pressed:?} changed the program"
+        );
+        assert!(!app.should_quit(), "{pressed:?} quit from inside a field");
+        assert!(
+            rx.try_recv().is_err(),
+            "{pressed:?} asked prikk for something"
+        );
+        // **The notice says so**: there, it names Ctrl-C and not `q`. Read flattened, because the
+        // sentence wraps across rows at every size the notice is drawn at.
+        assert!(
+            flattened(&notice).contains("except Ctrl-C, which quits stikk"),
+            "the notice must name Ctrl-C alone with a field open:\n{notice}"
+        );
+        assert!(
+            !flattened(&notice).contains("except q or"),
+            "and must not name `q`, which does nothing there:\n{notice}"
+        );
+    }
+    // And Ctrl-C still quits there.
+    let (mut app, _rx, mut viewports) = orientation_front();
+    let (_screen, drawn) = one_turn_at(&mut app, &mut viewports, 80, 24);
+    crate::keys::handle_key(&mut app, key(Code::Char('c')), drawn);
+    let (_notice, drawn) = one_turn_at(&mut app, &mut viewports, 60, 14);
+    crate::keys::handle_key(&mut app, ctrl_c(), drawn);
+    assert!(app.should_quit(), "Ctrl-C quits inside a field too");
+}
+
+/// **What is not a key keeps running** (RFC 073 decision 1): a worker's answer arriving while the
+/// notice is up is applied, so when the window grows back the data is fresh and the place is the
+/// same.
+#[test]
+fn behind_the_notice_a_workers_answer_is_still_applied() {
+    let (mut app, rx) = open("/repo");
+    let mut viewports = crate::viewports::Viewports::default();
+    // The notice is up, and the orientation has not arrived yet.
+    let (notice, drawn) = one_turn_at(&mut app, &mut viewports, 60, 14);
+    assert_eq!(drawn, Drawn::TheNoticeAlone);
+    assert!(notice.contains("too small for stikk"));
+    let req = next_request(&rx);
+    // The answer arrives behind the notice, as the run loop applies it: not a key, so not stopped.
+    app.apply(Response {
+        seq: req.seq,
+        kind: ResponseKind::Orient(OrientRead::stamped(Ok(author_orientation_view()))),
+    });
+    // Then the window grows back, and the orientation is there to be read.
+    let (grown, drawn) = one_turn_at(&mut app, &mut viewports, 80, 24);
+    assert_eq!(drawn, Drawn::Shell);
+    assert!(
+        !grown.contains("too small for stikk"),
+        "the notice is gone:\n{grown}"
+    );
+    assert!(
+        matches!(app.focus(), Focus::Orientation(_)),
+        "the screen stikk started on, with the answer in it: {:?}",
+        app.focus()
+    );
+    assert!(
+        !matches!(
+            app.top_overlay(),
+            Some(Overlay::CommitMessage { .. } | Overlay::Palette { .. } | Overlay::Glossary)
+        ),
+        "no key opened anything behind the notice: {:?}",
+        app.top_overlay()
+    );
+}
+
+/// **The notice names the keys that still work** (RFC 073 decision 3), and names them from the
+/// list that decides them.
+///
+/// The sentence is third, so the help link is the first thing dropped as the window shrinks; at
+/// 20 × 5 the size sentence still stands alone (RFC 060 decision 6).
+#[test]
+fn the_notice_names_the_keys_that_still_work() {
+    let (mut app, _rx, mut viewports) = orientation_front();
+    let wide = one_turn_at(&mut app, &mut viewports, 59, 15).0;
+    assert!(
+        flattened(&wide).contains(
+            "Until it is bigger, no key does anything here except q or Ctrl-C, which quit stikk."
+        ),
+        "59x15:\n{wide}"
+    );
+    // The help link went first, the keys stayed.
+    let short = one_turn_at(&mut app, &mut viewports, 40, 10).0;
+    assert!(
+        flattened(&short).contains("except q or Ctrl-C, which quit stikk."),
+        "40x10:\n{short}"
+    );
+    assert!(
+        !flattened(&short).contains("Making the text bigger"),
+        "the help link is the first sentence dropped:\n{short}"
+    );
+    let tiny = one_turn_at(&mut app, &mut viewports, 20, 5).0;
+    assert!(
+        flattened(&tiny).contains("it needs 60 columns and 15 rows, and has 20 \u{d7} 5."),
+        "20x5 keeps the size sentence, and only it:\n{tiny}"
+    );
+    assert!(
+        !flattened(&tiny).contains("except"),
+        "there is no room for the keys at 20x5:\n{tiny}"
+    );
+}
+
+/// **The notice at every size below the minimum, in both states** (RFC 073 decision 4, handoff §3).
+///
+/// A capture, not an assertion: it prints what a reader sees so the review can read it, and the
+/// digests are pinned by `golden::every_frame_is_what_it_was` (`too-small-notice …`).
+///
+/// ```sh
+/// cargo test -p stikk-tui --lib capture_rfc073_the_notice -- --nocapture
+/// ```
+#[test]
+fn capture_rfc073_the_notice_at_every_size() {
+    for (width, height) in [(59, 15), (60, 14), (40, 10), (20, 5)] {
+        for field in [false, true] {
+            let (mut app, _rx, mut viewports) = orientation_front();
+            if field {
+                let (_screen, drawn) = one_turn_at(&mut app, &mut viewports, 80, 24);
+                crate::keys::handle_key(&mut app, key(Code::Char('c')), drawn);
+                assert!(app.wants_text_input());
+            }
+            let (screen, drawn) = one_turn_at(&mut app, &mut viewports, width, height);
+            assert_eq!(drawn, Drawn::TheNoticeAlone);
+            let said = flattened(&screen);
+            println!(
+                "--- RFC 073: the notice at {width}x{height}, {}\n{screen}",
+                if field {
+                    "a text field open"
+                } else {
+                    "no text field"
+                }
+            );
+            println!(
+                "    sentences: size {} | what to do {} | keys {} | help {}",
+                said.contains("it needs 60 columns and 15 rows"),
+                said.contains("Make the window bigger"),
+                said.contains("no key does anything here except"),
+                said.contains("Making the text bigger")
+            );
+        }
+    }
 }

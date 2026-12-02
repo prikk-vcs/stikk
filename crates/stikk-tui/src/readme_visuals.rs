@@ -348,7 +348,9 @@ fn draw(app: &App) -> Buffer {
     // an unscrolled screen, which is what the app's own fresh offsets gave it before.
     let mut viewports = crate::viewports::Viewports::default();
     terminal
-        .draw(|frame| crate::shell::render(app, &look, &mut viewports, frame))
+        .draw(|frame| {
+            crate::shell::render(app, &look, &mut viewports, frame);
+        })
         .expect("a draw");
     terminal.backend().buffer().clone()
 }

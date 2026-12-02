@@ -32,13 +32,17 @@ fn draw(app: &App, w: u16, h: u16) -> String {
 #[derive(Default)]
 struct Front {
     viewports: crate::viewports::Viewports,
+    /// **What the last draw drew** (RFC 073 decision 2), so a press is judged as the run loop
+    /// judges it. `Drawn::default()` is the shell, which is what a `Front` that has not drawn yet
+    /// has to assume.
+    drawn: Drawn,
 }
 
 impl Front {
     fn draw(&mut self, app: &mut App, w: u16, h: u16) -> String {
         let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
         terminal
-            .draw(|f| render(app, &look(), &mut self.viewports, f))
+            .draw(|f| self.drawn = render(app, &look(), &mut self.viewports, f))
             .unwrap();
         if let Some(reading) = app
             .reading_surface()
@@ -51,7 +55,8 @@ impl Front {
 
     /// Press a key and do what the program answers with.
     fn press(&mut self, app: &mut App, key: ratatui::crossterm::event::KeyEvent) {
-        self.viewports.apply(crate::keys::handle_key(app, key));
+        self.viewports
+            .apply(crate::keys::handle_key(app, key, self.drawn));
     }
 }
 
@@ -71,7 +76,9 @@ fn draw_in(app: &App, look: &crate::theme::Resolved, w: u16, h: u16) -> String {
     let backend = TestBackend::new(w, h);
     let mut terminal = Terminal::new(backend).unwrap();
     terminal
-        .draw(|f| render(app, look, &mut viewports, f))
+        .draw(|f| {
+            render(app, look, &mut viewports, f);
+        })
         .unwrap();
     buffer_text(terminal.backend().buffer())
 }
@@ -747,7 +754,9 @@ fn drawn(app: &App, look: &crate::theme::Resolved, w: u16, h: u16) -> ratatui::b
     let backend = TestBackend::new(w, h);
     let mut terminal = Terminal::new(backend).unwrap();
     terminal
-        .draw(|f| render(app, look, &mut viewports, f))
+        .draw(|f| {
+            render(app, look, &mut viewports, f);
+        })
         .unwrap();
     terminal.backend().buffer().clone()
 }

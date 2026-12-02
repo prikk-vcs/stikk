@@ -368,6 +368,14 @@ tag-message 80x24 high-contrast-dark base 83ef30e44799617e
 tag-message 80x24 high-contrast-light base 1a49946e0c352366
 tag-message 80x24 light base 5f94936d02dedbd5
 tag-message 80x24 plain base 8c43271fa6e691d6
+too-small-notice 20x5 dark base 0c1d76cd99262054
+too-small-notice 20x5 dark text-field 0c1d76cd99262054
+too-small-notice 40x10 dark base 20100a47f9ab07e1
+too-small-notice 40x10 dark text-field 937aa35045a76bce
+too-small-notice 59x15 dark base 6b48ecba72c95ea6
+too-small-notice 59x15 dark text-field c928d548395db80d
+too-small-notice 60x14 dark base 051ce0fd71e28fa5
+too-small-notice 60x14 dark text-field 43d67a313d77a8f0
 trust 120x40 dark base 6e2fdf5359c25290
 trust 200x60 dark base 72b215efc2fcf350
 trust 60x15 dark base ae33ea62ec0b1430

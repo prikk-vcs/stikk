@@ -120,7 +120,9 @@ fn draw_into(
 ) -> Buffer {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("a test terminal");
     terminal
-        .draw(|frame| crate::shell::render(app, look, viewports, frame))
+        .draw(|frame| {
+            crate::shell::render(app, look, viewports, frame);
+        })
         .expect("a draw");
     if let Some(reading) = app.reading_surface().and_then(|s| viewports.reading(s)) {
         app.report_reading(reading);
@@ -136,7 +138,11 @@ fn draw(app: &mut App, look: &Resolved, width: u16, height: u16) -> Buffer {
 /// **One `↓`, through the key path** — never a handler call (RFC 060 Handoff B's lesson: only a
 /// test that presses a key proves the wiring). The effect is carried out, as the run loop does.
 fn press_down(app: &mut App, viewports: &mut Viewports) {
-    viewports.apply(crate::keys::handle_key(app, KeyEvent::from(KeyCode::Down)));
+    viewports.apply(crate::keys::handle_key(
+        app,
+        KeyEvent::from(KeyCode::Down),
+        crate::shell::Drawn::Shell,
+    ));
 }
 
 /// Draw, then press `↓`, until the frame stops changing — the path `Seen` depends on (§1.2).
@@ -189,6 +195,12 @@ fn palettes() -> Vec<(&'static str, Palette)> {
 /// The four sizes, smallest first: the floor RFC 060 set, the project's own capture size, and two
 /// larger terminals.
 const SIZES: [(u16, u16); 4] = [(60, 15), (80, 24), (120, 40), (200, 60)];
+
+/// **The sizes below the minimum** (RFC 073 decision 4). Every size in [`SIZES`] is at or above
+/// 60 × 15, where the notice never draws, so the one screen the matrix cannot reach has four sizes
+/// of its own: one column short, one row short, half the window, and the smallest the notice is
+/// promised to fit (RFC 060 decision 6).
+const NOTICE_SIZES: [(u16, u16); 4] = [(59, 15), (60, 14), (40, 10), (20, 5)];
 
 // -------------------------------------------------------------------------------------------
 // The invented repository.
@@ -1257,6 +1269,24 @@ fn every_frame() -> BTreeMap<String, (u64, String)> {
             ));
             frames.insert(
                 key(scene, width, height, "dark", "scrolled"),
+                (fnv1a(text.as_bytes()), text),
+            );
+        }
+    }
+    // **The notice, pinned at the four sizes below the minimum** (RFC 073 decision 4), in both
+    // states: with a text field open the sentence names Ctrl-C alone, because `q` is a letter
+    // there (Q1, B). Two scenes are enough -- the notice is all that is drawn, so what the app
+    // holds behind it cannot show -- and these are the only frames in the manifest whose scene is
+    // the notice rather than a screen.
+    for (width, height) in NOTICE_SIZES {
+        for (state, build) in [
+            ("base", scene_orientation as Build),
+            ("text-field", scene_commit_message as Build),
+        ] {
+            let mut staged = build(dark());
+            let text = serialize(&draw(&mut staged.app, &staged.look, width, height));
+            frames.insert(
+                key("too-small-notice", width, height, "dark", state),
                 (fnv1a(text.as_bytes()), text),
             );
         }

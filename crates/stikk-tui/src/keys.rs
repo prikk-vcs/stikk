@@ -21,7 +21,80 @@
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use stikk_core::{Key, actions};
 
+use crate::shell::Drawn;
 use stikk_app::{App, Effect, Intent};
+
+/// **A key that still quits while the "window too small" notice is up** (RFC 073 decision 1), and
+/// the name the notice gives it.
+///
+/// **One list, read twice:** [`handle_key`] decides a key press by it, and the notice's own sentence
+/// is built from it ([`quits_behind_the_notice_said`]). That is what decision 3 asks for — the keys
+/// in the sentence come from the function that decides them — so the notice can neither name a key
+/// that does nothing nor stay silent about one that works.
+struct QuitsAnyway {
+    /// How the notice names it.
+    said: &'static str,
+    /// Whether this key press is it.
+    is: fn(KeyEvent) -> bool,
+    /// **Whether it still quits with a text field open** (Q1, answered B). `q` there is a letter
+    /// like any other, and a letter typed into a field is never a command — so `q` does nothing
+    /// and the field keeps what was typed. Ctrl-C quits everywhere, as it always has.
+    even_in_a_text_field: bool,
+}
+
+/// See [`QuitsAnyway`]. **In the order the notice names them.**
+const QUITS_BEHIND_THE_NOTICE: [QuitsAnyway; 2] = [
+    QuitsAnyway {
+        // **No backticks.** The RFC writes the sentence in markdown, where `q` is how prose
+        // names a key; what the notice draws is plain text, and stikk names keys there the way
+        // `stikk_core::Key::label` does -- "<-, Esc or q", no fencing. A fenced letter in a
+        // shipped string is also what RFC 061 decision 2's guard reads as a key bound as a
+        // letter, which `q` is not: it is one of `Key::Back`'s three tokens.
+        said: "q",
+        is: is_q,
+        even_in_a_text_field: false,
+    },
+    QuitsAnyway {
+        said: "Ctrl-C",
+        is: is_ctrl_c,
+        even_in_a_text_field: true,
+    },
+];
+
+/// `q` or `Q`, and not Ctrl-Q: the letter, folded as every other letter is (RFC 061 decision 2).
+fn is_q(key: KeyEvent) -> bool {
+    matches!(key.code, KeyCode::Char('q' | 'Q')) && !key.modifiers.contains(KeyModifiers::CONTROL)
+}
+
+/// Ctrl-C, which quits whatever is open — the same test [`dispatch`] makes.
+fn is_ctrl_c(key: KeyEvent) -> bool {
+    key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL)
+}
+
+/// **The keys the notice may name, in order**, for the state the reader is in.
+pub(crate) fn quits_behind_the_notice_said(text_entry: bool) -> Vec<&'static str> {
+    QUITS_BEHIND_THE_NOTICE
+        .iter()
+        .filter(|quit| quit.even_in_a_text_field || !text_entry)
+        .map(|quit| quit.said)
+        .collect()
+}
+
+/// **Behind the notice, a key does nothing unless it quits** (RFC 073 decision 1).
+///
+/// The program is not called for anything else: `c` cannot open the commit flow, `Enter` cannot open
+/// a screen, `j` cannot move a selection. So when the window grows back, stikk is where the reader
+/// left it.
+fn behind_the_notice(key: KeyEvent, text_entry: bool) -> Intent {
+    if QUITS_BEHIND_THE_NOTICE
+        .iter()
+        .any(|quit| (quit.is)(key) && (quit.even_in_a_text_field || !text_entry))
+    {
+        Intent::Quit
+    } else {
+        Intent::None
+    }
+}
 
 /// The catalog action a [`Key`] runs, or [`Intent::None`] when the catalog binds that key to nothing.
 fn run(key: Key) -> Intent {
@@ -86,8 +159,22 @@ pub fn dispatch(key: KeyEvent, text_entry: bool) -> Intent {
 /// every scrolling test used to call a handler directly (`nav_down`, `select`), so no test could see
 /// that `↓` reached nothing at all in the help overlay. A test that calls a handler proves the
 /// handler works; only a test that presses a key proves the key is wired to it.
-pub fn handle_key(app: &mut App, key: KeyEvent) -> Effect {
-    app.handle(dispatch(key, app.wants_text_input()))
+///
+/// # `drawn` — what the reader is looking at
+///
+/// **[`Drawn::TheNoticeAlone`] stops every key but the ones that quit** (RFC 073 decision 2). It is
+/// the one piece of state this function takes about the window, and it comes from the frame that was
+/// drawn rather than from the terminal's size, because those two can differ by one resize.
+pub fn handle_key(app: &mut App, key: KeyEvent, drawn: Drawn) -> Effect {
+    let text_entry = app.wants_text_input();
+    let intent = match drawn {
+        // **The notice is a stop** (RFC 073 decision 1). `drawn` is what the *last frame* drew, not
+        // a second reading of the size: a key acts on what the reader was looking at when they
+        // pressed it, and a resize arrives as its own event with a redraw of its own (F1).
+        Drawn::TheNoticeAlone => behind_the_notice(key, text_entry),
+        Drawn::Shell => dispatch(key, text_entry),
+    };
+    app.handle(intent)
 }
 
 #[cfg(test)]

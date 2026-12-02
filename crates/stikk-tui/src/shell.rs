@@ -23,6 +23,25 @@ use stikk_app::{App, Focus, OrientationState};
 const MIN_WIDTH: u16 = 60;
 const MIN_HEIGHT: u16 = 15;
 
+/// **What the last frame actually drew** (RFC 073 decision 2).
+///
+/// Below 60 × 15 (`MIN_WIDTH` × `MIN_HEIGHT`, which are this module's) the shell draws the
+/// *"window too small"* notice and
+/// nothing else, so there is no row, no card and no screen for a key to act on. The run loop keeps
+/// this answer from the frame it just drew and hands it to [`crate::keys::handle_key`] with the next
+/// key: **the size is never asked a second time**, because the frame the reader is looking at is the
+/// one that was drawn (F1).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Drawn {
+    /// The shell: the header, a view, the key line, the status bar, and any overlay above them.
+    ///
+    /// **The default**, because a caller that has not drawn yet has no notice to report.
+    #[default]
+    Shell,
+    /// Only the notice. Nothing a key could act on is on the screen.
+    TheNoticeAlone,
+}
+
 /// Whether the too-small screen is owed for this size.
 ///
 /// (RFC 060's own tests used to draw through a `cfg(test)` seam here, because the sizes they check
@@ -36,9 +55,9 @@ fn too_small(area: Rect) -> bool {
 /// **The colours arrive as a parameter** (RFC 067 decision 3). `App` used to hold them, which made
 /// the program's state depend on what one terminal could display; what a screen can show is the
 /// front end's business, and the run loop owns the [`Resolved`] it detected at startup.
-pub fn render(app: &App, look: &Resolved, viewports: &mut Viewports, frame: &mut Frame) {
+pub fn render(app: &App, look: &Resolved, viewports: &mut Viewports, frame: &mut Frame) -> Drawn {
     let area = frame.area();
-    render_frame(app, look, viewports, frame, area);
+    let drawn = render_frame(app, look, viewports, frame, area);
     // **Last, so it is under everything** — see [`paint_the_themes_own_pair`].
     if let Some(bg) = look.palette.bg {
         paint_the_themes_own_pair(frame, area, look.palette.fg, bg);
@@ -46,6 +65,7 @@ pub fn render(app: &App, look: &Resolved, viewports: &mut Viewports, frame: &mut
     // **Then forget the surfaces nobody can return to** (review v1 F1). Here, at the end of the one
     // function every drawing path goes through, so the tests prune exactly as the run loop does.
     viewports.retain(&app.live_surfaces());
+    drawn
 }
 
 /// **The theme's own pair, over the whole frame** (RFC 059 decision 8). `high-contrast` is the only
@@ -84,12 +104,14 @@ fn render_frame(
     viewports: &mut Viewports,
     frame: &mut Frame,
     area: Rect,
-) {
+) -> Drawn {
     let palette = &look.palette;
 
     if too_small(area) {
-        render_too_small(palette, frame, area);
-        return;
+        // **The notice names the keys that still work, and which they are depends on this**
+        // (RFC 073 decision 3, Q1 B): inside a text field `q` is a letter, so only Ctrl-C quits.
+        render_too_small(palette, frame, area, app.wants_text_input());
+        return Drawn::TheNoticeAlone;
     }
 
     // A banner appears between the body and the status bar only when there is one, and it is as
@@ -153,6 +175,7 @@ fn render_frame(
             area,
         );
     }
+    Drawn::Shell
 }
 
 /// The banner's mark, the indent its wrapped rows hang at, and the dismiss hint. **The first two
@@ -367,19 +390,23 @@ fn centered_note(palette: &Palette, frame: &mut Frame, area: Rect, note: &str, w
     );
 }
 
-/// **The screen that says what to do** (RFC 060 decision 6), in three sentences, most important
-/// first.
+/// **The screen that says what to do** (RFC 060 decision 6, RFC 073 decision 3), in four sentences,
+/// most important first.
 ///
 /// - **The window comes first**, because a reader who made the text bigger did it on purpose, and
 ///   telling them to undo it is telling them to give up what they came for.
 /// - **The keys are "often"**, because they differ by terminal — kitty's are Ctrl, Shift and −, and
 ///   ⌘ and − is Apple's own documented *"Make fonts smaller"*.
+/// - **Then the keys that still work**, because a reader who presses one and sees nothing happen
+///   would otherwise have no way to tell a stop from a stuck program (RFC 073 decision 3). It comes
+///   third, so that the help link is the first thing dropped when the window is too short for four.
 /// - **The guide is named by its address.** *"The guide"* alone tells a reader nothing about where it
 ///   is.
 ///
-/// The numbers come from [`MIN_WIDTH`] and [`MIN_HEIGHT`], never written twice: a sentence that
-/// states a constant is a sentence that will one day state the wrong one.
-fn too_small_sentences(area: Rect) -> [String; 3] {
+/// The numbers come from [`MIN_WIDTH`] and [`MIN_HEIGHT`], and **the keys come from the function
+/// that decides them** ([`crate::keys::quits_behind_the_notice_said`]), never written twice: a
+/// sentence that states a constant is a sentence that will one day state the wrong one.
+fn too_small_sentences(area: Rect, text_entry: bool) -> [String; 4] {
     [
         format!(
             "This window is too small for stikk: it needs {MIN_WIDTH} columns and {MIN_HEIGHT} \
@@ -389,8 +416,24 @@ fn too_small_sentences(area: Rect) -> [String; 3] {
         "Make the window bigger, or the text a little smaller (often Ctrl and \u{2212}; on a Mac, \
          \u{2318} and \u{2212})."
             .to_string(),
+        the_keys_that_still_work(text_entry),
         "Help: https://prikk-vcs.github.io/stikk/ \u{2192} \"Making the text bigger\".".to_string(),
     ]
+}
+
+/// **The sentence that names the keys a reader can still press** (RFC 073 decision 3).
+///
+/// The keys are not listed here. They come from [`crate::keys::quits_behind_the_notice_said`], the
+/// same list [`crate::keys::handle_key`] decides by, so the notice cannot name a key that would do
+/// nothing — or stay silent about one that works. The verb follows the count, because with a text
+/// field open there is only one of them (Q1, B).
+fn the_keys_that_still_work(text_entry: bool) -> String {
+    let said = crate::keys::quits_behind_the_notice_said(text_entry);
+    let verb = if said.len() > 1 { "quit" } else { "quits" };
+    format!(
+        "Until it is bigger, no key does anything here except {}, which {verb} stikk.",
+        said.join(" or ")
+    )
 }
 
 /// Render [`too_small_sentences`] into `area`: wrapped to the window, **in the terminal's own
@@ -400,10 +443,10 @@ fn too_small_sentences(area: Rect) -> [String; 3] {
 /// first sentence as there is room for — which is still the sentence that names the size needed.
 /// Left-aligned from the top row, because three sentences read as a paragraph and a centred
 /// paragraph in a tiny window reads as a shrug.
-fn render_too_small(_palette: &Palette, frame: &mut Frame, area: Rect) {
+fn render_too_small(_palette: &Palette, frame: &mut Frame, area: Rect, text_entry: bool) {
     let width = usize::from(area.width).max(1);
     let height = usize::from(area.height);
-    let sentences = too_small_sentences(area);
+    let sentences = too_small_sentences(area, text_entry);
     // Wrap each on its own, so dropping one cannot change where another breaks.
     let wrapped: Vec<Vec<String>> = sentences
         .iter()

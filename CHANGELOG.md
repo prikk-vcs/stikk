@@ -75,6 +75,12 @@ verified — reaches the reader as prikk's own words.
 
 ### Breaking
 
+- **`stikk_tui::handle_key` takes a third argument, `stikk_tui::Drawn`** — what the last frame
+  drew. `Drawn::Shell` is every frame that drew a screen, and `Drawn::TheNoticeAlone` is a window
+  too small to draw one, where every key but the ones that quit now does nothing (RFC 073). A front
+  end gets the value from `stikk_tui`'s own renderer; a caller that drives the key function itself
+  passes `Drawn::Shell` to keep what it had. **`Drawn` is new at the crate root**, re-exported
+  because `handle_key` takes it.
 - **`stikk_tui::overlay::render` takes the palette's rows**, before the palette's colours: the
   program decides what the command palette lists (`stikk_app::App::palette_matching`), and the
   terminal's renderer draws that list instead of computing the same one beside it. A caller that
@@ -106,6 +112,15 @@ verified — reaches the reader as prikk's own words.
 
 ### Changed
 
+- **While the window is too small for stikk, no key acts except quitting (`q` or Ctrl-C), and the
+  notice says so.** Below 60 × 15 the terminal draws only the *"this window is too small"* notice,
+  and until now every key still acted behind it: `c` opened the commit flow, `Enter` and `→`
+  opened screens, `j` and `k` moved the selection — all on screens nobody could see, so a reader
+  who made the window bigger again found stikk somewhere they had not sent it. Now the notice is a
+  stop: the program is not called at all, so **when the window grows back, stikk is where you left
+  it**, with the data that arrived meanwhile. **Inside a text field only Ctrl-C quits**, because
+  there `q` is a letter and what was typed is kept — and the notice names whichever of the two
+  applies.
 - **The supply-chain check runs whenever the dependencies change, and still gates every release;
   the installer fill, the archive packaging and the version read are each written once, as a
   script the release and its tests share.** (For contributors: nothing a release produces

@@ -46,6 +46,10 @@ mod wiring;
 // **The program is not re-exported** (RFC 067 Handoff B §1.4): a front end and the launcher name
 // `stikk_app::` directly, so each item has one path and not two.
 pub use keys::handle_key;
+// **`handle_key` takes it**, so a caller must be able to name it (the same rule `SchemeKind`
+// follows below): what the last frame drew is the one thing a front end has to tell the key
+// function about its window (RFC 073 decision 2).
+pub use shell::Drawn;
 pub use terminal::stdout_is_tty;
 // `SchemeKind` is re-exported because [`Palette::kind`] is a public field: a field whose type a
 // caller cannot name is not really public (RFC 059).
@@ -156,8 +160,13 @@ fn ui_loop(
         // **Draw, report, then read the next key** (RFC 067 decision 4 / handoff §4.5). The order
         // matters and is the order it already was: a key has always acted on what the last draw
         // found, because that is the only draw whose measurements exist.
+        // **What the frame drew is kept** (RFC 073 decision 2): below the minimum size
+        // `shell::render` draws the notice and nothing else, and the key read below is judged by
+        // that answer rather than by asking the terminal's size again. `Terminal::draw` gives the
+        // closure's answer nowhere to go, so it lands here.
+        let mut drawn = shell::Drawn::Shell;
         terminal
-            .draw(|frame| shell::render(&app, &resolved, &mut viewports, frame))
+            .draw(|frame| drawn = shell::render(&app, &resolved, &mut viewports, frame))
             .map_err(|e| StikkError::environment("failed to draw the terminal", e))?;
         // **Only a surface that was laid out is reported** (Handoff C §2.3). With the too-small
         // notice up, `shell::render` returns before any card is drawn, and there is nothing to
@@ -184,7 +193,7 @@ fn ui_loop(
                 // for until RFC 067's fourth commit.
                 // **The program answers with what it cannot do itself**, and the front end does
                 // it: only the drawing knows where the rows are (RFC 067 decision 4).
-                viewports.apply(keys::handle_key(&mut app, key));
+                viewports.apply(keys::handle_key(&mut app, key, drawn));
             }
         }
 

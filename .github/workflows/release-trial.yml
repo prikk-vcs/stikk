@@ -18,8 +18,9 @@ name: Release trial
 #                        (RFC 066 decision 4);
 #   schedule          -- weekly, so a retired image or a toolchain change is found within a week
 #                        whether or not a release is near. Actions minutes are free here;
-#   push              -- when the release workflows or the installer templates themselves change,
-#                        because those are the changes a trial exists to catch.
+#   push              -- when the release workflows, the shared release scripts
+#                        (`.github/scripts/**`, RFC 072) or the installer templates themselves
+#                        change, because those are the changes a trial exists to catch.
 #
 # **It cannot publish.** `contents: read` at the top and `contents: read` on the calling job is all
 # it has: no `id-token`, no `attestations`, no `secrets: inherit`, and no environment. A called
@@ -40,6 +41,7 @@ on:
       - '.github/workflows/build-release.yml'
       - '.github/workflows/release.yml'
       - '.github/workflows/release-trial.yml'
+      - '.github/scripts/**'
       - 'scripts/**'
 
 permissions:

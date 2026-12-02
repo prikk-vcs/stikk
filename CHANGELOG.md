@@ -106,6 +106,13 @@ verified — reaches the reader as prikk's own words.
 
 ### Changed
 
+- **The supply-chain check runs whenever the dependencies change, and still gates every release;
+  the installer fill, the archive packaging and the version read are each written once, as a
+  script the release and its tests share.** (For contributors: nothing a release produces
+  changes.)
+- **`SECURITY.md` says what is checked in the dependency tree, and when** — advisories and
+  licences, by `cargo-deny`, on every dependency change and before each release — with the rule
+  stikk's own Apache-2.0 licence puts on a dependency's.
 - **A card in the desktop app is as tall as what is in it.** A card with a handful of rows no
   longer runs the window's full height with its way out far below its last row; a card longer than
   the window still ends at the window and scrolls.

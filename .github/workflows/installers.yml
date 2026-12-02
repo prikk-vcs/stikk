@@ -10,6 +10,7 @@ on:
   push:
     paths:
       - 'scripts/**'
+      - '.github/scripts/**'
       - '.github/workflows/installers.yml'
   workflow_dispatch:
 
@@ -39,7 +40,8 @@ jobs:
         # out-of-range legs put on PATH.
         #
         # **`prikk` and `inrange` are two values now** (RFC 052 decision 4). `prikk` is what the
-        # scripts print -- a **minor**, `0.<ceiling>`, filled exactly as `build-release.yml` fills it,
+        # scripts print -- a **minor**, `0.<ceiling>`, filled by the script `build-release.yml`
+        # calls (`.github/scripts/fill-installers.sh`),
         # because `VALIDATED_MAX_MINOR` bands on minors and `0.<n>.0` named a patch stikk never
         # tested. `inrange` is what the in-range leg puts on PATH, and that has to stay a full
         # `0.<n>.0`: the scripts read a version with `(\d+)\.(\d+)\.(\d+)`, so a fake prikk
@@ -77,7 +79,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Fill the placeholders the way build-release.yml does
+      - name: Fill the placeholders with .github/scripts/fill-installers.sh
         run: |
           set -euo pipefail
           .github/scripts/fill-installers.sh filled \
@@ -295,7 +297,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Fill the placeholders the way build-release.yml does
+      - name: Fill the placeholders with .github/scripts/fill-installers.sh
         shell: bash
         run: |
           set -euo pipefail
@@ -536,7 +538,7 @@ jobs:
   #
   # **It builds what it installs**, at the commit under test, so the installer and the build are
   # tested together on glibc 2.35 at every commit rather than only at release. The archive is
-  # packaged exactly as `build-release.yml` packages it.
+  # packaged by the script `build-release.yml` calls (`.github/scripts/package-unix.sh`).
   linux-aarch64:
     name: install.sh (ubuntu-22.04-arm, glibc 2.35)
     needs: derive
@@ -563,13 +565,13 @@ jobs:
           uname -m
           ldd --version | head -1
 
-      - name: Fill the placeholders the way build-release.yml does
+      - name: Fill the placeholders with .github/scripts/fill-installers.sh
         run: |
           set -euo pipefail
           .github/scripts/fill-installers.sh filled \
             "${STIKK_VER}" "${PRIKK_FLOOR}" "${PRIKK_VER}" install.sh
 
-      - name: Build and package the archive exactly as build-release.yml does
+      - name: Build, and package the archive with .github/scripts/package-unix.sh
         run: |
           set -euo pipefail
           cargo build --release --locked -p stikk --target "$TARGET"

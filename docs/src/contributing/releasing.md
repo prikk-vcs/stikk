@@ -122,6 +122,17 @@ tag ran, so a runner image GitHub had retired was met mid-publish — both macOS
 their first step and the release went out without its macOS archives or its installers (RFC 066).
 The trial is the check that would have caught it, and it runs rather than being remembered.
 
+**Every prep also dispatches the supply-chain check — and it no longer waits for a prep.**
+`supply-chain.yml` runs `cargo deny check`: every advisory in the dependency tree at any depth, the
+licence rule, and the bans that keep `stikk-app` free of a terminal dependency. Since RFC 072 it
+**runs on every push to `main` that changes the dependencies** — `Cargo.lock`, a `Cargo.toml` or
+`deny.toml` — so a flagged crate is reported by the push that brought it in, instead of waiting for
+the next prep and being blamed on nothing. **It is still the release gate:** dispatch it at the SHA
+to be tagged, read the report rather than only its colour, and cut only once it is green and read
+— a release answers for the whole tree, and an advisory published against a crate already here
+changes no file, so nothing would have started on its own. Between releases those arrive by
+GitHub's Dependabot vulnerability alerts, which are enabled on the repository.
+
 ## Verifying a binary
 
 Each archive ships a `.sha256` and a signed build-provenance attestation:

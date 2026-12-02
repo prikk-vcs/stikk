@@ -287,17 +287,32 @@ jobs:
             echo "code=skipped" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          docker run --rm -v "$PWD/probe:/probe:ro" "$DEBIAN_12" sh -uxc '
+          # **The binary goes in on stdin, through `tar`, and not through the bind mount.** On run
+          # 46991395919 every cell of §2 and §3 died at `cp /probe/window_probe` -- `cp: cannot
+          # stat`, with the host's `chmod +x probe/window_probe` in the same step raising no
+          # error, so the file was there and `-v "$PWD/probe:/probe:ro"` showed a container
+          # without it. (§1's own `-v "$PWD:/src"` mount, in the same workflow and on the same
+          # runner image, worked: it built the probe from the mounted source.) The cause is not
+          # established, so the mount stays, and `ls -la /probe` and `docker info` now record
+          # what it holds and which docker this is -- while the measurement no longer depends on
+          # it: what the host can read, `tar` hands over.
+          ls -l probe/
+          docker info --format '{{json .SecurityOptions}}'
+          tar -C probe -cf probe.tar window_probe
+          docker run --rm -i -v "$PWD/probe:/probe:ro" "$DEBIAN_12" sh -uxc '
             cat /etc/os-release | head -2
             ldd --version | head -1
+            ls -la /probe || echo "(the mount shows nothing)"
+            cd /tmp
+            tar -xf -
+            ls -l window_probe
+            chmod +x window_probe
             apt-get update >/dev/null
             apt-get install -y --no-install-recommends \
               xvfb libwayland-client0 libxkbcommon0 libxkbcommon-x11-0 libx11-6 libxcb1 \
               libxcursor1 libxi6 libxrandr2 libegl1 libgl1 libglx-mesa0 mesa-vulkan-drivers \
               fonts-dejavu-core >/dev/null
             dpkg-query -W -f="\${Package} \${Version}\n" libwayland-client0 libxkbcommon0 libgl1 mesa-vulkan-drivers
-            cd /tmp
-            cp /probe/window_probe .
             # The loader speaks first if the floor is too high, which is the whole point of the
             # `refuses` cells: its message is glibc's own.
             ldd ./window_probe || true
@@ -307,7 +322,7 @@ jobs:
             code=$?
             echo "probe exit: $code"
             exit $code
-          ' 2>&1 | tee start.log
+          ' <probe.tar 2>&1 | tee start.log
           echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
       - name: What the start says, and whether it is what this cell expects
         # The assertion is on the *expectation*, so the run that fails it fails loudly when it
@@ -378,8 +393,15 @@ jobs:
             arch)       IMAGE=$ARCH_BASE ;;
           esac
           echo "image: $IMAGE"
-          docker run --rm -e RUNTIME_LIBS -v "$PWD/probe:/probe:ro" "$IMAGE" sh -uc '
+          # The binary goes in on stdin, for the reason §2 records.
+          ls -l probe/
+          tar -C probe -cf probe.tar window_probe
+          docker run --rm -i -e RUNTIME_LIBS -v "$PWD/probe:/probe:ro" "$IMAGE" sh -uc '
             cat /etc/os-release | head -3
+            echo "--- what the bind mount shows, and what came in on stdin"
+            ls -la /probe || echo "(the mount shows nothing)"
+            mkdir -p /opt/probe && cd /opt/probe && tar -xf - && ls -l window_probe
+            chmod +x window_probe
             echo "--- where is ldconfig, and is it on an ORDINARY user PATH?"
             # Decision 2 checks with `ldconfig -p`, so where `ldconfig` lives decides whether the
             # installer may call it by name at all. **Asked as a plain user, not as root**: a
@@ -388,7 +410,11 @@ jobs:
             # `command -v ldconfig` answers `/usr/sbin/ldconfig`, which says nothing about a user.
             command -v ldconfig || echo "as root: ldconfig is not even on root PATH"
             ls -l /sbin/ldconfig /usr/sbin/ldconfig 2>/dev/null || true
-            useradd -m tester 2>/dev/null || echo "(no useradd here: the user answer is unmeasured)"
+            # **No `2>/dev/null`**: on run 46991395919 this answered "no useradd here" on an
+            # image that has `/usr/sbin/useradd` (checked under podman on the same digest), and
+            # the hidden stderr is the reason the answer cannot be read. A measurement does not
+            # throw away the words it is measuring.
+            useradd -m tester || echo "(no useradd here: the user answer is unmeasured)"
             if id tester >/dev/null 2>&1; then
               # `su - tester`, a LOGIN shell: plain `su` keeps root's PATH, which was
               # measured under podman and answered `/usr/sbin/ldconfig` for a user who
@@ -405,12 +431,12 @@ jobs:
               fi
             done
             echo "--- and how the probe fails on this minimal image"
-            cp /probe/window_probe /tmp/ && cd /tmp && chmod +x window_probe
+            cd /opt/probe
             ./window_probe --seconds 20 >probe.log 2>&1
             code=$?
             tail -20 probe.log
             echo "probe exit: $code"
-          ' 2>&1 | tee minimal.log
+          ' <probe.tar 2>&1 | tee minimal.log
           echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
       - name: Add packages one at a time, until it starts under Xvfb
         # **Each distribution's smallest list, built up in the log**: the package, its version, and
@@ -429,8 +455,10 @@ jobs:
             arch)       IMAGE=$ARCH_BASE;   MGR=pacman ;;
           esac
           echo "image: $IMAGE"
-          docker run --rm -e MGR -e RUNTIME_LIBS -v "$PWD/probe:/probe:ro" "$IMAGE" sh -uc '
+          tar -C probe -cf probe.tar window_probe
+          docker run --rm -i -e MGR -e RUNTIME_LIBS "$IMAGE" sh -uc '
             set -u
+            mkdir -p /opt/probe && cd /opt/probe && tar -xf - && chmod +x window_probe
             case "$MGR" in
               apt)
                 export DEBIAN_FRONTEND=noninteractive
@@ -451,7 +479,6 @@ jobs:
                 PKGS="xorg-server-xvfb libxkbcommon libxkbcommon-x11 wayland libx11 libxcb libxcursor libxi libxrandr libglvnd mesa vulkan-swrast ttf-dejavu"
                 ;;
             esac
-            cp /probe/window_probe /tmp/ && cd /tmp && chmod +x window_probe
             for pkg in $PKGS; do
               echo "::group::+ $pkg"
               if $INSTALL "$pkg" >/dev/null 2>&1; then
@@ -494,7 +521,7 @@ jobs:
             xvfb-run -a ./window_probe --seconds 60 --settle 2
             code=$?
             echo "final exit: $code"
-          ' 2>&1 | tee build-up.log
+          ' <probe.tar 2>&1 | tee build-up.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

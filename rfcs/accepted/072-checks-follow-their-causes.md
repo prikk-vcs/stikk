@@ -4,6 +4,7 @@
 (`.git-exclude/release/0-23-0-scope.md`, authorized by the project owner 2026-11-25). **No open question.**
 **Handoff A reissued as v2 on 2026-12-02:** v1's baseline trial run had expired; the owner's licence rule (2026-12-02)
 goes into `deny.toml`, and `SECURITY.md` says what's checked.
+**Handoff A approved 2026-12-02: RFC 072 is complete for 0.23.0,** and moves to `done/` with it.
 **Measured** on `main` at `baed649` (the 0.22.0 tag).
 **Tracks.**
 - RFC 020, whose Q1 (a schedule for the supply-chain check) **the owner answered on 2026-11-25: no schedule, a trigger

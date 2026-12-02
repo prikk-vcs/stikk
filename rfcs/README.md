@@ -24,6 +24,7 @@ _Open for review; an implementer should not start until an RFC moves to `accepte
 |----|-------|-----------|
 | 004 | [stikk-export report schema](./proposed/004-stikk-export-schema.md) | the versioned shape of stikk-authored report exports |
 | 005 | [Linked-library prikk backend](./proposed/005-linked-library-prikk-backend.md) | a second seam backend, for when prikk's crates stabilize |
+| 077 | [The prikk 0.62.0 re-baseline](./proposed/077-prikk-0-62-rebaseline.md) | the ceiling to 0.62; a key prikk marks as defective is said to be one; Verify shows prikk's temporary-file warnings; the trust chain's failures, refusals and format 9 measured |
 
 ## Accepted
 _Design settled; implementer may start; work has not yet shipped._

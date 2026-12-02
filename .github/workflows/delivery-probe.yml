@@ -401,6 +401,10 @@ jobs:
           tar -C probe -cf probe.tar window_probe
           docker run --rm -i -e RUNTIME_LIBS -v "$PWD/probe:/probe:ro" "$IMAGE" sh -uc '
             cat /etc/os-release | head -3
+            # **Each distribution's own glibc, measured and not remembered**: the floors §1
+            # records mean nothing without the number the distribution actually carries, and
+            # "Debian 12 has 2.36" is a claim this workflow should be making, not a reader.
+            (ldd --version 2>&1 || true) | head -1
             echo "--- what the bind mount shows, and what came in on stdin"
             ls -la /probe || echo "(the mount shows nothing)"
             mkdir -p /opt/probe && cd /opt/probe && tar -xf - && ls -l window_probe

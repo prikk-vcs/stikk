@@ -24,13 +24,13 @@ _Open for review; an implementer should not start until an RFC moves to `accepte
 |----|-------|-----------|
 | 004 | [stikk-export report schema](./proposed/004-stikk-export-schema.md) | the versioned shape of stikk-authored report exports |
 | 005 | [Linked-library prikk backend](./proposed/005-linked-library-prikk-backend.md) | a second seam backend, for when prikk's crates stabilize |
-| 073 | [Nothing acts behind the "window too small" notice](./proposed/073-nothing-acts-behind-the-too-small-notice.md) | while the terminal draws only the notice, no key acts except quitting, and the notice says so; Q1: `q` inside a text field |
 
 ## Accepted
 _Design settled; implementer may start; work has not yet shipped._
 
 | ID | Title | Addresses | Handoff |
 |----|-------|-----------|---------|
+| 073 | [Nothing acts behind the "window too small" notice](./accepted/073-nothing-acts-behind-the-too-small-notice.md) | while the terminal draws only the notice, no key acts except quitting (`q` or Ctrl-C; only Ctrl-C inside a text field), and the notice says so | [A: the notice is a stop](./handoffs/073-nothing-acts-behind-the-too-small-notice/a-the-notice-is-a-stop-handoff-v1.md) |
 | 076 | [The prikk 0.60.0 re-baseline](./accepted/076-prikk-0-60-rebaseline.md) | the ceiling to 0.60; Verify shows the received history prikk hasn't verified; `merge-plan-v1` and `bundle-verify-v1` read, with prikk's own sentences; refusals and exit codes measured; the new facts wait for the features batch | [A: the 0.60 re-baseline](./handoffs/076-prikk-0-60-rebaseline/a-the-0-60-rebaseline-handoff-v1.md) |
 | 071 | [Delivering the desktop app](./accepted/071-delivering-the-desktop-app.md) | a glibc build at a measured, pinned floor; library checks; a GUI-subsystem `.exe` with a Start menu entry; an ad-hoc-signed `.app` bundle; a Linux menu entry and icons under one app ID; `stikk-desktop`; no paid signing; the stores in RFC 075; design only, built in the publishing release | [A: the delivery measurements](./handoffs/071-delivering-the-desktop-app/a-the-delivery-measurements-handoff-v1.md) |
 | 074 | [The prikk 0.59.0 re-baseline](./accepted/074-prikk-0-59-rebaseline.md) | the validated ceiling to 0.59; the switch, merge and adopt refusals in prikk's words with Seal offered; glosses that defer; every JSON reader reads a refusal first; prikk's wait kept | [A: the 0.59 re-baseline](./handoffs/074-prikk-0-59-rebaseline/a-the-0-59-rebaseline-handoff-v1.md) |

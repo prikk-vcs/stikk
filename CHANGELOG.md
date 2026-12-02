@@ -4,12 +4,34 @@ All notable changes to stikk are recorded here. Dates are ISO-8601.
 
 ## Unreleased
 
-**stikk reads prikk 0.60.** The version it has checked its output against is now 0.60, and the
-one behaviour 0.60 changed in what stikk shows — a sound `verify` over history nothing has
-verified — reaches the reader as prikk's own words.
+**stikk reads prikk 0.62.** The version it has checked its output against is now 0.62 — the one
+anybody installing prikk today gets — and everything those releases changed in what stikk shows
+reaches the reader as prikk's own words.
 
 ### Added
 
+- **stikk now validates prikk 0.62.** The whole real-binary suite runs against it, at 0.62 and at
+  0.60. Every repository prikk 0.61 and later makes is a format-9 one, and stikk's commits, merges,
+  bundles and trust writes were measured on those.
+- **The Trust screen says when prikk marks a trusted key as defective, in prikk's words.** prikk
+  0.61 refuses to adopt a key under a fingerprint-shaped id that is not that key's own, and marks
+  the ones an earlier prikk stored. stikk shows prikk's own sentence beside such a key — which a
+  reader needs, because the id looks like a fingerprint of the key under it and is not. **The key
+  stays listed:** prikk still trusts it, and hiding it would be a second untruth.
+- **Verify shows the temporary files prikk warns about.** prikk 0.61 reports the files an
+  interrupted write left beside their destinations, and leaves the verdict sound. stikk says how
+  many of each kind, each file's own path, why prikk could not judge the writer where it could
+  not, and that **nothing is lost** — with prikk's own way out named as words
+  (`prikk doctor --remove-stale-temps`, planned first). stikk offers no action: removing files
+  inside `.prikk/` is not stikk's to do.
+- **Verify says what prikk found wrong with publication trust.** prikk's failed condition for it
+  says only *"repository has publication-trust issues"*; the finding itself — a damaged trust
+  chain, a block signed after its signer was retired — is beside it, with prikk's own code and
+  sentence, and now reaches the reader.
+- **A repository written by a newer prikk says so.** prikk answers `unsupported format version: 9`
+  and nothing else, which leaves a reader unable to tell a broken repository from a prikk that is
+  behind it. stikk now says which it is, and that the repository needs no repair, while keeping
+  prikk's own words.
 - **stikk now validates prikk 0.60.** The whole real-binary suite runs against it, at 0.60 and at
   0.59.
 - **Verify says what prikk attached to a sound verdict.** From prikk 0.60, history this repository

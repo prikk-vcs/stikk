@@ -452,10 +452,26 @@ jobs:
             # root's answer. With `-`, the user's own PATH is the one that answers.
             su - tester -c 'echo PATH=$PATH; command -v ldconfig || echo "as a login user: ldconfig is NOT on PATH"'
           fi
+          # **How decision 2's check has to ask.** `ldconfig -p` prints each entry as a TAB, the
+          # soname, then ` (flags) => path`, so a pattern that wants a space in front of the name
+          # never matches: run 46999162224 called all eleven libraries MISSING on an image where
+          # they had just been installed, and the per-package count never moved off 11. The first
+          # field, compared whole, is the honest question -- and it is asked of `ldconfig` by name
+          # first, then of the absolute paths, because §3's own answer is that a login user on
+          # Debian 12 does not have `ldconfig` on PATH.
+          have_lib() {
+            for try in ldconfig /sbin/ldconfig /usr/sbin/ldconfig; do
+              if command -v "$try" >/dev/null 2>&1 || [ -x "$try" ]; then
+                if "$try" -p 2>/dev/null | awk '{print $1}' | grep -qxF "$1"; then
+                  return 0
+                fi
+              fi
+            done
+            return 1
+          }
           echo "--- decision 2 check, minimal image"
           for lib in $RUNTIME_LIBS; do
-            if (command -v ldconfig >/dev/null 2>&1 && ldconfig -p 2>/dev/null | grep -q " $lib ") \
-               || (/sbin/ldconfig -p 2>/dev/null | grep -q " $lib "); then
+            if have_lib "$lib"; then
               echo "found   $lib"
             else
               echo "MISSING $lib"
@@ -507,6 +523,23 @@ jobs:
           cp /probe/window_probe /tmp/
           cd /tmp
           chmod +x window_probe
+          # **How decision 2's check has to ask.** `ldconfig -p` prints each entry as a TAB, the
+          # soname, then ` (flags) => path`, so a pattern that wants a space in front of the name
+          # never matches: run 46999162224 called all eleven libraries MISSING on an image where
+          # they had just been installed, and the per-package count never moved off 11. The first
+          # field, compared whole, is the honest question -- and it is asked of `ldconfig` by name
+          # first, then of the absolute paths, because §3's own answer is that a login user on
+          # Debian 12 does not have `ldconfig` on PATH.
+          have_lib() {
+            for try in ldconfig /sbin/ldconfig /usr/sbin/ldconfig; do
+              if command -v "$try" >/dev/null 2>&1 || [ -x "$try" ]; then
+                if "$try" -p 2>/dev/null | awk '{print $1}' | grep -qxF "$1"; then
+                  return 0
+                fi
+              fi
+            done
+            return 1
+          }
           case "$MGR" in
             apt)
               export DEBIAN_FRONTEND=noninteractive
@@ -538,10 +571,7 @@ jobs:
             fi
             MISSING=0
             for lib in $RUNTIME_LIBS; do
-              if (command -v ldconfig >/dev/null 2>&1 && ldconfig -p 2>/dev/null | grep -q " $lib ") \
-                 || (/sbin/ldconfig -p 2>/dev/null | grep -q " $lib "); then :; else
-                MISSING=$((MISSING + 1))
-              fi
+              have_lib "$lib" || MISSING=$((MISSING + 1))
             done
             echo "after $pkg: $MISSING of the checked libraries still missing"
             if command -v xvfb-run >/dev/null 2>&1; then
@@ -558,8 +588,7 @@ jobs:
           done
           echo "--- decision 2 check, after the packages above"
           for lib in $RUNTIME_LIBS; do
-            if (command -v ldconfig >/dev/null 2>&1 && ldconfig -p 2>/dev/null | grep -q " $lib ") \
-               || (/sbin/ldconfig -p 2>/dev/null | grep -q " $lib "); then
+            if have_lib "$lib"; then
               echo "found   $lib"
             else
               echo "MISSING $lib"

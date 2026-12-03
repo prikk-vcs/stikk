@@ -2,7 +2,7 @@
 
 All notable changes to stikk are recorded here. Dates are ISO-8601.
 
-## 0.23.0 — 2026-12-03
+## 0.23.0 — 2026-12-04
 
 **stikk now works with today's prikk (0.62), and shows more of what prikk says, in prikk's own
 words: on Verify, the Trust screen, Merge plan and Bundle. The *"window too small"* notice is now

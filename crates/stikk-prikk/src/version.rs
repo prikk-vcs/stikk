@@ -1,14 +1,16 @@
 //! prikk version parsing and the validated-range gate (design SEAM-05, NFR-R03; RFC 009 decisions 6–7;
 //! RFC 012 F-e).
 //!
-//! stikk targets prikk `>= 0.28`, validated through `0.58.0` — **RFC 063**, the 0.58 re-baseline,
+//! stikk targets prikk `>= 0.28`, validated through `0.62.0` — **RFC 077**, the 0.62 re-baseline
+//! (and before it RFC 076 at 0.60 and RFC 074 at 0.59; each raise's own record is beside its
+//! constant below). The band below them is **RFC 063**, the 0.58 re-baseline,
 //! raised from 0.55 across three releases: 0.56 made the worktree follow the current branch, which
 //! is what stikk's own letter asked for, so a commit now goes to prikk's current branch and a merge
 //! into the branch you are on is offered; 0.56 also reports prikk's own check of each recorded seal,
 //! and 0.58 reports the refusals an import would hit and names a seal that was interrupted after it
 //! published. It is the **first raise whose cost was not zero**: with only this constant moved, 8 of
 //! the suite's cases failed. Each change is banded by its own constant below, and the suite is green
-//! at 0.28.0 and 0.58.0.
+//! at 0.28.0 and 0.62.0.
 //!
 //! Before it **RFC 055**, the 0.55 re-baseline:
 //! the two things 0.55 changed that come near stikk cost nothing — `extract` refuses a

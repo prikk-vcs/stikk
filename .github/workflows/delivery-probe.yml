@@ -337,7 +337,10 @@ jobs:
             # backends asked for by name, are the difference worth recording.
             echo "--- the adapters this container can offer"
             apt-get install -y --no-install-recommends vulkan-tools >/dev/null 2>&1 || true
-            (xvfb-run -a vulkaninfo --summary 2>&1 || true) | head -40
+            # **120 lines, not 40**: at 40 the record stopped after the instance extensions and
+            # the device section -- the driver and its version, which is the thing being blamed --
+            # was cut off (run 46999162224).
+            (xvfb-run -a vulkaninfo --summary 2>&1 || true) | head -120
             for backend in vulkan gl; do
               echo "--- and the probe again, with WGPU_BACKEND=$backend"
               b=0
@@ -655,6 +658,11 @@ jobs:
           cp target/release/examples/window_probe.exe probe-gui.exe
           cargo build -p stikk --release --locked
           cp target/release/stikk.exe stikk-today.exe
+          # **The desktop binary itself, as it builds today.** The probe is an example of the same
+          # crate, built with the same profile and linker, but decision 3 is about `stikk-gui`'s
+          # own executable, and a report should not stand a proxy in for it.
+          cargo build -p stikk-gui --release --locked
+          cp target/release/stikk-gui.exe gui-today.exe
       - name: The subsystem of each, by dumpbin (with `file` as the stated fallback)
         # **The run that fails it:** the terminal's own `stikk.exe` must stay `Windows CUI`. If
         # the link arguments ever reached it, this step says so.
@@ -688,7 +696,7 @@ jobs:
             throw "neither dumpbin nor file could be run on $exe"
           }
           $answers = @{}
-          foreach ($exe in 'probe-console.exe', 'probe-gui.exe', 'stikk-today.exe') {
+          foreach ($exe in 'probe-console.exe', 'probe-gui.exe', 'stikk-today.exe', 'gui-today.exe') {
             "::group::$exe"
             $a = Subsystem-Of $exe
             $answers[$exe] = $a
@@ -706,6 +714,9 @@ jobs:
           $cui = $answers['stikk-today.exe']
           if (-not ($gui -match 'Windows GUI' -or $gui -match '\(GUI\)')) { throw "the GUI build is not a GUI-subsystem binary" }
           if (-not ($cui -match 'Windows CUI' -or $cui -match '\(console\)')) { throw "the terminal binary is no longer a console binary" }
+          # **`gui-today.exe` is the desktop binary as it builds today**, and the record states
+          # which subsystem that is rather than assuming the example answers for it. No assertion:
+          # today's answer is the measurement, and decision 3 is what changes it.
       - name: Does a GUI-subsystem program's output reach a redirected file?
         # A finding either way (handoff §4): a GUI-subsystem program has no console of its own,
         # so whether `println!` survives redirection decides whether the probe can be measured

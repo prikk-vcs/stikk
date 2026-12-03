@@ -610,6 +610,302 @@ jobs:
           # `sh: 4: MGR: parameter not set` on runs 46991395919 and 46994215472.
           docker run --rm -e MGR="$MGR" -e RUNTIME_LIBS -v "$PWD/probe:/probe:ro" "$IMAGE" \
             sh /probe/buildup.sh 2>&1 | tee build-up.log
+      - name: Write the leave-one-out script
+        # **v2's measurement** (RFC 071 Handoff A review v1 §3): the seven libraries §3 found
+        # sufficient were installed cumulatively, which proves they are *enough* and not that each
+        # is *necessary*. This script installs them, confirms a start, then hides one library at a
+        # time and tries again -- in an X11 session and in a Wayland one, because what the app
+        # needs depends on which session it is in, and a check that demands the X11 set would
+        # refuse a Wayland-only machine where stikk runs.
+        #
+        # The script is written once and run twice, so the two sessions answer the same questions
+        # in the same words.
+        run: |
+          set -uo pipefail
+          cat > probe/needs.sh <<'INNER'
+          set -u
+          # **Which libraries the app cannot start without, one at a time, in each kind of session**
+          # (RFC 071 Handoff A review v1 §3). The seven of §3's list are installed, the start is confirmed,
+          # and then each library is hidden on its own and the start is tried again: the needed ones are the
+          # ones whose absence stops it. Hidden, not uninstalled, because uninstalling takes dependants with
+          # it and would measure the package manager instead of the app.
+          cp /probe/window_probe /tmp/
+          cd /tmp
+          chmod +x window_probe
+
+          CANDIDATES="libxkbcommon.so.0 libxkbcommon-x11.so.0 libwayland-client.so.0 libX11.so.6 libxcb.so.1 libXcursor.so.1 libXi.so.6"
+          XDG=/run/xdg
+          WL=wayland-9
+          WPID=
+
+          case "$MGR" in
+            apt)
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update >/dev/null
+              INSTALL="apt-get install -y --no-install-recommends"
+              SEVEN="libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 libx11-6 libxcb1 libxcursor1 libxi6"
+              X11_SESSION="xvfb"
+              WL_SESSION="weston"
+              ;;
+            dnf)
+              INSTALL="dnf install -y --setopt=install_weak_deps=False"
+              SEVEN="libxkbcommon libxkbcommon-x11 libwayland-client libX11 libxcb libXcursor libXi"
+              X11_SESSION="xorg-x11-server-Xvfb"
+              WL_SESSION="weston"
+              ;;
+            pacman)
+              pacman -Sy --noconfirm >/dev/null
+              INSTALL="pacman -S --noconfirm --needed"
+              SEVEN="libxkbcommon libxkbcommon-x11 wayland libx11 libxcb libxcursor libxi"
+              X11_SESSION="xorg-server-xvfb"
+              WL_SESSION="weston"
+              ;;
+          esac
+
+          if [ "$SESSION" = x11 ]; then
+            EXTRA="$X11_SESSION"
+          else
+            EXTRA="$WL_SESSION"
+          fi
+          echo "::group::installing: $SEVEN $EXTRA"
+          $INSTALL $SEVEN $EXTRA || echo "INSTALL REFUSED some of: $SEVEN $EXTRA"
+          echo "::endgroup::"
+
+          # ---- the session
+          # **The display server is started once, before any library is hidden**, and both kinds are
+          # started the same way. `xvfb-run` would start a fresh X server for every attempt, and a server
+          # that needs the library being hidden dies with it: a first version of this script could not
+          # measure `libX11` or `libxcb` at all, because `Xvfb` went down with them and the honest answer
+          # was NOT-MEASURED. A server already running keeps its own mappings, so hiding a library reaches
+          # only the client -- which is the thing being measured.
+          if [ "$SESSION" = x11 ]; then
+            Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp >/tmp/xvfb.log 2>&1 &
+            WPID=$!
+            i=0
+            while [ $i -lt 20 ]; do
+              [ -S /tmp/.X11-unix/X99 ] && break
+              i=$((i + 1))
+              sleep 1
+            done
+            if [ ! -S /tmp/.X11-unix/X99 ]; then
+              echo "RFC071-NEEDS session=x11 distro=$DISTRO server=none up=no NOT-MEASURED"
+              tail -5 /tmp/xvfb.log || true
+              exit 0
+            fi
+            DISPLAY=:99
+            export DISPLAY
+            echo "RFC071-NEEDS session=x11 distro=$DISTRO server=Xvfb display=:99 up=yes"
+          fi
+          if [ "$SESSION" = wayland ]; then
+            unset DISPLAY || true
+            mkdir -p "$XDG"
+            chmod 700 "$XDG"
+            # **Weston names its headless backend differently across versions**: `headless-backend.so`
+            # before 13, `headless` after. Both are tried, and the one that answered is recorded -- a
+            # compositor that never came up must not be read as a library the app needs.
+            for backend in headless-backend.so headless; do
+              XDG_RUNTIME_DIR="$XDG" weston --backend="$backend" --socket="$WL" --idle-time=0 \
+                >/tmp/weston-$backend.log 2>&1 &
+              WPID=$!
+              i=0
+              while [ $i -lt 20 ]; do
+                [ -S "$XDG/$WL" ] && break
+                i=$((i + 1))
+                sleep 1
+              done
+              if [ -S "$XDG/$WL" ]; then
+                echo "RFC071-NEEDS session=wayland distro=$DISTRO compositor=weston backend=$backend up=yes"
+                break
+              fi
+              kill "$WPID" 2>/dev/null || true
+              WPID=
+              echo "weston did not come up with --backend=$backend:"
+              tail -5 /tmp/weston-$backend.log || true
+            done
+            if [ -z "$WPID" ]; then
+              echo "RFC071-NEEDS session=wayland distro=$DISTRO compositor=none up=no NOT-MEASURED"
+              exit 0
+            fi
+          fi
+
+          session_ok() {
+            if [ "$SESSION" = x11 ]; then
+              if [ -S /tmp/.X11-unix/X99 ] && kill -0 "$WPID" 2>/dev/null; then echo yes; else echo no; fi
+            else
+              if [ -S "$XDG/$WL" ] && kill -0 "$WPID" 2>/dev/null; then echo yes; else echo no; fi
+            fi
+          }
+
+          run_probe() {
+            code=0
+            if [ "$SESSION" = x11 ]; then
+              ./window_probe --seconds 30 --settle 2 >/tmp/p.log 2>&1 || code=$?
+            else
+              WAYLAND_DISPLAY="$WL" XDG_RUNTIME_DIR="$XDG" ./window_probe --seconds 30 --settle 2 \
+                >/tmp/p.log 2>&1 || code=$?
+            fi
+            PROBE_CODE=$code
+            # The app's own words, in the order that says most: a named library, then a named error, then
+            # whatever it panicked on. **An empty `words=` would make a verdict unreadable**, which is what
+            # the first version of this script produced for `libxkbcommon`.
+            # **A start that succeeded says so first.** The app's log carries harmless misses of its own --
+            # `swrast_dri.so: cannot open shared object file` appears in every successful headless run --
+            # and reading one of those as the verdict would report a failure that did not happen.
+            WORDS=
+            if [ "$code" = 0 ]; then
+              WORDS=$(grep -oE "the viewport is confirmed" /tmp/p.log | head -1)
+            fi
+            if [ -z "$WORDS" ]; then
+              WORDS=$(grep -oE "[a-zA-Z0-9_.+-]+\.so[0-9.]*: cannot open shared object file" /tmp/p.log | head -1)
+            fi
+            if [ -z "$WORDS" ]; then
+              WORDS=$(grep -oE "(the viewport is confirmed|NoCompositor|XNotSupported|NotSupported|Unsupported|neither WAYLAND_DISPLAY[^\"]*|Shader requires capability [A-Za-z0-9_()]*)" /tmp/p.log | head -1)
+            fi
+            if [ -z "$WORDS" ]; then
+              WORDS=$(grep -A 2 "panicked at" /tmp/p.log | tr "\n" " " | cut -c1-240 | tr -d "\"")
+            fi
+            if [ -z "$WORDS" ]; then
+              WORDS=$(tail -2 /tmp/p.log | tr "\n" " " | cut -c1-240 | tr -d "\"")
+            fi
+          }
+
+          # ---- the baseline: with all seven present it must start
+          run_probe
+          echo "RFC071-NEEDS session=$SESSION distro=$DISTRO lib=NONE-HIDDEN hidden=0 session_ok=yes exit=$PROBE_CODE words=\"$WORDS\""
+          if [ "$PROBE_CODE" != 0 ]; then
+            echo "::group::the baseline log, which did not start"
+            tail -25 /tmp/p.log
+            echo "::endgroup::"
+            echo "RFC071-NEEDS session=$SESSION distro=$DISTRO BASELINE-FAILED: the leave-one-out answers below mean nothing"
+          fi
+
+          # ---- which of the seven the app opens at all, and in which order
+          # **`LD_DEBUG=libs` is the difference between "not needed" and "not needed *yet*".** A library the
+          # app never opens before it confirms a window may still be opened later -- when a key is pressed,
+          # say -- and the leave-one-out above cannot tell those apart, because the probe exits as soon as
+          # the viewport is confirmed.
+          echo "::group::which of the candidates the app opens, in order ($SESSION)"
+          if [ "$SESSION" = x11 ]; then
+            LD_DEBUG=libs LD_DEBUG_OUTPUT=/tmp/ld ./window_probe --seconds 30 --settle 2 >/dev/null 2>&1
+          else
+            WAYLAND_DISPLAY="$WL" XDG_RUNTIME_DIR="$XDG" LD_DEBUG=libs LD_DEBUG_OUTPUT=/tmp/ld \
+              ./window_probe --seconds 30 --settle 2 >/dev/null 2>&1
+          fi
+          for lib in $CANDIDATES; do
+            if grep -hq "$lib" /tmp/ld.* 2>/dev/null; then
+              echo "RFC071-OPENS session=$SESSION distro=$DISTRO lib=$lib opened=yes"
+            else
+              echo "RFC071-OPENS session=$SESSION distro=$DISTRO lib=$lib opened=no"
+            fi
+          done
+          echo "the order the loader records:"
+          grep -h "calling init" /tmp/ld.* 2>/dev/null | grep -oE "/[^ ]*(libxkbcommon[^ ]*|libwayland-client[^ ]*|libX11[^ ]*|libxcb[^ ]*|libXcursor[^ ]*|libXi[^ ]*)" | head -20
+          rm -f /tmp/ld.*
+          echo "::endgroup::"
+
+          hide_lib() {
+            # **The soname link is not enough: `ldconfig` puts it back.** It recreates soname symlinks from
+            # the real file, so a first version of this script moved `/lib/.../libX11.so.6` aside, ran
+            # `ldconfig`, and watched the link reappear -- every library then looked unnecessary, including
+            # `libX11` under X11. The real file goes with the link.
+            mkdir -p /hidden
+            : > /hidden/map
+            i=0
+            for pathx in $(ldconfig -p 2>/dev/null | awk -v s="$1" '$1 == s { print $NF }' | sort -u); do
+              for one in "$(readlink -f "$pathx")" "$pathx"; do
+                [ -e "$one" ] || continue
+                grep -q " $one\$" /hidden/map && continue
+                i=$((i + 1))
+                mv "$one" "/hidden/$i"
+                printf '%s %s\n' "$i" "$one" >> /hidden/map
+              done
+            done
+            ldconfig
+            HIDDEN=$i
+          }
+
+          restore_libs() {
+            # In reverse, so a real file is back before the link that points at it.
+            sort -rn /hidden/map | while read -r i pathx; do
+              [ -e "/hidden/$i" ] && mv "/hidden/$i" "$pathx"
+            done
+            ldconfig
+          }
+
+          for lib in $CANDIDATES; do
+            echo "::group::without $lib"
+            hide_lib "$lib"
+            OK=$(session_ok)
+            if [ "$HIDDEN" = 0 ]; then
+              echo "RFC071-NEEDS session=$SESSION distro=$DISTRO lib=$lib hidden=0 session_ok=$OK exit=NOT-MEASURED words=\"the library is not in the cache to hide\""
+            elif [ "$OK" = no ]; then
+              echo "RFC071-NEEDS session=$SESSION distro=$DISTRO lib=$lib hidden=$HIDDEN session_ok=no exit=NOT-MEASURED words=\"hiding it stopped the session itself\""
+              tail -5 /tmp/session.log 2>/dev/null || true
+            else
+              run_probe
+              echo "RFC071-NEEDS session=$SESSION distro=$DISTRO lib=$lib hidden=$HIDDEN session_ok=yes exit=$PROBE_CODE words=\"$WORDS\""
+              tail -4 /tmp/p.log
+            fi
+            restore_libs
+            echo "::endgroup::"
+          done
+
+          # ---- and the state it is left in: the baseline again, so a restore that failed cannot pass as an answer
+          run_probe
+          echo "RFC071-NEEDS session=$SESSION distro=$DISTRO lib=RESTORED hidden=0 session_ok=yes exit=$PROBE_CODE words=\"$WORDS\""
+          [ -n "$WPID" ] && kill "$WPID" 2>/dev/null
+          exit 0
+          INNER
+          sh -n probe/needs.sh
+      - name: Which libraries are needed, one at a time, under X11
+        id: needs-x11
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          case '${{ matrix.distro }}' in
+            debian12)   IMAGE=$DEBIAN_12;   MGR=apt ;;
+            ubuntu2204) IMAGE=$UBUNTU_2204; MGR=apt ;;
+            fedora)     IMAGE=$FEDORA;      MGR=dnf ;;
+            arch)       IMAGE=$ARCH_BASE;   MGR=pacman ;;
+          esac
+          CODE=0
+          docker run --rm -e MGR="$MGR" -e SESSION=x11 -e DISTRO='${{ matrix.distro }}' \
+            -v "$PWD/probe:/probe:ro" "$IMAGE" sh /probe/needs.sh 2>&1 \
+            | tee needs-x11.log || CODE=$?
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+      - name: The same under a headless Wayland compositor
+        id: needs-wayland
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          case '${{ matrix.distro }}' in
+            debian12)   IMAGE=$DEBIAN_12;   MGR=apt ;;
+            ubuntu2204) IMAGE=$UBUNTU_2204; MGR=apt ;;
+            fedora)     IMAGE=$FEDORA;      MGR=dnf ;;
+            arch)       IMAGE=$ARCH_BASE;   MGR=pacman ;;
+          esac
+          CODE=0
+          docker run --rm -e MGR="$MGR" -e SESSION=wayland -e DISTRO='${{ matrix.distro }}' \
+            -v "$PWD/probe:/probe:ro" "$IMAGE" sh /probe/needs.sh 2>&1 \
+            | tee needs-wayland.log || CODE=$?
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+      - name: Both sessions answered, or this cell says which did not
+        # **The run that fails it:** a session that never came up, or a baseline that did not
+        # start, makes every verdict beside it meaningless -- and that must fail loudly rather
+        # than leave a table of "not needed" in the record.
+        run: |
+          set -euo pipefail
+          for f in needs-x11.log needs-wayland.log; do
+            echo "::group::$f, the verdict lines"
+            grep -E 'RFC071-(NEEDS|OPENS)' "$f" || echo "(none: the step produced no verdict)"
+            echo "::endgroup::"
+          done
+          if grep -q 'NOT-MEASURED' needs-wayland.log; then
+            echo "RFC071-NEEDS-WAYLAND: not measured on ${{ matrix.distro }} (no headless compositor)"
+          fi
+          grep -q 'BASELINE-FAILED' needs-x11.log && { echo "the X11 baseline did not start"; exit 1; }
+          grep -q 'lib=NONE-HIDDEN .* exit=0' needs-x11.log \
+            || { echo "no X11 baseline line, so nothing below it can be read"; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -617,6 +913,8 @@ jobs:
           path: |
             minimal.log
             build-up.log
+            needs-x11.log
+            needs-wayland.log
           retention-days: 7
 
   # ---------------------------------------------------------------------------------------------

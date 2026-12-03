@@ -2,11 +2,14 @@
 
 All notable changes to stikk are recorded here. Dates are ISO-8601.
 
-## Unreleased
+## 0.23.0 — 2026-12-03
 
-**stikk reads prikk 0.62.** The version it has checked its output against is now 0.62 — the one
-anybody installing prikk today gets — and everything those releases changed in what stikk shows
-reaches the reader as prikk's own words.
+**stikk now works with today's prikk (0.62), and shows more of what prikk says, in prikk's own
+words: on Verify, the Trust screen, Merge plan and Bundle. The *"window too small"* notice is now
+a stop.** The version stikk has checked its output against is 0.62 — the one anybody installing
+prikk today gets — and everything those prikk releases changed in what stikk shows reaches the
+reader as prikk's own words. A newer prikk still runs, and stikk says its output shapes have not
+been checked against it.
 
 ### Added
 
@@ -114,10 +117,19 @@ reaches the reader as prikk's own words.
 - **`stikk_prikk::MergePlan::Read` has three new fields** (`status`, `action`, `action_message`),
   and **`stikk_prikk::BundleVerify::Verified` is a struct variant** (`printed`, `note`) where it
   was a tuple. A `match` that names either exhaustively will not compile.
-- **`stikk_prikk::Verification` has two new public fields** (`received_unadopted`,
-  `ref_publication_issues`), and **`stikk_core::Checked` has two** (`received`, `publications`),
-  and **`stikk_core::MergePlanView` one** (`next_step`). A struct literal naming every field will
-  not compile; `..Default::default()` is unaffected where it applies.
+- **`stikk_prikk::VerifyReport::Listed` and `stikk_core::VerifyView::Checked` each hold a `Box`**
+  — `Box<Verification>` and `Box<Checked>`. The two reports grew enough fields this release that
+  the variant made its whole enum large (`clippy::large_enum_variant`), and one allocation on the
+  rare path costs less than carrying it everywhere. A `match` that binds the payload adds a `*` or
+  takes `&**`; nothing else about either report changes.
+- **`stikk_prikk::Verification` has four new public fields** (`received_unadopted`,
+  `ref_publication_issues`, `temp_files`, `publication_trust_issues`), **`stikk_prikk::TrustedKey`
+  two** (`defect`, `defect_message`), **`stikk_core::Checked` four** (`received`, `publications`,
+  `temps`, `trust_issues`), **`stikk_core::MergePlanView` one** (`next_step`) and
+  **`stikk_core::TrustRow` one** (`soundness`) and **`stikk_core::BundleView` one** (`note`). Each
+  carries something prikk says and stikk used to drop. None of these structs is
+  `#[non_exhaustive]`, so a struct literal naming every field will not compile;
+  `..Default::default()` is unaffected where it applies.
 - **`stikk_app::App::select` answers `Selected`** instead of nothing: `Selected::Program` for
   everything the program does itself, and `Selected::FrontEnd(id)` for a row a front end put in the
   palette. Code that calls it and ignores the answer is unaffected except for a `#[must_use]`-style
@@ -134,6 +146,9 @@ reaches the reader as prikk's own words.
   exhaustive `match` over `Key` will not compile. The three catalog entries behind it are
   `stikk_core::actions::desktops_own()`, which is **not** in `actions::all()`, so nothing a terminal
   lists changes.
+- **Not breaking, though `cargo public-api` lists them as removed from `stikk-tui`:**
+  `stikk_tui::text::{compose, identifier, inert}`. They moved to `stikk_core::text` and are
+  re-exported from their old path, so every caller compiles unchanged.
 
 ### Changed
 

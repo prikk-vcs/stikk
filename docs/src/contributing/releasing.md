@@ -148,13 +148,14 @@ gh attestation verify stikk-<version>-<target>.tar.gz --repo prikk-vcs/stikk
 accepts both, because `--repo` does not name a workflow. If you pin `--signer-workflow`, that is
 why it has to change — and it is worth pinning the new one rather than dropping the flag.
 
-## What a v0.22.x release is (and is not)
+## What a v0.23.x release is (and is not)
 
-**0.22.0 changes nothing you see; underneath, stikk's program is its own crate** (`stikk-app`, RFC
-067), the release build is tried before every tag (RFC 066), and the supply-chain check reports
-every advisory in the dependency tree (RFC 068).
+**0.23.0 works with today's prikk (0.62), and shows more of what prikk says, in prikk's own
+words** — on Verify, the Trust screen, Merge plan and Bundle (RFCs 074, 076 and 077) — and the
+*"window too small"* notice is now a stop, where every key but the ones that quit used to act
+behind it (RFC 073).
 
-v0.22.x is **readable on light and dark terminals**, works with **text made much bigger**, and
+v0.23.x is **readable on light and dark terminals**, works with **text made much bigger**, and
 **lists what you can do where you are** rather than asking you to remember a letter. It reads
 orientation, history, block detail — including the files at **any** block, with their
 modes, at prikk ≥ 0.46 — worktree changes, the Queue view, **Patch detail** (what one patch changed,

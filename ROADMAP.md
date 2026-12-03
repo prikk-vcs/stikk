@@ -273,6 +273,50 @@ a fabricated worktree entry was fixed.
 - **The validated prikk range is `>= 0.28`, through `0.51.0`** (was `0.46.0` on `main`, `0.42.0` published), raised
   first and alone each time; the real-binary suite drives 42 cases at 0.28.0 and 0.51.0 on Linux, macOS and Windows.
 
+## Shipped — stikk works with today's prikk, in prikk's own words (0.23.0, breaking)
+
+**For a user: stikk is checked against the prikk anybody installing today gets (0.62), and where prikk says more
+than it used to, stikk shows it in prikk's own words** — on Verify, the Trust screen, Merge plan and Bundle. The
+*"window too small"* notice is now a stop. **Underneath, the desktop app is built and tested on Linux, macOS and
+Windows, and is not published.**
+
+- **The desktop app's design rules** ([RFC 069](rfcs/done/069-the-desktop-apps-design-rules.md)), for older and
+  visually impaired users: roles and the system font, contrast floors, label fit, 44 px targets and one zoom, the
+  keyboard model, the sheet, the reading report, one set of facts and words, isolates and templates. **Each rule has
+  its own test**, which is what keeps a later language — right-to-left among them — cheap.
+- **The desktop app's crate and its reading screens** ([RFC 070](rfcs/done/070-stikk-gui-the-crate-and-its-reading-screens.md)):
+  `stikk-gui`, with Orientation, History, the other reading screens, zoom, the action list, the command palette,
+  help, the glossary and the read-only cards. **22 decisions moved into `stikk-core`**, so both front ends say the
+  same thing about a repository rather than two things. **In progress, not shipped:** the crate is
+  `publish = false`, and the app is published once it draws every screen and card the terminal does — a desktop app
+  that lists an action it cannot do would confuse the users it is for.
+- **Checks follow their causes** ([RFC 072](rfcs/done/072-checks-follow-their-causes.md)): the supply-chain check
+  runs whenever the dependencies change, as well as before every release; **the licence rule is written down** —
+  permissive or MPL-2.0, never GPL or LGPL alone; and the release's three shared steps (the installer fill, the
+  archive packaging, the version read) are written once, as a script the release and its tests share.
+- **Nothing acts behind the terminal's *"window too small"* notice**
+  ([RFC 073](rfcs/done/073-nothing-acts-behind-the-too-small-notice.md)): below 60 × 15 only `q` and Ctrl-C act —
+  only Ctrl-C inside a text field, where `q` is a letter — and the notice says which applies. Before, every key
+  still acted on screens nobody could see, and a commit message typed there could be lost.
+- **The prikk 0.59 re-baseline** ([RFC 074](rfcs/done/074-prikk-0-59-rebaseline.md)): the ceiling to 0.59, prikk's
+  own refusals read first in every reader, and the switch prikk refuses over a branch's queued work — where stikk
+  offers to seal that work first, for the branch prikk named.
+- **The prikk 0.60 re-baseline** ([RFC 076](rfcs/done/076-prikk-0-60-rebaseline.md)): **Verify no longer says
+  *"sound"* alone over received history nothing has verified**; Merge plan shows prikk's own next step, and Bundle
+  prikk's note that a bundle which verifies is not a bundle that is trusted.
+- **The prikk 0.62 re-baseline** ([RFC 077](rfcs/done/077-prikk-0-62-rebaseline.md)): **the Trust screen says when
+  prikk marks a key as defective**, in prikk's words and with the key still listed; Verify shows the temporary files
+  prikk warns about and **what** a publication-trust failure was, where it used to say only that one happened; and a
+  repository in a format this prikk does not read is told so without a claim about the repository itself.
+- **The validated prikk range is `>= 0.28`, through `0.62.0`** (was `0.58.0`), raised first and alone each time; the
+  real-binary suite drives **115 cases** with the floor at 0.28.0 and the ceiling at 0.62.0, on Linux, macOS and
+  Windows.
+- **Designed and measured, not shipped: how the desktop app reaches users**
+  ([RFC 071](rfcs/accepted/071-delivering-the-desktop-app.md)): the build method and the glibc floor it gives, the
+  library check an installer can make, the Windows subsystem and the macOS bundle are decided — each from a
+  measurement on a runner, recorded in `delivery-probe.yml`. **Nothing of it ships in 0.23.0:** the release that
+  publishes the app builds it, and the stores follow in RFC 075, which has no file yet.
+
 ## Shipped — the program every front end drives (0.22.0, breaking)
 
 **For a user this is 0.21.1.** Nothing about what stikk shows or what a key does changed; the three

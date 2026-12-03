@@ -2,6 +2,15 @@
 
 **Status.** **Accepted by the project owner 2026-11-28** (*"Accepted."*); [Handoff A](../handoffs/071-delivering-the-desktop-app/a-the-delivery-measurements-handoff-v1.md). **Proposed 2026-11-28** by the architect, as 0.23.0's increment 3 (`.git-exclude/release/0-23-0-scope.md`,
 revision 2, authorized by the project owner 2026-11-25: *"design only … built in the next release"*).
+**Amended 2026-12-03** by the architect, from Handoff A's measurements (complete; runs `47000664126`, `47002579308`,
+`46986824192`, `46986807036` and `47012302178`, recorded in `.github/workflows/delivery-probe.yml`):
+- **decision 1** names the build method, `zigbuild-2.31`, with floor **glibc 2.29**;
+- **decision 2's check** installs when either session's library set is complete;
+- **decision 3** keeps the crate attribute, since `RUSTFLAGS` can't carry the link argument;
+- **the aarch64 Linux desktop app waits** for a new RFC: on an older Mesa it panics in the renderer instead of falling
+  back.
+
+The measured facts are F5. **Handoff A is complete.**
 **The owner's answers, 2026-11-28:**
 - **Q1:** agreed, with a careful comparison against the other candidate pairs, given under Q1;
 - **Q2:** agreed, Flathub included. The owner proposed **the Microsoft Store**, and asked what winget and Homebrew are.
@@ -78,6 +87,56 @@ release builds it.**
   notarization needs a paid developer account.
 - **Linux:** no such gate. But a program that isn't in the menu effectively doesn't exist for a novice.
 
+### F5 — what Handoff A measured (2026-12-03, GitHub runners and pinned containers only)
+
+**The glibc floor each method leaves.** The floor is the highest `.gnu.version_r` entry the loader enforces, not the
+weakness of a symbol. On aarch64 the current runner's floor is 2.39 from two WEAK symbols: RFC 048's F4 lesson again.
+
+| method | x86_64 | aarch64 |
+|---|---|---|
+| current runner (`ubuntu-latest`, Ubuntu 26.04) | 2.43 (`sinhf`, `coshf`, …) | 2.39 |
+| older runner (`ubuntu-22.04`) | 2.35 (`hypot`) | 2.35 |
+| pinned Debian 12 container | 2.35 | 2.35 |
+| **`cargo-zigbuild` 0.24.1, `ziglang` 0.17.1, target `….gnu.2.31`** | **2.29** (`pow`, `log`, `exp`, …) | **2.29** |
+
+**A start on Debian 12, under Xvfb:**
+- **x86_64:** every method with a floor at or below 2.36 starts. The current runner's build is refused by the loader,
+  in its words: *"version `GLIBC_2.43' not found"*.
+- **aarch64:** every method's build opens a window, then **panics in wgpu**: Debian 12's llvmpipe (Mesa 22.3.6) lacks
+  `SHADER_FLOAT16_IN_FLOAT32`, and iced doesn't fall back to its software renderer. `WGPU_BACKEND=gl` starts.
+  **The build method plays no part.**
+
+**The libraries the app can't start without, one hidden at a time** (Debian 12, Ubuntu 22.04, Fedora 45 and Arch,
+all agreeing):
+
+| session | needed | not needed |
+|---|---|---|
+| X11 | `libxkbcommon`, `libxkbcommon-x11`, `libX11`, `libxcb`, `libXcursor`, `libXi` | `libwayland-client` |
+| Wayland (headless Weston) | `libwayland-client` | every X11 library and both `libxkbcommon`s, **which a headless compositor with no keyboard never opens** |
+
+- **The GPU libraries** (`libEGL`, `libvulkan`) and `libXrandr` aren't needed: with them absent, iced draws in
+  software.
+- **`ldconfig` isn't on an ordinary user's PATH on Debian 12** (`/usr/sbin`). It also doesn't see a library beside
+  the binary.
+- **A missing library is reported as a Rust panic** naming a path in the build's crate registry.
+
+**Windows.**
+- Today's desktop binary is a console (CUI) program.
+- The GUI subsystem keeps stdout when redirected.
+- A per-user Start menu `.lnk` was written, read back and removed.
+- **`RUSTFLAGS` can't carry `/SUBSYSTEM:WINDOWS`:** it reaches proc-macro crates, which then fail to link.
+
+**macOS.**
+- Both architectures build.
+- `plutil -lint` passes the `Info.plist` (`io.github.prikk_vcs.stikk`, `stikk-desktop`).
+- Ad-hoc signing verifies, and **fails on one appended byte.**
+- The bundle starts, and `open --stdout` carries its log.
+- x86_64 runs under Rosetta.
+- **The runner's screen gave 1024 × 642,** not 1280 × 720.
+
+**The menu entry.** `desktop-file-validate` 0.28 accepts the `.desktop` file, and refuses it without `Type=`. The app
+ID is the same in the window, `Icon=` and the file name.
+
 ## Decisions
 
 ### 1. The Linux build: glibc, at a measured, pinned floor
@@ -86,21 +145,42 @@ release builds it.**
 - **The build method is the one with the lowest floor that starts on a real Debian 12,** chosen from F3's three by
   Handoff A's measurement.
   - **It's pinned:** an image by digest, or a tool by exact version. A runner retirement then can't change it.
+- **Measured (F5): `cargo-zigbuild` 0.24.1 with `ziglang` 0.17.1, targeting glibc 2.31, on both architectures.
+  Floor: 2.29.**
+  - **Why not the Debian 12 container's 2.35, though it adds no tool:** the Red Hat Enterprise Linux 9 family (RHEL,
+    Rocky, Alma) carries glibc 2.34, and a 2.35 floor refuses it.
+  - **The publishing release's handoff starts the binary on a pinned EL9 image** as well as Debian 12, so the floor in
+    the guide has been started below Debian's, not only read.
 - **The floor is printed in the install guide and checked by the installer,** which says so in plain words and stops
   before installing a binary that wouldn't start.
 - **The terminal binary is unchanged:** the installer keeps taking musl for `stikk` (RFC 048).
 
 ### 2. Run-time libraries are checked, not assumed
 
-- **The installer checks** that the libraries F2 lists can be found (`ldconfig -p`, or the platform's equivalent). If
-  one is missing, it names it, with the package that provides it on the common distributions, and doesn't install
-  the desktop app.
+- **The installer checks two sets** (amended from F5):
+  - **X11:** `libxkbcommon`, `libxkbcommon-x11`, `libX11`, `libxcb`, `libXcursor`, `libXi`;
+  - **Wayland:** `libwayland-client` and `libxkbcommon`.
+
+  **`libxkbcommon` is in the Wayland set on reasoning, not measurement:** winit loads it for the keyboard, and the
+  headless compositor measured had none. Every Wayland compositor uses it itself, so requiring it refuses no
+  Wayland desktop. The key-press measurement comes with the new RFC below.
+- **If either set is complete, it installs:** the app can start in at least one session. The session at install time
+  isn't the one the app will run in (an install over `ssh`, or before the desktop login), so the check reads the
+  machine, not the environment.
+- **If neither is complete, it doesn't install.** It names what's missing from each set, with the package that
+  provides it on Debian, Ubuntu, Fedora and Arch, and the session in use first when it's known.
+- **`ldconfig` is found by its absolute path first** (`/sbin`, `/usr/sbin`), then the PATH. **If none answers, the
+  installer says it couldn't check,** names both sets, and installs. A check that can't answer doesn't refuse.
+- **The GPU libraries aren't checked:** the app draws without them (F5).
 - **The AUR packages declare them as dependencies.**
 
 ### 3. Windows: a GUI-subsystem binary, and a Start menu entry
 
 - **`stikk-gui` builds as a GUI-subsystem binary** (`#![windows_subsystem = "windows"]`), so no console opens beside
   it. The terminal `stikk.exe` stays a console program.
+  - **The attribute, in the desktop binary's source, not a link argument:** one binary then behaves the same however
+    it's built. And `RUSTFLAGS` can't carry the argument (F5).
+  - The publishing release's handoff confirms the subsystem with `dumpbin` on the real binary.
 - **`install.ps1` adds a per-user Start menu shortcut** with the app's icon, and the uninstaller removes it. There's no
   machine-wide install and no administrator prompt, as today.
 - **The icon is embedded in the `.exe`.**
@@ -245,7 +325,14 @@ Decision 7's table, in **Handoff A**, issued on acceptance:
 
 ## Delivery
 
-**Handoff A (measurements) after acceptance.** Then the decisions are amended from what it measured, and the
+**The aarch64 Linux desktop app waits for a new RFC** (amended 2026-12-03):
+- **the desktop app never panics on start:** a renderer that can't draw falls back to software, and a missing
+  library is said in plain words, with what to install;
+- **its probe reports a key press,** which settles `libxkbcommon` under Wayland.
+
+It's proposed for the publishing release. x86_64 Linux, Windows and macOS don't wait for it.
+
+**Handoff A (measurements) after acceptance: complete 2026-12-03.** Then the decisions are amended from what it measured, and the
 publishing release's own handoff builds them.
 
 ## Changelog

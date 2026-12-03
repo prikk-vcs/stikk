@@ -2,6 +2,9 @@
 
 **Status.** **Accepted by the project owner 2026-12-02,** with **Q1 answered: yes** (*"Yes."*): RFC 077 belongs in
 0.23.0. [Handoff A](../handoffs/077-prikk-0-62-rebaseline/a-the-0-62-rebaseline-handoff-v1.md).
+**Handoff A approved 2026-12-03: RFC 077 is complete for 0.23.0,** and moves to `done/` with it. Two findings were
+fixed in it. **F-A:** a failed verdict now carries `publication_trust_issues[]` in prikk's words. **F-B:** a format
+the prikk in use doesn't read is said so, with no claim about the repository either way.
 **Amended 2026-12-02** by the architect, from Handoff A's reading of prikk's page: decision 2 said `defect` was a
 closed set without reading the page. It's open, and stikk carries it without matching on it.
 **Proposed 2026-12-02** by the architect, after prikk's letter 039 (*0.61.0 and 0.62.0 are out*).

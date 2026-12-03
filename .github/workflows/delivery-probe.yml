@@ -674,38 +674,45 @@ jobs:
           # ---- the session
           # **The display server is started once, before any library is hidden**, and both kinds are
           # started the same way. `xvfb-run` would start a fresh X server for every attempt, and a server
-          # that needs the library being hidden dies with it: a first version of this script could not
-          # measure `libX11` or `libxcb` at all, because `Xvfb` went down with them and the honest answer
-          # was NOT-MEASURED. A server already running keeps its own mappings, so hiding a library reaches
-          # only the client -- which is the thing being measured.
-          if [ "$SESSION" = x11 ]; then
-            Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp >/tmp/xvfb.log 2>&1 &
-            WPID=$!
-            i=0
-            while [ $i -lt 20 ]; do
-              [ -S /tmp/.X11-unix/X99 ] && break
-              i=$((i + 1))
-              sleep 1
-            done
-            if [ ! -S /tmp/.X11-unix/X99 ]; then
-              echo "RFC071-NEEDS session=x11 distro=$DISTRO server=none up=no NOT-MEASURED"
-              tail -5 /tmp/xvfb.log || true
-              exit 0
+          # that needs the library being hidden dies with it: an earlier version of this script could not
+          # measure `libX11` or `libxcb` at all, because `Xvfb` went down with them.
+          #
+          # **And a server can still die, because some of these libraries are its own dependencies too.**
+          # On run 47010624827 Debian 12 lost `Xvfb` when `libxcb` was hidden and Ubuntu 22.04 lost it at
+          # `libX11`, and every later library in those two cells went unmeasured. So the server is started
+          # on a fresh display each time, and restarted whenever it has gone, which costs the cell only the
+          # one library that took the server with it -- recorded as such, since that says the *server*
+          # needs it and leaves the app's own need unmeasured on that distribution.
+          XNUM=99
+          WLNUM=9
+
+          start_session() {
+            if [ "$SESSION" = x11 ]; then
+              XNUM=$((XNUM + 1))
+              Xvfb ":$XNUM" -screen 0 1920x1080x24 -nolisten tcp >>/tmp/xvfb.log 2>&1 &
+              WPID=$!
+              i=0
+              while [ $i -lt 20 ]; do
+                [ -S "/tmp/.X11-unix/X$XNUM" ] && break
+                i=$((i + 1))
+                sleep 1
+              done
+              if [ ! -S "/tmp/.X11-unix/X$XNUM" ]; then
+                WPID=
+                return 1
+              fi
+              DISPLAY=":$XNUM"
+              export DISPLAY
+              return 0
             fi
-            DISPLAY=:99
-            export DISPLAY
-            echo "RFC071-NEEDS session=x11 distro=$DISTRO server=Xvfb display=:99 up=yes"
-          fi
-          if [ "$SESSION" = wayland ]; then
-            unset DISPLAY || true
-            mkdir -p "$XDG"
-            chmod 700 "$XDG"
             # **Weston names its headless backend differently across versions**: `headless-backend.so`
             # before 13, `headless` after. Both are tried, and the one that answered is recorded -- a
             # compositor that never came up must not be read as a library the app needs.
+            WLNUM=$((WLNUM + 1))
+            WL="wayland-$WLNUM"
             for backend in headless-backend.so headless; do
               XDG_RUNTIME_DIR="$XDG" weston --backend="$backend" --socket="$WL" --idle-time=0 \
-                >/tmp/weston-$backend.log 2>&1 &
+                >>"/tmp/weston-$backend.log" 2>&1 &
               WPID=$!
               i=0
               while [ $i -lt 20 ]; do
@@ -714,25 +721,48 @@ jobs:
                 sleep 1
               done
               if [ -S "$XDG/$WL" ]; then
-                echo "RFC071-NEEDS session=wayland distro=$DISTRO compositor=weston backend=$backend up=yes"
-                break
+                BACKEND=$backend
+                return 0
               fi
               kill "$WPID" 2>/dev/null || true
               WPID=
               echo "weston did not come up with --backend=$backend:"
-              tail -5 /tmp/weston-$backend.log || true
+              tail -5 "/tmp/weston-$backend.log" || true
             done
-            if [ -z "$WPID" ]; then
-              echo "RFC071-NEEDS session=wayland distro=$DISTRO compositor=none up=no NOT-MEASURED"
-              exit 0
+            return 1
+          }
+
+          if [ "$SESSION" = wayland ]; then
+            unset DISPLAY || true
+            mkdir -p "$XDG"
+            chmod 700 "$XDG"
+          fi
+          if start_session; then
+            if [ "$SESSION" = x11 ]; then
+              echo "RFC071-NEEDS session=x11 distro=$DISTRO server=Xvfb display=:$XNUM up=yes"
+            else
+              echo "RFC071-NEEDS session=wayland distro=$DISTRO compositor=weston backend=$BACKEND up=yes"
             fi
+          else
+            echo "RFC071-NEEDS session=$SESSION distro=$DISTRO server=none up=no NOT-MEASURED"
+            exit 0
           fi
 
           session_ok() {
             if [ "$SESSION" = x11 ]; then
-              if [ -S /tmp/.X11-unix/X99 ] && kill -0 "$WPID" 2>/dev/null; then echo yes; else echo no; fi
+              if [ -S "/tmp/.X11-unix/X$XNUM" ] && kill -0 "$WPID" 2>/dev/null; then echo yes; else echo no; fi
             else
               if [ -S "$XDG/$WL" ] && kill -0 "$WPID" 2>/dev/null; then echo yes; else echo no; fi
+            fi
+          }
+
+          # Only ever called with every library back in place.
+          ensure_session() {
+            [ "$(session_ok)" = yes ] && return 0
+            if start_session; then
+              echo "the session had gone, and was restarted on a fresh display"
+            else
+              echo "RFC071-NEEDS session=$SESSION distro=$DISTRO server=none up=no NOT-MEASURED-FROM-HERE"
             fi
           }
 
@@ -839,14 +869,15 @@ jobs:
             if [ "$HIDDEN" = 0 ]; then
               echo "RFC071-NEEDS session=$SESSION distro=$DISTRO lib=$lib hidden=0 session_ok=$OK exit=NOT-MEASURED words=\"the library is not in the cache to hide\""
             elif [ "$OK" = no ]; then
-              echo "RFC071-NEEDS session=$SESSION distro=$DISTRO lib=$lib hidden=$HIDDEN session_ok=no exit=NOT-MEASURED words=\"hiding it stopped the session itself\""
-              tail -5 /tmp/session.log 2>/dev/null || true
+              echo "RFC071-NEEDS session=$SESSION distro=$DISTRO lib=$lib hidden=$HIDDEN session_ok=no exit=NOT-MEASURED words=\"the session itself needs it, so the app was never asked\""
+              tail -5 /tmp/xvfb.log 2>/dev/null || true
             else
               run_probe
               echo "RFC071-NEEDS session=$SESSION distro=$DISTRO lib=$lib hidden=$HIDDEN session_ok=yes exit=$PROBE_CODE words=\"$WORDS\""
               tail -4 /tmp/p.log
             fi
             restore_libs
+            ensure_session
             echo "::endgroup::"
           done
 

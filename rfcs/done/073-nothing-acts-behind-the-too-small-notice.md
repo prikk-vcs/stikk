@@ -1,6 +1,6 @@
 # RFC 073 — Nothing acts behind the "window too small" notice
 
-**Status.** **Accepted by the project owner 2026-12-02** (*"Accepted with B."*), with **Q1 answered: B**: inside a
+**Status.** **Done: implemented, ships in 0.23.0** (moved 2026-12-03, at the release prep's review). **Accepted by the project owner 2026-12-02** (*"Accepted with B."*), with **Q1 answered: B**: inside a
 text field, only Ctrl-C quits. [Handoff A](../handoffs/073-nothing-acts-behind-the-too-small-notice/a-the-notice-is-a-stop-handoff-v1.md).
 **Proposed 2026-12-02** by the architect, as 0.23.0's increment 6.
 **Where the rule came from, corrected at acceptance:** decision point 5 of the 0.23.0 scope, revision 2, was **the

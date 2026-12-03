@@ -1,6 +1,6 @@
 # RFC 070 — `stikk-gui`: the crate and its reading screens
 
-**Status.** **Accepted by the project owner 2026-11-28** (*"Accepted."*); [Handoff A](../handoffs/070-stikk-gui-the-crate-and-its-reading-screens/a-the-foundation-orientation-and-history-handoff-v1.md) (approved 2026-11-29); [Handoff B](../handoffs/070-stikk-gui-the-crate-and-its-reading-screens/b-the-reading-screens-and-zoom-handoff-v1.md).
+**Status.** **Done: implemented, ships in 0.23.0** (moved 2026-12-03, at the release prep's review). **Accepted by the project owner 2026-11-28** (*"Accepted."*); [Handoff A](../handoffs/070-stikk-gui-the-crate-and-its-reading-screens/a-the-foundation-orientation-and-history-handoff-v1.md) (approved 2026-11-29); [Handoff B](../handoffs/070-stikk-gui-the-crate-and-its-reading-screens/b-the-reading-screens-and-zoom-handoff-v1.md).
 **Amended 2026-11-29** by the architect, from Handoff A's review, under *What this RFC does not do*'s "unless a handoff
 finds" clause:
 - the two text rules move into `stikk-core`, which both front ends call, because the desktop's copy was the terminal's

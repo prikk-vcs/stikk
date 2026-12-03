@@ -1,7 +1,7 @@
 # Handoff A — RFC 070: the foundation, Orientation and History (v1)
 
-**Companion to:** [RFC 070](../../accepted/070-stikk-gui-the-crate-and-its-reading-screens.md), building
-[RFC 069](../../accepted/069-the-desktop-apps-design-rules.md)'s rules.
+**Companion to:** [RFC 070](../../done/070-stikk-gui-the-crate-and-its-reading-screens.md), building
+[RFC 069](../../done/069-the-desktop-apps-design-rules.md)'s rules.
 **Issued** 2026-11-28. **0.23.0 increment 2, the first of three handoffs.** B is issued after this one is reviewed.
 
 > **What this is.** The desktop app's foundation:

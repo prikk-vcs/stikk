@@ -1,7 +1,7 @@
 # Handoff D — RFC 070: the cards (v1)
 
-**Companion to:** [RFC 070](../../accepted/070-stikk-gui-the-crate-and-its-reading-screens.md), building
-[RFC 069](../../accepted/069-the-desktop-apps-design-rules.md)'s rules.
+**Companion to:** [RFC 070](../../done/070-stikk-gui-the-crate-and-its-reading-screens.md), building
+[RFC 069](../../done/069-the-desktop-apps-design-rules.md)'s rules.
 **Issued** 2026-11-30, with Handoff C's approval. **0.23.0 increment 2, the last of four handoffs.**
 
 > **What this is:**

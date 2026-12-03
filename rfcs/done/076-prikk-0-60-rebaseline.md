@@ -1,6 +1,6 @@
 # RFC 076 — The prikk 0.60.0 re-baseline
 
-**Status.** **Accepted by the project owner 2026-12-01** (*"Accepted."*), with **Q1 answered: yes**, decisions 4 and 5
+**Status.** **Done: implemented, ships in 0.23.0** (moved 2026-12-03, at the release prep's review). **Accepted by the project owner 2026-12-01** (*"Accepted."*), with **Q1 answered: yes**, decisions 4 and 5
 belong in 0.23.0. [Handoff A](../handoffs/076-prikk-0-60-rebaseline/a-the-0-60-rebaseline-handoff-v1.md).
 **Proposed 2026-12-01** by the architect, as 0.23.0's second conditional increment, beside RFC 074. **The cut doesn't
 wait for it.**

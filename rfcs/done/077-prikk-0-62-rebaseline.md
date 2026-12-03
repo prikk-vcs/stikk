@@ -1,6 +1,6 @@
 # RFC 077 — The prikk 0.62.0 re-baseline
 
-**Status.** **Accepted by the project owner 2026-12-02,** with **Q1 answered: yes** (*"Yes."*): RFC 077 belongs in
+**Status.** **Done: implemented, ships in 0.23.0** (moved 2026-12-03, at the release prep's review). **Accepted by the project owner 2026-12-02,** with **Q1 answered: yes** (*"Yes."*): RFC 077 belongs in
 0.23.0. [Handoff A](../handoffs/077-prikk-0-62-rebaseline/a-the-0-62-rebaseline-handoff-v1.md).
 **Handoff A approved 2026-12-03: RFC 077 is complete for 0.23.0,** and moves to `done/` with it. Two findings were
 fixed in it. **F-A:** a failed verdict now carries `publication_trust_issues[]` in prikk's words. **F-B:** a format

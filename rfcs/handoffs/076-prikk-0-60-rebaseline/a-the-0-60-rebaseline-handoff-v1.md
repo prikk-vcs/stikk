@@ -1,6 +1,6 @@
 # Handoff A — RFC 076: the prikk 0.60 re-baseline (v1)
 
-**Companion to:** [RFC 076](../../accepted/076-prikk-0-60-rebaseline.md), accepted with Q1 yes.
+**Companion to:** [RFC 076](../../done/076-prikk-0-60-rebaseline.md), accepted with Q1 yes.
 **Issued** 2026-12-01. **0.23.0's second conditional increment.** It's worked beside RFC 071 and RFC 072's handoffs,
 and the 0.23.0 cut doesn't wait for it.
 

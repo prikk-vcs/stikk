@@ -1,6 +1,6 @@
 # Handoff C — RFC 070: one decision, one place (v1)
 
-**Companion to:** [RFC 070](../../accepted/070-stikk-gui-the-crate-and-its-reading-screens.md), amended 2026-11-29 to
+**Companion to:** [RFC 070](../../done/070-stikk-gui-the-crate-and-its-reading-screens.md), amended 2026-11-29 to
 four handoffs.
 **Issued** 2026-11-29, with Handoff B's approval. **0.23.0 increment 2, the third of four.** D, the cards, is issued
 after this one is reviewed.

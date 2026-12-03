@@ -1,6 +1,6 @@
 # RFC 069 — The desktop app's design rules
 
-**Status.** **Accepted by the project owner 2026-11-27** (*"Accepted."*), with **Q1 answered: B, the system's own
+**Status.** **Done: implemented, ships in 0.23.0** (moved 2026-12-03, at the release prep's review). **Accepted by the project owner 2026-11-27** (*"Accepted."*), with **Q1 answered: B, the system's own
 interface font** (*"B"*). See Q1. [Handoff A](../handoffs/069-the-desktop-apps-design-rules/a-documentation-theme-and-font-handoff-v1.md).
 **Amended 2026-11-28** from Handoff A's measurements, authorized by the owner (*"Authorized on both."*):
 - **rule 2:** the label-fit guard's two fonts are pinned by name, because GitHub's runner documents no text font;

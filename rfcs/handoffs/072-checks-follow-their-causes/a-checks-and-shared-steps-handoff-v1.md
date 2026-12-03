@@ -1,6 +1,6 @@
 # Handoff A — RFC 072: checks follow their causes, and the release steps are written once (v1)
 
-**Companion to:** [RFC 072](../../accepted/072-checks-follow-their-causes.md), **accepted 2026-11-25**. **Read the
+**Companion to:** [RFC 072](../../done/072-checks-follow-their-causes.md), **accepted 2026-11-25**. **Read the
 RFC first**: F1–F3 and decisions 1–4. **Covers:** all of it. **0.23.0's increments 4 and 5.** **Not a release.**
 
 > **What this increment is.** The supply-chain check starts running on the change that can make it fail. The three

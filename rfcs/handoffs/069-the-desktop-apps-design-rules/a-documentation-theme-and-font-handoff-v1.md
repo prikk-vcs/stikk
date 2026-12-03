@@ -1,6 +1,6 @@
 # Handoff A — RFC 069: the documentation, the theme and the font (v1)
 
-**Companion to:** [RFC 069](../../accepted/069-the-desktop-apps-design-rules.md).
+**Companion to:** [RFC 069](../../done/069-the-desktop-apps-design-rules.md).
 **Issued** 2026-11-27. **0.23.0 increment 1.**
 
 > **What this is.** RFC 069 writes rules, and RFC 070 builds them. This handoff does the two things RFC 069 needs

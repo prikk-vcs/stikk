@@ -1,6 +1,6 @@
 # Handoff A — RFC 077: the prikk 0.62 re-baseline (v1)
 
-**Companion to:** [RFC 077](../../accepted/077-prikk-0-62-rebaseline.md), accepted with Q1 yes.
+**Companion to:** [RFC 077](../../done/077-prikk-0-62-rebaseline.md), accepted with Q1 yes.
 **Issued** 2026-12-02. **0.23.0's third conditional increment.** It's worked beside RFC 071's Handoff A.
 
 > **What this is.** RFC 077's decisions, in its order: the raise first, so the suite reports what it costs.

@@ -1,6 +1,6 @@
 # Handoff A — RFC 072: checks follow their causes, and the release steps are written once (v2)
 
-**Companion to:** [RFC 072](../../accepted/072-checks-follow-their-causes.md), **accepted 2026-11-25**. **Read the
+**Companion to:** [RFC 072](../../done/072-checks-follow-their-causes.md), **accepted 2026-11-25**. **Read the
 RFC first**: F1–F3 and decisions 1–4. **Covers:** all of it. **0.23.0's increments 4 and 5.** **Not a release.**
 **Issued** 2026-12-02. **This replaces v1.** If you've begun v1, keep what's done: v2's §1–§4 are v1's, with the
 changes listed below.

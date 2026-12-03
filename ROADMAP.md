@@ -653,33 +653,25 @@ ships nothing in 0.22.0, and 0.22.0 promises no GUI.
 - **The validated prikk range is unchanged — `>= 0.28`, through `0.51.0`** — and the real-binary suite drives 47
   cases at 0.28.0 and 0.51.0 on Linux, macOS and Windows.
 
-## Next — 0.23.0: the desktop app takes shape, unpublished
+## Next — after 0.23.0 (to be scoped)
 
-**0.23.0 designs, builds and tests stikk's desktop app, and does not publish it** (owner, 2026-11-25). The app is
-published in a later release, once it draws every screen and card the terminal does: a desktop app that lists an
-action it cannot do would confuse the users it is for.
+**The release after 0.23.0 is scoped by the architect and authorized by the owner, as each release is.** What is
+already decided to come:
+- **the desktop app is published** once it draws every screen and card the terminal does, built and delivered as
+  [RFC 071](rfcs/accepted/071-delivering-the-desktop-app.md) designs and measured. **Before it, a new RFC: the desktop
+  app never panics on start.** A renderer that can't draw falls back, and a missing library is said in plain words.
+  The aarch64 Linux build waits for it;
+- **the stores** (Flathub, the Microsoft Store) in RFC 075;
+- **prikk 0.57 to 0.62's features** (going back in one step, `uncommit`, undoing a merge, the trust chain and more),
+  once both front ends can gain them together;
+- **multilingual support** (Japanese first, right-to-left later), before the app is published.
 
-- **The toolkit is closed** ([RFC 065](rfcs/done/065-choosing-the-gui-toolkit.md), 2026-11-27): Snora on iced. No
-  serious issue was found under the GUI test rules, on Linux or Windows.
-- **The desktop app's design rules** (RFC 069), for older and visually impaired users: type sizes by purpose, contrast
-  floors, one zoom, 44 px targets, colour never alone, and the keyboard model. They include the rules that keep later
-  languages cheap, right-to-left among them, and the rule that a front end reports only what it drew.
-- **The app's foundation and its reading screens** (RFC 070), tested headless on Linux, macOS and Windows.
-- **How the app will reach users** (RFC 071): designed and measured; built in the release that publishes it.
-  The stores, Flathub and the Microsoft Store, follow in RFC 075.
-- **The supply-chain check runs when the dependencies change** ([RFC 072](rfcs/accepted/072-checks-follow-their-causes.md)).
-- **Nothing acts behind the terminal's "window too small" notice** (RFC 073): only quitting does.
-
-**After 0.23.0:** prikk 0.57 and 0.58's features (going back in one step, `uncommit`, undoing a merge and more) come
-once the desktop app has caught up, so that both front ends gain them together. Multilingual support (Japanese first,
-right-to-left later) is its own work, and comes before the app is published. Fixes for terminal users in the meantime
-ship as 0.22.x patches.
+Fixes for terminal users in the meantime ship as 0.23.x patches.
 
 **Decision points, carried:** **SignPath signing** — re-entered only together with prikk's own signing decision,
 since signing stikk alone leaves `prikk.exe` blocked; **the Homebrew tap keeps waiting** on the owner's repository and
-token (RFC 048 Handoff C), and can join any release when they exist. **The AUR packages are published**: the AUR returned
-`stikk` and `stikk-bin` to the owner, 0.20.0 was pushed to both by a dispatch of `aur.yml` on 2026-11-02, and every
-release's own run now pushes them.
+token (RFC 048 Handoff C), and can join any release when they exist. **The AUR packages are published**, and every
+release's own run pushes them.
 
 ## Later — verification, merge, session, exchange, trust, and the GUI
 

@@ -1,7 +1,7 @@
 # Handoff B — RFC 070: the reading screens, and zoom (v1)
 
-**Companion to:** [RFC 070](../../accepted/070-stikk-gui-the-crate-and-its-reading-screens.md), building
-[RFC 069](../../accepted/069-the-desktop-apps-design-rules.md)'s rules.
+**Companion to:** [RFC 070](../../done/070-stikk-gui-the-crate-and-its-reading-screens.md), building
+[RFC 069](../../done/069-the-desktop-apps-design-rules.md)'s rules.
 **Issued** 2026-11-29, with Handoff A's approval. **0.23.0 increment 2, the second of three handoffs.** C is issued
 after this one is reviewed.
 

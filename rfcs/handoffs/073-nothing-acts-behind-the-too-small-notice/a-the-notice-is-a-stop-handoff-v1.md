@@ -1,6 +1,6 @@
 # Handoff A — RFC 073: the notice is a stop (v1)
 
-**Companion to:** [RFC 073](../../accepted/073-nothing-acts-behind-the-too-small-notice.md), accepted with Q1 B.
+**Companion to:** [RFC 073](../../done/073-nothing-acts-behind-the-too-small-notice.md), accepted with Q1 B.
 **Issued** 2026-12-02. **0.23.0's increment 6, one handoff.**
 
 > **What this is.** While the terminal draws only the *"window too small"* notice:

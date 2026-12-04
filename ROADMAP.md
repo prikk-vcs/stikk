@@ -653,23 +653,32 @@ ships nothing in 0.22.0, and 0.22.0 promises no GUI.
 - **The validated prikk range is unchanged — `>= 0.28`, through `0.51.0`** — and the real-binary suite drives 47
   cases at 0.28.0 and 0.51.0 on Linux, macOS and Windows.
 
-## Next — after 0.23.0 (to be scoped)
+## Next — 0.24.0: the desktop app writes
 
-**The release after 0.23.0 is scoped by the architect and authorized by the owner, as each release is.** What is
-already decided to come:
+**Scoped by the architect and authorized by the owner 2026-12-05** (*"Authorized."*), as recommended: 0.24.0 makes the
+desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 0.24.0.**
 - **the prikk 0.63 re-baseline,** [RFC 078](rfcs/accepted/078-prikk-0-63-rebaseline.md): **done on `main`
   2026-12-04, ships in 0.24.0.** A checkout or switch that stopped part-way names the one command that finishes it,
   and a Switch over that state says so rather than *already the current branch*; Verify says how many warnings prikk
   printed that stikk does not draw. **The validated range is through `0.63.0` on `main`** (0.23.0, published:
   `0.62.0`); the suite drives 122 cases at 0.28.0 and 0.63.0;
-- **the desktop app is published** once it draws every screen and card the terminal does, built and delivered as
-  [RFC 071](rfcs/accepted/071-delivering-the-desktop-app.md) designs and measured. **Before it, a new RFC: the desktop
-  app never panics on start.** A renderer that can't draw falls back, and a missing library is said in plain words.
-  The aarch64 Linux build waits for it;
-- **the stores** (Flathub, the Microsoft Store) in RFC 075;
-- **prikk 0.57 to 0.63's features** (going back in one step, `uncommit`, undoing a merge, the trust chain and more),
-  once both front ends can gain them together;
-- **multilingual support** (Japanese first, right-to-left later), before the app is published.
+- **the writing cards,** RFC 079 (to be written): every card the terminal has that writes, drawn in the desktop app
+  under RFC 069's rules. **Merge refuses over a checkout or switch that stopped part-way, at every prikk version,** as
+  Commit, Undo and Switch do, decided in core so both front ends get it;
+- **the desktop app never panics on start,** RFC 080 (to be written), measured on runners beside the cards: a renderer
+  that can't draw falls back, a missing library is said in plain words, and whether `libxkbcommon` is needed under
+  Wayland is settled. The aarch64 Linux build waits for it;
+- **the multilingual RFC is written during 0.24.0** (Japanese first, right-to-left later), so its unknowns are
+  measured before 0.25.0 is scoped;
+- **a new prikk release** gets its own re-baseline RFC first, as always.
+
+## After 0.24.0 — 0.25.0 publishes the desktop app
+
+- **RFC 071's build and delivery,** as [RFC 071](rfcs/accepted/071-delivering-the-desktop-app.md) designs and
+  measured, **with the Japanese interface**;
+- **then the stores** (Flathub, the Microsoft Store) in RFC 075;
+- **then prikk 0.57 to 0.63's features** (going back in one step, `uncommit`, undoing a merge, the trust chain and
+  more), so both front ends gain them together.
 
 Fixes for terminal users in the meantime ship as 0.23.x patches.
 

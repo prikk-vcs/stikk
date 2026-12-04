@@ -275,7 +275,7 @@ a fabricated worktree entry was fixed.
 
 ## Shipped — stikk works with today's prikk, in prikk's own words (0.23.0, breaking)
 
-**For a user: stikk is checked against the prikk anybody installing today gets (0.63), and where prikk says more
+**For a user: stikk is checked against the prikk anybody installing today gets (0.62), and where prikk says more
 than it used to, stikk shows it in prikk's own words** — on Verify, the Trust screen, Merge plan and Bundle. The
 *"window too small"* notice is now a stop. **Underneath, the desktop app is built and tested on Linux, macOS and
 Windows, and is not published.**
@@ -308,12 +308,8 @@ Windows, and is not published.**
   prikk marks a key as defective**, in prikk's words and with the key still listed; Verify shows the temporary files
   prikk warns about and **what** a publication-trust failure was, where it used to say only that one happened; and a
   repository in a format this prikk does not read is told so without a claim about the repository itself.
-- **The prikk 0.63 re-baseline** ([RFC 078](rfcs/accepted/078-prikk-0-63-rebaseline.md)): **a checkout or switch that
-  stopped part-way names the one command that finishes it**, and a Switch over that state says so rather than *already
-  the current branch*; and Verify says **how many warnings prikk printed that stikk does not draw**, with prikk's own
-  command for seeing them.
-- **The validated prikk range is `>= 0.28`, through `0.63.0`** (was `0.58.0`), raised first and alone each time; the
-  real-binary suite drives **122 cases** with the floor at 0.28.0 and the ceiling at 0.63.0, on Linux, macOS and
+- **The validated prikk range is `>= 0.28`, through `0.62.0`** (was `0.58.0`), raised first and alone each time; the
+  real-binary suite drives **115 cases** with the floor at 0.28.0 and the ceiling at 0.62.0, on Linux, macOS and
   Windows.
 - **Designed and measured, not shipped: how the desktop app reaches users**
   ([RFC 071](rfcs/accepted/071-delivering-the-desktop-app.md)): the build method and the glibc floor it gives, the
@@ -661,7 +657,11 @@ ships nothing in 0.22.0, and 0.22.0 promises no GUI.
 
 **The release after 0.23.0 is scoped by the architect and authorized by the owner, as each release is.** What is
 already decided to come:
-- **the prikk 0.63 re-baseline,** [RFC 078](rfcs/accepted/078-prikk-0-63-rebaseline.md): accepted 2026-12-04, the first increment of 0.24.0;
+- **the prikk 0.63 re-baseline,** [RFC 078](rfcs/accepted/078-prikk-0-63-rebaseline.md): **done on `main`
+  2026-12-04, ships in 0.24.0.** A checkout or switch that stopped part-way names the one command that finishes it,
+  and a Switch over that state says so rather than *already the current branch*; Verify says how many warnings prikk
+  printed that stikk does not draw. **The validated range is through `0.63.0` on `main`** (0.23.0, published:
+  `0.62.0`); the suite drives 122 cases at 0.28.0 and 0.63.0;
 - **the desktop app is published** once it draws every screen and card the terminal does, built and delivered as
   [RFC 071](rfcs/accepted/071-delivering-the-desktop-app.md) designs and measured. **Before it, a new RFC: the desktop
   app never panics on start.** A renderer that can't draw falls back, and a missing library is said in plain words.

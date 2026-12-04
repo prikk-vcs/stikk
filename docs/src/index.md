@@ -21,11 +21,11 @@ key material. Its stance mirrors prikk's own: *where prikk refuses, stikk explai
 ## Status
 
 **0.23.x is readable on light and dark terminals, works with text made much bigger, and lists what
-you can do where you are.** **0.23.0 works with today's prikk (0.63), and shows more of what prikk
+you can do where you are.** **0.23.0 works with today's prikk (0.62), and shows more of what prikk
 says, in prikk's own words.** It undoes a block, as a new change that puts back what it changed,
 chooses whose keys a repository trusts, gets an earlier version of your files back — or a whole
 earlier block, the guide shows how — and installs in two plain steps on every platform, prikk's
-then stikk's, against prikk 0.63.0. A confirmation that asks you to type a key id back
+then stikk's, against prikk 0.62.0. A confirmation that asks you to type a key id back
 **never cuts that id off**, however long it is. It is
 on the AUR as `stikk` and `stikk-bin`: [Install](./guide/install.md#arch-linux) says which to pick.
 Each program installs itself: one line installs stikk, and it prints prikk's own install command

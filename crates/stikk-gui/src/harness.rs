@@ -202,6 +202,38 @@ pub fn on_orientation_at_its_longest() -> App {
     )
 }
 
+/// **Orientation over a checkout or switch stopped part-way, with prikk 0.63's one route** (RFC
+/// 078 decision 2).
+///
+/// 0.63 made `interrupted_materialization.routes` hold **the one command the marker names**, where
+/// it held two, and that command is usually the switch to the current branch. The command here is
+/// prikk's own, from the stopped switch measured at 0.63
+/// (`.git-exclude/reports/078-prikk-0-63-rebaseline/evidence/stopped-switch.txt`).
+///
+/// [`orientation_view_at_its_longest`] keeps **two** routes, which is the other half of the same
+/// decision: both forms are drawn somewhere.
+#[must_use]
+pub fn orientation_view_one_route() -> stikk_core::OrientationView {
+    stikk_core::OrientationView {
+        interrupted_materialization: Some(vec!["prikk branch switch heads/main".to_string()]),
+        prikk_minor: 63,
+        prikk_version: "prikk 0.63.0".to_string(),
+        validated_through: "0.63.0".to_string(),
+        ..orientation_view()
+    }
+}
+
+/// A program focused on Orientation over a stopped run with one route (RFC 078 decision 2).
+#[must_use]
+pub fn on_orientation_one_route() -> App {
+    let (tx, _rx) = mpsc::channel();
+    App::from_state(
+        "/repo",
+        OrientationState::Loaded(orientation_view_one_route()),
+        tx,
+    )
+}
+
 /// A ref name with no word boundary in it, long enough to fill the body's width at 150 %.
 const LONG_REF: &str = "heads/feature/the-whole-team-agreed-this-was-a-good-name-for-the-branch-that-rewrites-the-delivery-pipeline-and-nobody-shortened-it";
 /// A full-length object id, as prikk reports one.
@@ -2164,6 +2196,7 @@ pub fn verify_view() -> stikk_core::VerifyView {
         received: Vec::new(),
         publications: Vec::new(),
         temps: stikk_prikk::TempFiles::default(),
+        warnings: stikk_prikk::WarningCounts::not_reported(),
         trust_issues: Vec::new(),
         raw: vec!["{\"verdict\":{\"ok\":false}}".to_string()],
     }))
@@ -2282,6 +2315,39 @@ pub fn on_verify_with_temp_files() -> App {
     checked.ok = true;
     checked.conditions = Vec::new();
     checked.temps = prikks_temp_files();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Verify(Ok(stikk_core::VerifyView::Checked(checked))),
+    );
+    app
+}
+
+/// **A sound verdict with warnings prikk printed that stikk does not draw** (RFC 078 decision 4).
+///
+/// prikk 0.63 counts 21 kinds of warning in `warning_counts` and prints a `warning:` line for
+/// each, leaving the verdict **sound**. stikk draws two kinds itself (the temporary files, RFC
+/// 077) and said nothing at all about the rest. The counts are the shape measured at 0.63 over a
+/// format-9 repository holding the new anchor
+/// (`.git-exclude/reports/078-prikk-0-63-rebaseline/evidence/warnings-ceiling-0.63.txt`): the
+/// anchor prikk did not read, two signature-envelope lines, and the two kinds stikk lists above
+/// -- which are **not** counted in what it says it does not show.
+#[must_use]
+pub fn on_verify_with_other_warnings() -> App {
+    let (mut app, rx) = loaded();
+    app.open_verify();
+    let stikk_core::VerifyView::Checked(mut checked) = verify_view() else {
+        panic!("the fixture is a run prikk answered");
+    };
+    checked.ok = true;
+    checked.conditions = Vec::new();
+    checked.temps = prikks_temp_files();
+    checked.warnings = stikk_prikk::WarningCounts::reported([
+        ("anchor_not_read".to_string(), 1),
+        ("signature_envelope".to_string(), 2),
+        ("stale_temp_files".to_string(), 1),
+        ("unjudgeable_temp_files".to_string(), 2),
+    ]);
     answer(
         &mut app,
         &rx,

@@ -1,16 +1,16 @@
 //! prikk version parsing and the validated-range gate (design SEAM-05, NFR-R03; RFC 009 decisions 6–7;
 //! RFC 012 F-e).
 //!
-//! stikk targets prikk `>= 0.28`, validated through `0.62.0` — **RFC 077**, the 0.62 re-baseline
-//! (and before it RFC 076 at 0.60 and RFC 074 at 0.59; each raise's own record is beside its
-//! constant below). The band below them is **RFC 063**, the 0.58 re-baseline,
+//! stikk targets prikk `>= 0.28`, validated through `0.63.0` — **RFC 078**, the 0.63 re-baseline
+//! (and before it RFC 077 at 0.62, RFC 076 at 0.60 and RFC 074 at 0.59; each raise's own record is
+//! beside its constant below). The band below them is **RFC 063**, the 0.58 re-baseline,
 //! raised from 0.55 across three releases: 0.56 made the worktree follow the current branch, which
 //! is what stikk's own letter asked for, so a commit now goes to prikk's current branch and a merge
 //! into the branch you are on is offered; 0.56 also reports prikk's own check of each recorded seal,
 //! and 0.58 reports the refusals an import would hit and names a seal that was interrupted after it
 //! published. It is the **first raise whose cost was not zero**: with only this constant moved, 8 of
 //! the suite's cases failed. Each change is banded by its own constant below, and the suite is green
-//! at 0.28.0 and 0.62.0.
+//! at 0.28.0 and 0.63.0.
 //!
 //! Before it **RFC 055**, the 0.55 re-baseline:
 //! the two things 0.55 changed that come near stikk cost nothing — `extract` refuses a
@@ -423,6 +423,23 @@ pub const MERGE_PLAN_JSON_FROM_MINOR: u32 = 60;
 /// its `note` — prikk's own sentence that a verified bundle is not a trusted one — is shown
 /// wherever stikk shows the verification.
 pub const BUNDLE_VERIFY_JSON_FROM_MINOR: u32 = 60;
+
+/// The first prikk minor whose `verify` report **counts every kind of warning line it printed**:
+/// prikk 0.60 (`warning_counts`; RFC 078 decision 4).
+///
+/// prikk's own JSON page says the object holds *"one integer per kind of warning line the text
+/// prints, **always all of them**; a kind with no warning is `0`"*, and that **the sum is the
+/// number of `warning:` lines plus the `signature-envelope` lines of the text**. So from this
+/// version a report without the object is a report stikk does not know, and that is an
+/// environment error -- unlike every other field added at 0.60, where absent and none mean the
+/// same thing.
+///
+/// **The keys are open.** 0.60 defined 18, 0.61 retired one (`object_temp_files`, always `0`) and
+/// added two, and 0.63 added `anchor_not_read`: 21 at 0.63, measured. A reader that knew the list
+/// would have broken three times in four releases, so the reader counts what prikk sent and names
+/// nothing -- which is also why stikk can say *how many* warnings it does not draw without
+/// claiming to know what they are.
+pub const WARNING_COUNTS_FROM_MINOR: u32 = 60;
 
 /// The first prikk minor that **refuses an `ed25519-`-shaped key id that is not the key's own**:
 /// prikk 0.61 (RFC 077 §1.3, measured on the suite at 0.62).

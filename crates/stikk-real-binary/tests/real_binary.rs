@@ -14206,22 +14206,41 @@ fn rfc077_a_block_signed_after_retirement_fails_the_verdict_in_prikks_words() {
     );
 }
 
+/// **The first prikk minor whose `init` makes a format-10 repository** (prikk 0.63, its own release
+/// notes: *"A new repository is format 10"*; measured here by `prikk format show`).
+///
+/// **The suite's band, not stikk's:** stikk reads no format number anywhere -- `classify` keys on
+/// prikk's *unsupported format version* clause, never its number -- so this constant exists only
+/// so a leg can say which format the ceiling it was given should have made.
+const FORMAT_10_FROM_MINOR: u32 = 63;
+
 /// **RFC 077 decision 5, in the suite: a format the prikk in use does not read.**
 ///
-/// From prikk 0.61 every `init` makes a **format-9** repository, and prikk 0.60 and earlier refuse
-/// to open one: `unsupported format version: 9`, and nothing else. This is the state a user whose
+/// Every `init` makes a repository too new for an older prikk, which refuses to open one:
+/// `unsupported format version: <n>`, and nothing else. This is the state a user whose
 /// `STIKK_PRIKK_BIN` is older than their repository meets at their first read, so what stikk says
 /// about it has to say what that refusal establishes -- and **no more**: prikk refused at open,
 /// before reading anything, so nothing here has checked the repository (the Handoff A review).
 ///
 /// Both binaries are real: the ceiling makes the repository, the maker (0.60) opens it.
 ///
+/// **The format number is banded, and read from prikk rather than assumed** (RFC 078 decision 1):
+/// prikk 0.61 and 0.62 `init` a **format-9** repository and 0.63 a **format-10** one
+/// ([`FORMAT_10_FROM_MINOR`]). The band is here because the number is prikk's, and the assertion
+/// is that the ceiling made *the format this ceiling makes* -- the leg's own guard against
+/// measuring a state nobody chose. **stikk never reads the number:** `classify` keys on the
+/// clause, which is why one arm answers both formats, and why this leg's own words are unchanged
+/// by the raise.
+///
 /// **The run that fails it:** the arm before finding F-B said only prikk's message, so the first
 /// two assertions below failed; the sentence as first pushed ended *"the repository itself is
-/// sound and needs no repair"*, which fails the third.
+/// sound and needs no repair"*, which fails the third. **And at 0.63 the band itself is the run
+/// that fails it:** with the ceiling at 0.63 and the number left at 9, this leg failed with
+/// prikk's own `format show` beside it -- `{"format": 10, "current": 10}` -- which is how the
+/// raise reported its one cost (the report's `suite-ceiling-0.63.txt`).
 #[test]
 #[ignore = "real binary"]
-fn rfc077_a_format_9_repository_tells_an_older_prikk_it_is_too_old() {
+fn rfc077_a_format_newer_than_the_prikk_in_use_tells_it_so() {
     let _guard = ENV_LOCK
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -14229,7 +14248,7 @@ fn rfc077_a_format_9_repository_tells_an_older_prikk_it_is_too_old() {
     let bin = PrikkBin::ceiling();
     if bin.minor < stikk_prikk::KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR {
         eprintln!(
-            "RFC 077 §5 SKIPPED at 0.{}: a format-9 repository is prikk 0.61's.",
+            "RFC 077 §5 SKIPPED at 0.{}: a format newer than 0.60's is prikk 0.61's.",
             bin.minor
         );
         return;
@@ -14242,10 +14261,18 @@ fn rfc077_a_format_9_repository_tells_an_older_prikk_it_is_too_old() {
     let fixture = Fixture::build(&bin);
     let repo = fixture.repo().to_path_buf();
     // The repository really is newer than the older binary: prikk's own `format show` says so.
+    // **The expected number is banded, never adjusted to whatever is installed** (RFC 078
+    // decision 1): a ceiling that makes some third format is a state nobody chose, and this
+    // assertion is what says so.
+    let expected_format = if bin.minor >= FORMAT_10_FROM_MINOR {
+        10
+    } else {
+        9
+    };
     let (_, format) = prikk_run(&bin, &repo, &["format", "show", "--format", "json"]);
     assert!(
-        format.contains("\"format\": 9"),
-        "0.{}: `init` makes a format-9 repository: {format}",
+        format.contains(&format!("\"format\": {expected_format}")),
+        "0.{}: `init` makes a format-{expected_format} repository: {format}",
         bin.minor
     );
 
@@ -14309,7 +14336,7 @@ fn rfc077_a_format_9_repository_tells_an_older_prikk_it_is_too_old() {
             bin.minor
         );
         println!(
-            "RFC077-TOO-OLD\t0.{} repository, prikk 0.{}\t{what}\tclass={}\t{said}",
+            "RFC077-TOO-OLD\tformat {expected_format} (0.{}), prikk 0.{}\t{what}\tclass={}\t{said}",
             bin.minor,
             older.minor,
             error.class()
@@ -14344,5 +14371,941 @@ fn rfc077_the_two_new_add_refusals_are_not_key_id_conflicts() {
     assert_eq!(
         stikk_prikk::KeyIdConflict::parse("maintainer-key-id-bound-to-removed-key"),
         Some(stikk_prikk::KeyIdConflict::BoundToRemovedKey)
+    );
+}
+
+// =============================================================================================
+// RFC 078 — the prikk 0.63 re-baseline. §5's states, measured at the ceiling, and decisions 2 to
+// 4 against the real binary.
+//
+// **Every state here is made the way prikk's own 0.63 tests make it**, read at the `0.63.0` tag
+// and kept under `.git-exclude/reports/078-prikk-0-63-rebaseline/sources/`:
+//
+// - a **stopped run** is `.prikk/worktree.marker` holding `PRIKK-WORKTREE-DIRTY` and one `target`
+//   line — prikk's own `v063s3f_only_the_finishing_run_clears_the_marker.rs` makes it exactly so,
+//   and says why: *"the states are made here by writing the marker over a whole repository, so
+//   every run would succeed without it; the real kills are `real_kill_sweep`'s"*. **No kill, and
+//   no race** (§5.1's condition);
+// - a **format-9 repository holding the chain's anchor** is `init --repository-format 9` with the
+//   anchor copied in from a format-10 repository, which 0.63 does not refuse (measured below).
+// =============================================================================================
+
+/// The first prikk minor whose stopped-run marker names **one** command.
+///
+/// 0.63.0's notes: *"`status-report-v1`'s `interrupted_materialization.routes` holds that one
+/// command; it used to hold two on the current branch, and following them did not always finish
+/// the stopped run"*. **The suite's band, not stikk's** — stikk draws whatever prikk sends, in the
+/// form that fits the number of routes (`stikk_core::interrupted_lead_in`), so there is no band in
+/// the product. This one exists so a ceiling below 0.63 skips rather than fails.
+const ONE_ROUTE_FROM_MINOR: u32 = 63;
+
+/// The first prikk minor whose `trust maintainer list` **answers** over a current branch that can
+/// carry no statement, rather than refusing.
+///
+/// 0.63.0's notes: *"Before: exit 1 with the pointer's refusal … After: exit 0,
+/// `for_a_statement.in_history` null, and the text line `for a statement: --trust-tip <hash> (a
+/// statement cannot be made here: <why>)`"*. **The suite's band, not stikk's**: stikk reads the
+/// keys and skips `for_a_statement` entirely, so it needs no version to tell the two apart — it
+/// shows prikk's list where prikk gives one and prikk's refusal where prikk refuses.
+const TRUST_LIST_ANSWERS_OVER_A_BLOCKLESS_BRANCH_FROM_MINOR: u32 = 63;
+
+/// `heads/main` current, sealed, with `heads/topic` holding a file of its own.
+fn rfc078_two_branches(bin: &PrikkBin, fixture: &Fixture) -> std::path::PathBuf {
+    let repo = fixture.repo().to_path_buf();
+    let backend = CliBackend::with_program(&bin.path);
+
+    std::fs::write(repo.join("base.txt"), "base\n").expect("write base.txt");
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "base")
+        .unwrap_or_else(|e| panic!("0.{}: commit base: {e}", bin.minor));
+    fixture.set_maintainer_env();
+    backend
+        .seal(&repo, "heads/main")
+        .unwrap_or_else(|e| panic!("0.{}: seal heads/main: {e}", bin.minor));
+    prikk_ok(
+        bin,
+        &repo,
+        &["branch", "create", "heads/topic", "--from", "heads/main"],
+    );
+    prikk_ok(bin, &repo, &["branch", "switch", "heads/topic"]);
+    std::fs::write(repo.join("topic.txt"), "topic only\n").expect("write topic.txt");
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/topic", "topic")
+        .unwrap_or_else(|e| panic!("0.{}: commit onto heads/topic: {e}", bin.minor));
+    fixture.set_maintainer_env();
+    backend
+        .seal(&repo, "heads/topic")
+        .unwrap_or_else(|e| panic!("0.{}: seal heads/topic: {e}", bin.minor));
+    prikk_ok(bin, &repo, &["branch", "switch", "heads/main"]);
+    Fixture::clear_env();
+    repo
+}
+
+/// The marker a stopped checkout or switch leaves, written as prikk's own 0.63 tests write it:
+/// `PRIKK-WORKTREE-DIRTY`, then `target <switch|checkout> <ref>` — or nothing, for a marker that
+/// names no target.
+fn rfc078_mark_stopped(repo: &std::path::Path, target: &str) {
+    let line = if target.is_empty() {
+        String::new()
+    } else {
+        format!("target {target}\n")
+    };
+    std::fs::write(
+        repo.join(".prikk/worktree.marker"),
+        format!("PRIKK-WORKTREE-DIRTY\n{line}"),
+    )
+    .expect("write the marker");
+}
+
+/// Every byte of the **worktree** — what a user would see changed, for *nothing was written*.
+/// `.prikk` is prikk's own and holds caches and locks a refusal may legitimately touch.
+fn rfc078_worktree(
+    repo: &std::path::Path,
+) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
+    fn walk(
+        dir: &std::path::Path,
+        found: &mut std::collections::BTreeMap<std::path::PathBuf, Vec<u8>>,
+    ) {
+        for entry in std::fs::read_dir(dir).expect("read the worktree").flatten() {
+            let path = entry.path();
+            if path.file_name().is_some_and(|name| name == ".prikk") {
+                continue;
+            }
+            if path.is_dir() {
+                walk(&path, found);
+            } else {
+                found.insert(path.clone(), std::fs::read(&path).expect("read a file"));
+            }
+        }
+    }
+    let mut found = std::collections::BTreeMap::new();
+    walk(repo, &mut found);
+    found
+}
+
+/// prikk's own `refusal-v1` id for one command — **or what prikk answered instead**, so a record
+/// that has no id says why rather than reading as a missing document.
+///
+/// 0.63.0's notes give the id *"where the command has a JSON form"*, and not every command stikk
+/// runs has one (`seal` takes no `--format` at all).
+fn rfc078_refusal_id(bin: &PrikkBin, repo: &std::path::Path, args: &[&str]) -> String {
+    let mut json: Vec<&str> = args.to_vec();
+    json.extend_from_slice(&["--format", "json"]);
+    let (_, text) = prikk_run(bin, repo, &json);
+    match text
+        .split("\"refusal\":")
+        .nth(1)
+        .and_then(|rest| rest.split('"').nth(1))
+    {
+        Some(id) => id.to_string(),
+        None => format!(
+            "(no refusal-v1 document; prikk answered {:?})",
+            text.lines().next().unwrap_or("")
+        ),
+    }
+}
+
+/// **RFC 078 decisions 2 and 3, and §5.1: a stopped switch.**
+///
+/// prikk 0.63 names **one** command over a stopped run — the one that finishes it — where 0.62
+/// named two on the current branch, *"and following them did not always finish the stopped run"*.
+/// So Orientation's lead-in must fit one command, and a Switch over that state must say the
+/// stopped run rather than *"this is already the current branch."*
+///
+/// **The run that fails it:** with `switch_preview`'s *already the current branch* arm first, the
+/// switch to `heads/main` here answered `Blocked("this is already the current branch.")` — true,
+/// and the one thing a reader of this repository must not act on, since that very switch is what
+/// finishes the stopped run.
+#[test]
+#[ignore = "requires a real prikk binary; see this file's module doc"]
+fn rfc078_a_stopped_switch_names_one_route_and_blocks_every_switch() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if bin.minor < ONE_ROUTE_FROM_MINOR {
+        eprintln!(
+            "RFC 078 §2/§3 SKIPPED at 0.{}: one route over a stopped run is prikk 0.{}'s.",
+            bin.minor, ONE_ROUTE_FROM_MINOR
+        );
+        return;
+    }
+    let fixture = Fixture::build(&bin);
+    let repo = rfc078_two_branches(&bin, &fixture);
+    let backend = CliBackend::with_program(&bin.path);
+
+    // **The current branch's own switch**, which is the marker prikk leaves most often.
+    for (target, route) in [
+        ("switch heads/main", "prikk branch switch heads/main"),
+        ("switch heads/topic", "prikk branch switch heads/topic"),
+    ] {
+        rfc078_mark_stopped(&repo, target);
+
+        // 1. prikk sends **one** route, and it is the command the marker names.
+        let orientation = Prikk::orientation(&backend, &repo)
+            .unwrap_or_else(|e| panic!("0.{}: orientation over a stopped run: {e}", bin.minor));
+        let routes = orientation
+            .interrupted_materialization
+            .clone()
+            .unwrap_or_else(|| {
+                panic!(
+                    "0.{}: prikk reports the stopped run its marker records",
+                    bin.minor
+                )
+            });
+        assert_eq!(
+            routes,
+            vec![route.to_string()],
+            "0.{}: prikk 0.{} names one command, the one that finishes it",
+            bin.minor,
+            ONE_ROUTE_FROM_MINOR
+        );
+
+        // 2. **The lead-in fits one command** (decision 2): core chooses it, and both front ends
+        //    draw whatever it chose.
+        let lead_in = stikk_core::interrupted_lead_in(&routes);
+        assert!(
+            lead_in.ends_with("then run:"),
+            "0.{}: one route, one command to run: {lead_in}",
+            bin.minor
+        );
+        assert!(
+            !lead_in.contains("one of"),
+            "0.{}: never *one of* over a single command: {lead_in}",
+            bin.minor
+        );
+
+        // 3. **Every switch is blocked, and says the stopped run** (decision 3) — the current
+        //    branch, another branch, and the route's own branch.
+        for asked in ["heads/main", "heads/topic"] {
+            let preview = stikk_core::switch_preview(&backend, &repo, asked)
+                .unwrap_or_else(|e| panic!("0.{}: switch_preview {asked}: {e}", bin.minor));
+            let stikk_core::SwitchPreview::Blocked(reason) = &preview else {
+                panic!(
+                    "0.{}: a switch over a stopped run is blocked, but stikk offered {preview:?}",
+                    bin.minor
+                );
+            };
+            assert!(
+                reason.contains(route),
+                "0.{}: the block names prikk's own route ({asked}): {reason}",
+                bin.minor
+            );
+            assert!(
+                !reason.contains("already the current branch"),
+                "0.{}: ({asked}) the stopped run comes first: {reason}",
+                bin.minor
+            );
+        }
+        eprintln!(
+            "RFC 078 §5.1 RECORD  state=stopped-{target:?}  version=0.{}  routes={routes:?}  \
+             lead-in={lead_in:?}",
+            bin.minor
+        );
+    }
+
+    // **Does *\"Move aside any file it named\"* still fit what 0.63 leaves?** (§2's question.)
+    //
+    // The lead-in has said it since the row existed, and 0.63 changed what a stopped run leaves:
+    // the temporaries beside the files a run wrote are **removed by the next worktree writer**,
+    // not left for the reader. What is left is the reader's **own** changed files, which prikk's
+    // not-clean refusal lists — so the question is what prikk says about those, measured rather
+    // than read off the notes.
+    std::fs::write(repo.join("base.txt"), "changed by the reader\n").expect("dirty the worktree");
+    rfc078_mark_stopped(&repo, "switch heads/topic");
+    let (ok, not_clean) = prikk_run(&bin, &repo, &["branch", "switch", "heads/topic"]);
+    assert!(
+        !ok,
+        "0.{}: a changed file over a stopped run is refused: {not_clean}",
+        bin.minor
+    );
+    eprintln!(
+        "RFC 078 §2 RECORD  state=a stopped switch over a changed file  version=0.{}  \
+         prikk's refusal={not_clean:?}  stikk's lead-in={:?}",
+        bin.minor,
+        stikk_core::interrupted_lead_in(&["prikk branch switch heads/topic".to_string()])
+    );
+}
+
+/// A state with a **stopped switch of `heads/topic`** recorded, `heads/main` current and
+/// `heads/topic` published. The fixture is returned because it owns the repository.
+fn rfc078_stopped_on_topic(bin: &PrikkBin) -> (Fixture, std::path::PathBuf) {
+    let fixture = Fixture::build(bin);
+    let repo = rfc078_two_branches(bin, &fixture);
+    rfc078_mark_stopped(&repo, "switch heads/topic");
+    (fixture, repo)
+}
+
+/// **RFC 078 §5.1: what stikk's four writers meet over a stopped run.**
+///
+/// 0.63.0's notes: *"A run over a stopped checkout or switch that would not finish it now refuses
+/// (exit 1, nothing written; `refusal-v1` id `refused` where the command has a JSON form)"*, where
+/// at 0.62 `branch close` and `merge` onto the stopped run's ref succeeded.
+///
+/// **Measured here, and it is narrower than the sentence reads.** The refusal is keyed on the
+/// **stopped run's own ref**, not on the command: with a marker naming `switch heads/topic`,
+///
+/// | through stikk | prikk 0.63 |
+/// |---|---|
+/// | `merge --into heads/topic --from heads/main` | refuses |
+/// | `branch close heads/topic` | refuses |
+/// | `branch create heads/second --from heads/topic` | **allows** |
+/// | `seal --ref heads/topic`, with a queue on it | **allows** |
+///
+/// The notes' list names *`sync seal`*, which stikk does not run — stikk's Seal is `prikk seal` —
+/// and `branch create --from`, which does not write the worktree and is allowed here. Commands on
+/// **another** ref are allowed too (`branch close heads/main` under this marker), which is why
+/// each row below says which ref it names.
+///
+/// **Expectation: no code change, and none was needed.** stikk carries prikk's refusals verbatim
+/// and its successes as successes; this leg is here because *expected* is not *measured*, and
+/// because a later prikk widening that refusal would land on these four first.
+#[test]
+#[ignore = "requires a real prikk binary; see this file's module doc"]
+fn rfc078_the_writers_over_a_stopped_run_say_what_prikk_says() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if bin.minor < ONE_ROUTE_FROM_MINOR {
+        eprintln!(
+            "RFC 078 §5.1 SKIPPED at 0.{}: these refusals are prikk 0.{}'s.",
+            bin.minor, ONE_ROUTE_FROM_MINOR
+        );
+        return;
+    }
+    // prikk's own sentence for the state, and the command it names.
+    let stopped = "a switch of heads/topic stopped part-way";
+    let way_out = "prikk branch switch heads/topic";
+
+    // --- The two that refuse: a merge onto the stopped run's ref, and its close. ---
+    // **A fresh repository each**, so one writer's answer is never the state the next meets.
+    for what in ["merge", "branch close"] {
+        let (fixture, repo) = rfc078_stopped_on_topic(&bin);
+        let backend = CliBackend::with_program(&bin.path);
+        let before = rfc078_worktree(&repo);
+        // prikk takes a block id as a merge's baseline, never a ref.
+        let baseline = Prikk::history(&backend, &repo, "heads/topic", 1)
+            .unwrap_or_else(|e| panic!("0.{}: history heads/topic: {e}", bin.minor))
+            .blocks
+            .first()
+            .unwrap_or_else(|| panic!("0.{}: heads/topic has a tip", bin.minor))
+            .block_id
+            .clone();
+        fixture.set_maintainer_env();
+        let error = if what == "merge" {
+            backend
+                .merge(&repo, &baseline, "heads/topic", "heads/main")
+                .err()
+        } else {
+            backend.close_branch(&repo, "heads/topic").err()
+        };
+        Fixture::clear_env();
+
+        let error = error.unwrap_or_else(|| {
+            panic!(
+                "0.{}: prikk 0.{} refuses {what} onto the stopped run's own ref — stikk reported \
+                 success",
+                bin.minor, ONE_ROUTE_FROM_MINOR
+            )
+        });
+        let StikkError::Refusal { message } = &error else {
+            panic!(
+                "0.{}: {what}: prikk's refusal, carried as one: {error:?}",
+                bin.minor
+            );
+        };
+        // **prikk's own sentence**: the stopped run, and the one command that finishes it.
+        assert!(
+            message.contains(stopped) && message.contains(way_out),
+            "0.{}: {what}: prikk's words name the stopped run and its way out: {message}",
+            bin.minor
+        );
+        // **Nothing was written**, which is prikk's own claim for this refusal.
+        assert_eq!(
+            rfc078_worktree(&repo),
+            before,
+            "0.{}: {what} refused, and the worktree is byte for byte what it was",
+            bin.minor
+        );
+        let id = if what == "merge" {
+            rfc078_refusal_id(
+                &bin,
+                &repo,
+                &[
+                    "merge",
+                    "--allow-no-audit",
+                    "--baseline-block",
+                    &baseline,
+                    "--into",
+                    "heads/topic",
+                    "--from",
+                    "heads/main",
+                ],
+            )
+        } else {
+            rfc078_refusal_id(&bin, &repo, &["branch", "close", "heads/topic"])
+        };
+        eprintln!(
+            "RFC 078 §5.1 RECORD  state=stopped-switch-heads/topic  version=0.{}  \
+             command={what} (on the stopped run's ref)  class={}  refusal-v1={id}  \
+             message={message:?}",
+            bin.minor,
+            error.class()
+        );
+    }
+
+    // --- The two prikk allows, each named on that same ref. ---
+    // `branch create --from` the stopped run's ref: no worktree write, and prikk lets it through.
+    {
+        let (fixture, repo) = rfc078_stopped_on_topic(&bin);
+        let backend = CliBackend::with_program(&bin.path);
+        fixture.set_maintainer_env();
+        let written = backend.create_branch(&repo, "heads/second", "heads/topic");
+        Fixture::clear_env();
+        let written = written.unwrap_or_else(|e| {
+            panic!(
+                "0.{}: prikk 0.63 allows `branch create --from` over a stopped run, so a refusal \
+                 here is stikk's own or a prikk change: {e}",
+                bin.minor
+            )
+        });
+        // **And the marker is still there**: an allowed command did not quietly finish the run.
+        let orientation = Prikk::orientation(&backend, &repo)
+            .unwrap_or_else(|e| panic!("0.{}: orientation: {e}", bin.minor));
+        assert_eq!(
+            orientation.interrupted_materialization,
+            Some(vec![way_out.to_string()]),
+            "0.{}: the stopped run is still stopped, and still says one command",
+            bin.minor
+        );
+        eprintln!(
+            "RFC 078 §5.1 RECORD  state=stopped-switch-heads/topic  version=0.{}  \
+             command=branch create --from (on the stopped run's ref)  class=(allowed)  \
+             refusal-v1=(none)  result={written:?}",
+            bin.minor
+        );
+    }
+
+    // `seal` of the stopped run's ref, with a queue on it: prikk publishes it.
+    {
+        let fixture = Fixture::build(&bin);
+        let repo = fixture.repo().to_path_buf();
+        let backend = CliBackend::with_program(&bin.path);
+        std::fs::write(repo.join("base.txt"), "base\n").expect("write base.txt");
+        fixture.set_author_env();
+        backend
+            .commit(&repo, "heads/main", "base")
+            .unwrap_or_else(|e| panic!("0.{}: commit base: {e}", bin.minor));
+        fixture.set_maintainer_env();
+        backend
+            .seal(&repo, "heads/main")
+            .unwrap_or_else(|e| panic!("0.{}: seal heads/main: {e}", bin.minor));
+        prikk_ok(
+            &bin,
+            &repo,
+            &["branch", "create", "heads/topic", "--from", "heads/main"],
+        );
+        prikk_ok(&bin, &repo, &["branch", "switch", "heads/topic"]);
+        std::fs::write(repo.join("topic.txt"), "topic\n").expect("write topic.txt");
+        fixture.set_author_env();
+        backend
+            .commit(&repo, "heads/topic", "queued on topic")
+            .unwrap_or_else(|e| panic!("0.{}: commit onto heads/topic: {e}", bin.minor));
+        rfc078_mark_stopped(&repo, "switch heads/topic");
+
+        fixture.set_maintainer_env();
+        let sealed = backend.seal(&repo, "heads/topic");
+        Fixture::clear_env();
+        let sealed = sealed.unwrap_or_else(|e| {
+            panic!(
+                "0.{}: prikk 0.63 allows `seal` of the stopped run's ref — the notes' list names \
+                 `sync seal`, which stikk does not run: {e}",
+                bin.minor
+            )
+        });
+        eprintln!(
+            "RFC 078 §5.1 RECORD  state=stopped-switch-heads/topic + a queue on it  \
+             version=0.{}  command=seal (on the stopped run's ref)  class=(allowed)  \
+             refusal-v1=(`seal` has no `--format json` at 0.63)  result={sealed:?}",
+            bin.minor
+        );
+    }
+}
+
+/// **RFC 078 decision 4 and §5: the warnings prikk counts and stikk does not draw.**
+///
+/// The state is 0.63's new one: **a format-9 repository holding the trust chain's anchor**, which
+/// 0.63 reads at format 10 only. prikk leaves the verdict **sound** and prints a `warning:` line,
+/// and counts it in `verify-report-v1`'s new `warning_counts.anchor_not_read` — one of 21 keys it
+/// writes on every report.
+///
+/// Built with prikk's own commands: `init --repository-format 9`, then the anchor copied in from
+/// the fixture's own format-10 repository. **0.63 does not refuse the copy** (if a later prikk
+/// does, this leg says so by failing at the copy's own `verify`, and the state the notes name — an
+/// upgrade stopped after the anchor — takes its place).
+///
+/// **The run that fails it:** before decision 4, stikk read `warning_counts` not at all and drew
+/// nothing about it, so this repository's screen said *"prikk reports this repository sound"* and
+/// *"prikk reported no failed condition."* over a warning prikk had just printed.
+#[test]
+#[ignore = "requires a real prikk binary; see this file's module doc"]
+fn rfc078_the_warnings_prikk_counts_but_stikk_does_not_draw_are_counted() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if bin.minor < stikk_prikk::WARNING_COUNTS_FROM_MINOR {
+        eprintln!(
+            "RFC 078 §4 SKIPPED at 0.{}: `warning_counts` is prikk 0.{}'s.",
+            bin.minor,
+            stikk_prikk::WARNING_COUNTS_FROM_MINOR
+        );
+        return;
+    }
+    if bin.minor < FORMAT_10_FROM_MINOR {
+        eprintln!(
+            "RFC 078 §4 SKIPPED at 0.{}: the chain's anchor, and so this state, is prikk 0.{}'s — \
+             `init` below it makes a format-9 repository with no anchor to copy.",
+            bin.minor, FORMAT_10_FROM_MINOR
+        );
+        return;
+    }
+    let fixture = Fixture::build(&bin);
+    let ten = fixture.repo().to_path_buf();
+    let backend = CliBackend::with_program(&bin.path);
+
+    // A format-9 repository beside it, by prikk's own `init`.
+    let nine = ten.parent().expect("the fixture's root").join("nine");
+    std::fs::create_dir_all(&nine).expect("make the format-9 directory");
+    prikk_ok(&bin, &nine, &["init", "--repository-format", "9"]);
+    let (_, format) = prikk_run(&bin, &nine, &["format", "show", "--format", "json"]);
+    assert!(
+        format.contains("\"format\": 9"),
+        "0.{}: `init --repository-format 9` makes one: {format}",
+        bin.minor
+    );
+
+    // The anchor, copied from the format-10 repository the fixture built.
+    let anchor = ten.join(".prikk/anchor/trust.container");
+    assert!(
+        anchor.is_file(),
+        "0.{}: a format-10 repository holds the chain's anchor at {}",
+        bin.minor,
+        anchor.display()
+    );
+    std::fs::create_dir_all(nine.join(".prikk/anchor")).expect("make the anchor directory");
+    std::fs::copy(&anchor, nine.join(".prikk/anchor/trust.container")).expect("copy the anchor");
+
+    // 1. **prikk's own words for the state**, so the fixture is prikk's and not a guess.
+    let (ok, said) = prikk_run(&bin, &nine, &["verify"]);
+    assert!(
+        ok,
+        "0.{}: prikk leaves this verdict sound and only warns: {said}",
+        bin.minor
+    );
+    let warning = said
+        .lines()
+        .find(|line| line.starts_with("warning:"))
+        .unwrap_or_else(|| panic!("0.{}: prikk prints its own warning line: {said}", bin.minor));
+    assert!(
+        warning.contains("holds the trust chain's anchor"),
+        "0.{}: the warning is the anchor's: {warning}",
+        bin.minor
+    );
+
+    // 2. **What stikk reads**: every key prikk sent, the count under the anchor's own name, and
+    //    the sound verdict beside it.
+    let view = stikk_core::verify(&backend, &nine)
+        .unwrap_or_else(|e| panic!("0.{}: verify the format-9 repository: {e}", bin.minor));
+    let stikk_core::VerifyView::Checked(checked) = view else {
+        panic!("0.{}: prikk answered, so the view is checked", bin.minor);
+    };
+    assert!(checked.ok, "0.{}: prikk's verdict is sound", bin.minor);
+    assert!(
+        checked.conditions.is_empty(),
+        "0.{}: and no condition failed: {:?}",
+        bin.minor,
+        checked.conditions
+    );
+    assert!(
+        checked.warnings.is_reported(),
+        "0.{}: prikk 0.{} writes `warning_counts` on every report",
+        bin.minor,
+        stikk_prikk::WARNING_COUNTS_FROM_MINOR
+    );
+    assert_eq!(
+        checked.warnings.of("anchor_not_read"),
+        1,
+        "0.{}: prikk's own count, under prikk's own key ({} keys sent)",
+        bin.minor,
+        checked.warnings.kinds()
+    );
+    assert_eq!(
+        checked.warnings.total(),
+        1,
+        "0.{}: and it is the only warning this repository has ({} keys sent)",
+        bin.minor,
+        checked.warnings.kinds()
+    );
+
+    // 3. **What stikk says about it**: one claim, with prikk's number and prikk's own command.
+    let stikk_core::OtherWarnings::Printed(count) = checked.other_warnings() else {
+        panic!(
+            "0.{}: a warning prikk printed and stikk does not draw is said, not swallowed",
+            bin.minor
+        );
+    };
+    assert_eq!(count, 1, "0.{}: prikk's number", bin.minor);
+
+    eprintln!(
+        "RFC 078 §4/§5 RECORD  state=format-9 holding the chain's anchor  version=0.{}  \
+         class=(sound, with a warning)  keys={}  anchor_not_read={}  \
+         other-warnings-drawn={count}  prikk's line={warning:?}",
+        bin.minor,
+        checked.warnings.kinds(),
+        checked.warnings.of("anchor_not_read"),
+    );
+}
+
+/// **RFC 078 §5.3: format 10 with the chain's anchor deleted.**
+///
+/// 0.63 holds the adopted set to the anchor at format 10, so deleting it is a broken chain — the
+/// state RFC 077 decision 4.1 measured one cut lower (`transitions.container`). The Trust screen
+/// must show **prikk's refusal or prikk's list, never an empty list**: a list with no rows over a
+/// refusal reads as *this repository trusts nobody*.
+///
+/// **Expectation: no code change.** stikk reads refusals and failed conditions generically.
+#[test]
+#[ignore = "requires a real prikk binary; see this file's module doc"]
+fn rfc078_format_10_with_the_anchor_deleted_is_prikks_failure() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if bin.minor < FORMAT_10_FROM_MINOR {
+        eprintln!(
+            "RFC 078 §5.3 SKIPPED at 0.{}: the chain's anchor is prikk 0.{}'s.",
+            bin.minor, FORMAT_10_FROM_MINOR
+        );
+        return;
+    }
+    let fixture = Fixture::build(&bin);
+    let repo = rfc078_two_branches(&bin, &fixture);
+    let backend = CliBackend::with_program(&bin.path);
+    let anchor = repo.join(".prikk/anchor/trust.container");
+    std::fs::remove_file(&anchor).expect("remove the chain's anchor");
+
+    // 1. prikk's own verdict, through stikk: a failure, in prikk's words.
+    let view = stikk_core::verify(&backend, &repo);
+    let verdict = match view {
+        Ok(stikk_core::VerifyView::Checked(checked)) => {
+            assert!(
+                !checked.ok,
+                "0.{}: a broken chain is a failed verdict: {checked:?}",
+                bin.minor
+            );
+            // prikk's failed condition for this is the generic one — *repository has
+            // publication-trust issues* — and **the chain's own code is in
+            // `publication_trust_issues[]`**, which is RFC 077 finding F-A: a screen drawing the
+            // conditions alone would say nothing about the chain.
+            let conditions = checked
+                .conditions
+                .iter()
+                .map(|c| format!("{}: {}", c.id, c.message))
+                .collect::<Vec<_>>()
+                .join(" / ");
+            let issues = checked
+                .trust_issues
+                .iter()
+                .map(|row| format!("{}: {}", row.code, row.message))
+                .collect::<Vec<_>>()
+                .join(" / ");
+            assert!(
+                issues.contains("PRIKK-TRUST-CHAIN-BROKEN"),
+                "0.{}: prikk's own code for the state, where prikk puts it:                  conditions={conditions} issues={issues}",
+                bin.minor
+            );
+            format!("conditions={conditions} / issues={issues}")
+        }
+        Ok(other) => panic!("0.{}: prikk answered: {other:?}", bin.minor),
+        // A refusal at open is prikk's answer too, and stikk carries it whole.
+        Err(e) => {
+            assert_eq!(
+                e.class(),
+                "refusal",
+                "0.{}: prikk's refusal, carried as one: {e:?}",
+                bin.minor
+            );
+            e.to_string()
+        }
+    };
+
+    // 2. **The Trust screen: prikk's refusal, or prikk's list — never an empty list.**
+    let trust = Prikk::trusted_keys(&backend, &repo);
+    let trust_said = match &trust {
+        Ok(stikk_prikk::TrustedKeys::Listed(keys)) => {
+            assert!(
+                !keys.is_empty(),
+                "0.{}: prikk answered with a list, so it has the fixture's own maintainer in it \
+                 — an empty list here would read as *this repository trusts nobody*",
+                bin.minor
+            );
+            format!("a list of {} key(s)", keys.len())
+        }
+        Ok(other) => panic!("0.{}: prikk answers at this version: {other:?}", bin.minor),
+        Err(e) => {
+            assert!(
+                !e.to_string().trim().is_empty(),
+                "0.{}: a refusal with words",
+                bin.minor
+            );
+            format!("{} — {e}", e.class())
+        }
+    };
+    eprintln!(
+        "RFC 078 §5.3 RECORD  state=format-10 with the anchor deleted  version=0.{}  \
+         verify={verdict:?}  trust={trust_said:?}",
+        bin.minor
+    );
+}
+
+/// **RFC 078 §5.4: a commit of a file shaped like a worktree temporary.**
+///
+/// 0.63.0's notes: *"`commit` refuses a new file named like a worktree temporary … refusing to
+/// commit: `<path>` is a temporary file prikk leaves when it is stopped while writing `<name>`;
+/// delete it, or rename it if it is yours (nothing was written)"*. The shape is
+/// `<name>.tmp.<digits>.<32 lowercase hex>` to the end of the name.
+///
+/// **Expectation: no code change** — a refusal stikk shows verbatim, with nothing of its own.
+#[test]
+#[ignore = "requires a real prikk binary; see this file's module doc"]
+fn rfc078_a_commit_of_a_temporary_shaped_file_is_refused_in_prikks_words() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if bin.minor < ONE_ROUTE_FROM_MINOR {
+        eprintln!(
+            "RFC 078 §5.4 SKIPPED at 0.{}: this refusal is prikk 0.{}'s.",
+            bin.minor, ONE_ROUTE_FROM_MINOR
+        );
+        return;
+    }
+    let fixture = Fixture::build(&bin);
+    let repo = rfc078_two_branches(&bin, &fixture);
+    let backend = CliBackend::with_program(&bin.path);
+
+    // prikk's own shape, with a plausible pid and 32 lowercase hex.
+    let temp = "base.txt.tmp.999999.b4d031bf6b03caa60d0d0d0d0d0d0d0d";
+    std::fs::write(repo.join(temp), "bas").expect("write the temporary-shaped file");
+    let before = rfc078_worktree(&repo);
+
+    fixture.set_author_env();
+    let error = backend.commit(&repo, "heads/main", "the debris").err();
+    Fixture::clear_env();
+    let error = error.unwrap_or_else(|| {
+        panic!(
+            "0.{}: prikk 0.{} refuses a commit of a temporary-shaped new file",
+            bin.minor, ONE_ROUTE_FROM_MINOR
+        )
+    });
+    let StikkError::Refusal { message } = &error else {
+        panic!(
+            "0.{}: prikk's refusal, carried as one: {error:?}",
+            bin.minor
+        );
+    };
+    // prikk's own sentence: the path, what it is, and both ways out.
+    assert!(
+        message.contains(temp) && message.contains("temporary file prikk leaves"),
+        "0.{}: prikk's words, naming the file: {message}",
+        bin.minor
+    );
+    assert!(
+        message.contains("delete it, or rename it if it is yours"),
+        "0.{}: prikk's two ways out: {message}",
+        bin.minor
+    );
+    assert_eq!(
+        rfc078_worktree(&repo),
+        before,
+        "0.{}: nothing was written, which is prikk's own claim",
+        bin.minor
+    );
+    eprintln!(
+        "RFC 078 §5.4 RECORD  state=a temporary-shaped new file  version=0.{}  class={}  \
+         refusal-v1={}  message={message:?}",
+        bin.minor,
+        error.class(),
+        rfc078_refusal_id(
+            &bin,
+            &repo,
+            &["commit", "--ref", "heads/main", "-m", "the debris"]
+        )
+    );
+}
+
+/// **RFC 078 §5.5: a successful switch that removed a temporary.**
+///
+/// 0.63.0's notes: the commands that write the worktree say, **on stderr**, *"removed N temporary
+/// file(s) a stopped run left beside the files this run wrote (each held only the start of what
+/// was written)"*. stikk keeps a successful `branch switch`'s stderr as
+/// [`stikk_prikk::SwitchResult::Done::noted`] and draws it on the result card beside prikk's own
+/// stdout (RFC 045 decision 1) — so the line should arrive there with no change.
+///
+/// The temporary is built as the notes describe: beside a file this switch writes, holding the
+/// **start** of that file's bytes.
+#[test]
+#[ignore = "requires a real prikk binary; see this file's module doc"]
+fn rfc078_a_switch_that_removed_a_temporary_says_so_on_the_result_card() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if bin.minor < ONE_ROUTE_FROM_MINOR {
+        eprintln!(
+            "RFC 078 §5.5 SKIPPED at 0.{}: this line is prikk 0.{}'s.",
+            bin.minor, ONE_ROUTE_FROM_MINOR
+        );
+        return;
+    }
+    let fixture = Fixture::build(&bin);
+    let repo = rfc078_two_branches(&bin, &fixture);
+    let backend = CliBackend::with_program(&bin.path);
+
+    // `heads/topic` holds `topic.txt`, which this switch writes; the temporary sits beside it and
+    // holds the start of its bytes, as a stopped run leaves one.
+    let temp = "topic.txt.tmp.999999.b4d031bf6b03caa60d0d0d0d0d0d0d0d";
+    std::fs::write(repo.join(temp), "topic").expect("write the temporary");
+
+    let result = Prikk::switch_branch(&backend, &repo, "heads/topic")
+        .unwrap_or_else(|e| panic!("0.{}: the switch itself succeeds: {e}", bin.minor));
+    let stikk_prikk::SwitchResult::Done { printed, noted } = &result else {
+        panic!(
+            "0.{}: prikk ran, so the switch is done: {result:?}",
+            bin.minor
+        );
+    };
+    assert!(
+        !std::path::Path::new(&repo.join(temp)).exists(),
+        "0.{}: prikk removed the temporary it named",
+        bin.minor
+    );
+    // **prikk's own line, on the card** — stderr at exit 0, kept and labelled, never merged into
+    // the result.
+    let note = noted.join(" ");
+    assert!(
+        note.contains("removed 1 temporary file(s)"),
+        "0.{}: prikk's own note reaches the card: printed={printed:?} noted={noted:?}",
+        bin.minor
+    );
+    assert!(
+        !printed.join(" ").contains("removed 1 temporary file(s)"),
+        "0.{}: and it stays out of the result itself: {printed:?}",
+        bin.minor
+    );
+    eprintln!(
+        "RFC 078 §5.5 RECORD  state=a switch that removed a temporary  version=0.{}  \
+         class=(success)  printed={printed:?}  noted={noted:?}",
+        bin.minor
+    );
+}
+
+/// **RFC 078 §5.6: `trust maintainer list` over a closed current branch.**
+///
+/// 0.63.0's notes: over *"a current branch that gives no block"* the command now **exits 0** with
+/// `for_a_statement.in_history` null and a text line saying why a statement cannot be made here,
+/// where 0.62 exited 1 with the pointer's refusal. stikk reads the keys and **skips
+/// `for_a_statement` entirely**, so the list should simply be shown.
+///
+/// **Expectation: no code change.** The risk this measures is the opposite one: a reader that
+/// required a field prikk now writes as null would turn a list into an environment error.
+#[test]
+#[ignore = "requires a real prikk binary; see this file's module doc"]
+fn rfc078_the_trust_list_over_a_closed_current_branch_is_shown() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    let fixture = Fixture::build(&bin);
+    let repo = rfc078_two_branches(&bin, &fixture);
+    let backend = CliBackend::with_program(&bin.path);
+
+    // The list over an ordinary current branch, for the comparison.
+    let before = Prikk::trusted_keys(&backend, &repo)
+        .unwrap_or_else(|e| panic!("0.{}: the list before: {e}", bin.minor));
+
+    // Close the current branch. prikk allows it, and leaves the pointer naming it.
+    fixture.set_maintainer_env();
+    prikk_ok(&bin, &repo, &["branch", "close", "heads/main"]);
+    Fixture::clear_env();
+
+    let answer = Prikk::trusted_keys(&backend, &repo);
+    if bin.minor < TRUST_LIST_ANSWERS_OVER_A_BLOCKLESS_BRANCH_FROM_MINOR {
+        // **Below 0.63 this was prikk's refusal**, and stikk carries it whole — which is the
+        // *before* half of the change, measured rather than remembered.
+        let error = answer.err().unwrap_or_else(|| {
+            panic!(
+                "0.{}: prikk below 0.{} refuses the list here",
+                bin.minor, TRUST_LIST_ANSWERS_OVER_A_BLOCKLESS_BRANCH_FROM_MINOR
+            )
+        });
+        assert_eq!(
+            error.class(),
+            "refusal",
+            "0.{}: prikk's refusal, carried as one: {error:?}",
+            bin.minor
+        );
+        eprintln!(
+            "RFC 078 §5.6 RECORD  state=a closed current branch  version=0.{}  class={}  \
+             message={error}",
+            bin.minor,
+            error.class()
+        );
+        return;
+    }
+    let keys = answer.unwrap_or_else(|e| {
+        panic!(
+            "0.{}: prikk 0.{} exits 0 here and stikk reads the keys — a refusal or an environment \
+             error means a field stikk requires moved: {e}",
+            bin.minor, TRUST_LIST_ANSWERS_OVER_A_BLOCKLESS_BRANCH_FROM_MINOR
+        )
+    });
+    let listed = |what: &str, answer: stikk_prikk::TrustedKeys| match answer {
+        stikk_prikk::TrustedKeys::Listed(keys) => keys,
+        other => panic!(
+            "0.{}: {what}: prikk answers at this version: {other:?}",
+            bin.minor
+        ),
+    };
+    let keys = listed("after", keys);
+    let before = listed("before", before);
+    assert_eq!(
+        keys.len(),
+        before.len(),
+        "0.{}: the same list, over a branch that can no longer carry a statement",
+        bin.minor
+    );
+    assert!(
+        keys.iter()
+            .any(|key| key.key_id == fixture.maintainer_key_id()),
+        "0.{}: and this repository's own maintainer is in it",
+        bin.minor
+    );
+    eprintln!(
+        "RFC 078 §5.6 RECORD  state=a closed current branch  version=0.{}  class=(a list)  \
+         keys={}",
+        bin.minor,
+        keys.len()
     );
 }

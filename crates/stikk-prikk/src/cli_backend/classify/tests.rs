@@ -664,3 +664,53 @@ fn the_waiting_line_matches_no_classifier_pattern() {
     );
     assert_ne!(e.class(), "not-ready", "nor a readiness problem: {e:?}");
 }
+
+/// **The lock sentence prikk 0.63 gives a holder that appears to be running** (RFC 078 §5.7).
+///
+/// **Quoted from 0.63.0's release notes, not measured.** A holder that *appears to be running* is a
+/// live process holding the lock for the whole of the wait; provoking it means a second process
+/// racing this one, and the suite's own leg provokes the reachable half instead — a lock whose
+/// holder is gone (`a_genuinely_held_lock_classifies_lock_conflict_at_both_ends`). The head of the
+/// sentence is that leg's measured shape (`"{kind} lock already exists: {path}"`); the clause after
+/// `--` is the notes' *After* text, verbatim:
+///
+/// > its holder, pid 1234, appears to be running: wait for that process to finish, then run the
+/// > command again (waited 5 s: pid 1234 still appears to be running)
+///
+/// The notes say the `refusal-v1` id (`lock-conflict`), the exit code and `details` are unchanged,
+/// and that only this tail was reworded — 0.62.0 named `prikk unlock` here, which refuses such a
+/// holder. **So the one thing that matters to stikk is that the reword did not move the clause the
+/// classifier matches**, which is the head: `is_lock_conflict` reads `lock already exists`, never
+/// the class prefix and never the tail.
+///
+/// **The run that fails it:** the same sentence with the head reworded too — asserted below, so
+/// this test fails if a future prikk moves the clause rather than the way out.
+#[test]
+fn rfc078_the_lock_sentence_for_a_running_holder_is_a_lock_conflict() {
+    let quoted = "lock conflict: active lock already exists: \
+                  /repo/.prikk/active/default/active.lock -- its holder, pid 1234, appears to be \
+                  running: wait for that process to finish, then run the command again (waited 5 \
+                  s: pid 1234 still appears to be running)";
+    let (out, err) = on_stderr(quoted);
+    let e = classify(out, err, RequestCategory::Publication);
+    assert_eq!(e.class(), "lock-conflict", "{e:?}");
+    // **prikk's words, whole** — the wait, the pid and both clauses, with nothing of stikk's
+    // added. (`Display` puts stikk's class word in front of them; the message itself is prikk's.)
+    let StikkError::LockConflict { message } = &e else {
+        panic!("a lock conflict: {e:?}")
+    };
+    assert_eq!(message, quoted, "the message is prikk's, verbatim");
+
+    // **The run that fails it:** the same tail under a head that no longer carries the clause.
+    let moved = "lock conflict: the active lock is held: /repo/.prikk/active/default/active.lock \
+                 -- its holder, pid 1234, appears to be running: wait for that process to finish, \
+                 then run the command again";
+    let (out, err) = on_stderr(moved);
+    let e = classify(out, err, RequestCategory::Publication);
+    assert_eq!(
+        e.class(),
+        "refusal",
+        "with the clause gone this is a bare refusal, which is what the arm's provenance note is \
+         for: {e:?}"
+    );
+}

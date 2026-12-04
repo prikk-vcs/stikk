@@ -335,6 +335,7 @@ fn verification() -> stikk_prikk::Verification {
         received_unadopted: Vec::new(),
         publication_trust_issues: Vec::new(),
         temp_files: stikk_prikk::TempFiles::default(),
+        warning_counts: stikk_prikk::WarningCounts::not_reported(),
         ref_publication_issues: Vec::new(),
         raw: String::new(),
     }

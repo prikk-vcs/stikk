@@ -80,10 +80,14 @@ fn loaded_view<'a>(
     // RFC 034 §7: a checkout or branch switch that stopped part-way. **A state of the repository,
     // not an error** — the lead-in is stikk's, and each route is prikk's own command, shown whole
     // and wrapped rather than clipped, because a clipped command is worse than none.
+    //
+    // **The lead-in fits the number of routes, and core decides which** (RFC 078 decision 2):
+    // prikk 0.63 sends the one command the marker names, where it sent two. This screen words
+    // nothing itself, exactly as the terminal's Orientation view does not.
     if let Some(routes) = &loaded.interrupted_materialization {
         let mut lines = Column::new().spacing(tokens.spacing.xs).push(design::body(
             tokens,
-            Say::Interrupted.fill(&[("sentence", stikk_core::INTERRUPTED_MATERIALIZATION)]),
+            Say::Interrupted.fill(&[("sentence", stikk_core::interrupted_lead_in(routes))]),
         ));
         for route in routes {
             lines = lines.push(design::identifier(tokens, &identifier(route)));

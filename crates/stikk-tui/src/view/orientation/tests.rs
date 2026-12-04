@@ -209,8 +209,9 @@ fn rfc034_an_interrupted_materialization_shows_stikks_lead_in_and_prikks_routes(
         "prikk checkout --patch-materialize --ref heads/main",
         "prikk branch switch heads/main",
     ];
+    let routes: Vec<String> = ROUTES.iter().map(ToString::to_string).collect();
     let mut v = view(Readiness::none(), true, 0, 0);
-    v.interrupted_materialization = Some(ROUTES.iter().map(ToString::to_string).collect());
+    v.interrupted_materialization = Some(routes.clone());
     let text = render_to_text(&v);
     println!("--- RFC 057: a checkout that stopped part-way, 90 columns\n{text}");
     let flat: String = text
@@ -223,7 +224,7 @@ fn rfc034_an_interrupted_materialization_shows_stikks_lead_in_and_prikks_routes(
         .join(" ");
     assert!(flat.contains("interrupted"), "{text}");
     assert!(
-        flat.contains(stikk_core::INTERRUPTED_MATERIALIZATION),
+        flat.contains(stikk_core::interrupted_lead_in(&routes)),
         "stikk's lead-in, whole:\n{text}"
     );
     assert!(

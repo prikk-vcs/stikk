@@ -275,7 +275,7 @@ a fabricated worktree entry was fixed.
 
 ## Shipped — stikk works with today's prikk, in prikk's own words (0.23.0, breaking)
 
-**For a user: stikk is checked against the prikk anybody installing today gets (0.62), and where prikk says more
+**For a user: stikk is checked against the prikk anybody installing today gets (0.63), and where prikk says more
 than it used to, stikk shows it in prikk's own words** — on Verify, the Trust screen, Merge plan and Bundle. The
 *"window too small"* notice is now a stop. **Underneath, the desktop app is built and tested on Linux, macOS and
 Windows, and is not published.**
@@ -308,8 +308,12 @@ Windows, and is not published.**
   prikk marks a key as defective**, in prikk's words and with the key still listed; Verify shows the temporary files
   prikk warns about and **what** a publication-trust failure was, where it used to say only that one happened; and a
   repository in a format this prikk does not read is told so without a claim about the repository itself.
-- **The validated prikk range is `>= 0.28`, through `0.62.0`** (was `0.58.0`), raised first and alone each time; the
-  real-binary suite drives **115 cases** with the floor at 0.28.0 and the ceiling at 0.62.0, on Linux, macOS and
+- **The prikk 0.63 re-baseline** ([RFC 078](rfcs/accepted/078-prikk-0-63-rebaseline.md)): **a checkout or switch that
+  stopped part-way names the one command that finishes it**, and a Switch over that state says so rather than *already
+  the current branch*; and Verify says **how many warnings prikk printed that stikk does not draw**, with prikk's own
+  command for seeing them.
+- **The validated prikk range is `>= 0.28`, through `0.63.0`** (was `0.58.0`), raised first and alone each time; the
+  real-binary suite drives **122 cases** with the floor at 0.28.0 and the ceiling at 0.63.0, on Linux, macOS and
   Windows.
 - **Designed and measured, not shipped: how the desktop app reaches users**
   ([RFC 071](rfcs/accepted/071-delivering-the-desktop-app.md)): the build method and the glibc floor it gives, the
@@ -663,7 +667,7 @@ already decided to come:
   app never panics on start.** A renderer that can't draw falls back, and a missing library is said in plain words.
   The aarch64 Linux build waits for it;
 - **the stores** (Flathub, the Microsoft Store) in RFC 075;
-- **prikk 0.57 to 0.62's features** (going back in one step, `uncommit`, undoing a merge, the trust chain and more),
+- **prikk 0.57 to 0.63's features** (going back in one step, `uncommit`, undoing a merge, the trust chain and more),
   once both front ends can gain them together;
 - **multilingual support** (Japanese first, right-to-left later), before the app is published.
 
@@ -747,7 +751,7 @@ issues for the prikk project (requirement `UD-01…UD-05`):
 ## Releases and versioning
 
 stikk versions independently of prikk and declares, per release, the prikk range it was validated
-against — currently **`>= 0.28`, validated through `0.62.0`** (`NFR-R03`; 0.27.x dropped by owner
+against — currently **`>= 0.28`, validated through `0.63.0`** (`NFR-R03`; 0.27.x dropped by owner
 ruling 2026-09-04, RFC 009). A prikk newer than the validated ceiling still runs, and stikk says the
 range is unvalidated rather than pretending to know it. Before a 1.0, the repository format and command surface of
 prikk are still moving, so stikk stays pre-1.0 too and treats its own APIs as unstable. Changes are

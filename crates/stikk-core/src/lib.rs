@@ -107,8 +107,8 @@ pub use merge::{
     not_confluent,
 };
 pub use orient::{
-    INTERRUPTED_MATERIALIZATION, OrientationView, PrikkSupport, SigningClaim, SigningRole,
-    SigningWords, active_patch_sentence, interrupted_sentence, orient,
+    OrientationView, PrikkSupport, SigningClaim, SigningRole, SigningWords, active_patch_sentence,
+    interrupted_lead_in, interrupted_sentence, orient,
 };
 pub use patch::{
     AS_AT_BLOCK_END, CONTENT_DISPLAY_BYTES, CONTENT_FROM_MINOR, NO_PATH_REPORTED, OperationRow,
@@ -160,7 +160,7 @@ pub use undo::{
     undo_preview, undo_unavailable, unsafe_path,
 };
 pub use verify::{
-    Attached, Checked, ConditionRow, Conditions, JSON_OMITS, PublicationRow, REMOVE_STALE_TEMPS,
-    REMOVE_STALE_TEMPS_PLAN, ReceivedRow, Showing, StageRow, TempsFound, TrustIssueRow,
-    VERIFY_FROM_MINOR, VerifyView, checked, verify,
+    Attached, Checked, ConditionRow, Conditions, JSON_OMITS, OtherWarnings, PublicationRow,
+    REMOVE_STALE_TEMPS, REMOVE_STALE_TEMPS_PLAN, ReceivedRow, SHOW_PRIKK_WARNINGS, Showing,
+    StageRow, TempsFound, TrustIssueRow, VERIFY_FROM_MINOR, VerifyView, checked, verify,
 };

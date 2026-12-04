@@ -4891,6 +4891,118 @@ fn verify_says_what_else_prikk_warned_about() {
     println!("RFC 077 §3: the window says what else prikk warned about");
 }
 
+/// **RFC 078 decision 2, H: the lead-in over a stopped run fits the number of routes.**
+///
+/// prikk 0.63 made `interrupted_materialization.routes` hold the one command the marker names,
+/// where it held two. *"… then run one of:"* above a single command asks the reader to choose
+/// between one thing -- and the reader of this screen is being told to run exactly that command.
+///
+/// **Core decides the lead-in and this screen words nothing** (RFC 070 Handoff C's rule): the
+/// assertions below are about what core chose, drawn whole.
+///
+/// **The run that fails it:** with one constant for both forms, the second assertion failed --
+/// the screen said *"run one of:"* above prikk's single route.
+#[test]
+fn the_lead_in_over_a_stopped_run_fits_one_route() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let drawn_in = |app| {
+        let screen = Screen::opened_knowing(app, &settings, size, iced::theme::Mode::Light);
+        screen
+            .survey()
+            .texts
+            .iter()
+            .map(|text| text.content.clone())
+            .collect::<Vec<String>>()
+    };
+
+    // **One route: `run:`**, and prikk's command beneath it, whole.
+    let drawn = drawn_in(harness::on_orientation_one_route());
+    let said = |needle: &str| drawn.iter().any(|text| text.contains(needle));
+    assert!(
+        said(
+            "A checkout or branch switch stopped part-way. Move aside any file it named, then \
+              run:"
+        ),
+        "one route, one command to run: {drawn:?}"
+    );
+    assert!(
+        !said("run one of:"),
+        "**never *one of* over a single command**: {drawn:?}"
+    );
+    assert!(
+        said("prikk branch switch heads/main"),
+        "prikk's own route, verbatim: {drawn:?}"
+    );
+
+    // **Two routes: `run one of:`** -- the other half of the same decision, still drawn.
+    let longest = drawn_in(harness::on_orientation_at_its_longest());
+    let said_in_longest = |needle: &str| longest.iter().any(|text| text.contains(needle));
+    assert!(
+        said_in_longest("then run one of:"),
+        "two routes keep the plural form: {longest:?}"
+    );
+    println!("RFC 078 §2: the window's lead-in fits the number of prikk's routes");
+}
+
+/// **RFC 078 decision 4, H: the window says how many warnings prikk printed that it does not
+/// draw.**
+///
+/// prikk 0.63 counts 21 kinds in `warning_counts` and leaves the verdict **sound**, so this screen
+/// said *"prikk reports this repository sound"* and *"prikk reported no failed condition."* over
+/// 19 kinds of warning it never mentioned -- RFC 076's F2 and RFC 077's a third time, and this
+/// time for every kind at once.
+///
+/// **The count is prikk's and the claim is core's**, and the two kinds stikk draws itself are not
+/// counted twice: the reader must not be told *"3 other warnings"* about the temporary files
+/// listed directly above.
+///
+/// **The run that fails it:** today's Verify over the same report draws the verdict, the
+/// conditions and the temporary files, and says nothing about the other three warnings.
+#[test]
+fn verify_says_how_many_warnings_it_does_not_draw() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let screen = Screen::opened_knowing(
+        harness::on_verify_with_other_warnings(),
+        &settings,
+        size,
+        iced::theme::Mode::Light,
+    );
+    let drawn: Vec<String> = screen
+        .survey()
+        .texts
+        .iter()
+        .map(|text| text.content.clone())
+        .collect();
+    let said = |needle: &str| drawn.iter().any(|text| text.contains(needle));
+
+    // prikk's verdict and B1's sentence are still what they are, and are never shown alone.
+    assert!(said("prikk reports this repository sound"), "{drawn:?}");
+    assert!(said("prikk reported no failed condition."), "{drawn:?}");
+    // **3 = 1 anchor + 2 signature envelopes.** The 3 temporaries prikk counted are drawn above,
+    // in prikk's words, and are not in this number.
+    assert!(
+        said("prikk printed 3 other warning(s) that stikk doesn't show"),
+        "prikk's number, less the kinds stikk draws itself: {drawn:?}"
+    );
+    assert!(
+        said("prikk verify"),
+        "prikk's own command for seeing them: {drawn:?}"
+    );
+    // **The heading names it for what it is**, beside the temporary files' own heading.
+    assert!(said("other warnings"), "{drawn:?}");
+    // **No kind is named by stikk**: prikk's JSON carries no sentence for most of them, and
+    // stikk is not the author of prikk's findings.
+    for kind in ["anchor_not_read", "signature_envelope", "anchor"] {
+        assert!(
+            !said(kind),
+            "stikk words no kind of prikk's: {kind} in {drawn:?}"
+        );
+    }
+    println!("RFC 078 §4: the window says how many of prikk's warnings it does not draw");
+}
+
 /// **RFC 077 §4, H: the window says what prikk found wrong with publication trust** (finding
 /// F-A).
 ///

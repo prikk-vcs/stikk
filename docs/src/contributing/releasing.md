@@ -150,7 +150,7 @@ why it has to change — and it is worth pinning the new one rather than droppin
 
 ## What a v0.23.x release is (and is not)
 
-**0.23.0 works with today's prikk (0.62), and shows more of what prikk says, in prikk's own
+**0.23.0 works with today's prikk (0.63), and shows more of what prikk says, in prikk's own
 words** — on Verify, the Trust screen, Merge plan and Bundle (RFCs 074, 076 and 077) — and the
 *"window too small"* notice is now a stop, where every key but the ones that quit used to act
 behind it (RFC 073).
@@ -203,7 +203,7 @@ view (`doctor` has no JSON): the `Prikk` seam has thirty-three methods — `hand
 `trust_add`, `trust_remove` and `rename_path` — and none for any of them.
 A release also publishes **the four installer scripts** (`install.sh`, `uninstall.sh`,
 `install.ps1`, `uninstall.ps1`), each with its own `.sha256`, filled with that release's version.
-It drives the external `prikk` binary at runtime (not a Cargo dependency), validated against prikk **>= 0.28, through 0.62.0** — so the release
+It drives the external `prikk` binary at runtime (not a Cargo dependency), validated against prikk **>= 0.28, through 0.63.0** — so the release
 notes must state which prikk version it was validated against and how to install it — a
 `cargo install stikk` with no `prikk` on `PATH` will open and then explain that prikk is missing, by
 design.

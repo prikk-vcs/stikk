@@ -66,6 +66,7 @@ fn view(ok: bool, conditions: Vec<(&str, &str)>, stages: Vec<VerifyStage>) -> Ve
         received_unadopted: Vec::new(),
         publication_trust_issues: Vec::new(),
         temp_files: stikk_prikk::TempFiles::default(),
+        warning_counts: stikk_prikk::WarningCounts::not_reported(),
         ref_publication_issues: Vec::new(),
         raw: "{\n  \"schema_version\": \"verify-report-v1\"\n}".to_string(),
     })))
@@ -318,6 +319,7 @@ fn the_raw_view_is_bounded_and_says_what_it_withheld() {
         received_unadopted: Vec::new(),
         publication_trust_issues: Vec::new(),
         temp_files: stikk_prikk::TempFiles::default(),
+        warning_counts: stikk_prikk::WarningCounts::not_reported(),
         ref_publication_issues: Vec::new(),
         raw: String::new(),
     };
@@ -448,6 +450,7 @@ fn a_sound_verdict_says_what_prikk_attached_to_it() {
             blocking: false,
         }],
         temp_files: stikk_prikk::TempFiles::default(),
+        warning_counts: stikk_prikk::WarningCounts::not_reported(),
         raw: "{}".to_string(),
     };
     let text = draw(&VerifyView::Checked(Box::new(checked(report))), false);
@@ -538,6 +541,7 @@ fn with_temps(ok: bool, temps: stikk_prikk::TempFiles) -> VerifyView {
         received_unadopted: Vec::new(),
         publication_trust_issues: Vec::new(),
         temp_files: temps,
+        warning_counts: stikk_prikk::WarningCounts::not_reported(),
         ref_publication_issues: Vec::new(),
         raw: "{}".to_string(),
     })))
@@ -725,6 +729,7 @@ fn a_publication_trust_failure_says_what_prikk_found() {
             key_id: None,
         }],
         temp_files: stikk_prikk::TempFiles::default(),
+        warning_counts: stikk_prikk::WarningCounts::not_reported(),
         ref_publication_issues: Vec::new(),
         raw: "{}".to_string(),
     };
@@ -776,6 +781,7 @@ fn a_per_object_publication_trust_failure_names_the_object_and_the_key() {
             key_id: Some("ed25519-0f1e2d3c4b5a6978".to_string()),
         }],
         temp_files: stikk_prikk::TempFiles::default(),
+        warning_counts: stikk_prikk::WarningCounts::not_reported(),
         ref_publication_issues: Vec::new(),
         raw: "{}".to_string(),
     };
@@ -802,4 +808,72 @@ fn a_per_object_publication_trust_failure_names_the_object_and_the_key() {
 fn a_sound_report_says_nothing_about_publication_trust() {
     let flat = prose(&draw(&view(true, Vec::new(), all_evaluated()), false));
     assert!(!flat.contains("publication trust \u{2014}"), "{flat}");
+}
+
+/// **How many warnings prikk printed that this view does not draw** (RFC 078 decision 4).
+///
+/// prikk 0.63 counts 21 kinds in `warning_counts` and prints a `warning:` line for each, leaving
+/// the verdict **sound** — so this view said *"prikk reports this repository sound"* over 19 kinds
+/// it never mentioned. The two kinds it does draw (above) are **not** counted twice: a reader must
+/// not be told *"3 other warnings"* about the temporary files listed directly above them.
+///
+/// **The run that fails it:** before this, the same report drew the verdict, the conditions and
+/// the temporaries, and nothing else.
+#[test]
+fn rfc078_verify_says_how_many_warnings_it_does_not_draw() {
+    let with = |counts: Vec<(&str, u64)>, temps: stikk_prikk::TempFiles| {
+        let mut view = with_temps(true, temps);
+        let VerifyView::Checked(checked) = &mut view else {
+            panic!("a checked verdict")
+        };
+        checked.warnings = stikk_prikk::WarningCounts::reported(
+            counts
+                .into_iter()
+                .map(|(kind, count)| (kind.to_string(), count)),
+        );
+        view
+    };
+
+    // **prikk's three temporaries, and three other warnings of two kinds.**
+    let text = draw(
+        &with(
+            vec![
+                ("anchor_not_read", 1),
+                ("signature_envelope", 2),
+                ("stale_temp_files", 1),
+                ("unjudgeable_temp_files", 2),
+            ],
+            prikks_three(),
+        ),
+        false,
+    );
+    let flat = prose(&text);
+    assert!(
+        flat.contains("prikk printed 3 other warning(s) that stikk doesn't show."),
+        "prikk's number, less the two kinds drawn above: {text}"
+    );
+    assert!(
+        flat.contains("`prikk verify` shows them."),
+        "prikk's own command: {text}"
+    );
+    // **stikk words no kind of prikk's**, and never claims to know what the warnings were.
+    assert!(!flat.contains("anchor_not_read"), "{text}");
+    assert!(!flat.contains("signature_envelope"), "{text}");
+
+    // **Nothing is said where the only counts are the kinds this view draws itself.**
+    let only_temps = prose(&draw(
+        &with(
+            vec![("stale_temp_files", 1), ("unjudgeable_temp_files", 2)],
+            prikks_three(),
+        ),
+        false,
+    ));
+    assert!(
+        !only_temps.contains("other warning(s)"),
+        "the three above are not also *other*: {only_temps}"
+    );
+
+    // **And nothing below prikk 0.60**, where the object does not exist: not reported is not zero.
+    let unreported = prose(&draw(&with_temps(true, prikks_three()), false));
+    assert!(!unreported.contains("other warning(s)"), "{unreported}");
 }

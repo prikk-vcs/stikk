@@ -474,3 +474,71 @@ fn a_sentence_without_a_usable_seal_offers_nothing() {
         None
     );
 }
+
+/// **A switch over a stopped checkout or branch switch says the stopped run** (RFC 078
+/// decision 3), **for every target and at every prikk version**.
+///
+/// prikk 0.63 names one command as the way out of a stopped run, and on the current branch that
+/// command *is* `prikk branch switch <the current branch>` — the very target stikk answered
+/// *"this is already the current branch."* for, beside an Orientation view telling the reader to
+/// run it. stikk does not run routes (`NO_FILE_PLAN` says why), so it blocks with **the same
+/// sentence the commit card shows**.
+///
+/// **Three targets:** the current branch (prikk's own route), another branch, and the route's own
+/// branch — which is still prikk's to run and not stikk's, so it blocks like the rest.
+///
+/// **Every version, not only 0.63:** below it prikk *ran* a switch to another branch over a
+/// stopped run and cleared the marker, leaving the stopped run's files to be committed as the
+/// reader's own (0.63's own *Fixed* entry). This test drives a 0.52 backend for exactly that
+/// reason.
+///
+/// **The run that fails it:** before this, the first assertion read
+/// `"this is already the current branch."` and the other two described a file plan.
+#[test]
+fn rfc078_a_switch_over_a_stopped_run_says_the_stopped_run() {
+    let routes = vec!["prikk branch switch heads/main".to_string()];
+    let stopped = |b: NullBackend| {
+        b.with_orientation(Orientation {
+            interrupted_materialization: Some(routes.clone()),
+            queued_patches: 0,
+            queued_target: None,
+            main_ref_state: None,
+            trailing_partial_wal_bytes: 0,
+            active_patch_warning: None,
+            current_branch: CurrentBranch::Branch(
+                stikk_model::RefName::parse("heads/main").expect("a ref name"),
+            ),
+        })
+    };
+    // **The comparison is never read:** a backend whose `diff` refuses would block with
+    // `NO_FILE_PLAN` instead, so this also proves a switch stikk will not make costs no `diff`.
+    let expected = interrupted_sentence(&routes);
+
+    for target in ["heads/main", "heads/feature", "heads/other"] {
+        let reason = blocked_reason(
+            switch_preview(
+                &stopped(ready()).with_diff_refusal("diff must not be read over a stopped run"),
+                repo(),
+                target,
+            )
+            .expect("reads"),
+        );
+        assert_eq!(
+            reason, expected,
+            "{target}: prikk's own route, in the card's own wording"
+        );
+        assert_ne!(
+            reason, ALREADY_THE_CURRENT_BRANCH,
+            "{target}: never *already the current branch* over a stopped run — that is the \
+             command prikk is telling the reader to run"
+        );
+        assert!(
+            reason.contains("prikk branch switch heads/main"),
+            "{target}: prikk's command, verbatim: {reason}"
+        );
+    }
+
+    // **And with no stopped run, the three arms answer as they did**: nothing here widens.
+    let already = blocked_reason(switch_preview(&ready(), repo(), "heads/main").expect("reads"));
+    assert_eq!(already, ALREADY_THE_CURRENT_BRANCH);
+}

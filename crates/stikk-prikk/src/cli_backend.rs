@@ -418,6 +418,29 @@ impl CliBackend {
         let history = parse_json::history(&out).ok()?;
         (history.reff == reff).then_some(history)
     }
+
+    /// **The band for `warning_counts`** (prikk >= 0.60, RFC 078 decision 4), beside the command
+    /// that read it -- as every other banded read in this file puts its gate.
+    ///
+    /// prikk's own JSON page says the object is written with **all** its keys from 0.60 on, so
+    /// from that version **a report without it is a report stikk does not know**, and that is
+    /// stikk's environment error rather than a silent zero: *no warnings* and *no count of
+    /// warnings* are different facts, and Verify's claim is built on the difference. Below 0.60
+    /// the object does not exist and the reader's *not reported* is exactly right.
+    ///
+    /// The reader itself is given a document and no version, which is why this is here and not
+    /// there.
+    fn with_warning_counts(&self, report: crate::Verification) -> Result<crate::Verification> {
+        let minor = Prikk::handshake(self)?.version.minor;
+        if minor >= crate::WARNING_COUNTS_FROM_MINOR && !report.warning_counts.is_reported() {
+            return Err(StikkError::environment_msg(format!(
+                "prikk's verify report has no `warning_counts`, which prikk \
+                 0.{} and above always write (this prikk is 0.{minor})",
+                crate::WARNING_COUNTS_FROM_MINOR
+            )));
+        }
+        Ok(report)
+    }
 }
 
 impl Prikk for CliBackend {
@@ -662,8 +685,11 @@ impl Prikk for CliBackend {
         // a `verify-report-v1`.
         match code {
             Some(0) => parse_json::verify(&stdout)
+                .and_then(|report| self.with_warning_counts(report))
                 .map(|report| crate::VerifyReport::Listed(Box::new(report))),
-            Some(1) => match parse_json::verify(&stdout) {
+            Some(1) => match parse_json::verify(&stdout)
+                .and_then(|report| self.with_warning_counts(report))
+            {
                 // A report. stderr only repeats the failing condition, so it is not read.
                 Ok(report) => Ok(crate::VerifyReport::Listed(Box::new(report))),
                 // **prikk printed a report and stikk could not read it** (review v1 §2). That is

@@ -442,6 +442,7 @@ fn verify() -> stikk_core::VerifyView {
         received: Vec::new(),
         publications: Vec::new(),
         temps: stikk_prikk::TempFiles::default(),
+        warnings: stikk_prikk::WarningCounts::not_reported(),
         trust_issues: Vec::new(),
         raw: vec!["{\"verdict\":{\"ok\":true}}".to_string()],
     }))
@@ -605,6 +606,23 @@ fn answer(app: &mut App, rx: &mpsc::Receiver<Request>, kind: impl FnOnce(u64) ->
     app.apply(Response { seq, kind });
 }
 
+/// The same, with **an orientation of this scene's own** — for a state that is a fact about the
+/// repository rather than something the reader opened (RFC 078 decision 2's stopped run).
+fn staged_with(view: stikk_core::OrientationView) -> (App, mpsc::Receiver<Request>) {
+    let (tx, rx) = mpsc::channel();
+    let app = App::from_state(PathBuf::from(REPO), OrientationState::Loaded(view), tx);
+    (app, rx)
+}
+
+fn with_orientation(palette: Palette, view: stikk_core::OrientationView) -> Staged {
+    let (app, rx) = staged_with(view);
+    Staged {
+        app,
+        look: Resolved::drawing_with(palette),
+        _rx: rx,
+    }
+}
+
 fn with(palette: Palette, build: impl FnOnce(&mut App, &mpsc::Receiver<Request>)) -> Staged {
     let (mut app, rx) = staged();
     build(&mut app, &rx);
@@ -621,6 +639,23 @@ fn with(palette: Palette, build: impl FnOnce(&mut App, &mpsc::Receiver<Request>)
 
 fn scene_orientation(palette: Palette) -> Staged {
     with(palette, |_app, _rx| {})
+}
+
+/// **A checkout or branch switch stopped part-way, with prikk 0.63's one route** (RFC 078
+/// decision 2).
+///
+/// 0.63 made `interrupted_materialization.routes` hold the one command the marker names, where it
+/// held two, so this frame is the one the lead-in had to be chosen for: *"… then run:"* above a
+/// single command, where the frame before said *"run one of:"*. The command is prikk's own, from
+/// the stopped switch measured at 0.63
+/// (`.git-exclude/reports/078-prikk-0-63-rebaseline/evidence/stopped-switch.txt`).
+fn scene_orientation_interrupted(palette: Palette) -> Staged {
+    let mut view = orientation();
+    view.prikk_version = "prikk 0.63.0".to_string();
+    view.prikk_minor = 63;
+    view.validated_through = "0.63.0".to_string();
+    view.interrupted_materialization = Some(vec![format!("prikk branch switch {MAIN}")]);
+    with_orientation(palette, view)
 }
 
 fn scene_loading(palette: Palette) -> Staged {
@@ -723,6 +758,35 @@ fn scene_bundle(palette: Palette) -> Staged {
         }
         app.select();
         answer(app, rx, |_| ResponseKind::OpenBundle(Ok(bundle())));
+    })
+}
+
+/// **A sound verdict with warnings prikk printed that stikk does not draw** (RFC 078 decision 4).
+///
+/// prikk 0.63 counts 21 kinds in `warning_counts` and prints a `warning:` line for each; stikk
+/// draws two of them (the temporaries above) and said nothing at all about the rest, under a
+/// verdict reading *sound*. The counts here are the shape measured at 0.63 over a format-9
+/// repository holding the new anchor (`evidence/warnings-ceiling-0.63.txt`): one
+/// `anchor_not_read`, one stale temporary stikk draws itself, and one kind of its own.
+fn verify_with_other_warnings() -> stikk_core::VerifyView {
+    let stikk_core::VerifyView::Checked(mut checked) = verify_with_temps() else {
+        unreachable!("the fixture above is a checked verdict")
+    };
+    checked.warnings = stikk_prikk::WarningCounts::reported([
+        ("anchor_not_read".to_string(), 1),
+        ("signature_envelope".to_string(), 2),
+        ("stale_temp_files".to_string(), 1),
+        ("unjudgeable_temp_files".to_string(), 1),
+    ]);
+    stikk_core::VerifyView::Checked(checked)
+}
+
+fn scene_verify_other_warnings(palette: Palette) -> Staged {
+    with(palette, |app, rx| {
+        app.open_verify();
+        answer(app, rx, |_| {
+            ResponseKind::Verify(Ok(verify_with_other_warnings()))
+        });
     })
 }
 
@@ -1224,6 +1288,7 @@ fn scene_merge_result(palette: Palette) -> Staged {
 const SCENES: &[(&str, Build)] = &[
     // The twelve `Focus` variants.
     ("orientation", scene_orientation),
+    ("orientation-interrupted", scene_orientation_interrupted),
     ("loading", scene_loading),
     ("history", scene_history),
     ("block-detail", scene_block_detail),
@@ -1236,6 +1301,7 @@ const SCENES: &[(&str, Build)] = &[
     ("verify", scene_verify),
     ("verify-received", scene_verify_received),
     ("verify-temps", scene_verify_temps),
+    ("verify-other-warnings", scene_verify_other_warnings),
     ("verify-trust-issue", scene_verify_trust_issue),
     ("trust", scene_trust),
     ("trust-defect", scene_trust_defect),

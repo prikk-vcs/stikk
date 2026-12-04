@@ -21,8 +21,8 @@ use std::path::Path;
 
 use stikk_model::Result;
 use stikk_prikk::{
-    ActiveSessions, FailedCondition, Prikk, StageStatus, TempFiles, Verification, VerifyReport,
-    VerifyStage,
+    ActiveSessions, FailedCondition, Prikk, STALE_TEMPS_KIND, StageStatus, TempFiles,
+    UNJUDGEABLE_TEMPS_KIND, Verification, VerifyReport, VerifyStage, WarningCounts,
 };
 
 use crate::patch::bounded_rows;
@@ -104,6 +104,13 @@ pub struct Checked {
     /// **What prikk found wrong with publication trust**, in prikk's order (RFC 077 §4, finding
     /// F-A) — the detail its `publication-trust` condition leaves out.
     pub trust_issues: Vec<TrustIssueRow>,
+    /// **prikk's own count of every warning line it printed, by kind** (prikk ≥ 0.60; RFC 078
+    /// decision 4), as prikk sent it — [`WarningCounts::not_reported`] below that version.
+    ///
+    /// Read by [`Self::other_warnings`], which is what a view draws. The field is here because
+    /// the count is prikk's, like `temps` beside it, and because the `v` raw view already holds
+    /// the object itself.
+    pub warnings: WarningCounts,
     /// prikk's own JSON, as bounded rows for `v`.
     pub raw: Vec<String>,
 }
@@ -207,6 +214,40 @@ impl Checked {
         }
     }
 
+    /// **The warnings prikk printed that stikk does not draw itself** (RFC 078 decision 4) — the
+    /// claim, for a front end to word.
+    ///
+    /// prikk prints a `warning:` line for each kind and **leaves the verdict sound**, so a screen
+    /// showing the verdict alone said *"prikk reports this repository sound"* over anything prikk
+    /// had just warned about. RFC 077 fixed that for the two kinds of temporary file; this is the
+    /// same defect for **every other kind at once**, of which there were 19 at 0.63 and will be
+    /// more.
+    ///
+    /// **A count, not a sentence per kind.** prikk's JSON carries no sentence for most kinds, so
+    /// stikk would have had to write one for each — making stikk the author of prikk's findings,
+    /// and leaving the next kind unsaid again. **A count cannot be wrong about what it counts**,
+    /// and it names prikk's own command for the rest.
+    ///
+    /// **The sum, less the kinds stikk already says in prikk's words** ([`STALE_TEMPS_KIND`] and
+    /// [`UNJUDGEABLE_TEMPS_KIND`], drawn by [`Self::temps_found`]): a reader must not be told
+    /// *"1 other warning"* about the very temporary file listed above it. Subtraction saturates,
+    /// so a report whose counts disagree with its own lists can never make this larger than the
+    /// sum.
+    ///
+    /// **Nothing is claimed where prikk counted nothing:** below prikk 0.60 there is no object,
+    /// and `Nothing` is returned — the same answer as a 0.63 report with no warning in it, which
+    /// is correct for both, because in neither case is there a warning stikk is hiding.
+    ///
+    /// **Not conditional on the verdict being sound**, for [`Self::attached`]'s reason.
+    #[must_use]
+    pub fn other_warnings(&self) -> OtherWarnings {
+        let drawn = self.warnings.of(STALE_TEMPS_KIND) + self.warnings.of(UNJUDGEABLE_TEMPS_KIND);
+        match self.warnings.total().saturating_sub(drawn) {
+            0 => OtherWarnings::Nothing,
+            other => OtherWarnings::Printed(other),
+        }
+    }
+
     /// prikk's session coverage as a sentence, or `None` where prikk reported none.
     ///
     /// **Not reported is silence, never `0 of 0`** (`C-T2c'`).
@@ -249,6 +290,28 @@ pub enum TempsFound {
     /// Both, with their own counts: the gone writers' first.
     Both(usize, usize),
 }
+
+/// **The warnings prikk printed that stikk does not draw** (RFC 078 decision 4).
+///
+/// **Which of the two it is, is decided in core** ([`Checked::other_warnings`]), and each front
+/// end only words it, **with no `_` arm** — so a third answer, if one is ever added, cannot be
+/// drawn as nothing by a view that forgot to look.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OtherWarnings {
+    /// prikk counted no warning stikk does not already draw itself.
+    Nothing,
+    /// **This many warning lines prikk printed** that stikk does not show. prikk's number, and
+    /// prikk's own command ([`SHOW_PRIKK_WARNINGS`]) for seeing them.
+    Printed(u64),
+}
+
+/// **prikk's own command for the warnings stikk does not draw** (RFC 078 decision 4), named as
+/// words.
+///
+/// **Never run by stikk**, like [`REMOVE_STALE_TEMPS`]: it is the command the reader runs to see
+/// what stikk is telling them is there. The `v` raw view already holds prikk's own JSON for the
+/// same report, which is the other way to the same facts without leaving stikk.
+pub const SHOW_PRIKK_WARNINGS: &str = "prikk verify";
 
 /// **prikk's own way out of a stale temporary** (RFC 077 decision 3), named as words.
 ///
@@ -445,6 +508,10 @@ pub fn checked(report: Verification) -> Checked {
         // **prikk's two lists, as prikk reported them** (RFC 077 decision 3). Nothing is filtered:
         // unlike a blocking publication, a temporary file is never also a failed condition.
         temps: report.temp_files.clone(),
+        // **prikk's counts, whole, exactly as prikk sent them** (RFC 078 decision 4). Nothing is
+        // filtered or renamed here: what stikk says about them is `Checked::other_warnings`, and
+        // a reader who wants the kinds has prikk's own object in the `v` view.
+        warnings: report.warning_counts.clone(),
         // The same bound and the same helper as Patch detail's and Compare's raw views: a toggle
         // must not be the way around a bound that exists to keep a large report off the screen.
         raw: bounded_rows(&report.raw),

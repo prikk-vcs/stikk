@@ -2,6 +2,37 @@
 
 All notable changes to stikk are recorded here. Dates are ISO-8601.
 
+## Unreleased
+
+**stikk now works with prikk 0.63, and says what 0.63 says: a checkout or switch that stopped
+part-way names the one command that finishes it, and Verify says how many of prikk's warnings
+stikk doesn't show.** The version stikk has checked its output against is 0.63 — the one anybody
+installing prikk today gets. A newer prikk still runs, and stikk says its output shapes have not
+been checked against it.
+
+### Added
+
+- **stikk now validates prikk 0.63.** The whole real-binary suite runs against it, at 0.63 and at
+  0.62 — 122 cases at each end, with the floor still at 0.28. prikk 0.63 makes the trust chain's
+  anchor, so every repository its `init` makes is a **format-10** one and prikk 0.62 and earlier
+  refuse to open one; stikk already says what that refusal establishes, in prikk's own words.
+- **Verify says how many warnings prikk printed that stikk doesn't show.** prikk 0.63 counts every
+  kind of warning it printed, and leaves the verdict sound. stikk draws two of those kinds itself
+  (the temporary files an interrupted write left); for the rest it now says how many there were
+  and names prikk's own command for reading them, instead of showing a sound verdict with nothing
+  beside it.
+
+### Changed
+
+- **Over a checkout or switch that stopped part-way, stikk says the one command that finishes
+  it.** prikk 0.63 names one, where it used to name two that did not always finish the run — so
+  Orientation now says *"… then run:"* above a single command, and *"run one of:"* only where
+  prikk really gives a choice.
+- **A Switch over a stopped run says the stopped run.** Asked to switch to the branch you are
+  already on, stikk used to answer *"this is already the current branch."* — true, and the one
+  thing not to act on, because that very switch is what finishes the stopped run. stikk now shows
+  prikk's own way out for every target.
+
 ## 0.23.0 — 2026-12-04
 
 **stikk now works with today's prikk (0.62), and shows more of what prikk says, in prikk's own

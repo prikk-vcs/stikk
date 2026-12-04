@@ -233,6 +233,29 @@ fn verify_lines<'a>(
         );
     }
 
+    // **And how many warnings prikk printed that this view does not draw** (RFC 078 decision 4).
+    // prikk counts every kind in `warning_counts` and leaves the verdict sound, so Verify said
+    // *sound* alone over 19 kinds of warning at 0.63 -- the two above being the only ones stikk
+    // shows. **The claim is core's and the number is prikk's**; no sentence here is written for
+    // any kind, because prikk's JSON carries none for most of them and stikk is not the author of
+    // prikk's findings. No `_` arm.
+    match checked.other_warnings() {
+        stikk_core::OtherWarnings::Nothing => {}
+        stikk_core::OtherWarnings::Printed(count) => {
+            lines.push(Line::from(""));
+            say(
+                &mut lines,
+                &format!(
+                    "prikk printed {count} other warning(s) that stikk doesn't show. `{}` shows \
+                     them.",
+                    stikk_core::SHOW_PRIKK_WARNINGS
+                ),
+                TOP,
+                Style::default().fg(palette.warn),
+            );
+        }
+    }
+
     if !checked.conditions.is_empty() {
         lines.push(Line::from(""));
         for condition in &checked.conditions {

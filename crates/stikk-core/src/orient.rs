@@ -20,14 +20,34 @@ use stikk_prikk::Prikk;
 const MESSAGES_PERSIST_MIN: (u32, u32, u32) = (0, 32, 0);
 
 /// **stikk's lead-in over prikk's routes out of an interrupted materialization** (RFC 057
-/// decision 2), where each route gets **a row of its own** — the Orientation view.
+/// decision 2, RFC 078 decision 2), where each route gets **a row of its own** — the Orientation
+/// view.
 ///
 /// `status-report-v1` gives the routes as a list and no sentence at all, so the framing is
 /// stikk's. **The routes themselves are prikk's**, carried verbatim beneath this, one per row.
 ///
-/// A surface that cannot give each route a row wants [`interrupted_sentence`] instead.
-pub const INTERRUPTED_MATERIALIZATION: &str =
-    "A checkout or branch switch stopped part-way. Move aside any file it named, then run one of:";
+/// **The lead-in fits the number of routes, and the count decides it here** (RFC 078 decision 2).
+/// prikk 0.63 made `interrupted_materialization.routes` hold **the one command the marker names**,
+/// where it held two: *"… then run one of:"* above a single command invited the reader to choose
+/// between one thing. **Every prikk version goes through this**, because the count decides it and
+/// not the version — 0.63 still sends two where the marker names no target, and an older prikk
+/// sends two on the current branch.
+///
+/// **This is a function, not two constants, so a caller cannot pick the wrong one.** It replaces
+/// `INTERRUPTED_MATERIALIZATION` (RFC 078: Breaking, and named as such), whose value a front end
+/// had to use without knowing how many routes it was about to draw.
+///
+/// A surface that cannot give each route a row wants [`interrupted_sentence`] instead, which takes
+/// the same list.
+#[must_use]
+pub fn interrupted_lead_in(routes: &[String]) -> &'static str {
+    if routes.len() == 1 {
+        "A checkout or branch switch stopped part-way. Move aside any file it named, then run:"
+    } else {
+        "A checkout or branch switch stopped part-way. Move aside any file it named, then run one \
+         of:"
+    }
+}
 
 /// **The same fact as one sentence**, for a card that cannot give each route a row (review v1).
 ///
@@ -39,7 +59,7 @@ pub const INTERRUPTED_MATERIALIZATION: &str =
 /// quote a command, and they are joined with *"or"* — prikk's own conjunction in the prose form
 /// of this line.
 ///
-/// **One fact, one wording**: this is [`INTERRUPTED_MATERIALIZATION`]'s first clause with the
+/// **One fact, one wording**: this is [`interrupted_lead_in`]'s first clause with the
 /// routes folded into it, never a second account of what happened.
 ///
 /// prikk sends two routes today. Three or more join with commas and *"or"* before the last,
@@ -104,7 +124,8 @@ pub struct OrientationView {
     /// **A state of the repository, not an error.** Reads keep working — Changes and History are
     /// unaffected, measured — and only `commit` refuses, which is why commit's preview blocks on it and
     /// the Orientation view merely says so. The lead-in is stikk's
-    /// ([`INTERRUPTED_MATERIALIZATION`]); each route is prikk's own command, shown whole.
+    /// ([`interrupted_lead_in`], chosen by their count); each route is prikk's own command,
+    /// shown whole.
     pub interrupted_materialization: Option<Vec<String>>,
     /// Whether this prikk version is at or above the floor stikk requires; when false the UI degrades
     /// mutation to read-only and says why (NFR-R03).

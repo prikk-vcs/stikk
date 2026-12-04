@@ -30,6 +30,7 @@ use stikk_prikk::{Comparison, DiffReport, Prikk, SwitchResult};
 use crate::confirm::{
     self, ConfirmationSummary, Evidence, FilePlan, Intent, Outcome, PreviewToken,
 };
+use crate::orient::interrupted_sentence;
 
 /// stikk's own short name for the operation, used in `Intent` and in stale/declined messages.
 pub const SWITCH_OPERATION: &str = "switch branch";
@@ -44,6 +45,11 @@ pub use stikk_prikk::DIFF_FROM_MINOR as SWITCH_FROM_MINOR;
 
 /// **Already there** (decision 6). prikk prints `already on heads/main` and does nothing; stikk
 /// says so without spawning, because a confirmation for a no-op is a question not worth asking.
+///
+/// **A stopped checkout or switch is answered before this** (RFC 078 decision 3): over one, prikk
+/// 0.63's own way out *is* `prikk branch switch <the current branch>`, so answering *already the
+/// current branch* for that target would contradict the route the Orientation view is showing at
+/// the same moment.
 pub const ALREADY_THE_CURRENT_BRANCH: &str = "this is already the current branch.";
 
 /// The first prikk that refuses this switch itself (RFC 074 F4; prikk 0.59.0's `### Output
@@ -124,6 +130,24 @@ pub fn switch_preview(prikk: &impl Prikk, repo: &Path, target: &str) -> Result<S
     };
     let (view, token): (ReadView, _) = confirm::preview(prikk, repo, intent, || {
         let orientation = prikk.orientation(repo)?;
+        // **A stopped checkout or switch is the first thing asked, at every version and for every
+        // target** (RFC 078 decision 3). prikk 0.63 names one command as the way out of it --
+        // usually `prikk branch switch <the current branch>` -- and stikk does not run routes
+        // (`NO_FILE_PLAN` says why a switch stikk cannot list is not offered), so it blocks with
+        // **the same sentence the commit card shows**: one fact, one wording, prikk's commands
+        // verbatim.
+        //
+        // **Before the *already the current branch* arm,** which would otherwise answer *this is
+        // already the current branch* for exactly the command prikk is telling the reader to run.
+        // **And before the plan is read at all:** a switch stikk will not make costs no `diff`.
+        //
+        // **Every target, and every prikk version.** Below 0.63 prikk *ran* a switch to another
+        // branch over a stopped run and cleared the marker, leaving the stopped run's files to be
+        // committed as the reader's own -- 0.63's own *Fixed* entry. One rule at every version is
+        // what keeps stikk from handing a reader that state on an older prikk.
+        if let Some(routes) = &orientation.interrupted_materialization {
+            return Ok(blocked(&interrupted_sentence(routes)));
+        }
         let CurrentBranch::Branch(current) = &orientation.current_branch else {
             // prikk names no current branch, or one it cannot resolve: nothing to compare from.
             return Ok(blocked(NO_FILE_PLAN));

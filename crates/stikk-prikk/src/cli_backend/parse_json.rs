@@ -50,7 +50,7 @@ use crate::{
     RefPublicationIssue, RenameDeclaration, SealOutcome, SealVerdict, ShownPatch, StageStatus,
     StaleTemp, StateFile, StateFiles, TempFiles, ThresholdStatus, TrustAdded, TrustedKey,
     UnjudgeableReason, UnjudgeableTemp, UnpublishedBranch, UnsupportedPath, Verdict, Verification,
-    VerifyStage, WorktreeEntry, WorktreeStatus,
+    VerifyStage, WarningCounts, WorktreeEntry, WorktreeStatus,
 };
 
 type Result<T> = std::result::Result<T, StikkError>;
@@ -561,6 +561,34 @@ pub(super) fn verify(text: &str) -> Result<Verification> {
         },
     };
 
+    // **How many warning lines prikk printed, by kind** (prikk >= 0.60, RFC 078 decision 4).
+    // prikk draws a `warning:` line for each and **leaves the verdict sound**, so a screen showing
+    // the verdict alone said *"sound"* over 19 kinds of thing prikk had just named. stikk draws two
+    // of them itself (the temporary files above) and says how many of the rest there are.
+    //
+    // **The keys are open and nothing here names one.** 0.60 defined 18 kinds, 0.61 retired one
+    // and added two, 0.63 added `anchor_not_read`: a reader that knew the list would have broken
+    // three times in four releases. Each value is read with the object's own `u64_field`, so a
+    // negative, fractional or oversized number is the environment error that **names the key** --
+    // a count stikk cannot hold is not quietly dropped, and never becomes `0`.
+    //
+    // **Absent is read here as *not reported*, and the band is in `cli_backend::verify`**, beside
+    // the command it chooses, as every other banded read puts it: this reader is given a document,
+    // not a version.
+    let warning_counts = match value.get("warning_counts") {
+        None => WarningCounts::not_reported(),
+        Some(counts @ Json::Object(fields)) => {
+            let mut read = Vec::with_capacity(fields.len());
+            for (kind, _) in fields {
+                read.push((kind.clone(), counts.u64_field(kind)?));
+            }
+            WarningCounts::reported(read)
+        }
+        Some(_) => {
+            return Err(verify_rule("has a `warning_counts` that is not an object"));
+        }
+    };
+
     Ok(Verification {
         verdict: Verdict {
             ok,
@@ -572,6 +600,7 @@ pub(super) fn verify(text: &str) -> Result<Verification> {
         publication_trust_issues,
         ref_publication_issues,
         temp_files,
+        warning_counts,
         // prikk's own JSON, re-rendered the way the other raw views carry it. The frontend bounds
         // it; nothing is dropped here.
         raw: value.render(),

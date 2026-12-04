@@ -36,6 +36,7 @@ fn report(ok: bool, conditions: Vec<(&str, &str)>, stages: Vec<VerifyStage>) -> 
         received_unadopted: Vec::new(),
         publication_trust_issues: Vec::new(),
         temp_files: stikk_prikk::TempFiles::default(),
+        warning_counts: stikk_prikk::WarningCounts::not_reported(),
         ref_publication_issues: Vec::new(),
         raw: r#"{"schema_version": "verify-report-v1"}"#.to_string(),
     }
@@ -264,6 +265,7 @@ fn a_run_with_nothing_failing_claims_so() {
         received: Vec::new(),
         publications: Vec::new(),
         temps: stikk_prikk::TempFiles::default(),
+        warnings: stikk_prikk::WarningCounts::not_reported(),
         trust_issues: Vec::new(),
         raw: Vec::new(),
     };
@@ -290,6 +292,7 @@ fn a_run_with_conditions_claims_their_count() {
         received: Vec::new(),
         publications: Vec::new(),
         temps: stikk_prikk::TempFiles::default(),
+        warnings: stikk_prikk::WarningCounts::not_reported(),
         trust_issues: Vec::new(),
         raw: Vec::new(),
     };
@@ -340,6 +343,7 @@ fn what_prikk_attached_to_the_verdict_is_one_of_four_claims() {
         received: r,
         publications: p,
         temps: stikk_prikk::TempFiles::default(),
+        warnings: stikk_prikk::WarningCounts::not_reported(),
         trust_issues: Vec::new(),
         raw: Vec::new(),
     };
@@ -400,6 +404,7 @@ fn prikks_publication_trust_findings_reach_the_view() {
             },
         ],
         temp_files: stikk_prikk::TempFiles::default(),
+        warning_counts: stikk_prikk::WarningCounts::not_reported(),
         ref_publication_issues: Vec::new(),
         raw: "{}".to_string(),
     };
@@ -458,6 +463,7 @@ fn the_temporary_files_prikk_warned_about_are_one_of_four_claims() {
             unjudgeable: c,
         },
         trust_issues: Vec::new(),
+        warnings: stikk_prikk::WarningCounts::not_reported(),
         raw: Vec::new(),
     };
 
@@ -502,6 +508,7 @@ fn the_temporary_files_are_claimed_beside_the_verdict_whichever_way_it_went() {
         received: Vec::new(),
         publications: Vec::new(),
         temps: temps.clone(),
+        warnings: stikk_prikk::WarningCounts::not_reported(),
         trust_issues: Vec::new(),
         raw: Vec::new(),
     };
@@ -557,6 +564,7 @@ fn a_blocking_publication_is_a_failed_condition_and_not_also_an_attachment() {
         received_unadopted: Vec::new(),
         publication_trust_issues: Vec::new(),
         temp_files: stikk_prikk::TempFiles::default(),
+        warning_counts: stikk_prikk::WarningCounts::not_reported(),
         ref_publication_issues: vec![
             stikk_prikk::RefPublicationIssue {
                 code: "PRIKK-VERIFY-REF-INCOMPLETE".to_string(),
@@ -585,4 +593,98 @@ fn a_blocking_publication_is_a_failed_condition_and_not_also_an_attachment() {
         "{:?}",
         checked.publications
     );
+}
+
+/// **What prikk warned about that stikk does not draw, as a count** (RFC 078 decision 4).
+///
+/// prikk prints a `warning:` line for each kind and leaves the verdict **sound**, so Verify said
+/// *"prikk reports this repository sound"* over everything prikk had just named. RFC 077 fixed
+/// that for the two kinds of temporary file; this is the same defect for **every other kind at
+/// once** — 19 of them at 0.63, and more later, because the keys are open.
+///
+/// **The claim is the sum, less the two kinds stikk already says in prikk's words.** A reader must
+/// not be told *"1 other warning"* about the temporary file listed directly above it.
+///
+/// **The run that fails it:** before this, Verify had no claim here at all — a 0.63 report
+/// carrying `anchor_not_read: 1` drew a sound verdict and nothing else (measured in the report's
+/// `warnings.txt`).
+#[test]
+fn rfc078_verify_says_how_many_warnings_it_does_not_draw() {
+    let with = |counts: Vec<(&str, u64)>| Checked {
+        ok: true,
+        conditions: Vec::new(),
+        stages: Vec::new(),
+        sessions: None,
+        received: Vec::new(),
+        publications: Vec::new(),
+        temps: stikk_prikk::TempFiles::default(),
+        trust_issues: Vec::new(),
+        warnings: stikk_prikk::WarningCounts::reported(
+            counts
+                .into_iter()
+                .map(|(kind, count)| (kind.to_string(), count)),
+        ),
+        raw: Vec::new(),
+    };
+
+    // **Below prikk 0.60 there is no object**, and nothing is claimed: *no count of warnings* is
+    // not *warnings stikk is hiding*.
+    let mut unreported = with(Vec::new());
+    unreported.warnings = stikk_prikk::WarningCounts::not_reported();
+    assert!(!unreported.warnings.is_reported());
+    assert_eq!(unreported.other_warnings(), OtherWarnings::Nothing);
+
+    // **Reported, and every kind zero** — prikk's own answer for a repository with no warning.
+    assert_eq!(
+        with(vec![("anchor_not_read", 0), ("stale_temp_files", 0)]).other_warnings(),
+        OtherWarnings::Nothing
+    );
+
+    // **One**, the kind 0.63 added.
+    assert_eq!(
+        with(vec![("anchor_not_read", 1), ("stale_temp_files", 0)]).other_warnings(),
+        OtherWarnings::Printed(1)
+    );
+
+    // **Several, across kinds**, including one key stikk has never heard of: the keys are open,
+    // and an unknown kind is still a warning prikk printed.
+    assert_eq!(
+        with(vec![
+            ("anchor_not_read", 1),
+            ("signature_envelope", 2),
+            ("a_kind_stikk_has_never_heard_of", 3),
+        ])
+        .other_warnings(),
+        OtherWarnings::Printed(6)
+    );
+
+    // **The sum includes the temporary-file kinds, and they are not counted twice:** stikk draws
+    // those two itself, in prikk's words, right above this claim.
+    let both = with(vec![
+        ("stale_temp_files", 1),
+        ("unjudgeable_temp_files", 2),
+        ("anchor_not_read", 1),
+    ]);
+    assert_eq!(both.warnings.total(), 4, "prikk's sum, whole");
+    assert_eq!(
+        both.other_warnings(),
+        OtherWarnings::Printed(1),
+        "only the kind stikk does not draw"
+    );
+
+    // **The two kinds alone say nothing here** — they are already drawn by `temps_found`.
+    assert_eq!(
+        with(vec![("stale_temp_files", 3), ("unjudgeable_temp_files", 4)]).other_warnings(),
+        OtherWarnings::Nothing
+    );
+
+    // **A report whose counts are smaller than what stikk draws cannot make this larger**: the
+    // subtraction saturates rather than wrapping to an enormous number.
+    let disagreeing = with(vec![("stale_temp_files", 0)]);
+    assert_eq!(disagreeing.other_warnings(), OtherWarnings::Nothing);
+
+    // **`of` answers 0 for a key prikk did not send**, which is prikk's own answer for a kind
+    // with no warning — so a missing key and a zero key cannot say different things.
+    assert_eq!(both.warnings.of("object_temp_files"), 0);
+    assert_eq!(both.warnings.kinds(), 3);
 }

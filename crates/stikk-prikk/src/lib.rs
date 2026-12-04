@@ -30,7 +30,7 @@ pub use version::{
     JSON_REPORTS_FROM_MINOR, KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR, MERGE_INTO_CURRENT_FROM_MINOR,
     MERGE_PLAN_JSON_FROM_MINOR, ORIENTATION_JSON_FROM_MINOR, PATCH_PATH_AT_PATCH_FROM_MINOR,
     SEAL_OUTCOMES_FROM_MINOR, TREE_FROM_MINOR, TRUST_ADD_JSON_FROM_MINOR,
-    UNPUBLISHED_BRANCH_FROM_MINOR, Version, validated_ceiling_display,
+    UNPUBLISHED_BRANCH_FROM_MINOR, Version, WARNING_COUNTS_FROM_MINOR, validated_ceiling_display,
 };
 
 use std::path::Path;
@@ -79,12 +79,15 @@ pub struct Orientation {
     ///
     /// **The commands, not the sentence.** `status-report-v1` gives
     /// `interrupted_materialization.routes` as a list, with no prose around it, so the framing
-    /// is stikk's (`stikk_core::INTERRUPTED_MATERIALIZATION`) and each route is carried exactly
-    /// as prikk wrote it. The prose path never sets this: prikk prints that line only at ≥ 0.43,
-    /// which is the JSON band.
+    /// is stikk's (`stikk_core::interrupted_lead_in`, chosen by how many routes there are) and
+    /// each route is carried exactly as prikk wrote it. The prose path never sets this: prikk
+    /// prints that line only at ≥ 0.43, which is the JSON band.
     ///
-    /// **It is a state of the repository, not an error**, and the routes name both ways out, so
-    /// they are carried whole rather than summarised.
+    /// **It is a state of the repository, not an error**, and the routes name the way out, so
+    /// they are carried whole rather than summarised. **Since prikk 0.63 there is usually one**
+    /// -- the command the marker names -- and two only where the marker names no target (prikk's
+    /// own JSON page; RFC 078 decision 2), which is why the lead-in above is chosen by the
+    /// count.
     pub interrupted_materialization: Option<Vec<String>>,
     /// The active-patch threshold warning, when the queue is at or above the warn or hard-limit
     /// threshold (`PRIKK_ACTIVE_PATCH_WARN`/`_LIMIT`; design `C-D2a`; RFC 014 F5, RFC 057
@@ -1456,10 +1459,93 @@ pub struct Verification {
     /// prikk's order — the detail behind the `publication-trust` condition, which says only
     /// *"repository has publication-trust issues"* (RFC 077 §4, F-A).
     pub publication_trust_issues: Vec<PublicationTrustIssue>,
+    /// **How many warning lines prikk printed, by kind** (prikk ≥ 0.60, `warning_counts`; RFC 078
+    /// decision 4), and [`WarningCounts::not_reported`] below that version.
+    ///
+    /// stikk draws two kinds itself — the temporary files above — and **says how many of the rest
+    /// prikk printed**, which is the one claim a reader can check against `prikk verify` and the
+    /// `v` raw view. Reading the object rather than a list of kinds is deliberate: the keys are
+    /// open, and a reader that knew them would have gone quiet again at the next release.
+    pub warning_counts: WarningCounts,
     /// prikk's own JSON for the whole report, for the raw view (`v`). Bounded by the frontend,
     /// never here.
     pub raw: String,
 }
+
+/// **prikk's own count of the warning lines it printed, by kind** (prikk ≥ 0.60,
+/// `verify-report-v1`'s `warning_counts`; RFC 078 decision 4).
+///
+/// prikk's JSON page: *"one integer per kind of warning line the text prints, always all of them;
+/// a kind with no warning is `0`"*, and *"the sum is the number of `warning:` lines plus the
+/// `signature-envelope` lines of the text"*. **The keys are open** — 18 kinds at 0.60, 21 at 0.63
+/// — so nothing here names a kind, and an unknown one counts like any other.
+///
+/// **Not reported is not zero.** Below [`WARNING_COUNTS_FROM_MINOR`] prikk writes no object at
+/// all, which is a different thing from *no warnings*, and [`Self::is_reported`] is how a caller
+/// tells them apart. The two cannot be confused into one another: the only ways to make this type
+/// are [`Self::not_reported`] and [`Self::reported`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WarningCounts {
+    by_kind: Option<std::collections::BTreeMap<String, u64>>,
+}
+
+impl WarningCounts {
+    /// **prikk reported no such object** — every version below [`WARNING_COUNTS_FROM_MINOR`]. The
+    /// default.
+    #[must_use]
+    pub fn not_reported() -> Self {
+        Self { by_kind: None }
+    }
+
+    /// prikk's counts, as prikk sent them.
+    pub fn reported<I: IntoIterator<Item = (String, u64)>>(counts: I) -> Self {
+        Self {
+            by_kind: Some(counts.into_iter().collect()),
+        }
+    }
+
+    /// Whether prikk reported the object at all.
+    #[must_use]
+    pub fn is_reported(&self) -> bool {
+        self.by_kind.is_some()
+    }
+
+    /// **Every warning line prikk printed**, over all kinds — `0` where prikk reported none, and
+    /// `0` where it reported no object.
+    #[must_use]
+    pub fn total(&self) -> u64 {
+        self.by_kind
+            .as_ref()
+            .map_or(0, |counts| counts.values().sum())
+    }
+
+    /// How many of one kind, **by prikk's own key** — `0` for a key prikk did not send, which is
+    /// the same answer prikk gives for a kind with no warning.
+    #[must_use]
+    pub fn of(&self, kind: &str) -> u64 {
+        self.by_kind
+            .as_ref()
+            .and_then(|counts| counts.get(kind).copied())
+            .unwrap_or(0)
+    }
+
+    /// How many kinds prikk sent — evidence that the reader read the object whole, not a number
+    /// any view states.
+    #[must_use]
+    pub fn kinds(&self) -> usize {
+        self.by_kind
+            .as_ref()
+            .map_or(0, std::collections::BTreeMap::len)
+    }
+}
+
+/// **prikk's key for the temporary files whose writer it judges gone** — one of the two kinds
+/// stikk draws itself, so it is not among the warnings stikk says it does not show.
+pub const STALE_TEMPS_KIND: &str = "stale_temp_files";
+
+/// **prikk's key for the temporary files whose writer it cannot judge** — the other kind stikk
+/// draws itself.
+pub const UNJUDGEABLE_TEMPS_KIND: &str = "unjudgeable_temp_files";
 
 /// One object of received history whose signing key this repository has not adopted (prikk ≥
 /// 0.60).

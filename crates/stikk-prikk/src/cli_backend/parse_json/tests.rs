@@ -3945,6 +3945,89 @@ fn the_temporary_files_prikk_warned_about_are_read_as_prikk_reported_them() {
     assert_eq!(report.temp_files.unjudgeable[1].pid, 424_242);
 }
 
+/// **prikk's warning counts, read whole, with open keys** (RFC 078 decision 4).
+///
+/// prikk's own JSON page: *"one integer per kind of warning line the text prints, always all of
+/// them"*, and *"the sum is the number of `warning:` lines plus the `signature-envelope` lines of
+/// the text"*. 0.60 defined 18 kinds, 0.61 retired one and added two, 0.63 added
+/// `anchor_not_read` -- so **a reader that knew the list would have broken three times in four
+/// releases**, and this one names no kind at all.
+///
+/// **The run that fails it:** before this, `warning_counts` was not read, so `total()` was 0 over
+/// a report carrying three counts and `kinds()` was 0 over an object with three keys.
+#[test]
+fn the_warning_counts_are_read_as_prikk_sent_them_with_open_keys() {
+    let report = verify(VERIFY_TEMPS_0_62).expect("prikk 0.62.0's own report reads");
+    assert!(report.warning_counts.is_reported());
+    // 1 + 2 + 0, prikk's own numbers from the capture above.
+    assert_eq!(report.warning_counts.total(), 3);
+    assert_eq!(report.warning_counts.kinds(), 3);
+    assert_eq!(report.warning_counts.of("stale_temp_files"), 1);
+    assert_eq!(report.warning_counts.of("unjudgeable_temp_files"), 2);
+    // **A key prikk did not send answers 0**, which is prikk's own answer for a kind with no
+    // warning: a reader cannot tell the two apart, and nothing stikk says depends on telling
+    // them apart.
+    assert_eq!(report.warning_counts.of("anchor_not_read"), 0);
+
+    // **A kind stikk has never heard of is counted like any other.** This is the 0.63 shape: the
+    // key prikk added, beside a name no release has ever used.
+    let text = VERIFY_TEMPS_0_62.replace(
+        r#""warning_counts": {"stale_temp_files": 1, "unjudgeable_temp_files": 2, "object_temp_files": 0}"#,
+        r#""warning_counts": {"stale_temp_files": 1, "anchor_not_read": 1, "a_kind_from_the_future": 2}"#,
+    );
+    let later = verify(&text).expect("an open set's new key is not an error");
+    assert_eq!(later.warning_counts.total(), 4);
+    assert_eq!(later.warning_counts.of("a_kind_from_the_future"), 2);
+    assert_eq!(later.warning_counts.kinds(), 3);
+}
+
+/// **A count stikk cannot hold is an environment error that names the key** (RFC 078 decision 4),
+/// never a silent `0`.
+///
+/// A negative or fractional number, a number past `2^64 - 1`, a string, `null` and an object all
+/// mean the same thing here: stikk is reading a report it does not know, and **a claim about how
+/// many warnings prikk printed must not be built on a value stikk had to guess at**.
+///
+/// **The run that fails it:** with the value coerced (or the object unread), each of these reports
+/// read as *sound, nothing else to say*.
+#[test]
+fn a_warning_count_that_is_not_a_count_is_refused_and_names_the_key() {
+    for (label, value) in [
+        ("negative", "-1"),
+        ("fractional", "1.5"),
+        ("past u64", "18446744073709551616"),
+        ("a string", r#""1""#),
+        ("null", "null"),
+        ("an object", "{}"),
+    ] {
+        let text = VERIFY_TEMPS_0_62.replace(
+            r#""object_temp_files": 0"#,
+            &format!(r#""anchor_not_read": {value}"#),
+        );
+        let err = verify(&text)
+            .err()
+            .unwrap_or_else(|| panic!("{label} must be refused, not coerced"));
+        let said = err.to_string();
+        assert_eq!(err.class(), "environment", "{label}: {said}");
+        assert!(
+            said.contains("anchor_not_read"),
+            "{label}: the key is named: {said}"
+        );
+    }
+
+    // **And `warning_counts` itself must be an object.**
+    let text = VERIFY_TEMPS_0_62.replace(
+        r#""warning_counts": {"stale_temp_files": 1, "unjudgeable_temp_files": 2, "object_temp_files": 0}"#,
+        r#""warning_counts": 3"#,
+    );
+    let err = verify(&text).expect_err("a number where the object belongs is refused");
+    assert!(
+        err.to_string().contains("warning_counts"),
+        "{}",
+        err.to_string()
+    );
+}
+
 /// **Below 0.61 the block does not exist, and absent is none** -- so the reader needs no version
 /// band, as RFC 076's own 0.60 arrays do not.
 #[test]

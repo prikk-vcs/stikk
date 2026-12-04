@@ -7,7 +7,7 @@
 //! condition's id and message, each stage's status word. stikk adds the labels and nothing else.
 
 use iced::Element;
-use stikk_core::{Attached, Conditions, Showing, TempsFound, VerifyView};
+use stikk_core::{Attached, Conditions, OtherWarnings, Showing, TempsFound, VerifyView};
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
 
@@ -174,6 +174,28 @@ pub fn view<'a>(
             ]),
         ));
         rows = rows.push(fact(tokens, Label::TempFiles, found.into()));
+    }
+
+    // **And how many warnings prikk printed that this screen does not draw** (RFC 078 decision
+    // 4): prikk counts every kind and leaves the verdict sound, so Verify drew *sound* alone over
+    // 19 kinds at 0.63. **The claim is core's, the number is prikk's,** and no kind is worded
+    // here. No `_` arm.
+    match checked.other_warnings() {
+        OtherWarnings::Nothing => {}
+        OtherWarnings::Printed(n) => {
+            rows = rows.push(fact(
+                tokens,
+                Label::OtherWarnings,
+                design::body(
+                    tokens,
+                    Say::VerifyOtherWarnings.fill(&[
+                        ("count", &stikk_core::text::inert(&n.to_string())),
+                        ("command", &inside(stikk_core::SHOW_PRIKK_WARNINGS)),
+                    ]),
+                )
+                .into(),
+            ));
+        }
     }
 
     // Every stage prikk ran, the same way.

@@ -106,11 +106,15 @@ pub fn render(
         // **The lead-in is stikk's now** (RFC 057 decision 2): the JSON gives the ways out as
         // commands and no sentence, so there is nothing of prikk's to quote here -- and saying
         // *"prikk reports"* over stikk's own words would be the wrong attribution.
+        //
+        // **Which lead-in is core's decision, from the number of routes** (RFC 078 decision 2):
+        // prikk 0.63 sends one command where it sent two, and *"run one of:"* over a single
+        // command asks the reader to choose between one thing. This view words nothing itself.
         lines.push(field(
             palette,
             "interrupted",
             vec![Span::styled(
-                stikk_core::INTERRUPTED_MATERIALIZATION,
+                stikk_core::interrupted_lead_in(routes),
                 Style::default().fg(palette.warn),
             )],
         ));

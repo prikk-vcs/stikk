@@ -284,3 +284,53 @@ fn the_support_claim_asks_the_floor_before_the_ceiling() {
     view.prikk_validated = true;
     assert_eq!(view.support(), PrikkSupport::OutsideTheRange);
 }
+
+/// **The lead-in fits the number of routes** (RFC 078 decision 2).
+///
+/// prikk 0.63 made `interrupted_materialization.routes` hold **the one command the marker names**,
+/// where it held two on the current branch. *"… then run one of:"* over a single command asks the
+/// reader to choose between one thing; and the one-route form over two would hide the second.
+///
+/// **The count decides it, not the version**, which is why there is no band here: 0.63 still sends
+/// two where the marker names no target, and every prikk from 0.43 sends two on the current
+/// branch.
+///
+/// **The run that fails it:** before this, one constant answered both — *"run one of:"* — so the
+/// first assertion below failed at 0.63 with prikk's single route beneath it (measured in the
+/// report's `lead-in.txt`).
+#[test]
+fn rfc078_the_lead_in_fits_the_number_of_routes() {
+    let one = vec!["prikk branch switch heads/main".to_string()];
+    let two = vec![
+        "prikk checkout --patch-materialize --ref heads/main".to_string(),
+        "prikk branch switch heads/main".to_string(),
+    ];
+
+    assert_eq!(
+        interrupted_lead_in(&one),
+        "A checkout or branch switch stopped part-way. Move aside any file it named, then run:",
+        "one route: `run:`, and nothing to choose between"
+    );
+    assert_eq!(
+        interrupted_lead_in(&two),
+        "A checkout or branch switch stopped part-way. Move aside any file it named, then run one \
+         of:",
+        "two routes: `run one of:`"
+    );
+    // **Three or more is the same form as two** — prikk has never sent three, and the plural form
+    // is right for any number above one, so a longer list needs no third wording.
+    let three = vec![
+        "prikk a".to_string(),
+        "prikk b".to_string(),
+        "prikk c".to_string(),
+    ];
+    assert_eq!(interrupted_lead_in(&three), interrupted_lead_in(&two));
+
+    // **Both forms open with the same clause**, so the two are one fact worded for its list and
+    // never two accounts of what happened. The clause is the sentence form's too
+    // (`interrupted_sentence`), which is what the commit card shows.
+    let opening = "A checkout or branch switch stopped part-way. Move aside any file it named,";
+    assert!(interrupted_lead_in(&one).starts_with(opening));
+    assert!(interrupted_lead_in(&two).starts_with(opening));
+    assert!(interrupted_sentence(&one).starts_with(opening));
+}

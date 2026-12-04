@@ -350,6 +350,9 @@ pub enum Say {
     VerifyTempsBoth,
     /// prikk's way out of them, named as words -- planned first, and never run by stikk.
     VerifyTempsWayOut,
+    /// **How many warnings prikk printed that stikk does not draw** (RFC 078 decision 4), by
+    /// prikk's own count, with prikk's command for seeing them.
+    VerifyOtherWarnings,
     /// One temporary file prikk cannot judge: its path, and why.
     VerifyTempRow,
     /// Bundle: prikk's connectivity word.
@@ -641,6 +644,15 @@ impl Say {
             // **prikk's own command, as words.** stikk runs nothing here: removing files inside
             // `.prikk/` is not stikk's to do.
             Self::VerifyTempsWayOut => "prikk removes them: run `{plan}` first, then `{command}`.",
+            // **Every other kind of warning prikk counted, as a number** (RFC 078 decision 4).
+            // prikk prints a `warning:` line per kind and leaves the verdict sound; stikk draws
+            // two kinds (above) and says how many of the rest there are. **No sentence is written
+            // for a kind** -- prikk's JSON carries none for most, and inventing one would make
+            // stikk the author of prikk's findings and leave the next kind unsaid again.
+            Self::VerifyOtherWarnings => {
+                "prikk printed {count} other warning(s) that stikk doesn't show. `{command}` \
+                 shows them."
+            }
             Self::VerifyTempRow => "{path} — {why}",
             Self::BundleConnectivity => "connectivity: {word}",
             Self::BundleConflict => "conflict: {word}",
@@ -841,6 +853,7 @@ impl Say {
             Self::VerifyUnjudgeableTemps,
             Self::VerifyTempsBoth,
             Self::VerifyTempsWayOut,
+            Self::VerifyOtherWarnings,
             Self::VerifyTempRow,
             Self::BundleConnectivity,
             Self::BundleConflict,
@@ -911,6 +924,8 @@ pub enum Label {
     NextStep,
     /// **The temporary files prikk warned about** (RFC 077 decision 3).
     TempFiles,
+    /// **The warnings prikk printed that stikk does not draw** (RFC 078 decision 4).
+    OtherWarnings,
     /// **What prikk found wrong with publication trust** (RFC 077 §4, F-A).
     PublicationTrust,
     /// prikk's stages.
@@ -971,6 +986,7 @@ impl Label {
             Self::Attached => "also reported",
             Self::NextStep => "prikk's next step",
             Self::TempFiles => "temporary files",
+            Self::OtherWarnings => "other warnings",
             Self::PublicationTrust => "publication trust",
             Self::Stages => "stages",
             Self::Sessions => "sessions",

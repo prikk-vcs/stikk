@@ -4064,3 +4064,108 @@ fn trust_remove_still_passes_no_format_flag_at_0_56() {
         vec!["trust", "maintainer", "remove", "--key-id", "friend"]
     );
 }
+
+/// **A 0.60-or-later verify report with no `warning_counts` is a report stikk does not know**
+/// (RFC 078 decision 4), and that is stikk's environment error — never a silent zero.
+///
+/// prikk's own JSON page says the object is written with **all** its keys from 0.60 on, so its
+/// absence there means stikk is reading something else. *No warnings* and *no count of warnings*
+/// are different facts, and Verify's claim is built on the difference: coercing the absence to
+/// `0` would make stikk say *"nothing else to report"* about a report it could not read.
+///
+/// **The band lives beside the command that reads it**, which is why this test drives the backend
+/// rather than the parser: the parser is given a document and no version, and answers *not
+/// reported*, which is right for 0.59 and wrong for 0.63.
+///
+/// **The run that fails it:** without the band, both halves below read as a sound verdict with
+/// nothing beside it.
+#[cfg(unix)]
+#[test]
+fn a_verify_report_without_warning_counts_is_refused_from_prikk_0_60() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let sound = |counts: &str| {
+        format!(
+            r#"{{"schema_version": "verify-report-v1",
+  "verdict": {{"ok": true, "failed_conditions": []}},
+  "stages": [{{"stage": "objects", "status": "evaluated"}}]{counts}}}"#
+        )
+    };
+    // One script, two prikks: `--version` answers the minor the case is about, and
+    // `verify --format json` prints the report that case carries.
+    let script_for = |minor: u32, report: &str, name: &str| {
+        let dir = std::env::temp_dir().join(format!(
+            "stikk-warning-counts-band-{}-{name}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        let script = dir.join("fake-prikk.sh");
+        std::fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'prikk 0.{minor}.0'; exit 0; \
+                 fi\ncat <<'REPORT'\n{report}\nREPORT\n"
+            ),
+        )
+        .expect("write the fake prikk script");
+        let mut perms = std::fs::metadata(&script)
+            .expect("stat the script")
+            .permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&script, perms).expect("make the script executable");
+        (dir, script)
+    };
+
+    // **0.63 with the object missing: refused, naming the field and both versions.**
+    let (dir, script) = script_for(63, &sound(""), "missing");
+    let backend = CliBackend::with_program(&script);
+    let err = retrying_transient_exec_busy(|| backend.verify(std::path::Path::new(".")))
+        .expect_err("a 0.63 report with no `warning_counts` is refused");
+    let said = err.to_string();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(err.class(), "environment", "{said}");
+    assert!(
+        said.contains("warning_counts"),
+        "the field is named: {said}"
+    );
+    assert!(
+        said.contains(&format!("0.{}", crate::WARNING_COUNTS_FROM_MINOR)) && said.contains("0.63"),
+        "the band and the prikk in use are both named: {said}"
+    );
+
+    // **0.63 with the object: read, and counted.**
+    let (dir, script) = script_for(
+        63,
+        &sound(r#","warning_counts": {"anchor_not_read": 1, "stale_temp_files": 0}"#),
+        "present",
+    );
+    let backend = CliBackend::with_program(&script);
+    let report = retrying_transient_exec_busy(|| backend.verify(std::path::Path::new(".")))
+        .expect("a 0.63 report with the object reads");
+    let _ = std::fs::remove_dir_all(&dir);
+    match report {
+        crate::VerifyReport::Listed(report) => {
+            assert!(report.warning_counts.is_reported());
+            assert_eq!(report.warning_counts.total(), 1);
+        }
+        crate::VerifyReport::Unreported => panic!("0.63 reads JSON"),
+    }
+
+    // **0.59 with the object missing: read, and *not reported*.** Below the band prikk writes no
+    // object at all, so its absence is exactly what it means.
+    let (dir, script) = script_for(59, &sound(""), "below");
+    let backend = CliBackend::with_program(&script);
+    let report = retrying_transient_exec_busy(|| backend.verify(std::path::Path::new(".")))
+        .expect("a 0.59 report without the object reads");
+    let _ = std::fs::remove_dir_all(&dir);
+    match report {
+        crate::VerifyReport::Listed(report) => {
+            assert!(
+                !report.warning_counts.is_reported(),
+                "below 0.60 there is no object, and that is not zero warnings"
+            );
+        }
+        crate::VerifyReport::Unreported => panic!("0.59 reads JSON"),
+    }
+}

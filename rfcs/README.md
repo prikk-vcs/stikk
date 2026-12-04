@@ -24,6 +24,7 @@ _Open for review; an implementer should not start until an RFC moves to `accepte
 |----|-------|-----------|
 | 004 | [stikk-export report schema](./proposed/004-stikk-export-schema.md) | the versioned shape of stikk-authored report exports |
 | 005 | [Linked-library prikk backend](./proposed/005-linked-library-prikk-backend.md) | a second seam backend, for when prikk's crates stabilize |
+| 078 | [The prikk 0.63.0 re-baseline](./proposed/078-prikk-0-63-rebaseline.md) | the ceiling to 0.63; the lead-in over one route; a switch over a stopped run; Verify's unsaid warnings |
 
 ## Accepted
 _Design settled; implementer may start; work has not yet shipped._

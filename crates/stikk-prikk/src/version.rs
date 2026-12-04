@@ -100,7 +100,8 @@ const SUPPORTED_MIN_MINOR: u32 = 28;
 /// The highest prikk minor version stikk has actually validated against (RFC 009 decision 7; raised to
 /// 31 by RFC 012 F-e, to 32 by RFC 015 §2/§8, to 33 by RFC 017 §8, to 38 by RFC 021, to 41 by RFC 026,
 /// to 42 by RFC 029, to 46 by RFC 034, to 51 by RFC 035, to 52 by RFC 043, to 53 by RFC 049, to 54
-/// by RFC 052, to 55 by RFC 055, to 58 by RFC 063, to 59 by RFC 074, to 60 by RFC 076, then to **62 by RFC 077**
+/// by RFC 052, to 55 by RFC 055, to 58 by RFC 063, to 59 by RFC 074, to 60 by RFC 076, to 62 by RFC 077,
+/// then to **63 by RFC 078**
 /// — each only after empirical
 /// re-verification against a real released binary, never a changelog). RFC 017's re-verification found no output-shape
 /// drift; it found the classifier's own provenance gap instead (`classify.rs`'s module doc). A
@@ -115,6 +116,22 @@ const SUPPORTED_MIN_MINOR: u32 = 28;
 /// first raise made **to build a view on the new version's report** rather than to absorb drift, and
 /// the order held for the same reason: the suite would not have run `show` at 0.51 at all until this
 /// constant named it.
+///
+/// **63 means prikk 0.63.0** (RFC 078). 0.63 adds **the trust chain's anchor in a new repository
+/// format, 10**, which `init` now makes, so the whole suite at this ceiling runs on a format-10
+/// repository — and **0.62 and earlier refuse one at open**, `unsupported format version: 10`,
+/// which `classify` reads as a prikk too old rather than a damaged repository (keyed on the
+/// clause, never the number). Three of its changes reach what stikk says, each read by RFC 078:
+/// `status-report-v1`'s `interrupted_materialization.routes` **now holds the one command the
+/// marker names** where it held two, so stikk's own lead-in is chosen by the count, in
+/// `stikk-core`; **`prikk branch switch <the current branch>` is the way
+/// out of a stopped switch**, which stikk answered *"already the current branch"* for, and now
+/// blocks with prikk's own route instead; and `verify-report-v1`'s `warning_counts` gains
+/// `anchor_not_read`, one of **21 kinds** of warning prikk counts there and stikk had read none
+/// of, so Verify says how many prikk printed that stikk does not draw. 0.63 also refuses a run
+/// over a stopped checkout or switch that would not finish it, refuses a `commit` of a new file
+/// shaped like a worktree temporary, and says on stderr when a write removed one: every one of
+/// those is prikk's refusal or note, carried verbatim.
 ///
 /// **62 means prikk 0.62.0** (RFC 077), and 0.61 is not a suite binary: nothing it does that
 /// matters to stikk is missing from 0.62. **0.61 makes the trust list a chain and a new repository
@@ -208,7 +225,7 @@ const SUPPORTED_MIN_MINOR: u32 = 28;
 /// machines, so only 0.54.1 was ever run (RFC 052 F3). What 0.54 changed that stikk shows is prikk's
 /// own fix: `show <block-id>` no longer refuses after consecutive text edits of one file, so Block
 /// and Patch detail open where 0.53 showed prikk's refusal verbatim.
-const VALIDATED_MAX_MINOR: u32 = 62;
+const VALIDATED_MAX_MINOR: u32 = 63;
 
 /// The first prikk minor whose reports stikk reads as **JSON** (prikk 0.39, where `log`, `branch` and
 /// `tag` gained `--format json`; RFC 026 §6).

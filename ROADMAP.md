@@ -657,7 +657,7 @@ ships nothing in 0.22.0, and 0.22.0 promises no GUI.
 
 **The release after 0.23.0 is scoped by the architect and authorized by the owner, as each release is.** What is
 already decided to come:
-- **the prikk 0.63 re-baseline,** [RFC 078](rfcs/proposed/078-prikk-0-63-rebaseline.md) (proposed 2026-12-04);
+- **the prikk 0.63 re-baseline,** [RFC 078](rfcs/accepted/078-prikk-0-63-rebaseline.md): accepted 2026-12-04, the first increment of 0.24.0;
 - **the desktop app is published** once it draws every screen and card the terminal does, built and delivered as
   [RFC 071](rfcs/accepted/071-delivering-the-desktop-app.md) designs and measured. **Before it, a new RFC: the desktop
   app never panics on start.** A renderer that can't draw falls back, and a missing library is said in plain words.

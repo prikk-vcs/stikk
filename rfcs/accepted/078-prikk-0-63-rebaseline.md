@@ -1,6 +1,9 @@
 # RFC 078 — The prikk 0.63.0 re-baseline
 
-**Status.** **Proposed 2026-12-04** by the architect, after prikk 0.63.0's release (published 2026-12-04; the owner
+**Status.** **Accepted by the project owner 2026-12-04,** with **Q1 answered: the first increment of 0.24.0**
+(*"Your recommendation is accepted."*; the recommendation was the architect's).
+[Handoff A](../handoffs/078-prikk-0-63-rebaseline/a-the-0-63-rebaseline-handoff-v1.md).
+**Proposed 2026-12-04** by the architect, after prikk 0.63.0's release (published 2026-12-04; the owner
 installed it the same day). The owner approved starting it (*"Approved."*, 2026-12-04).
 **Read** against prikk's published release notes for 0.63.0 (GitHub release), its JSON reference page at the
 `0.63.0` tag, and stikk's code on `main` at `528075c`.
@@ -145,7 +148,9 @@ mislead at 0.63 without this RFC:**
 and **finishing a stopped run from stikk** are new facts and actions, not changes to what stikk already says. They
 join the features batch after 0.23.0. `ROADMAP.md`'s RFC 172 row says what 0.63 built (§11, the anchor).
 
-## Open question
+## Open question (answered)
+
+**Answered by the owner 2026-12-04: the first increment of 0.24.0.** The recommendation was the architect's.
 
 **Q1 — Which release carries RFC 078?**
 - **The first increment of 0.24.0 (recommended):**

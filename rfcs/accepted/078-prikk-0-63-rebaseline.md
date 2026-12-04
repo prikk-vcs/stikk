@@ -3,6 +3,10 @@
 **Status.** **Accepted by the project owner 2026-12-04,** with **Q1 answered: the first increment of 0.24.0**
 (*"Your recommendation is accepted."*; the recommendation was the architect's).
 [Handoff A](../handoffs/078-prikk-0-63-rebaseline/a-the-0-63-rebaseline-handoff-v1.md).
+**Handoff A approved 2026-12-04: RFC 078 is complete for 0.24.0,** and moves to `done/` with it. §5 needed no code
+change.
+**Amended 2026-12-04** by the architect, from Handoff A's measurement: F1's row on the refusals over a stopped run
+read 0.63's notes wider than they say (below).
 **Proposed 2026-12-04** by the architect, after prikk 0.63.0's release (published 2026-12-04; the owner
 installed it the same day). The owner approved starting it (*"Approved."*, 2026-12-04).
 **Read** against prikk's published release notes for 0.63.0 (GitHub release), its JSON reference page at the
@@ -61,7 +65,7 @@ mislead at 0.63 without this RFC:**
 | `verify-report-v1`: `warning_counts.anchor_not_read` (format 9 holding an anchor); `trailing_partial_bytes[].container` gains `trust-anchor` | reads neither `warning_counts` nor `trailing_partial_bytes` | **sound alone over prikk's `warning:` lines** (Summary 3) |
 | a new repository is format 10; 0.62 and earlier refuse it at open | `classify`'s *binary too old* arm, keyed on the clause | **measured above:** said correctly |
 | at format 10, an absent anchor or witness is `PRIKK-TRUST-CHAIN-BROKEN`, with new details | failed conditions and `publication_trust_issues[]`, generically | **to measure:** Verify fails in prikk's words |
-| `merge`, `branch create --from`, `branch close` and `seal` **refuse over a stopped run they wouldn't finish**, naming the command that does (exit `1`, nothing written) | stikk runs all four; refusals reach the card verbatim | **to measure:** each refusal shown in prikk's words. stikk runs neither `rollback-draft` nor `--adopt` imports |
+| `merge`, `branch create --from`, `sync seal` and the `--adopt` imports refuse **into a current branch that is not the stopped run's ref**; `branch close` and `merge` refuse **onto the stopped run's ref** (exit `1`, nothing written). *Amended:* the row first listed `seal` and every target | stikk runs `merge`, `branch create --from`, `branch close` and `seal` (`prikk seal`, not `sync seal`); refusals reach the card verbatim | **measured (Handoff A §5):** `merge` and `branch close` onto the stopped run's ref refuse in prikk's words; `branch create --from` and `seal` there are allowed. A merge into the current branch over its own stopped switch is allowed, which letter 026 asks prikk about |
 | `commit` refuses a new file named like a worktree temporary | the commit card's refusal path | **to measure:** shown verbatim, nothing written |
 | the commands that write the worktree print *"removed N temporary file(s) …"* on **stderr** | a switch's stderr is the result card's `noted` lines (`cli_backend.rs:1408`) | **to measure:** shown as prikk's note on a successful switch |
 | `lock conflict` for a running holder says to wait, and no longer names `prikk unlock` (`refusal-v1` id `lock-conflict`, unchanged) | `StikkError::LockConflict`, its message verbatim in a banner (`present.rs:352`); stikk names no `unlock` anywhere (grep) | none expected. **A live holder can't be made in the suite** (RFC 074; letter 026 §3), so a unit test classifies the notes' sentence |

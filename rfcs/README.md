@@ -24,6 +24,7 @@ _Open for review; an implementer should not start until an RFC moves to `accepte
 |----|-------|-----------|
 | 004 | [stikk-export report schema](./proposed/004-stikk-export-schema.md) | the versioned shape of stikk-authored report exports |
 | 005 | [Linked-library prikk backend](./proposed/005-linked-library-prikk-backend.md) | a second seam backend, for when prikk's crates stabilize |
+| 079 | [The desktop app writes](./proposed/079-the-desktop-app-writes.md) | every writing card drawn in the desktop app; a card not drawn is never read; Merge refuses over a stopped run; **0.24.0** |
 
 ## Accepted
 _Design settled; implementer may start; work has not yet shipped._

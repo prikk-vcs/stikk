@@ -1,7 +1,10 @@
 # RFC 079 — The desktop app writes
 
-**Status.** **Proposed 2026-12-05** by the architect, as 0.24.0's theme (`.git-exclude/release/0-24-0-scope.md`,
-revision 2, authorized by the project owner 2026-12-05: *"Authorized."*). **One question, Q1.**
+**Status.** **Accepted 2026-12-05,** with **Q1, its one question, answered by the project owner: A** (*"A"*), as the
+architect recommended. Rule 6 of RFC 069 is amended to match.
+[Handoff A](../handoffs/079-the-desktop-app-writes/a-measure-survey-and-merge-handoff-v1.md).
+**Proposed 2026-12-05** by the architect, as 0.24.0's theme (`.git-exclude/release/0-24-0-scope.md`, revision 2,
+authorized by the project owner 2026-12-05: *"Authorized."*).
 **Read** on `main` at `a30c1cb`.
 **Tracks.**
 - RFC 070, which drew the reading screens and the read-only cards, and left the writing cards to this RFC;
@@ -133,7 +136,8 @@ that make different claims, or each fact derived in the renderer.
 
 ### 4. The confirmation
 
-- **Its entry is Q1's answer.**
+- **Its entry is its text, not a control** (Q1, answered A). `Enter` there is the program's confirm, held by the
+  reading gate as in the terminal. Back and Confirm are each a control reached by Tab, and `Enter` on Back goes back.
 - **The reading gate is the terminal's:** nothing confirms until the card is read to its end (rule 8). **RFC 069's
   real-window reading sequence moves here,** onto the commit confirmation at 150 %, as RFC 070 planned.
 - **The end sensor's tolerance gets its boundary test** (carried from RFC 070): an end 1 px outside the viewport is
@@ -220,7 +224,7 @@ in the handoff.
 - **(R)** each of the 14 once in the real window, on a scratch repository with prikk 0.63. **Never in a repository of
   the owner's.**
 
-## Q1 — `Enter` on a confirmation (F4)
+## Q1 — `Enter` on a confirmation (F4): answered A, 2026-12-05
 
 - **A — the terminal's key (recommended).**
   - The confirmation's entry is its text, not a control, so `Enter` there is the program's confirm, held by the

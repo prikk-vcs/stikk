@@ -662,7 +662,7 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   and a Switch over that state says so rather than *already the current branch*; Verify says how many warnings prikk
   printed that stikk does not draw. **The validated range is through `0.63.0` on `main`** (0.23.0, published:
   `0.62.0`); the suite drives 122 cases at 0.28.0 and 0.63.0;
-- **the writing cards,** RFC 079 (to be written): every card the terminal has that writes, drawn in the desktop app
+- **the writing cards,** [RFC 079](rfcs/accepted/079-the-desktop-app-writes.md) (accepted 2026-12-05): every card the terminal has that writes, drawn in the desktop app
   under RFC 069's rules. **Merge refuses over a checkout or switch that stopped part-way, at every prikk version,** as
   Commit, Undo and Switch do, decided in core so both front ends get it;
 - **the desktop app never panics on start,** RFC 080 (to be written), measured on runners beside the cards: a renderer

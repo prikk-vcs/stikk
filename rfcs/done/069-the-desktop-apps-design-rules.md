@@ -12,6 +12,9 @@ thumb** among the marks held to 3 : 1. It already fell under *"every mark"*. Sno
 - **rule 6:** a held key repeats only an intent that moves.
 **Amended 2026-12-01** by the architect, from RFC 070 Handoff D: **rule 6:** a card chosen from has its list as its
 entry, and `↓` walks a list from the first press.
+**Amended 2026-12-05** by RFC 079's Q1, answered by the project owner (*"A"*): **rule 6:** a confirmation's entry is
+its text, not a control, so `Enter` there is the terminal's confirm, held by the reading gate. Back and Confirm are
+each reached by Tab.
 **Proposed 2026-11-27** by the architect, as 0.23.0's increment 1 (`.git-exclude/release/0-23-0-scope.md`, revision 2,
 authorized by the project owner 2026-11-25).
 **Measured** on `main` at `7c77193`, against Snora 0.65.0 and iced 0.14.0 as RFC 065 measured them.
@@ -242,7 +245,10 @@ Snora style. The views live in `stikk-gui` and import from it. They never import
 - **`↓` walks a list from the first press,** and scrolls a text first (RFC 060 decision 3). A list is a card with a
   cursor, and the program names every card as one or the other.
 - **A card's entry is never a control that starts a change.** On a result, it's the way out. On a confirmation, it's
-  "Back", and the confirming control is reached deliberately.
+  the card's text, which is not a control: `Enter` there is the terminal's confirm, and the reading gate holds it
+  until the card is read to its end. Back and Confirm are each a control reached by Tab, and `Enter` on Back goes
+  back. *(Amended 2026-12-05, RFC 079 Q1. It said: "it's 'Back', and the confirming control is reached
+  deliberately".)*
 - **Tests:**
   - **(H)** Every catalog action reachable by its key from the screens where the catalog offers it.
   - **(H) Focus return:** after every card closes, focus is where it was before it opened. **knotra never proved

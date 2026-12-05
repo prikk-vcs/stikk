@@ -4,14 +4,60 @@ All notable changes to stikk are recorded here. Dates are ISO-8601.
 
 ## Unreleased
 
-**stikk now works with prikk 0.63, and says what 0.63 says: a checkout or switch that stopped
-part-way names the one command that finishes it, and Verify says how many of prikk's warnings
-stikk doesn't show.** The version stikk has checked its output against is 0.63 — the one anybody
-installing prikk today gets. A newer prikk still runs, and stikk says its output shapes have not
-been checked against it.
+**The desktop app writes — and stikk now works with prikk 0.63, and says what 0.63 says: a
+checkout or switch that stopped part-way names the one command that finishes it, and Verify says
+how many of prikk's warnings stikk doesn't show.** In the window, every operation that needs no
+text typed into it now runs: a branch switch, a merge, a seal, closing a branch and removing a
+trusted key, each behind the same confirmation the terminal draws and none of them confirmable
+until the card has been read. The version stikk has checked its output against is 0.63 — the one
+anybody installing prikk today gets. A newer prikk still runs, and stikk says its output shapes
+have not been checked against it.
+
+### Breaking
+
+- **`stikk_core::INTERRUPTED_MATERIALIZATION` is replaced by
+  `stikk_core::orient::interrupted_lead_in(routes)`** (re-exported at the crate root, as the
+  constant was). prikk 0.63 reports **one** route for a checkout or switch that stopped part-way
+  where 0.62 reported two, so the lead-in is chosen from how many there are — *"… then run:"* over
+  one, *"… then run one of:"* over several — and both front ends draw what core chose. A caller
+  that printed the constant calls the function with the routes it is about to list.
+- **`stikk_core::files::Saved` replaces two functions that returned lines of text.**
+  `files::saved_all_lines` and `files::saved_file_line` (and their re-exports at the crate root)
+  are gone; `files::Saved::all` and `files::Saved::file` take the same arguments and return a
+  `Saved`, whose lines each carry a `files::SavedLine` — `Result` or `Caution`. A front end that
+  drew the vector in order drew a caution as a result whenever one came first; it now asks each
+  line what it is. `Saved::cautions()` gives the caution lines alone.
+- **`stikk_app::Overlay::SaveResult` carries `saved: stikk_core::files::Saved`** where it carried
+  `lines: Vec<String>`, for the same reason: the card is drawn from the kinds, not from the order.
+- **`stikk_core::confirm::FilePlan::rows` yields `(confirm::PlanKind, &str)`** where it yielded
+  `(&'static str, &str)`. `PlanKind` is `Written` or `Deleted`, and `PlanKind::mark()` gives the
+  word the terminal prints. A renderer that compared the first element with `"deleted"` to decide
+  what a row was now matches on the kind, so neither front end decides a row's meaning by reading
+  a word back.
 
 ### Added
 
+- **The desktop app writes.** Every operation that needs no text typed into it now runs from the
+  window: switching a branch, merging, sealing, closing a branch and removing a trusted key. Each
+  one draws the same confirmation the terminal draws, from the same facts — what it acts on, what
+  it will write, what it consumes, which key will sign and what cannot be undone — and **Confirm
+  cannot be pressed until the card has been read to its end**, with the reason written beside it
+  rather than left for the reader to guess. Going back is a control of its own, and a card that
+  asks for a name typed back has a text field for it. The operations that take a message or a path
+  are still the terminal's, and the window says so on their cards.
+- **A seal still asks twice in the window, as it does in the terminal**: the confirmation, then the
+  acknowledgement that the seal will run with no audit — a checkbox the keyboard reaches, unchecked
+  when the card opens, which a click and the catalog's own key check by the same path. `Enter`
+  seals nothing until it is checked.
+- **Eleven result cards in the window**, each showing what prikk said, verbatim and labelled as
+  prikk's: the patch a commit recorded, the block a seal sealed, what a switch wrote — **with
+  prikk's two streams kept apart**, so a note about the route it took is never read as part of the
+  result — a merge, an import, an export, a branch or tag written, a branch closed, a trusted key
+  changed, a file saved, and an undo, including one that stopped part-way, which says whether any
+  file had been changed before it stopped.
+- **The security event a window draws, and the one card it will not let you dismiss with `Enter`**:
+  when two different public keys claim one id, the card shows both keys whole, side by side under
+  their own labels, and `Esc` is the way out. There is nothing on it to approve.
 - **stikk now validates prikk 0.63.** The whole real-binary suite runs against it, at 0.63 and at
   0.62 — 122 cases at each end, with the floor still at 0.28. prikk 0.63 makes the trust chain's
   anchor, so every repository its `init` makes is a **format-10** one and prikk 0.62 and earlier
@@ -34,6 +80,14 @@ been checked against it.
   prikk's own way out for every target.
 - **Merge refuses while a checkout or branch switch has stopped part-way, as Commit, Undo and
   Switch do, and names prikk's command that finishes it.**
+- **`q` closes the card that says a file was saved**, as it closes every other result card. It
+  stayed open because the card was carried in beside the prompt that asks where to save, and the
+  program still treated it as one taking typed text: `q`, `?`, `:`, `j` and `k` all did nothing on
+  it.
+- **The card that says a file was saved marks its cautions as cautions.** The sentence about what
+  was written and any caution beside it — prikk replayed the files from the start of history, say —
+  are now two kinds of line rather than a list whose last entries happened to be warnings, so
+  neither front end decides what a line is by counting rows.
 
 ## 0.23.0 — 2026-12-04
 

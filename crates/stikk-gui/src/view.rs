@@ -87,3 +87,19 @@ pub fn row<'a>(
         .spacing(tokens.spacing.xs)
         .into()
 }
+
+/// **The same row, where the label is a sentence this view composed** — a template with a name
+/// filled into it (rule 13), which is a `String` and not a `&'a str` borrowed from the program.
+///
+/// Two functions rather than `impl Into<Cow<'a, str>>`, because the two cases are not the same
+/// thing: [`row`] labels a fact with a word the catalog owns, and this labels one with a sentence
+/// a template produced. Which of the two a row uses says where its words came from.
+pub fn row_owned<'a>(
+    tokens: &Tokens,
+    label: String,
+    value: Element<'a, Message>,
+) -> Element<'a, Message> {
+    iced::widget::column![design::meta(tokens, label), value]
+        .spacing(tokens.spacing.xs)
+        .into()
+}

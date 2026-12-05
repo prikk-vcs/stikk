@@ -112,8 +112,41 @@ fn theme_of(id: &str) -> Option<stikk_state::config::Theme> {
 /// [`crate::cursor`] uses it to keep the cursor inside the card.
 pub const CARD_ROW_BOX: &str = "card-row-box";
 
-/// **The palette's filter**, the one text field this app draws (Handoff D §3).
+/// **The one text field this app draws** (decision 7): the palette's filter, a tier-three-typed
+/// confirmation's own field, and — from Handoff C — every text prompt.
+///
+/// One id, because one field is on screen at a time: a card is the top layer, and no card draws
+/// two. The id is what rule 6's focus step names when a card whose entry is its field opens.
 pub const CARD_FILTER: &str = "card-filter";
+
+/// **The control that leaves a confirmation without confirming** (decision 4). Reached by Tab:
+/// a confirmation's entry is its text, not a control, so nothing here has focus when it opens.
+pub const CARD_BACK: &str = "card-back";
+
+/// **The control that confirms** (decision 4). Unavailable until the card has been read to its
+/// end, with the reason drawn beside it (rule 10).
+pub const CARD_CONFIRM: &str = "card-confirm";
+
+/// **The box an unavailable Confirm occupies**, named so that what measures the drawing can see
+/// it.
+///
+/// A control the keyboard cannot reach reports no box of its own: Snora's control asks the
+/// operation for `focusable` only while it has an `on_press`
+/// (`snora-interaction-0.67.0/src/control.rs`, `Control::operate`), and iced's own `button` never
+/// does at all. Rule 3 holds **a text inside a control** to the label floor and every other text
+/// to the content floor, and it decides which from the tree — so without this the one text in the
+/// app that is a label of an unavailable control reads as content and is held to a floor its own
+/// style was never built for. Measured: the seal's consent at `light_aaa` drew `"Confirm"` at
+/// 5.27 : 1, which is above the label floor it is styled for (4.5 : 1, and 7 : 1 in the
+/// high-contrast presets — `stikk_gui_design`'s `disabled_filled`) and below the content floor.
+///
+/// Drawn in every build, as one container around the control that is already there, because a view
+/// that draws one tree for a measurement and another for a reader measures nothing.
+pub const CARD_CONFIRM_UNAVAILABLE: &str = "card-confirm-unavailable";
+
+/// **The seal consent's checkbox** (decision 5), which is a control reached by Tab. Its toggle is
+/// the program's own consent intent, by click or by the catalog's key.
+pub const CARD_CONSENT: &str = "card-consent";
 /// The widget id of the scrollable a card's text is drawn in, which `Effect::Scroll` moves.
 pub const CARD_SCROLL: &str = "card-scroll";
 /// The widget id of the scrollable a screen's body is drawn in.
@@ -907,6 +940,17 @@ impl Stikk {
     pub fn filter(&self) -> Option<&str> {
         match self.app.top_card()? {
             (stikk_app::Overlay::Palette { filter, .. }, _) => Some(filter),
+            // **The typed confirmation's name is typed text too** (decision 7). Without this arm
+            // `Message::Filter` returned here and typed nothing: the field published what was in
+            // it, the program's `typed` never moved, and the next draw put the field back to the
+            // program's empty string -- so the window **lost every character but the last**, and a
+            // name typed correctly was refused. Measured in the real window (R, 2026-12-05): the
+            // state log read `filter "m"` and then `filter "2"` for a field typed `m2`.
+            (stikk_app::Overlay::Confirmation { tier, typed, .. }, _)
+                if *tier == stikk_model::Tier::ThreeTyped =>
+            {
+                Some(typed)
+            }
             _ => None,
         }
     }

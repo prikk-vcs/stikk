@@ -235,6 +235,9 @@ pub enum Say {
     ChangesHiddenAfterTheQueuedWorkWarning,
     /// Queue: one queued patch's id.
     QueuePatch,
+    /// **A confirmation's count and what it counts**, as the terminal writes one: the number, a
+    /// space, and the word core chose for it (`written`, `deleted`, `patch(es)`).
+    ConfirmCount,
     /// Block detail: the block's own heading.
     BlockHeading,
     /// Block detail: the block's own facts, in one row.
@@ -361,12 +364,84 @@ pub enum Say {
     BundleConflict,
     /// One labelled row of a security warning.
     WarningRow,
+    /// **The same row where the thing has no name of its own**, which is every aside core builds
+    /// about a public key: the label, and the value in the block below it. The terminal writes the
+    /// name only where there is one, and this is how the window says the same.
+    WarningRowUnnamed,
     /// A screen whose answer this prikk does not report, in the view's own words.
     ScreenUnreported,
     /// A read that failed, in prikk's own words.
     ScreenFailed,
     /// A list the view supplied as empty, said rather than drawn as nothing.
     ScreenEmpty,
+
+    // ---- the writing cards (RFC 079 Handoff B) ----
+    /// The confirmation's list of what the operation acts on.
+    ConfirmTargets,
+    /// Which capability confirming consumes.
+    ConfirmConsumes,
+    /// An operation that signs nothing, which says so rather than leaving the row out.
+    ConfirmConsumesNoKey,
+    /// The key that will sign, named.
+    ConfirmSigningKey,
+    /// The key is prikk's own published example key, so the signature is forgeable.
+    ConfirmPublishedExample,
+    /// Nothing has signed under this id here yet, so this signature is what binds it.
+    ConfirmKeyUnbound,
+    /// This prikk cannot report which key will sign, so the id is the one stikk will pass.
+    ConfirmKeyUnchecked,
+    /// The tag message this write will carry, restated.
+    ConfirmMessage,
+    /// The control that leaves a confirmation without confirming.
+    ConfirmBack,
+    /// The control that confirms.
+    ConfirmConfirm,
+    /// Why Confirm cannot be pressed yet (rule 10: no meaning by hover alone).
+    ConfirmWhyNotYet,
+    /// The label above the field on a confirmation that must be typed back.
+    ConfirmTypeThis,
+    /// The field itself, before anything is typed.
+    ConfirmTypedField,
+    /// A declined attempt's sentence, shown in the card.
+    ConfirmDeclined,
+    /// The seal consent's heading, naming the ref.
+    ConsentHeading,
+    /// Why Confirm cannot be pressed while the consent is unchecked.
+    ConsentWhyNotYet,
+    /// What a commit recorded.
+    ResultCommit,
+    /// A commit's own counts.
+    ResultCommitCounts,
+    /// One change a commit recorded.
+    ResultCommitChange,
+    /// What a seal sealed.
+    ResultSeal,
+    /// How many patches the seal carried.
+    ResultSealPatches,
+    /// The ref's new state after a seal.
+    ResultSealRefState,
+    /// What a switch did to the worktree.
+    ResultSwitch,
+    /// prikk's second stream after a switch, which is a different kind of statement.
+    ResultSwitchNoted,
+    /// What a merge sealed.
+    ResultMerge,
+    /// What an import stored.
+    ResultImport,
+    /// What an export wrote.
+    ResultExport,
+    /// A branch that now exists.
+    ResultBranchExists,
+    /// A tag that now exists.
+    ResultTagExists,
+    /// A branch that is now closed.
+    ResultBranchClosed,
+    /// An undo that stopped with the worktree already changed.
+    ResultUndoStopped,
+    /// The undo had changed nothing before it stopped.
+    ResultUndoChangedNothing,
+    /// The paths the undo had changed, listed.
+    ResultUndoChanged,
 }
 
 impl Say {
@@ -543,6 +618,7 @@ impl Say {
                  before assuming these are safe to lose"
             }
             Self::QueuePatch => "{id}",
+            Self::ConfirmCount => "{count} {what}",
             Self::BlockHeading => "Block {id}",
             Self::BlockFacts => {
                 "update {seq} · {kind} · {patches} patch(es) · {parents} parent(s) · \
@@ -657,9 +733,73 @@ impl Say {
             Self::BundleConnectivity => "connectivity: {word}",
             Self::BundleConflict => "conflict: {word}",
             Self::WarningRow => "{label}: {value}",
+            Self::WarningRowUnnamed => "{label}:",
             Self::ScreenUnreported => "{sentence}",
             Self::ScreenFailed => "prikk reported: {sentence}",
             Self::ScreenEmpty => "Nothing to list here.",
+
+            // ---- the writing cards (RFC 079 Handoff B). **The terminal's own words**, read from
+            // `stikk-tui`'s renderer beside each card (rule 11).
+            Self::ConfirmTargets => "Targets:",
+            Self::ConfirmConsumes => "Consumes: {capability}",
+            Self::ConfirmConsumesNoKey => "Consumes: no signing key",
+            Self::ConfirmSigningKey => "Signing key id",
+            // The terminal's own sentence, character for character (`overlay.rs`'s
+            // `render_confirmation`, under `signing_key_is_published_example`). It is a literal
+            // there rather than a constant, so this copy is the one thing rule 11's test cannot
+            // compare against the terminal; the report says so.
+            Self::ConfirmPublishedExample => {
+                "This key is published in prikk's own documentation as an example. It is \
+                 public, so anyone can forge this signature — generate your own key before \
+                 signing anything you intend to be trusted."
+            }
+            // The terminal's own two sentences, character for character (`overlay.rs`'s
+            // `claim_sentence`). Literals there rather than constants, as the one above is.
+            Self::ConfirmKeyUnbound => {
+                "Nothing has signed under this id in this repository yet — this signature \
+                 binds it."
+            }
+            Self::ConfirmKeyUnchecked => {
+                "This prikk cannot report which key will sign, so stikk is naming the id it \
+                 will pass, not one prikk has confirmed."
+            }
+            Self::ConfirmMessage => "Message:",
+            Self::ConfirmBack => "Back",
+            Self::ConfirmConfirm => "Confirm",
+            // `stikk_core::READ_TO_THE_END_TO_CONFIRM`'s own words, without the terminal's two
+            // spaces and its `↓`: in a window the reason sits beside the control it is about, and
+            // the arrow named a key that is not how a reader scrolls here. The constant is what
+            // the test compares against.
+            Self::ConfirmWhyNotYet => "read to the end to confirm",
+            Self::ConfirmTypeThis => "Type this to confirm:",
+            // The desktop's own affordance: the terminal echoes what was typed on a row of its
+            // own, and here the field is that echo, so it needs a word of its own when empty.
+            Self::ConfirmTypedField => "type it here…",
+            Self::ConfirmDeclined => "{reason}",
+            Self::ConsentHeading => "Seal {ref}",
+            Self::ConsentWhyNotYet => "acknowledge this before it can be pressed",
+            Self::ResultCommit => "recorded worktree patch in active WAL",
+            Self::ResultCommitCounts => {
+                "operations {operations} · referenced blobs {blobs} · text edits {edits}"
+            }
+            Self::ResultCommitChange => "{operation} {path}",
+            Self::ResultSeal => "sealed active WAL into block",
+            Self::ResultSealPatches => "patches {count}",
+            Self::ResultSealRefState => "{ref} RefState",
+            Self::ResultSwitch => "the worktree is the new branch's files",
+            Self::ResultSwitchNoted => "and noted —",
+            Self::ResultMerge => "the merge block is sealed",
+            Self::ResultImport => "the bundle is stored as a received branch",
+            Self::ResultExport => "the bundle is written",
+            // **The three sentences a ref write's kind decides** (RFC 079 Handoff A §2.3, and the
+            // review's answer: the kind is the program's, and each front end words it). Matched
+            // with no `_` arm where they are drawn.
+            Self::ResultBranchExists => "the branch exists",
+            Self::ResultTagExists => "the tag exists",
+            Self::ResultBranchClosed => "the branch is closed",
+            Self::ResultUndoStopped => "The undo stopped part-way.",
+            Self::ResultUndoChangedNothing => "No file had been changed yet.",
+            Self::ResultUndoChanged => "Changed:",
         }
     }
 
@@ -798,6 +938,7 @@ impl Say {
             Self::ChangesHiddenAfterPrikksWarning,
             Self::ChangesHiddenAfterTheQueuedWorkWarning,
             Self::QueuePatch,
+            Self::ConfirmCount,
             Self::BlockHeading,
             Self::BlockFacts,
             Self::BlockTip,
@@ -858,9 +999,43 @@ impl Say {
             Self::BundleConnectivity,
             Self::BundleConflict,
             Self::WarningRow,
+            Self::WarningRowUnnamed,
             Self::ScreenUnreported,
             Self::ScreenFailed,
             Self::ScreenEmpty,
+            Self::ConfirmTargets,
+            Self::ConfirmConsumes,
+            Self::ConfirmConsumesNoKey,
+            Self::ConfirmSigningKey,
+            Self::ConfirmPublishedExample,
+            Self::ConfirmKeyUnbound,
+            Self::ConfirmKeyUnchecked,
+            Self::ConfirmMessage,
+            Self::ConfirmBack,
+            Self::ConfirmConfirm,
+            Self::ConfirmWhyNotYet,
+            Self::ConfirmTypeThis,
+            Self::ConfirmTypedField,
+            Self::ConfirmDeclined,
+            Self::ConsentHeading,
+            Self::ConsentWhyNotYet,
+            Self::ResultCommit,
+            Self::ResultCommitCounts,
+            Self::ResultCommitChange,
+            Self::ResultSeal,
+            Self::ResultSealPatches,
+            Self::ResultSealRefState,
+            Self::ResultSwitch,
+            Self::ResultSwitchNoted,
+            Self::ResultMerge,
+            Self::ResultImport,
+            Self::ResultExport,
+            Self::ResultBranchExists,
+            Self::ResultTagExists,
+            Self::ResultBranchClosed,
+            Self::ResultUndoStopped,
+            Self::ResultUndoChangedNothing,
+            Self::ResultUndoChanged,
         ]
     }
 }
@@ -952,6 +1127,12 @@ pub enum Label {
     WouldRefuse,
     /// What an import would change, file by file.
     Effects,
+
+    // ----- the writing cards (RFC 079 Handoff B) -----
+    /// The patch a commit recorded.
+    PatchId,
+    /// The block a seal wrote.
+    BlockId,
 }
 
 impl Label {
@@ -998,6 +1179,9 @@ impl Label {
             Self::Rollback => "rollback",
             Self::Messages => "messages",
             Self::PreviousRefState => "previous ref state",
+            // The terminal's own labels, beside the cards they label.
+            Self::PatchId => "patch id",
+            Self::BlockId => "block id",
             Self::WouldRefuse => "prikk would refuse this",
             Self::Effects => "what would change",
         }

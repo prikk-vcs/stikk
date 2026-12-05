@@ -8,8 +8,16 @@
 //! real-window reading sequence needs a card longer than the window, and the commit confirmation
 //! — the other long card — is a writing card, which the desktop app does not open yet.
 //!
-//! **A card's entry is never a control that starts a change** (rule 6). Every card here is
-//! read-only, so the entry is the way out.
+//! **A card's entry is never a control that starts a change** (rule 6). A card that is read has
+//! its way out as its entry; **a confirmation's entry is its own text**, which is not a control at
+//! all, so `Enter` there reaches the program and the reading gate decides (RFC 079 decision 4,
+//! Q1 answered A, and rule 6 as amended).
+//!
+//! **The writing cards are here from RFC 079 Handoff B**: the confirmation, the seal's consent,
+//! the trust conflict, and the eleven result cards. What is left undrawn is Handoff C's text
+//! prompts, and the one arm in this module's own `body` that says so takes their reading sensors
+//! off (decision 2). (`body` is private, so it is named here rather than linked: a public doc
+//! comment may not link a private item, and gate 5 fails the build when it does.)
 
 use iced::widget::Column;
 use iced::{Element, Length};
@@ -20,7 +28,8 @@ use stikk_gui_design::Tokens;
 
 use crate::words::{Label, Say};
 use crate::{
-    CARD_EXIT, CARD_FILTER, CARD_FRAME, CARD_ROW, CARD_ROW_BOX, CARD_SCROLL, Message, Stikk, shell,
+    CARD_BACK, CARD_CONFIRM, CARD_CONFIRM_UNAVAILABLE, CARD_CONSENT, CARD_EXIT, CARD_FILTER,
+    CARD_FRAME, CARD_ROW, CARD_ROW_BOX, CARD_SCROLL, Message, Stikk, shell,
 };
 
 /// **The ids a card's next steps take**, one per step, so each is a control a reader can Tab to.
@@ -251,9 +260,53 @@ fn body<'a>(
         Overlay::CommitWouldRefuseDeclarations { declarations } => {
             would_refuse_declarations(declarations, tokens)
         }
-        // **A writing card is not this handoff's** (§0): the commit message, a confirmation that
-        // changes the repository, the ref-name and path prompts. Each says so in one sentence
-        // rather than drawing an empty frame.
+        // **The confirmation** (RFC 079 decision 4): everything the terminal's draws, from the
+        // same summary, and its two controls reached by Tab.
+        Overlay::Confirmation {
+            summary,
+            tier,
+            typed,
+            error,
+        } => confirmation(summary, *tier, typed, error.as_deref(), stikk, tokens),
+        // **The seal's consent** (decision 5).
+        Overlay::SealConsent { reff, acknowledged } => {
+            seal_consent(reff, *acknowledged, stikk, tokens)
+        }
+        // **The security event** (decision 6): nothing on it to approve.
+        Overlay::TrustConflict { warning } => trust_conflict(warning, tokens),
+        // **The eleven result cards** (decision 8): each is read, prikk's lines are verbatim and
+        // each its own isolated piece, and a switch's two streams stay apart.
+        Overlay::CommitResult { result } => commit_result(result, None, tokens),
+        Overlay::UndoRecorded { result } => {
+            commit_result(result, Some(stikk_core::SEAL_THE_UNDO), tokens)
+        }
+        Overlay::UndoStopped { changed, text } => undo_stopped(changed, text, tokens),
+        Overlay::SealResult { result } => seal_result(result, tokens),
+        Overlay::SaveResult { saved } => saved_card(saved, tokens),
+        Overlay::TrustResult {
+            printed,
+            see_verify,
+        } => trust_result(printed, *see_verify, tokens),
+        Overlay::ExportResult { printed } => {
+            prikks_result(Say::ResultExport, printed, None, tokens)
+        }
+        Overlay::ImportResult { printed } => prikks_result(
+            Say::ResultImport,
+            printed,
+            Some(stikk_core::RECEIVED_IS_READ_ONLY),
+            tokens,
+        ),
+        Overlay::MergeResult { printed } => prikks_result(
+            Say::ResultMerge,
+            printed,
+            Some(stikk_core::SWITCH_TO_SEE_THE_FILES),
+            tokens,
+        ),
+        Overlay::RefWriteResult { kind, lines } => ref_write_result(*kind, lines, tokens),
+        Overlay::SwitchResult { printed, noted } => switch_result(printed, noted, tokens),
+        // **A text prompt is not this handoff's** (§0): the commit message, the ref-name, path,
+        // key and tag-message prompts. Each says so in one sentence rather than drawing an empty
+        // frame.
         //
         // **And a card not drawn is never read** (RFC 079 decision 2): this is the arm that says
         // so, and `view` takes the reading sensors off the card because of it.
@@ -326,7 +379,7 @@ fn actions_list<'a>(
     // under it — and rule 11 found it drawn nowhere the moment the cards joined its walk.
     let mut rows = Column::new()
         .spacing(tokens.spacing.sm)
-        .push(design::meta_identifier(tokens, &crate::text::name(subject)));
+        .push(meta_id_text(tokens, &crate::text::name(subject)));
     if entries.is_empty() {
         return rows
             .push(design::body(tokens, Say::ScreenEmpty.template()))
@@ -396,33 +449,12 @@ fn palette<'a>(
     // **The program's list, catalog and window's own together** (review C3): what is drawn, how
     // far the cursor goes and what `Enter` chose all come from `App::palette_matching`.
     let hits = stikk.app().palette_matching(filter);
-    // **The one text field this app draws** (§3), and the card's entry: typing goes to it, `↑↓`
-    // move the program's cursor under it, and `Enter` runs the row the cursor is on — the
-    // ordinary shape of a command palette.
-    //
-    // **The filter is the program's**, as it is in the terminal. What the field reports becomes
-    // the intents the program already answers (`Message::Filter`), so one state is the filter and
-    // the window never holds a second copy of it to drift from.
-    //
-    // **Its own 44 px** (rule 5): a field is a control a pointer must hit, and iced's own is as
-    // tall as its text and its padding — 36.8 px with the spacing a row would take, which rule
-    // 5's guard measured the moment the palette joined the matrix. The padding is the difference,
-    // so the field is at least the floor at every zoom.
-    let text = tokens.typography.body;
-    // **From the font's own size, not the line box.** iced lays a field's text out at its own
-    // metric, which is smaller than `size × line_height`: padding computed from the line box came
-    // out **42.4 px**, 1.6 short of the floor, and rule 5's guard said so the moment the palette
-    // joined the matrix. Taller than the floor is no fault; shorter is.
-    let padding = ((tokens.targets.min - text.size) / 2.0).max(tokens.spacing.sm);
-    let typed = iced::widget::text_input(Say::PaletteFilter.template(), filter)
-        .id(CARD_FILTER)
-        .on_input(Message::Filter)
-        .size(text.size)
-        .font(design::interface_font())
-        .padding(padding);
+    // **The card's entry is its field** (§3): typing goes to it, `↑↓` move the program's cursor
+    // under it, and `Enter` runs the row the cursor is on — the ordinary shape of a command
+    // palette. It is [`field`], the one text field this app draws (decision 7).
     let mut rows = Column::new()
         .spacing(tokens.spacing.sm)
-        .push(typed)
+        .push(field(tokens, Say::PaletteFilter, filter))
         .push(design::line(tokens));
     if hits.is_empty() {
         return rows
@@ -648,7 +680,7 @@ fn would_refuse<'a>(paths: &'a [stikk_core::RefusedPath], tokens: &Tokens) -> El
         rows = rows.push(
             Column::new()
                 .spacing(tokens.spacing.xs)
-                .push(design::identifier(
+                .push(id_text(
                     tokens,
                     &Say::WouldRefusePath.fill(&[
                         ("kind", &crate::text::name(path.kind.label())),
@@ -675,7 +707,7 @@ fn would_refuse_declarations<'a>(
         rows = rows.push(
             Column::new()
                 .spacing(tokens.spacing.xs)
-                .push(design::identifier(
+                .push(id_text(
                     tokens,
                     &Say::WouldRefuseDeclaration.fill(&[
                         ("old", &crate::text::name(&declaration.old_path)),
@@ -737,7 +769,7 @@ fn glossary<'a>(tokens: &Tokens) -> Element<'a, Message> {
             Column::new()
                 .spacing(tokens.spacing.xs)
                 // prikk's own code, isolated: it is a name, not a word (rule 12).
-                .push(design::identifier(tokens, &identifier(entry.code)))
+                .push(id_text(tokens, &identifier(entry.code)))
                 .push(design::strong(tokens, entry.title))
                 .push(design::body(tokens, entry.explanation)),
         );
@@ -753,6 +785,743 @@ fn glossary<'a>(tokens: &Tokens) -> Element<'a, Message> {
         );
     }
     rows.into()
+}
+
+/// **One line of prikk's own text**, verbatim and as its own isolated piece (rule 12, `ER-02`).
+///
+/// Two rules at once, as every other value of prikk's gets: the prose rule first, because it is
+/// text stikk did not write, and then the isolates, because a line of prikk's is a piece and not
+/// a sentence of the interface's.
+fn prikks_line<'a>(tokens: &Tokens, line: &str) -> Element<'a, Message> {
+    id_text(tokens, &inert(line)).into()
+}
+
+/// **A value from the repository, wrapped so a long one cannot run off the card** (rules 4 and 11).
+///
+/// iced wraps at word boundaries by default, and a 64-character public key or block id is one
+/// word: on the card that removes a key, in the real window at 1280x720, the key was drawn to the
+/// card's right edge and **cut off there** -- the one value on that card a reader may want to
+/// compare character by character (measured 2026-12-05). The terminal has the same problem and
+/// solves it the same way: core puts the key in an aside's body *because* a body "wraps, and
+/// hard-splits a word this long" (`stikk-core/src/trust.rs`). `WordOrGlyph` is that hard split.
+///
+/// Every id, ref, path, key and line of prikk's text this card draws goes through here.
+fn id_text<'a>(tokens: &Tokens, value: &str) -> iced::widget::Text<'a> {
+    design::identifier(tokens, value).wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+}
+
+/// **The same value beside its own words**, at `meta`'s size: [`id_text`]'s rule, one role smaller.
+fn meta_id_text<'a>(tokens: &Tokens, value: &str) -> iced::widget::Text<'a> {
+    design::meta_identifier(tokens, value).wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+}
+
+/// prikk's lines under the label that says whose they are (`ER-02`), or nothing where there are
+/// none — never an empty band with a heading over it.
+fn prikks_lines<'a>(
+    tokens: &Tokens,
+    label: Label,
+    lines: &[String],
+) -> Option<Element<'a, Message>> {
+    if lines.is_empty() {
+        return None;
+    }
+    let mut rows = Column::new().spacing(tokens.spacing.xs);
+    for line in lines {
+        rows = rows.push(prikks_line(tokens, line));
+    }
+    Some(crate::view::row(tokens, label.word(), rows.into()))
+}
+
+/// **A result card that is prikk's lines and at most one sentence of stikk's** — the export, the
+/// import and the merge (decision 8).
+fn prikks_result<'a>(
+    heading: Say,
+    printed: &[String],
+    stikks_own: Option<&'static str>,
+    tokens: &Tokens,
+) -> Element<'a, Message> {
+    let mut rows = Column::new()
+        .spacing(tokens.spacing.sm)
+        .push(design::title(tokens, heading.template()));
+    if let Some(lines) = prikks_lines(tokens, Label::PrikkReported, printed) {
+        rows = rows.push(lines);
+    }
+    // **stikk's own sentence, and it is not optional where there is one**: prikk writes no file on
+    // a merge, and a reader who goes looking for the merged files in the worktree will not find
+    // them. stikk's words, so no prose rule.
+    if let Some(sentence) = stikks_own {
+        rows = rows.push(design::body(tokens, sentence));
+    }
+    rows.into()
+}
+
+/// **A ref write's result** (decision 8). Which of the three sentences this card says is decided
+/// by the program's own `RefWriteKind`, matched with **no `_` arm**: the kind is `stikk-app`'s and
+/// each front end words it, which is the shape the review's answer to §2.3 asks for.
+fn ref_write_result<'a>(
+    kind: stikk_app::RefWriteKind,
+    lines: &[String],
+    tokens: &Tokens,
+) -> Element<'a, Message> {
+    let heading = match kind {
+        stikk_app::RefWriteKind::CreateBranch => Say::ResultBranchExists,
+        stikk_app::RefWriteKind::CreateTag => Say::ResultTagExists,
+        stikk_app::RefWriteKind::CloseBranch => Say::ResultBranchClosed,
+    };
+    prikks_result(heading, lines, None, tokens)
+}
+
+/// **A switch's result** (decision 8): prikk's **two streams, apart**. prikk can name a snapshot
+/// fallback on stderr at exit 0, and that is a different kind of statement from the counts on
+/// stdout — one band each, each labelled with whose words and which stream.
+fn switch_result<'a>(
+    printed: &[String],
+    noted: &[String],
+    tokens: &Tokens,
+) -> Element<'a, Message> {
+    let mut rows = Column::new()
+        .spacing(tokens.spacing.sm)
+        .push(design::title(tokens, Say::ResultSwitch.template()));
+    if let Some(lines) = prikks_lines(tokens, Label::PrikkReported, printed) {
+        rows = rows.push(lines);
+    }
+    if !noted.is_empty() {
+        let mut said = Column::new().spacing(tokens.spacing.xs);
+        for line in noted {
+            said = said.push(prikks_line(tokens, line));
+        }
+        rows = rows.push(crate::view::row(
+            tokens,
+            Say::ResultSwitchNoted.template(),
+            said.into(),
+        ));
+    }
+    rows.into()
+}
+
+/// **A trust write's result** (decision 8): prikk's lines, and the pointer a removal carries.
+fn trust_result<'a>(
+    printed: &[String],
+    see_verify: Option<&'static str>,
+    tokens: &Tokens,
+) -> Element<'a, Message> {
+    let mut rows = Column::new().spacing(tokens.spacing.sm);
+    if let Some(lines) = prikks_lines(tokens, Label::PrikkReported, printed) {
+        rows = rows.push(lines);
+    }
+    if let Some(pointer) = see_verify {
+        rows = rows.push(design::body(tokens, pointer));
+    }
+    rows.into()
+}
+
+/// **A commit's result, and an undo's** (decision 8): prikk's own facts, and stikk's one next step
+/// where the commit was half of something larger.
+fn commit_result<'a>(
+    result: &stikk_prikk::CommitResult,
+    next: Option<&'static str>,
+    tokens: &Tokens,
+) -> Element<'a, Message> {
+    let mut rows = Column::new()
+        .spacing(tokens.spacing.sm)
+        .push(design::title(tokens, Say::ResultCommit.template()))
+        .push(crate::view::row(
+            tokens,
+            Label::PatchId.word(),
+            id_text(tokens, &identifier(&result.patch_id)).into(),
+        ))
+        .push(design::body(
+            tokens,
+            Say::ResultCommitCounts.fill(&[
+                ("operations", &result.operations.to_string()),
+                ("blobs", &result.referenced_blobs.to_string()),
+                ("edits", &result.text_edits.to_string()),
+            ]),
+        ));
+    for change in &result.changes {
+        // The operation word is prikk's and the path is the repository's: both are pieces, so the
+        // row is one template with two isolated values in it (rules 12 and 13).
+        rows = rows.push(design::body(
+            tokens,
+            Say::ResultCommitChange.fill(&[
+                ("operation", &crate::text::name(&change.operation)),
+                ("path", &crate::text::name(&change.path)),
+            ]),
+        ));
+    }
+    if let Some(notes) = prikks_lines(tokens, Label::Foot, &result.notes) {
+        rows = rows.push(notes);
+    }
+    if let Some(next) = next {
+        rows = rows.push(design::body(tokens, next));
+    }
+    rows.into()
+}
+
+/// **A seal's result** (decision 8): the block, the patches it carried, the ref's new state, and
+/// every note prikk printed.
+fn seal_result<'a>(result: &stikk_prikk::SealResult, tokens: &Tokens) -> Element<'a, Message> {
+    let mut rows = Column::new()
+        .spacing(tokens.spacing.sm)
+        .push(design::title(tokens, Say::ResultSeal.template()))
+        .push(crate::view::row(
+            tokens,
+            Label::BlockId.word(),
+            id_text(tokens, &identifier(&result.block_id)).into(),
+        ))
+        .push(design::body(
+            tokens,
+            Say::ResultSealPatches.fill(&[("count", &result.patches.to_string())]),
+        ))
+        .push(crate::view::row_owned(
+            tokens,
+            Say::ResultSealRefState.fill(&[("ref", &crate::text::name(&result.reff))]),
+            id_text(tokens, &identifier(&result.ref_state)).into(),
+        ));
+    if let Some(notes) = prikks_lines(tokens, Label::Foot, &result.notes) {
+        rows = rows.push(notes);
+    }
+    rows.into()
+}
+
+/// **An undo that stopped part-way** (decision 8).
+///
+/// **The claim is core's and the words are this front end's** (decision 3): *no file had been
+/// changed* and *these were changed* are two different claims about the worktree, and
+/// `changed_before_the_stop` is where the choice is made. No `_` arm.
+fn undo_stopped<'a>(changed: &'a [String], text: &'a str, tokens: &Tokens) -> Element<'a, Message> {
+    let mut rows = Column::new()
+        .spacing(tokens.spacing.sm)
+        .push(design::title(tokens, Say::ResultUndoStopped.template()));
+    match stikk_core::changed_before_the_stop(changed) {
+        stikk_core::ChangedBeforeTheStop::Nothing => {
+            rows = rows.push(design::body(
+                tokens,
+                Say::ResultUndoChangedNothing.template(),
+            ));
+        }
+        stikk_core::ChangedBeforeTheStop::Changed(paths) => {
+            let mut listed = Column::new().spacing(tokens.spacing.xs);
+            for path in paths {
+                listed = listed.push(id_text(tokens, &crate::text::name(path)));
+            }
+            rows = rows.push(crate::view::row(
+                tokens,
+                Say::ResultUndoChanged.template(),
+                listed.into(),
+            ));
+        }
+    }
+    rows = rows.push(design::body(tokens, stikk_core::NOTHING_WAS_COMMITTED));
+    // The cause: prikk's words where they are prikk's, which is why it goes through both rules.
+    if !text.is_empty() {
+        rows = rows.push(prikks_line(tokens, text));
+    }
+    rows.into()
+}
+
+/// **The Saved card** (decision 8, and §1.2's type): what stikk wrote, and the cautions beside it.
+///
+/// **Every line says which kind it is** (`stikk_core::SavedLine`), matched with no `_` arm. The
+/// terminal decided that from a line's position in a flat list, and this card would have had to
+/// guess the same way (RFC 079 Handoff A §2.4); here a caution is drawn under the label that says
+/// it is one, which is how this app marks a caution — never by colour alone (rule 3).
+fn saved_card<'a>(saved: &'a stikk_core::Saved, tokens: &Tokens) -> Element<'a, Message> {
+    let mut rows = Column::new().spacing(tokens.spacing.sm);
+    for (kind, line) in saved.rows() {
+        rows = rows.push(match kind {
+            // stikk's own sentence about what it wrote: it names a path, so it is a piece.
+            stikk_core::SavedLine::Result => design::body(tokens, crate::text::name(line)).into(),
+            stikk_core::SavedLine::Caution => {
+                let said: Element<'a, Message> = design::body(tokens, line).into();
+                crate::view::row(tokens, Label::Warning.word(), said)
+            }
+        });
+    }
+    rows.into()
+}
+
+/// **The security event** (decision 6): there is nothing on it to approve, so its way out is its
+/// only control and its entry.
+///
+/// Both public keys are **drawn whole, as isolated pieces** (rule 12): the one thing a reader
+/// needs from this card is to see that the two keys differ, and a key cut off in the middle is
+/// exactly the comparison it takes away.
+fn trust_conflict<'a>(
+    warning: &'a stikk_core::SecurityWarning,
+    tokens: &Tokens,
+) -> Element<'a, Message> {
+    let mut rows = Column::new()
+        .spacing(tokens.spacing.sm)
+        .push(design::title(tokens, warning.heading));
+    for row in &warning.rows {
+        rows = rows.push(crate::view::row(
+            tokens,
+            row.label,
+            id_text(tokens, &crate::text::name(&row.value)).into(),
+        ));
+    }
+    for paragraph in &warning.body {
+        rows = rows.push(design::body(tokens, *paragraph));
+    }
+    // **prikk's own sentence, verbatim and labelled as prikk's** (`ER-02`), where prikk refused.
+    if let Some(detail) = &warning.detail {
+        rows = rows.push(crate::view::row(
+            tokens,
+            Label::PrikkReported.word(),
+            prikks_line(tokens, detail),
+        ));
+    }
+    rows.into()
+}
+
+/// **The seal's consent** (decision 5): the second act, after the confirmation's evidence and
+/// before an irreversible write.
+///
+/// - **unchecked when it opens**, as in the terminal, and the window holds no copy of the answer:
+///   the checkbox draws the program's own `acknowledged`, and its toggle is the catalog's own
+///   consent intent, so a click and the key run by one path;
+/// - **the words are core's** (`SEAL_CONSENT_COPY`);
+/// - **`Enter` confirms nothing while it is unchecked** — which is the program's rule, held in
+///   `App::select`, and the card says why Confirm cannot be pressed (rule 10).
+fn seal_consent<'a>(
+    reff: &'a str,
+    acknowledged: bool,
+    stikk: &'a Stikk,
+    tokens: &Tokens,
+) -> Element<'a, Message> {
+    let consent = stikk_core::actions::by_id("seal.consent");
+    let rows = Column::new()
+        .spacing(tokens.spacing.sm)
+        .push(design::title(
+            tokens,
+            Say::ConsentHeading.fill(&[("ref", &crate::text::name(reff))]),
+        ))
+        .push(design::body(tokens, stikk_core::SEAL_CONSENT_COPY))
+        // **The checkbox is a control**, reached by Tab, and its label is the catalog's own words
+        // for the action it runs (rule 11). A click sends the very intent the key sends.
+        .push(consent_control(consent, acknowledged, tokens));
+    // Back and Confirm, as the confirmation's: Confirm is unavailable while the consent is
+    // unchecked, with the reason beside it.
+    rows.push(affordances(
+        stikk,
+        tokens,
+        acknowledged,
+        Say::ConsentWhyNotYet,
+    ))
+    .into()
+}
+
+/// **Back and Confirm** (decisions 4 and 5), and the reason Confirm cannot be pressed yet.
+///
+/// Two controls, each reached by Tab, and **neither is the card's entry**: `Enter` on the card's
+/// text is the program's confirm, held by the reading gate, and `Enter` on Back goes back —
+/// which is iced's own button behaviour through Snora's control.
+///
+/// **The reason is drawn beside the control, not on hover** (rule 10). It is there while Confirm
+/// is unavailable and gone once it is not, so a reader who cannot press it is told why in words
+/// rather than left with a control that does nothing.
+/// **The control that confirms, and the box it occupies while it cannot be pressed.**
+///
+/// A control the keyboard cannot reach reports no box of its own (see
+/// [`crate::CARD_CONFIRM_UNAVAILABLE`]), and rule 3 reads which floor a text is held to from the
+/// tree: a label is a text inside a control. So an unavailable Confirm is drawn inside one
+/// container that says what it is, and the same drawing goes to the reader and to what measures it.
+fn confirm_control<'a>(
+    stikk: &'a Stikk,
+    tokens: &Tokens,
+    may_confirm: bool,
+) -> Element<'a, Message> {
+    let control = design::button_primary(
+        tokens,
+        stikk.overrides(),
+        CARD_CONFIRM,
+        Say::ConfirmConfirm.template(),
+        may_confirm.then_some(Message::Press(stikk_core::Key::Enter)),
+    );
+    if may_confirm {
+        return control;
+    }
+    iced::widget::container(control)
+        .id(iced::widget::Id::from(CARD_CONFIRM_UNAVAILABLE))
+        .into()
+}
+
+fn affordances<'a>(
+    stikk: &'a Stikk,
+    tokens: &Tokens,
+    may_confirm: bool,
+    why_not: Say,
+) -> Element<'a, Message> {
+    let mut rows = Column::new().spacing(tokens.spacing.xs).push(
+        iced::widget::Row::new()
+            .spacing(tokens.spacing.sm)
+            .push(design::button_secondary(
+                tokens,
+                stikk.overrides(),
+                CARD_BACK,
+                Say::ConfirmBack.template(),
+                Some(Message::Press(stikk_core::Key::Back)),
+            ))
+            .push(confirm_control(stikk, tokens, may_confirm))
+            .wrap(),
+    );
+    if !may_confirm {
+        rows = rows.push(design::meta(tokens, why_not.template()));
+    }
+    rows.into()
+}
+
+/// **The confirmation** (decision 4): everything the terminal's card draws, from the same summary,
+/// and nothing of its own.
+///
+/// **Its entry is its text** (Q1, answered A), so nothing here has focus when the card opens,
+/// `Enter` reaches the program, and the program confirms only when the card has been read to its
+/// end — the terminal's own gate, held in `App::select` by `Seen::WholeCard`. Back and Confirm are
+/// each a control reached by Tab.
+///
+/// **Tier Three Typed** takes the one text field (decision 7): the field is the entry, the text to
+/// type is shown as an isolated piece, and whether what was typed matches is the program's check.
+fn confirmation<'a>(
+    summary: &'a stikk_core::ConfirmationSummary,
+    tier: stikk_model::Tier,
+    typed: &'a str,
+    error: Option<&'a str>,
+    stikk: &'a Stikk,
+    tokens: &Tokens,
+) -> Element<'a, Message> {
+    let mut rows = Column::new()
+        .spacing(tokens.spacing.sm)
+        // What the operation is, in stikk's own word for it.
+        .push(design::title(tokens, summary.operation.clone()));
+    // stikk's own words about what this operation is, above what it names (RFC 058 decision 5).
+    if let Some(preamble) = &summary.preamble {
+        rows = rows.push(design::body(tokens, preamble.clone()));
+    }
+    // **What it acts on.** The role is stikk's chrome and the id is repository text, drawn as two
+    // texts so the isolates go round the id and not round the label.
+    if !summary.target_ids.is_empty() {
+        let mut targets = Column::new().spacing(tokens.spacing.xs);
+        for target in &summary.target_ids {
+            let value: Element<'a, Message> = id_text(tokens, &identifier(&target.id)).into();
+            targets = targets.push(match target.role {
+                Some(role) => crate::view::row(tokens, role, value),
+                None => value,
+            });
+        }
+        rows = rows.push(crate::view::row(
+            tokens,
+            Say::ConfirmTargets.template(),
+            targets.into(),
+        ));
+    }
+    // Where the change goes, and what it does to history: both about the write's destination, so
+    // both sit directly under the targets, as the terminal draws them.
+    for notice in [&summary.branch_notice, &summary.history_notice]
+        .into_iter()
+        .flatten()
+    {
+        rows = rows.push(crate::view::row(
+            tokens,
+            Label::Warning.word(),
+            prikks_line(tokens, notice),
+        ));
+    }
+    // **Labelled asides, outside the targets** (RFC 050 review v1 C1): facts about something the
+    // operation does not touch, each in its own block with its own label.
+    for aside in &summary.asides {
+        let mut body = Column::new().spacing(tokens.spacing.xs);
+        for sentence in &aside.body {
+            body = body.push(prikks_line(tokens, sentence));
+        }
+        // **An aside with no name is labelled by its label alone** (rule 11): the terminal writes
+        // the name only when there is one (`stikk-tui/src/overlay.rs`, `if !aside.name.is_empty()`),
+        // and the window wrote `the public key: ""` instead -- the identifier rule quotes an empty
+        // value, and the template has nowhere to put nothing. Measured on the real window, on the
+        // card that removes a key (2026-12-05), where every aside core builds for a key has an
+        // empty name and the key itself in the body.
+        let label = if aside.name.is_empty() {
+            Say::WarningRowUnnamed.fill(&[("label", aside.before)])
+        } else {
+            Say::WarningRow.fill(&[
+                ("label", aside.before),
+                ("value", &crate::text::name(&aside.name)),
+            ])
+        };
+        rows = rows.push(crate::view::row_owned(
+            tokens,
+            label,
+            Column::new()
+                .spacing(tokens.spacing.xs)
+                .push(design::meta(tokens, aside.after))
+                .push(body)
+                .into(),
+        ));
+    }
+    if !summary.counts.is_empty() {
+        let mut counted = iced::widget::Row::new().spacing(tokens.spacing.xs);
+        for (label, count) in &summary.counts {
+            // A count and its number are one unbreakable text, as every other count row in this
+            // app is (C2's lesson): the row breaks between two counts and never inside one.
+            counted = counted.push(
+                design::body(
+                    tokens,
+                    Say::ConfirmCount.fill(&[("count", &count.to_string()), ("what", label)]),
+                )
+                .wrapping(iced::widget::text::Wrapping::None),
+            );
+        }
+        rows = rows.push(counted.wrap());
+        if let Some(note) = &summary.rename_note {
+            rows = rows.push(design::meta(tokens, note.clone()));
+        }
+        for notice in &summary.declaration_notices {
+            rows = rows.push(crate::view::row(
+                tokens,
+                Label::Warning.word(),
+                prikks_line(tokens, notice),
+            ));
+        }
+    }
+    // **What the seal freezes, what a switch will write, what an undo will put back, and prikk's
+    // own merge plan** — each a list this card carries whole. **Nothing is clipped here**: the
+    // card scrolls, and rule 8's gate makes reading to the end the condition of confirming, so a
+    // list cut short would be a list the reader was told they had read.
+    if let Some(freezes) = &summary.freezes {
+        rows = rows.push(frozen(freezes, tokens));
+    }
+    if let Some(plan) = &summary.materializes {
+        rows = rows.push(file_plan(plan, tokens));
+    }
+    if let Some(plan) = &summary.undo_plan {
+        rows = rows.push(undo_plan(plan, tokens));
+    }
+    if let Some(plan) = &summary.merge_plan {
+        rows = rows.push(
+            prikks_lines(tokens, Label::Lines, plan)
+                .unwrap_or_else(|| design::meta(tokens, Say::ScreenEmpty.template()).into()),
+        );
+    }
+    // **What confirming consumes**, and an operation that consumes nothing says so: an absent row
+    // would read as an omission, and a capability named where prikk needs none would be stikk
+    // inventing a requirement.
+    rows = rows.push(design::meta(
+        tokens,
+        match summary.capability {
+            // **The capability's own name**, as Orientation draws it: `Capability::name` is the
+            // program's word, so this card and that row cannot disagree.
+            Some(capability) => Say::ConfirmConsumes.fill(&[("capability", capability.name())]),
+            None => Say::ConfirmConsumesNoKey.template().to_string(),
+        },
+    ));
+    // **Which key will sign**, and what can be claimed about it.
+    if let Some(id) = &summary.signing_key_id {
+        rows = rows.push(crate::view::row(
+            tokens,
+            Say::ConfirmSigningKey.template(),
+            id_text(tokens, &identifier(id)).into(),
+        ));
+        // **The id alone is not a statement** (RFC 026 §5): what can be claimed about the key is
+        // core's `KeyClaim`, and each front end words it. No `_` arm.
+        if let Some(claim) = claim_sentence(summary.signing_key_claim) {
+            rows = rows.push(design::meta(tokens, claim.template()));
+        }
+        if summary.signing_key_is_published_example {
+            rows = rows.push(crate::view::row(
+                tokens,
+                Label::Warning.word(),
+                design::body(tokens, Say::ConfirmPublishedExample.template()).into(),
+            ));
+        }
+    }
+    // Cautions about what confirming will produce, above the consequence.
+    for notice in &summary.notices {
+        rows = rows.push(crate::view::row(
+            tokens,
+            Label::Warning.word(),
+            design::body(tokens, notice.clone()).into(),
+        ));
+    }
+    // **The consequence**: stikk's own words, and the last thing before the affordances.
+    rows = rows.push(design::body(tokens, summary.consequence.clone()));
+    // The tag message this write will carry — text the reader wrote, about to become repository
+    // content, so it is drawn as content and not as the interface's own words.
+    if let Some(message) = &summary.message_note {
+        rows = rows.push(crate::view::row(
+            tokens,
+            Say::ConfirmMessage.template(),
+            prikks_line(tokens, message),
+        ));
+    }
+    // **The typed tier's field** (decision 7), where the reader must type the name back.
+    if tier == stikk_model::Tier::ThreeTyped {
+        rows = rows.push(crate::view::row(
+            tokens,
+            Say::ConfirmTypeThis.template(),
+            id_text(
+                tokens,
+                &identifier(summary.target_name.as_deref().unwrap_or("")),
+            )
+            .into(),
+        ));
+        rows = rows.push(field(tokens, Say::ConfirmTypedField, typed));
+    }
+    // **A declined attempt's sentence, in the card** (decision 4) — never a second card: the
+    // reader is still mid-confirmation, and this is the reason they are being asked again.
+    if let Some(error) = error {
+        rows = rows.push(crate::view::row(
+            tokens,
+            Label::Warning.word(),
+            design::body(
+                tokens,
+                Say::ConfirmDeclined.fill(&[("reason", &inert(error))]),
+            )
+            .into(),
+        ));
+    }
+    // **The reading gate decides whether Confirm can be pressed** (rule 8): the program's own
+    // latch, which this reads and never computes.
+    rows.push(affordances(
+        stikk,
+        tokens,
+        stikk.app().seen_whole_card(),
+        Say::ConfirmWhyNotYet,
+    ))
+    .into()
+}
+
+/// **The one text field this app draws** (decision 7): the palette's filter, a typed
+/// confirmation's answer, and — from Handoff C — every text prompt.
+///
+/// **One function, because one field.** The palette's was the first, and a second written beside it
+/// would be a second set of sizes to keep in step: the id, the font, the floor and the one message
+/// are decided here, so a card that takes text asks for a field and chooses nothing.
+///
+/// The text is the **program's**: what the field reports becomes the intents the program already
+/// answers (`Message::Filter`), so one state is the typed text and the window never holds a second
+/// copy of it to drift from.
+///
+/// **Its own 44 px** (rule 5): a field is a control a pointer must hit, and iced's own is as tall
+/// as its text and its padding — 36.8 px with the spacing a row would take, which rule 5's guard
+/// measured the moment the palette joined the matrix. The padding is the difference, so the field
+/// is at least the floor at every zoom.
+///
+/// **From the font's own size, not the line box.** iced lays a field's text out at its own metric,
+/// which is smaller than `size × line_height`: padding computed from the line box came out
+/// **42.4 px**, 1.6 short of the floor, and rule 5's guard said so the moment the palette joined
+/// the matrix. Taller than the floor is no fault; shorter is.
+fn field<'a>(tokens: &Tokens, placeholder: Say, typed: &'a str) -> Element<'a, Message> {
+    let text = tokens.typography.body;
+    let padding = ((tokens.targets.min - text.size) / 2.0).max(tokens.spacing.sm);
+    iced::widget::text_input(placeholder.template(), typed)
+        .id(CARD_FILTER)
+        .on_input(Message::Filter)
+        .size(text.size)
+        .font(design::interface_font())
+        .padding(padding)
+        .into()
+}
+
+/// **The consent's checkbox** (decision 5): the one control on that card, reached by Tab.
+///
+/// **The design crate's checkbox** (rule 1): Tab lands on it once, `Enter` and `Space` press it,
+/// the focus ring shows, and a click and a key publish the same message.
+///
+/// **Its label is the catalog's own words for the action it runs** (rule 11), so the card, the
+/// shortcuts sheet and the terminal name this one act the same way; a label of this app's own
+/// invention is what rule 11 exists to prevent.
+///
+/// **Toggling publishes the program's consent intent, not a boolean.** The catalog's key for it is
+/// `Space`, so a click sends the very key a keyboard sends, down the one path through
+/// `App::press` — and the window keeps no copy of the answer to disagree with the program's.
+fn consent_control<'a>(
+    consent: Option<&'static stikk_core::Action>,
+    acknowledged: bool,
+    tokens: &Tokens,
+) -> Element<'a, Message> {
+    design::checkbox(
+        tokens,
+        CARD_CONSENT,
+        consent.map_or_else(String::new, |action| action.name.to_string()),
+        acknowledged,
+        |_| Message::Press(stikk_core::Key::Space),
+    )
+}
+
+/// **What a seal freezes** (RFC 028 decision 4): every queued patch it will seal, whole.
+///
+/// **Whole, and never clipped.** The terminal gives this list up row by row when the card is
+/// taller than the terminal, and says what it gave up; here the card scrolls and the reading gate
+/// makes reaching the end the condition of confirming, so there is nothing to give up and
+/// `unshown_patches_line` has no caller in this front end.
+///
+/// `FrozenPatches` is matched with no `_` arm: below prikk 0.39 it is one sentence saying prikk
+/// does not list them, and that is a different card from a list of patches.
+fn frozen<'a>(freezes: &'a stikk_core::FrozenPatches, tokens: &Tokens) -> Element<'a, Message> {
+    match freezes {
+        stikk_core::FrozenPatches::Unlisted(line) => {
+            crate::view::row(tokens, Label::Unreported.word(), prikks_line(tokens, line))
+        }
+        stikk_core::FrozenPatches::Listed { rows, foot } => {
+            let mut listed = Column::new().spacing(tokens.spacing.xs);
+            for row in rows {
+                listed = listed.push(prikks_line(tokens, row));
+            }
+            if let Some(foot) = foot {
+                listed = listed.push(design::meta(tokens, inert(foot)));
+            }
+            crate::view::row(tokens, Label::Queued.word(), listed.into())
+        }
+    }
+}
+
+/// **What can be claimed about the key that will sign** (RFC 026 §5), in this front end's words.
+///
+/// `None` renders as nothing at all, which is what `KeyClaim::Bound` and `KeyClaim::None` mean:
+/// there is nothing to add to the id.
+fn claim_sentence(claim: stikk_core::KeyClaim) -> Option<Say> {
+    match claim {
+        stikk_core::KeyClaim::Bound | stikk_core::KeyClaim::None => None,
+        stikk_core::KeyClaim::Unbound => Some(Say::ConfirmKeyUnbound),
+        stikk_core::KeyClaim::Unchecked => Some(Say::ConfirmKeyUnchecked),
+    }
+}
+
+/// **The files a switch will write** (RFC 045 §3c), each with the kind of change it is.
+///
+/// **The kind is core's** (`PlanKind`), matched with no `_` arm: the terminal compared its own
+/// word with the literal `"deleted"` until RFC 079 decision 3, and a second front end doing the
+/// same comparison is exactly the drift that move was for.
+fn file_plan<'a>(plan: &'a stikk_core::FilePlan, tokens: &Tokens) -> Element<'a, Message> {
+    let mut rows = Column::new().spacing(tokens.spacing.xs);
+    for (kind, path) in plan.rows() {
+        let mark = match kind {
+            stikk_core::PlanKind::Written => stikk_core::PlanKind::Written.mark(),
+            stikk_core::PlanKind::Deleted => stikk_core::PlanKind::Deleted.mark(),
+        };
+        rows = rows.push(design::body(
+            tokens,
+            Say::ResultCommitChange
+                .fill(&[("operation", mark), ("path", &crate::text::name(path))]),
+        ));
+    }
+    crate::view::row(tokens, Label::Operations.word(), rows.into())
+}
+
+/// **What an undo will put back** (RFC 058 decision 5), whole: a path dropped from this list is a
+/// file the reader would not know was going back.
+fn undo_plan<'a>(plan: &'a stikk_core::UndoPlan, tokens: &Tokens) -> Element<'a, Message> {
+    let mut rows = Column::new().spacing(tokens.spacing.xs);
+    for step in &plan.steps {
+        rows = rows.push(design::body(
+            tokens,
+            Say::ResultCommitChange.fill(&[
+                ("operation", step.verb()),
+                ("path", &crate::text::name(&step.path)),
+            ]),
+        ));
+    }
+    crate::view::row(tokens, Label::Operations.word(), rows.into())
 }
 
 /// **The widget id a card's focus settles on** (rule 6, Handoff D §3.1), or `None` for a card
@@ -788,9 +1557,46 @@ pub fn entry_of(overlay: &Overlay) -> Option<&'static str> {
         | Overlay::Loading { .. }
         | Overlay::Operations { .. }
         | Overlay::CommitWouldRefuse { .. }
-        | Overlay::CommitWouldRefuseDeclarations { .. } => Some(CARD_EXIT),
-        // **A writing card is not this handoff's** (§0), so it draws one sentence and no control:
+        | Overlay::CommitWouldRefuseDeclarations { .. }
+        // **The result cards are read** (decision 8), and so is the trust conflict, whose way
+        // out is its only control (decision 6): there is nothing on it to approve.
+        | Overlay::CommitResult { .. }
+        | Overlay::UndoRecorded { .. }
+        | Overlay::UndoStopped { .. }
+        | Overlay::SealResult { .. }
+        | Overlay::SaveResult { .. }
+        | Overlay::TrustResult { .. }
+        | Overlay::TrustConflict { .. }
+        | Overlay::ExportResult { .. }
+        | Overlay::ImportResult { .. }
+        | Overlay::MergeResult { .. }
+        | Overlay::RefWriteResult { .. }
+        | Overlay::SwitchResult { .. } => Some(CARD_EXIT),
+        // **A confirmation's entry is its own text** (decision 4, Q1 answered A): the text is not
+        // a control, so nothing has focus when the card opens, `Enter` reaches the program, and
+        // the reading gate holds it until the card has been read to its end. Back and Confirm are
+        // each a control reached by Tab, and `Enter` on Back goes back — which is iced's own
+        // button behaviour and needs nothing here.
+        //
+        // **Except where the card takes text**: a tier-three-typed confirmation's field *is* its
+        // entry (decision 7), as the palette's is, because typing is what the reader must do.
+        Overlay::Confirmation { tier, .. } => match tier {
+            stikk_model::Tier::ThreeTyped => Some(CARD_FILTER),
+            stikk_model::Tier::One | stikk_model::Tier::Two | stikk_model::Tier::Three => None,
+        },
+        // **And the consent's is its text too** (decision 5): the checkbox is a control reached by
+        // Tab, and a focused checkbox would take `Enter` for itself.
+        Overlay::SealConsent { .. } => None,
+        // **A text prompt is not this handoff's** (§0), so it draws one sentence and no control:
         // focus settles nowhere and every catalog key still reaches the program.
-        _ => None,
+        Overlay::CommitMessage { .. }
+        | Overlay::UndoMessage { .. }
+        | Overlay::RefName { .. }
+        | Overlay::ExportPath { .. }
+        | Overlay::SavePath { .. }
+        | Overlay::TrustPublicKey { .. }
+        | Overlay::TrustKeyId { .. }
+        | Overlay::BundlePath { .. }
+        | Overlay::TagMessage { .. } => None,
     }
 }

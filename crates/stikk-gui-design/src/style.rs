@@ -230,6 +230,35 @@ pub fn button_secondary<'a, Message: Clone + 'a>(
         .into()
 }
 
+/// **The one checkbox this app draws** (RFC 079 decision 5): the seal's consent.
+///
+/// **Snora's control, not one drawn here.** It is one control: Tab lands on it once, `Enter` and
+/// `Space` press it, the focus ring shows, and a click and a key publish the same message
+/// (`snora-widgets`' `Checkbox`, RFC-134). It is here rather than in the card because rule 1 is
+/// that a view names no `snora::design` path: **the mark's size, the label's size and the reading
+/// direction are this crate's to decide,** once, for whatever else comes to need a checkbox.
+///
+/// **Its mark is rule 5's target.** Snora's own default is 16 px square, which a pointer must hit,
+/// so the mark is given the target floor — and the label beside it is part of the same target,
+/// because Snora makes the label a click too.
+///
+/// **The direction is the one [`start`] chose** (rule 4): Snora mirrors its regions under
+/// `LayoutDirection::Rtl` while the text inside them stays put, so when that stage comes this call
+/// and `start` change together, in this one file.
+pub fn checkbox<'a, Message: Clone + 'a>(
+    tokens: &Tokens,
+    id: &'static str,
+    label: impl Into<String>,
+    checked: bool,
+    on_toggle: impl Fn(bool) -> Message + 'a,
+) -> Element<'a, Message> {
+    snora::design::checkbox(tokens, checked, snora::LayoutDirection::Ltr)
+        .label(label)
+        .id(iced::widget::Id::from(id))
+        .on_toggle(on_toggle)
+        .into()
+}
+
 /// **Rule 3's floor for content text:** 7 : 1 in every preset.
 #[must_use]
 pub fn text_floor() -> f32 {

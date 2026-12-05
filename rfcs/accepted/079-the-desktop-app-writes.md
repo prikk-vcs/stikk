@@ -3,6 +3,7 @@
 **Status.** **Accepted 2026-12-05,** with **Q1, its one question, answered by the project owner: A** (*"A"*), as the
 architect recommended. Rule 6 of RFC 069 is amended to match.
 [Handoff A](../handoffs/079-the-desktop-app-writes/a-measure-survey-and-merge-handoff-v1.md).
+**Handoff A approved 2026-12-05.** F3 was measured as real: a switch, a merge and a seal reached the worker from cards drawn as *"not drawn yet"*, and decision 2 closed it. Decision 9's rule is what the four writers share: stikk refuses, over a stopped run, every write that records the worktree or writes it. Seal does neither, and goes to prikk, on two measurements in Handoff B. [Handoff B](../handoffs/079-the-desktop-app-writes/b-confirm-consent-and-results-handoff-v1.md).
 **Proposed 2026-12-05** by the architect, as 0.24.0's theme (`.git-exclude/release/0-24-0-scope.md`, revision 2,
 authorized by the project owner 2026-12-05: *"Authorized."*).
 **Read** on `main` at `a30c1cb`.

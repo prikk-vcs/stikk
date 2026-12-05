@@ -16,10 +16,19 @@
 //! 4. **Exits 0 as soon as the viewport is confirmed** (RFC 070 decision 5), and **1** if the
 //!    deadline passes without that.
 //!
+//! **A second card, on a real repository** (RFC 079 Handoff B §7's C test). Rule 8's Windows test
+//! asks for the sequence on **a confirmation** longer than the window, and a confirmation is not a
+//! card a scratch directory can reach: it is prikk's own preview of a write. So `--repo` opens a
+//! repository that is already there and `--card switch-confirmation` walks to the switch's
+//! confirmation through the catalog's own keys — each step waiting for the state the step before it
+//! left, because prikk answers from a worker thread and a fixed clock would press into a card that
+//! had not arrived.
+//!
 //! **It is an example**, so no probe code is in the app.
 //!
 //! ```text
 //! cargo run -p stikk-gui --example window_probe -- [--scale 2.5] [--seconds 30] [--settle 1.5]
+//! cargo run -p stikk-gui --example window_probe -- --scale 2.5 --repo <path> --card switch-confirmation
 //! ```
 //!
 //! **Why the exit code and not only the log:** a CI job must fail on its own, without a human
@@ -40,6 +49,73 @@ static CONFIRMED: AtomicBool = AtomicBool::new(false);
 /// before the window's scaled size had arrived. If it happens here, the probe fails whatever else
 /// it found.
 static READ_TOO_EARLY: AtomicBool = AtomicBool::new(false);
+
+/// **Whether the card this run was sent to reached the window at all**, and whether it arrived
+/// unread and longer than the window — rule 8's own claim, on the card the C test names.
+static CARD_ARRIVED: AtomicBool = AtomicBool::new(false);
+/// Set when the program answered the walk with a banner: it did nothing, and said why.
+static BANNER: AtomicBool = AtomicBool::new(false);
+/// Set when the card arrived **already read** — rule 8's own failure, and the shape of RFC 065's
+/// W2: a card that reports itself read before the window has said what size it is.
+static CARD_ARRIVED_READ: AtomicBool = AtomicBool::new(false);
+
+/// **The walk to the switch's confirmation**, read from the program's own state.
+///
+/// Not a script on a clock and not a table of expected states: **what to press next is a function
+/// of the card that is open**, so every step waits for prikk's answer to the step before it — the
+/// refs for the picker, the preview for the confirmation — and the walk cannot press into a card
+/// that has not arrived.
+///
+/// Each press leaves as `Message::Key`, which is the message iced's own event loop sends for a key:
+/// the program answers it exactly as it answers a reader.
+fn next_step(stikk: &Stikk) -> Option<Message> {
+    let named = |key: iced::keyboard::key::Named| {
+        Message::Key(
+            iced::keyboard::Key::Named(key),
+            iced::keyboard::Modifiers::default(),
+            false,
+        )
+    };
+    match stikk.app().top_card() {
+        // **No card, and the program is on a screen**: the catalog's own key for the ref picker.
+        None => Some(Message::Key(
+            iced::keyboard::Key::Character("b".into()),
+            iced::keyboard::Modifiers::default(),
+            false,
+        )),
+        // **The first row, which is not the branch the repository is on.**
+        //
+        // The picker opens with the cursor on the **current** branch (measured: `cursor 1` of
+        // three, 2026-12-05), and a switch to the branch you are already on is not a switch —
+        // prikk's own way out is what stikk draws for it, so the walk would ask for a card that
+        // never comes. The first row is the alphabetically first ref, which in the repository this
+        // test makes (`heads/feature` before `heads/main`) is the branch the switch is to.
+        Some((stikk_app::Overlay::RefPicker { cursor, .. }, _)) => Some(named(if *cursor > 0 {
+            iced::keyboard::key::Named::ArrowUp
+        } else {
+            iced::keyboard::key::Named::Enter
+        })),
+        // **The switch, wherever the capability leaves it in the list**: the row is found by the
+        // catalog id, so a list that grows a row does not move this walk off its target.
+        Some((
+            stikk_app::Overlay::ActionList {
+                entries, cursor, ..
+            },
+            _,
+        )) => {
+            let at = entries
+                .iter()
+                .position(|action| action.id == "ref.switch")?;
+            Some(named(match cursor.cmp(&at) {
+                std::cmp::Ordering::Less => iced::keyboard::key::Named::ArrowDown,
+                std::cmp::Ordering::Greater => iced::keyboard::key::Named::ArrowUp,
+                std::cmp::Ordering::Equal => iced::keyboard::key::Named::Enter,
+            }))
+        }
+        // A card that is loading, or the confirmation itself: nothing to press.
+        _ => None,
+    }
+}
 
 /// The app, plus the probe's own deadline and its record.
 struct Probe {
@@ -63,6 +139,24 @@ struct Probe {
     /// **Rule 8's own assertion runs throughout it**, so a longer wait makes the measurement
     /// stronger: it is more of the window's early life in which nothing may be read.
     settle: Duration,
+    /// **The card the walk is for**, by the word its title carries, or `None` for the run that
+    /// measures the window alone. Once it is on screen the probe records what rule 8 claims about
+    /// it and exits.
+    wanted: Option<&'static str>,
+    /// **The state the last step was pressed from**, so a step is pressed once: the walk presses
+    /// only when the program has moved since its last press.
+    pressed_from: String,
+    /// **When the card the run was sent to arrived**, so the probe stays for one settle after it:
+    /// the card's own sensors report a beat or two later, and a probe that exits on arrival records
+    /// the reading of the card *before* it (`measured Surface(6)`, the Loading card — measured,
+    /// 2026-12-05). What rule 8 is asked here is what the **confirmation** reported.
+    card_at: Option<Instant>,
+    /// **When the state last changed.** The walk presses only from a state that has stood still
+    /// for [`Probe::STILL`], because a press into a program that is still moving races it: the
+    /// first run of this walk pressed `Enter` while the ref picker was still on top and sent the
+    /// `↓` that followed to the picker's own cursor, so the walk chose the branch it was already
+    /// on, was refused, and found its way to the card only by wandering (measured, 2026-12-05).
+    changed_at: Instant,
 }
 
 impl Probe {
@@ -70,6 +164,7 @@ impl Probe {
         settings: Settings,
         deadline: Duration,
         settle: Duration,
+        wanted: Option<&'static str>,
     ) -> (Self, iced::Task<Message>) {
         let (stikk, task) = Stikk::new(settings);
         println!(
@@ -85,6 +180,10 @@ impl Probe {
                 last: String::new(),
                 asked_again: false,
                 settle,
+                wanted,
+                pressed_from: String::new(),
+                card_at: None,
+                changed_at: Instant::now(),
             },
             task,
         )
@@ -96,6 +195,21 @@ impl Probe {
     /// lifetime and a closure annotated with one concrete `&Probe` does not.
     fn view(&self) -> iced::Element<'_, Message> {
         self.stikk.view()
+    }
+
+    /// **How long a state must stand still before the walk presses from it.** One beat of the
+    /// program is a message, and a card that has just opened is still asking the worker for what
+    /// it draws; a fifth of a second of quiet is the difference between a walk and a wander.
+    const STILL: Duration = Duration::from_millis(400);
+
+    /// **Whether the card this run was sent to is the card on screen.**
+    fn card_is_here(&self) -> bool {
+        self.wanted.is_some_and(|wanted| {
+            self.stikk
+                .app()
+                .top_card()
+                .is_some_and(|(card, _)| card.title().contains(wanted))
+        })
     }
 
     fn update(&mut self, message: Message) -> iced::Task<Message> {
@@ -123,6 +237,7 @@ impl Probe {
         if line != self.last {
             println!("probe: {line}");
             self.last = line;
+            self.changed_at = Instant::now();
         }
         // **Rule 8's own assertion, taken on every message**: nothing may be read before the
         // window has answered for itself.
@@ -135,7 +250,64 @@ impl Probe {
                 self.stikk.state_line()
             );
         }
-        if self.stikk.viewport().confirmed() && self.started.elapsed() >= self.settle {
+        // **The walk to the card** (the C test's own sequence), pressed once per state the program
+        // reaches. `next_step` reads the card that is open, so each press waits for prikk's answer
+        // to the one before it.
+        if self.wanted.is_some() && !self.card_is_here() {
+            let state = self.stikk.state_line();
+            if state != self.pressed_from
+                && self.changed_at.elapsed() >= Self::STILL
+                && let Some(message) = next_step(&self.stikk)
+            {
+                self.pressed_from = state.clone();
+                println!("probe: step, from: {state}");
+                return Task::done(message);
+            }
+        }
+        // **A refusal the program answered with a banner stops the run.** Without this the walk
+        // would press the same keys until the deadline: its first run looped `Enter`, `↓`, `Enter`
+        // over a switch to the branch the repository was already on (measured, 2026-12-05).
+        if self.wanted.is_some()
+            && let Some(banner) = self.stikk.app().banner()
+        {
+            eprintln!("probe: the program answered the walk with a banner: {banner}");
+            BANNER.store(true, Ordering::SeqCst);
+            return iced::exit();
+        }
+        // **The card the C test names, measured where it arrives.** Rule 8's claim is that it comes
+        // unread; at 250 % it is also far longer than the window, so an end already in view would
+        // mean the run measured a card that fits and not the one it was sent to.
+        if self.card_is_here() {
+            if !CARD_ARRIVED.swap(true, Ordering::SeqCst) {
+                println!("probe: the card arrived: {}", self.stikk.state_line());
+                self.card_at = Some(Instant::now());
+            }
+            // **One settle with the card on screen**, and then the measurement: by now the card's
+            // own sensors have reported, so the line below is what the **confirmation** says about
+            // itself — `measured Surface(n) at_end false` for a card longer than the window — and
+            // `seen false`, which is rule 8's claim about a card nobody has scrolled.
+            if self.stikk.viewport().confirmed()
+                && self.card_at.is_some_and(|at| at.elapsed() >= self.settle)
+            {
+                println!(
+                    "probe: the card, one settle on: {}",
+                    self.stikk.state_line()
+                );
+                println!(
+                    "probe: the viewport is confirmed with the card on screen: {}",
+                    self.stikk.viewport().line()
+                );
+                if self.stikk.app().seen_whole_card() {
+                    CARD_ARRIVED_READ.store(true, Ordering::SeqCst);
+                }
+                CONFIRMED.store(true, Ordering::SeqCst);
+                return iced::exit();
+            }
+        }
+        if self.wanted.is_none()
+            && self.stikk.viewport().confirmed()
+            && self.started.elapsed() >= self.settle
+        {
             // **The window is asked a second time before the probe believes it.**
             //
             // iced applies the app's own scale factor to the window's viewport when it
@@ -177,6 +349,8 @@ impl Probe {
 }
 
 fn main() -> std::process::ExitCode {
+    let mut repo: Option<std::path::PathBuf> = None;
+    let mut card: Option<&'static str> = None;
     let mut scale = 1.0_f32;
     let mut seconds = 30_u64;
     let mut settle = 1.5_f32;
@@ -201,6 +375,21 @@ fn main() -> std::process::ExitCode {
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(settle);
             }
+            // **A repository that is already there**, for the card that needs one.
+            "--repo" => match arguments.next() {
+                Some(path) => repo = Some(std::path::PathBuf::from(path)),
+                None => {
+                    eprintln!("probe: --repo needs a path");
+                    return std::process::ExitCode::from(2);
+                }
+            },
+            "--card" => match arguments.next().as_deref() {
+                Some("switch-confirmation") => card = Some("Confirm"),
+                other => {
+                    eprintln!("probe: --card takes switch-confirmation, not {other:?}");
+                    return std::process::ExitCode::from(2);
+                }
+            },
             other => {
                 eprintln!("probe: unknown argument {other:?}");
                 return std::process::ExitCode::from(2);
@@ -211,29 +400,41 @@ fn main() -> std::process::ExitCode {
     // **A scratch directory, and no repository.** The question is about the window, so nothing
     // here depends on prikk being installed: the program reports its own fault on the screen and
     // the window opens all the same, which is exactly what is being measured.
+    //
+    // **Unless a repository was named** (`--repo`): a confirmation is prikk's own preview of a
+    // write, so the card the C test asks for cannot be reached without one. Nothing is created or
+    // removed there; the run reads it and walks to a confirmation it never confirms.
     let scratch = std::env::temp_dir().join(format!("stikk-window-probe-{}", std::process::id()));
-    if let Err(error) = std::fs::create_dir_all(&scratch) {
+    let made_scratch = repo.is_none();
+    if made_scratch && let Err(error) = std::fs::create_dir_all(&scratch) {
         eprintln!("probe: could not make a scratch directory: {error}");
         return std::process::ExitCode::from(1);
     }
+    let opened = repo.clone().unwrap_or_else(|| scratch.clone());
 
+    // **The card walked to by the catalog's own keys** (`--card`), or the Glossary through the
+    // program's own opening script — the card rule 8's sequence needs, opened with no keys sent.
+    let wanted = card;
     let settings = Settings {
         scale: Some(scale),
-        // **The Glossary, through the program's own intent** — the card rule 8's sequence needs,
-        // opened with no keys sent.
-        opening: vec![stikk_core::Key::Help],
-        ..Settings::opening(&scratch)
+        opening: if card.is_some() {
+            Vec::new()
+        } else {
+            vec![stikk_core::Key::Help]
+        },
+        ..Settings::opening(&opened)
     };
     println!(
-        "probe: scale {scale}, repository {}, interface font {:?}",
-        scratch.display(),
+        "probe: scale {scale}, repository {}, card {:?}, interface font {:?}",
+        opened.display(),
+        card.unwrap_or("the Glossary"),
         stikk_gui_design::interface_font_name(),
     );
 
     let deadline = Duration::from_secs(seconds);
     let settle = Duration::from_secs_f32(settle);
     let outcome = iced::application(
-        move || Probe::new(settings.clone(), deadline, settle),
+        move || Probe::new(settings.clone(), deadline, settle, wanted),
         Probe::update,
         Probe::view,
     )
@@ -245,7 +446,9 @@ fn main() -> std::process::ExitCode {
     .window(stikk_gui::window_settings(scale))
     .run();
 
-    let _ = std::fs::remove_dir_all(&scratch);
+    if made_scratch {
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
     match outcome {
         Err(error) => {
             // **A runner that cannot open a window at all says so here**, with iced's own words,
@@ -257,6 +460,28 @@ fn main() -> std::process::ExitCode {
             eprintln!(
                 "probe: a reading was taken before the viewport was confirmed — rule 8's \
                  condition did not hold on this runner"
+            );
+            std::process::ExitCode::from(1)
+        }
+        // **The program refused the walk**, in its own words, which are above.
+        Ok(()) if BANNER.load(Ordering::SeqCst) => {
+            eprintln!("probe: the walk was refused, so nothing was measured");
+            std::process::ExitCode::from(1)
+        }
+        // **The card the C test names never arrived**, so the run has nothing to say about it.
+        Ok(()) if card.is_some() && !CARD_ARRIVED.load(Ordering::SeqCst) => {
+            eprintln!(
+                "probe: the walk did not reach the card: every step waits for the state before it, \
+                 and the log above ends at the one that never came"
+            );
+            std::process::ExitCode::from(1)
+        }
+        // **It arrived read.** That is rule 8's own failure on this runner: a card the reader has
+        // not scrolled, taken as read.
+        Ok(()) if CARD_ARRIVED_READ.load(Ordering::SeqCst) => {
+            eprintln!(
+                "probe: the card arrived already read, which is what rule 8 forbids: nothing may \
+                 be taken as read before the reader has seen its end"
             );
             std::process::ExitCode::from(1)
         }

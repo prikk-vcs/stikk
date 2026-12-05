@@ -459,33 +459,114 @@ pub fn save_all_confirm_and_execute(
     })
 }
 
-/// What stikk says after one file is written (decision 6).
-#[must_use]
-pub fn saved_file_line(target: &SaveFileTarget) -> String {
-    format!(
-        "Saved {} as it was at {} to {}.",
-        target.path,
-        crate::bundle::short_id(&target.block),
-        target.output.display()
-    )
+/// **Which kind of line the Saved card is drawing** (RFC 079 Handoff B §1.2).
+///
+/// A front end matches this with no `_` arm, so a third kind cannot be added without both front
+/// ends saying what it looks like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SavedLine {
+    /// What was written. Core's own constructors give a card exactly one, first.
+    Result,
+    /// Something the reader must know about what was written — drawn as a caution.
+    Caution,
 }
 
-/// What stikk says after a block's files are written, from prikk's own report (decision 6).
+/// **What stikk wrote, and the cautions beside it** (decision 6, typed by RFC 079 Handoff B §1.2).
 ///
-/// The provisional notice is repeated here when the report says so: the reader confirmed on a
-/// plan, and the run is what actually replayed.
-#[must_use]
-pub fn saved_all_lines(target: &SaveAllTarget, report: &stikk_prikk::ExtractReport) -> Vec<String> {
-    let mut lines = vec![format!(
-        "Wrote {} files ({} bytes) to {}.",
-        report.file_count,
-        report.total_bytes,
-        target.dir.display()
-    )];
-    if report.provisional {
-        lines.push(PROVISIONAL_REPLAY.to_string());
+/// **Why a type rather than the `Vec<String>` this was.** The terminal decided *which line is a
+/// caution* from its **position** in that vector — `at == 0` was the result and everything after
+/// it was drawn in the warning colour — so the fact lived nowhere but inside one `for` loop, and
+/// the desktop app would have had to make the same guess in a second place (RFC 079 Handoff A
+/// §2.4). Here every line carries its kind, and its position decides nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Saved {
+    rows: Vec<(SavedLine, String)>,
+}
+
+impl Saved {
+    /// What stikk says after **one file** is written (decision 6). It carries no caution: the
+    /// execute-bit notice belongs to the plan, which the reader has already confirmed.
+    #[must_use]
+    pub fn file(target: &SaveFileTarget) -> Self {
+        Self {
+            rows: vec![(
+                SavedLine::Result,
+                format!(
+                    "Saved {} as it was at {} to {}.",
+                    target.path,
+                    crate::bundle::short_id(&target.block),
+                    target.output.display()
+                ),
+            )],
+        }
     }
-    lines
+
+    /// What stikk says after **a block's files** are written, from prikk's own report (decision 6).
+    ///
+    /// The provisional notice is repeated here when the report says so: the reader confirmed on a
+    /// plan, and the run is what actually replayed.
+    #[must_use]
+    pub fn all(target: &SaveAllTarget, report: &stikk_prikk::ExtractReport) -> Self {
+        let mut rows = vec![(
+            SavedLine::Result,
+            format!(
+                "Wrote {} files ({} bytes) to {}.",
+                report.file_count,
+                report.total_bytes,
+                target.dir.display()
+            ),
+        )];
+        if report.provisional {
+            rows.push((SavedLine::Caution, PROVISIONAL_REPLAY.to_string()));
+        }
+        Self { rows }
+    }
+
+    /// **The card's own lines, in order, from invented words** — for a front end's own tests.
+    ///
+    /// Behind `test-fixtures` for the reason `App::from_state` is: stikk-tui's golden scenes are
+    /// built from invented data and nothing else and its manifest pins every frame byte for byte,
+    /// so a scene for this card needs words core would never produce — and **a front end's test
+    /// needs a caution somewhere other than last**, which is the one fixture that tells a renderer
+    /// reading the kind apart from one counting rows. **Off in every shipped build.**
+    #[cfg(any(test, feature = "test-fixtures"))]
+    #[must_use]
+    pub fn for_test(rows: &[(SavedLine, &str)]) -> Self {
+        Self {
+            rows: rows
+                .iter()
+                .map(|(kind, line)| (*kind, (*line).to_string()))
+                .collect(),
+        }
+    }
+
+    /// **Every line of the card, each with its kind** — the shape [`crate::FilePlan::rows`] has,
+    /// so a front end draws a sequence and matches a kind rather than counting.
+    #[must_use]
+    pub fn rows(&self) -> Vec<(SavedLine, &str)> {
+        self.rows
+            .iter()
+            .map(|(kind, line)| (*kind, line.as_str()))
+            .collect()
+    }
+
+    /// The one sentence that says what was written, as core's own constructors build it: the first
+    /// line, which is always a [`SavedLine::Result`] in anything but a test's own fixture.
+    #[must_use]
+    pub fn result(&self) -> Option<&str> {
+        self.rows
+            .iter()
+            .find_map(|(kind, line)| matches!(kind, SavedLine::Result).then_some(line.as_str()))
+    }
+
+    /// Every caution beside it, in order.
+    #[must_use]
+    pub fn cautions(&self) -> Vec<&str> {
+        self.rows
+            .iter()
+            .filter_map(|(kind, line)| matches!(kind, SavedLine::Caution).then_some(line.as_str()))
+            .collect()
+    }
 }
 
 #[cfg(test)]

@@ -309,8 +309,11 @@ pub enum Overlay {
     /// prints nothing at all on a successful `cat --output` (F1), and `extract`'s JSON report is
     /// a report rather than prose. There is nothing of prikk's to show verbatim.
     SaveResult {
-        /// The sentence, and the provisional notice where the report carried one.
-        lines: Vec<String>,
+        /// **What was written, and the cautions beside it, held apart** — core's own type
+        /// (RFC 079 Handoff B §1.2). It was a flat `Vec<String>` whose first line was the result
+        /// by convention, so *which line is a caution* was decided by a renderer's loop index and
+        /// each front end had to guess it the same way.
+        saved: stikk_core::Saved,
     },
     /// RFC 056 decision 2: the **public key** of the maintainer key being adopted, asked first
     /// because the id prompt is prefilled from it.

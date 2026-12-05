@@ -28,3 +28,6 @@ workspace = true
 # The program's own test constructor, for the tests that drive the program *and* the drawing
 # together (RFC 067 Handoff B §2). Off in every normal build.
 stikk-app = { workspace = true, features = ["test-fixtures"] }
+# `Saved::for_test`, for the golden scene of a card whose content is core's own type
+# (RFC 079 Handoff B §1.2). Off in every normal build, as above.
+stikk-core = { workspace = true, features = ["test-fixtures"] }

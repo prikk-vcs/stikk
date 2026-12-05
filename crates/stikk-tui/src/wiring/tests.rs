@@ -2189,3 +2189,60 @@ fn capture_rfc073_the_notice_at_every_size() {
         }
     }
 }
+
+/// **`q` closes the Saved card, as it closes every other result card** (RFC 079 Handoff B §1.1).
+///
+/// `Overlay::SaveResult` was listed in `App::wants_text_input` — carried in beside `SavePath` by
+/// `003e126`, with no reason recorded anywhere (RFC 079 F5, read to its end in Handoff A §5.1).
+/// The card holds no text and takes none: it has no `typed` field and no arm in `App::input_char`.
+/// So the terminal's key layer took its text branch and turned every printable key into an
+/// `Intent::Input(c)` the program then dropped, and the reader lost `q`, `?`, `:` and `j`/`k` on
+/// that one card (measured in Handoff A §5.2).
+///
+/// **The run that fails it:** the same card with `SaveResult` back in that list. `q` is then
+/// `Intent::Input('q')`, nothing happens, and the card stays open — the recorded run is in the
+/// report's `evidence/`.
+#[test]
+fn rfc079b_q_closes_the_saved_card_as_it_closes_every_result_card() {
+    let saved = || stikk_app::Overlay::SaveResult {
+        saved: stikk_core::Saved::file(&stikk_core::SaveFileTarget {
+            block: "4828".repeat(16),
+            path: "base.txt".to_string(),
+            output: std::path::Path::new("/tmp/base.txt").to_path_buf(),
+        }),
+    };
+    // **The control**: a result card that was never in that list, so the two answers are
+    // compared rather than one asserted alone.
+    let exported = || stikk_app::Overlay::ExportResult {
+        printed: vec!["exported heads/main".to_string()],
+    };
+    for (name, card) in [
+        ("Saved", &saved as &dyn Fn() -> stikk_app::Overlay),
+        ("Exported", &exported),
+    ] {
+        let (mut app, _rx) = from_state("/repo", loaded(orientation_view(0, None, None)));
+        app.push_overlay_for_test(card());
+        assert!(
+            !app.wants_text_input(),
+            "{name}: a card with nothing to type is not a text card"
+        );
+        crate::keys::handle_key(&mut app, key(Code::Char('q')), Drawn::Shell);
+        assert!(
+            app.top_overlay().is_none(),
+            "{name}: `q` must close it, as the catalog binds it to Back"
+        );
+        // And the rest of the keys the text branch was swallowing reach the program again.
+        for code in [Code::Char('?'), Code::Char(':')] {
+            let (mut app, _rx) = from_state("/repo", loaded(orientation_view(0, None, None)));
+            app.push_overlay_for_test(card());
+            crate::keys::handle_key(&mut app, key(code), Drawn::Shell);
+            assert!(
+                app.top_overlay().is_some_and(|overlay| !matches!(
+                    overlay,
+                    stikk_app::Overlay::SaveResult { .. } | stikk_app::Overlay::ExportResult { .. }
+                )),
+                "{name}: {code:?} must reach the catalog, which opens a card of its own"
+            );
+        }
+    }
+}

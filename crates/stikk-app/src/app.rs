@@ -3071,7 +3071,7 @@ impl App {
                     self.cards.replace(
                         index,
                         Overlay::SaveResult {
-                            lines: vec![stikk_core::saved_file_line(&target)],
+                            saved: stikk_core::Saved::file(&target),
                         },
                     );
                 }
@@ -3113,7 +3113,7 @@ impl App {
                     self.cards.replace(
                         index,
                         Overlay::SaveResult {
-                            lines: stikk_core::saved_all_lines(&target, &report),
+                            saved: stikk_core::Saved::all(&target, &report),
                         },
                     );
                 }
@@ -4159,6 +4159,13 @@ impl App {
     /// Whether the top overlay is a text-entry surface (so the key layer routes chars to it). A
     /// confirmation overlay wants text only at [`Tier::ThreeTyped`] (RFC 013 §6) — tiers 2/3 take a
     /// plain yes/no, not typed input. The commit message prompt (RFC 014 §3) always wants text.
+    ///
+    /// **Every card here holds text the reader is composing.** [`Overlay::SaveResult`] was in this
+    /// list and is not: it has no `typed` field and no arm in [`Self::input_char`], so the terminal
+    /// turned every printable key on the Saved card into an `Intent::Input` the program then
+    /// dropped — the reader lost `q`, `?`, `:` and `j`/`k` on a card with nothing to type (RFC 079
+    /// F5, measured in Handoff A §5.2; it was carried in beside `SavePath` by `003e126`, and no
+    /// reason for it was ever recorded).
     #[must_use]
     pub fn wants_text_input(&self) -> bool {
         matches!(
@@ -4171,7 +4178,6 @@ impl App {
                     | Overlay::BundlePath { .. }
                     | Overlay::ExportPath { .. }
                     | Overlay::SavePath { .. }
-                    | Overlay::SaveResult { .. }
                     | Overlay::TrustPublicKey { .. }
                     | Overlay::TrustKeyId { .. }
                     | Overlay::TagMessage { .. }

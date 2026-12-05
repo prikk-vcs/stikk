@@ -1957,14 +1957,20 @@ fn cases() -> Vec<Case> {
         Case {
             name: "SaveResult",
             build: Box::new(|_| Overlay::SaveResult {
-                lines: vec![
-                    format!(
-                        "Saved {}a.txt as it was at f687c8ff7394 to /home/someone/{}a-f687.txt.",
-                        "a-long-directory-".repeat(4),
-                        "a-long-folder-".repeat(4)
+                saved: stikk_core::Saved::for_test(&[
+                    (
+                        stikk_core::SavedLine::Result,
+                        &format!(
+                            "Saved {}a.txt as it was at f687c8ff7394 to /home/someone/{}a-f687.txt.",
+                            "a-long-directory-".repeat(4),
+                            "a-long-folder-".repeat(4)
+                        ),
                     ),
-                    stikk_core::PROVISIONAL_REPLAY.to_string(),
-                ],
+                    (
+                        stikk_core::SavedLine::Caution,
+                        stikk_core::PROVISIONAL_REPLAY,
+                    ),
+                ]),
             }),
             last_row: "Esc to dismiss".to_string(),
             entry: None,
@@ -4644,12 +4650,12 @@ fn capture_the_inside_the_repository_save_refusal() {
 fn capture_the_save_results_at_80x24() {
     let one = draw_at(
         &Overlay::SaveResult {
-            lines: vec![stikk_core::saved_file_line(&stikk_core::SaveFileTarget {
+            saved: stikk_core::Saved::file(&stikk_core::SaveFileTarget {
                 block: SAVE_BLOCK.to_string(),
                 path: "run.sh".to_string(),
                 output: std::path::Path::new("/home/someone/work/run-f687c8ff7394.sh")
                     .to_path_buf(),
-            })],
+            }),
         },
         80,
         24,
@@ -4666,7 +4672,7 @@ fn capture_the_save_results_at_80x24() {
 
     let all = draw_at(
         &Overlay::SaveResult {
-            lines: stikk_core::saved_all_lines(
+            saved: stikk_core::Saved::all(
                 &stikk_core::SaveAllTarget {
                     block: SAVE_BLOCK.to_string(),
                     dir: std::path::Path::new("/home/someone/work/repo-f687c8ff7394").to_path_buf(),
@@ -4694,6 +4700,117 @@ fn capture_the_save_results_at_80x24() {
 }
 
 /// **The Tier Three Typed card holds the id whole, however long it is** — *pinned in RFC 056
+/// **The commit and undo result cards take their title from the program** (RFC 079 Handoff B §1.3).
+///
+/// `Overlay::title` already decides *" Commit recorded "* and *" Undo recorded "*, and the
+/// terminal's dispatch was passing those same two strings into the renderer a second time — two
+/// places for one title (RFC 079 Handoff A §2.4). The next step stays in the dispatch, because it
+/// is chosen by matching on the program's own variant.
+///
+/// **The run that fails it:** the dispatch with its own strings back, and `Overlay::title`'s word
+/// for either card changed. The two then disagree, and only this test says so.
+#[test]
+fn rfc079b_the_commit_and_undo_titles_are_the_programs() {
+    for overlay in [
+        Overlay::CommitResult {
+            result: commit_result(vec![]),
+        },
+        Overlay::UndoRecorded {
+            result: Box::new(commit_result(vec![])),
+        },
+    ] {
+        let title = overlay.title();
+        let drawn = draw(&overlay);
+        assert!(
+            drawn.contains(title.trim()),
+            "the card draws the program's own title {title:?}:\n{drawn}"
+        );
+    }
+    // And the undo's own next step is still there, which the dispatch chooses by its variant.
+    let drawn = draw(&Overlay::UndoRecorded {
+        result: Box::new(commit_result(vec![])),
+    });
+    assert!(drawn.contains("Seal"), "{drawn}");
+}
+
+/// **The Saved card's caution is drawn as one by its kind, not by where it sits** (RFC 079
+/// Handoff B §1.2).
+///
+/// The fixture is the one core's own constructors never build: **the caution first**. Every
+/// caution's cells must be `warn` and every result's `fg` wherever each one is, which is what
+/// separates a renderer that reads `SavedLine` from one that counts rows.
+///
+/// **The run that fails it** is the renderer this replaced: `at == 0` drawn as the result and
+/// every later line as a caution, which on this fixture draws the caution in `fg` and the result
+/// in `warn` — the warning colour on the sentence that is merely true, and none on the sentence
+/// that matters. The recorded run is in the report's `evidence/`.
+#[test]
+fn rfc079b_the_saved_cards_caution_is_drawn_by_its_kind_not_its_position() {
+    let caution = "A caution, first.";
+    let result = "Wrote 1 file.";
+    let overlay = Overlay::SaveResult {
+        saved: stikk_core::Saved::for_test(&[
+            (stikk_core::SavedLine::Caution, caution),
+            (stikk_core::SavedLine::Result, result),
+        ]),
+    };
+    let palette = Palette::default();
+    let backend = TestBackend::new(80, 24);
+    let mut terminal = Terminal::new(backend).unwrap();
+    terminal
+        .draw(|f| {
+            render(
+                &overlay,
+                None,
+                &rows_for(&overlay),
+                &palette,
+                &Scroll::default(),
+                f,
+                f.area(),
+            )
+        })
+        .unwrap();
+    let buffer = terminal.backend().buffer();
+    let text = buffer_text(buffer);
+    println!("--- RFC 079 B §1.2: a caution on the first line ---\n{text}");
+    // **Both sentences are on screen**, so neither assertion below passes by drawing nothing.
+    assert!(text.contains(caution), "{text}");
+    assert!(text.contains(result), "{text}");
+    // The first glyph of each sentence, and the colour its row is drawn in.
+    let found = |needle: &str| -> Vec<(u16, u16)> {
+        let mut at = Vec::new();
+        for y in 0..buffer.area.height {
+            let row: String = (0..buffer.area.width)
+                .map(|x| buffer[(x, y)].symbol().to_string())
+                .collect();
+            if let Some(column) = row.find(needle.split(',').next().unwrap_or(needle)) {
+                at.push((u16::try_from(column).unwrap_or(0), y));
+            }
+        }
+        at
+    };
+    let caution_cells = found(caution);
+    let result_cells = found(result);
+    assert!(
+        !caution_cells.is_empty() && !result_cells.is_empty(),
+        "{text}"
+    );
+    for (x, y) in caution_cells {
+        assert_eq!(
+            buffer[(x, y)].fg,
+            palette.warn,
+            "the caution at ({x},{y}) is not drawn as a caution:\n{text}"
+        );
+    }
+    for (x, y) in result_cells {
+        assert_eq!(
+            buffer[(x, y)].fg,
+            palette.fg,
+            "the result at ({x},{y}) is not drawn as a result:\n{text}"
+        );
+    }
+}
+
 /// Handoff A, fixed in B*.
 ///
 /// A: the target row, the *"Type … to confirm:"* prompt and the echo were each one unwrapped

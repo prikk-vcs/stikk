@@ -31,6 +31,9 @@ iced_graphics = "=0.14.0"
 # `App::from_state` and `push_overlay_for_test` across the crate boundary, exactly as stikk-tui's
 # own tests reach them. Off in every normal build.
 stikk-app = { workspace = true, features = ["test-fixtures"] }
+# `Saved::for_test`, for the golden scene of a card whose content is core's own type
+# (RFC 079 Handoff B §1.2). Off in every normal build, as above.
+stikk-core = { workspace = true, features = ["test-fixtures"] }
 
 [lints]
 workspace = true

@@ -1180,7 +1180,13 @@ fn scene_save_result(palette: Palette) -> Staged {
     over(
         palette,
         Overlay::SaveResult {
-            lines: vec!["saved src/main.rs to saved/main.rs".to_string()],
+            // **The scene's own words** (`Saved::for_test`), so this frame stays byte for byte
+            // what it was while the card's content became core's type (RFC 079 Handoff B §1.2):
+            // what changed is where the kind of each line is decided, not what is drawn.
+            saved: stikk_core::Saved::for_test(&[(
+                stikk_core::SavedLine::Result,
+                "saved src/main.rs to saved/main.rs",
+            )]),
         },
     )
 }

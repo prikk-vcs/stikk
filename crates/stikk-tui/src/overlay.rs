@@ -98,7 +98,7 @@ pub fn render(
             heading,
             typed,
         } => render_save_path(what, heading, typed, palette, scroll, frame, area),
-        Overlay::SaveResult { lines } => render_save_result(lines, palette, scroll, frame, area),
+        Overlay::SaveResult { saved } => render_save_result(saved, palette, scroll, frame, area),
         Overlay::ExportPath { reff, typed } => {
             render_export_path(reff, typed, palette, scroll, frame, area);
         }
@@ -176,16 +176,11 @@ pub fn render(
         } => {
             render_commit_message(reff, typed, *messages_persist, palette, scroll, frame, area);
         }
+        // **The title is the program's** (RFC 079 Handoff B §1.3): `Overlay::title` already
+        // decides this card's title, and the dispatch was choosing the same words a second time.
+        // The next step stays here, because the dispatch chooses it by matching on the variant.
         Overlay::CommitResult { result } => {
-            render_commit_result(
-                result,
-                None,
-                " Commit recorded ",
-                palette,
-                scroll,
-                frame,
-                area,
-            );
+            render_commit_result(result, None, overlay.title(), palette, scroll, frame, area);
         }
         Overlay::UndoMessage { block, typed } => {
             render_undo_message(block, typed, palette, scroll, frame, area);
@@ -193,7 +188,7 @@ pub fn render(
         Overlay::UndoRecorded { result } => render_commit_result(
             result,
             Some(stikk_core::SEAL_THE_UNDO),
-            " Undo recorded ",
+            overlay.title(),
             palette,
             scroll,
             frame,
@@ -2788,22 +2783,23 @@ fn render_trust_result(
 /// rather than prose, so there is nothing of prikk's to show verbatim and a `prikk reported --`
 /// heading over stikk's own words would be a lie.
 fn render_save_result(
-    lines: &[String],
+    saved: &stikk_core::Saved,
     palette: &Palette,
     scroll: &Scroll,
     frame: &mut Frame,
     area: Rect,
 ) {
     let mut prose = Body::new();
-    for (at, line) in lines.iter().enumerate() {
+    // **Each line says which kind it is** (RFC 079 Handoff B §1.2). This loop used to draw the
+    // first line as the result and every later one as a caution — so *which line is a caution*
+    // was its own index, and the desktop app would have had to count the same way.
+    for (at, (kind, line)) in saved.rows().into_iter().enumerate() {
         if at > 0 {
             prose.blank();
         }
-        let style = if at == 0 {
-            Style::default().fg(palette.fg)
-        } else {
-            // The provisional notice, which is a caution rather than a result.
-            Style::default().fg(palette.warn)
+        let style = match kind {
+            stikk_core::SavedLine::Result => Style::default().fg(palette.fg),
+            stikk_core::SavedLine::Caution => Style::default().fg(palette.warn),
         };
         prose.prose(style, "  ", inert(line));
     }

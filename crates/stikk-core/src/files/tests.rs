@@ -399,10 +399,17 @@ fn the_result_sentences_say_what_was_written_and_where() {
         path: "dir/sub/d.txt".to_string(),
         output: Path::new("/home/someone/work/d-f687c8ff7394.txt").to_path_buf(),
     };
+    let saved = Saved::file(&target);
+    // **A file saved is one row, and the row says it is the result** (RFC 079 Handoff B §1.2) —
+    // not *the first line, so it must be*.
     assert_eq!(
-        saved_file_line(&target),
-        "Saved dir/sub/d.txt as it was at f687c8ff7394 to /home/someone/work/d-f687c8ff7394.txt."
+        saved.rows(),
+        vec![(
+            SavedLine::Result,
+            "Saved dir/sub/d.txt as it was at f687c8ff7394 to /home/someone/work/d-f687c8ff7394.txt."
+        )]
     );
+    assert!(saved.cautions().is_empty(), "and it carries no caution");
 
     let target = SaveAllTarget {
         block: BLOCK.to_string(),
@@ -412,10 +419,15 @@ fn the_result_sentences_say_what_was_written_and_where() {
         written: true,
         ..plan(false)
     };
+    let saved = Saved::all(&target, &report);
     assert_eq!(
-        saved_all_lines(&target, &report),
-        vec!["Wrote 4 files (30 bytes) to /home/someone/work/repo-f687c8ff7394.".to_string()]
+        saved.rows(),
+        vec![(
+            SavedLine::Result,
+            "Wrote 4 files (30 bytes) to /home/someone/work/repo-f687c8ff7394."
+        )]
     );
+    assert!(saved.cautions().is_empty());
 
     // **The provisional notice is repeated from the report**, not from the plan the reader
     // confirmed on: the run is what actually replayed.
@@ -423,9 +435,20 @@ fn the_result_sentences_say_what_was_written_and_where() {
         written: true,
         ..plan(true)
     };
-    let lines = saved_all_lines(&target, &report);
-    assert_eq!(lines.len(), 2);
-    assert_eq!(lines[1], PROVISIONAL_REPLAY);
+    let saved = Saved::all(&target, &report);
+    assert_eq!(saved.cautions(), [PROVISIONAL_REPLAY]);
+    // **The kind is the card's, not a position's** (RFC 079 Handoff B §1.2): the rows carry it, so
+    // a front end draws the caution as one by matching rather than by counting.
+    assert_eq!(
+        saved.rows(),
+        vec![
+            (
+                SavedLine::Result,
+                "Wrote 4 files (30 bytes) to /home/someone/work/repo-f687c8ff7394."
+            ),
+            (SavedLine::Caution, PROVISIONAL_REPLAY),
+        ]
+    );
 }
 
 /// prikk's refusal of a path that is not at that block reaches the reader **verbatim**.

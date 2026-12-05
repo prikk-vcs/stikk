@@ -16412,3 +16412,184 @@ fn rfc079_the_writing_commands_over_a_stopped_run_are_measured() {
         findings.len()
     );
 }
+
+/// One of prikk's own route commands, as argv for [`prikk_run`].
+///
+/// The routes are sentences prikk prints — `prikk branch switch heads/main` — and the only thing
+/// taken from them here is the command itself: the leading program word is dropped and the rest
+/// is split on spaces. **Never a command written here**, so the route that is run is the one
+/// prikk named.
+fn rfc079b_route_args(route: &str) -> Vec<String> {
+    route
+        .split_whitespace()
+        .skip(1)
+        .map(str::to_string)
+        .collect()
+}
+
+/// **RFC 079 Handoff B §0: a seal over a stopped run leaves prikk's route working.**
+///
+/// Handoff A's §4 found that a seal over a stopped switch of the **current** branch ran without
+/// refusing, and moved that branch's own ref. The review's §8.1 answered it: the rule the four
+/// writers share is *what they write* — Commit records the worktree, and Undo, Switch and Merge
+/// write it — and a seal does neither, publishing patches recorded before the run stopped. **Seal
+/// goes to prikk only if both halves of that argument hold,** and this leg measures them:
+///
+/// 1. **the marker, and prikk's own routes out of it, are the same after the seal as before.**
+///    This is the 0.62 half: 0.63's own *Fixed* says older commands over a stopped run could
+///    clear the marker, and a cleared marker takes the reader's way out with it. It is asserted
+///    at every version this runs at.
+/// 2. **at 0.63, prikk's route still finishes the run** afterwards: it exits 0, the marker is
+///    gone, and `status` is clean. Below 0.63 the route is two alternatives rather than the one
+///    command the review's question is about, so this half is recorded as skipped.
+///
+/// **If either fails it is a finding, and Seal joins the four** — the architect's change to the
+/// RFC, not this handoff's.
+#[test]
+#[ignore = "requires a real prikk binary; see this file's module doc"]
+fn rfc079b_a_seal_over_a_stopped_run_leaves_prikks_route_working() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    let backend = CliBackend::with_program(&bin.path);
+    // **Handoff A's state 1**, with a queue on the branch whose switch stopped.
+    //
+    // **Queued before the run stops**, as §4's rows prepare: a commit over a stopped run is the
+    // very thing prikk refuses, so a queue made afterwards could not exist.
+    let state = &RFC079_STATES[0];
+    let fixture = Fixture::build(&bin);
+    let repo = rfc078_two_branches(&bin, &fixture);
+    rfc079_prepare("seal", &bin, &fixture, &repo, &backend, "");
+    rfc078_mark_stopped(&repo, &format!("switch {}", state.stopped_ref));
+    let before = rfc079_snap(&bin, &backend, &repo);
+    let routes_before = rfc079_routes(&bin, &backend, &repo);
+
+    // **The seal, through stikk's own preview and confirmation**, as §4's row ran it.
+    fixture.set_author_env();
+    fixture.set_maintainer_env();
+    let readiness = stikk_prikk::Prikk::readiness(&backend, &repo)
+        .unwrap_or_else(|e| panic!("0.{}: readiness: {e}", bin.minor))
+        .readiness;
+    let sealed = match stikk_core::seal_preview(&backend, &repo, "heads/main") {
+        Err(e) => panic!("0.{}: the seal's preview: {e:?}", bin.minor),
+        Ok(stikk_core::SealPreviewOutcome::Blocked(reason)) => {
+            // Not a failure of this leg: if a later stikk blocks the seal, the question the leg
+            // asks has been answered another way, and the record says so.
+            eprintln!(
+                "RFC 079 B §0 RECORD  version=0.{}  state={}  stikk blocked the seal: {reason:?} \
+                 — the two questions below do not arise",
+                bin.minor, state.name
+            );
+            Fixture::clear_env();
+            return;
+        }
+        Ok(stikk_core::SealPreviewOutcome::Ready { token }) => {
+            stikk_core::seal_confirm_and_execute(
+                &backend,
+                &repo,
+                *token,
+                readiness,
+                stikk_core::Evidence::ExplicitYes(stikk_core::Seen::WholeCard),
+                "heads/main",
+            )
+        }
+    };
+    Fixture::clear_env();
+    let shown = rfc079_shown(sealed);
+    let after = rfc079_snap(&bin, &backend, &repo);
+    let (written, _) = rfc079_written(&before, &after, state.stopped_ref);
+    let routes_after = rfc079_routes(&bin, &backend, &repo);
+    eprintln!(
+        "RFC 079 B §0.1 RECORD  version=0.{}  state={}  the seal: {}  written={written}  \
+         marker before={:?}  after={:?}  routes before={routes_before:?}  after={routes_after:?}",
+        bin.minor,
+        state.name,
+        shown.label(),
+        before.marker,
+        after.marker,
+    );
+    // **The stopped run is left exactly as it was.** Both halves are asserted, because either one
+    // alone could hold while the reader's way out had changed: the marker's own bytes, and the
+    // routes prikk builds from them.
+    assert_eq!(
+        before.marker, after.marker,
+        "0.{}: the seal must leave prikk's marker as it was; {written}",
+        bin.minor
+    );
+    assert_eq!(
+        routes_before, routes_after,
+        "0.{}: the seal must leave prikk's routes out of the stopped run as they were",
+        bin.minor
+    );
+
+    if bin.minor < ONE_ROUTE_FROM_MINOR {
+        eprintln!(
+            "RFC 079 B §0.2 SKIPPED at 0.{}: prikk names {} routes here rather than the one \
+             command the review's question is about; §0.1 above is 0.{}'s half of it.",
+            bin.minor,
+            routes_after.len(),
+            bin.minor
+        );
+        return;
+    }
+    // **prikk's own route, run as prikk prints it** — one command at 0.63.
+    assert_eq!(
+        routes_after.len(),
+        1,
+        "0.{}: from 0.{} prikk names one route out of a stopped run; it named {routes_after:?}",
+        bin.minor,
+        ONE_ROUTE_FROM_MINOR
+    );
+    let route = &routes_after[0];
+    let args = rfc079b_route_args(route);
+    let argv: Vec<&str> = args.iter().map(String::as_str).collect();
+    fixture.set_maintainer_env();
+    let (ok, text) = prikk_run(&bin, &repo, &argv);
+    Fixture::clear_env();
+    let marker_now = rfc079_marker(&repo);
+    // **Whether the stopped run is gone is prikk's own answer, not the file's.** Measured here:
+    // after the route, prikk keeps `.prikk/worktree.marker` and **empties** it, so the file's
+    // presence says nothing — while `status-report-v1` reports no interrupted materialization,
+    // which is what the reader's way out being gone means.
+    let reported_now = stikk_prikk::Prikk::orientation(&backend, &repo)
+        .unwrap_or_else(|e| panic!("0.{}: orientation after the route: {e}", bin.minor))
+        .interrupted_materialization;
+    let status = stikk_prikk::Prikk::worktree_status(&backend, &repo, "heads/main");
+    let clean = match &status {
+        Ok(read) => format!(
+            "clean={} modified={} missing={} untracked={} unsupported={}",
+            read.clean, read.modified, read.missing, read.untracked, read.unsupported
+        ),
+        Err(e) => format!("(unread: {e})"),
+    };
+    eprintln!(
+        "RFC 079 B §0.2 RECORD  version=0.{}  state={}  after the seal, prikk's own route \
+         {route:?}: exit={}  prikk still reports a stopped run: {reported_now:?}  \
+         marker file now={marker_now:?}  status: {clean}  prikk said {:?}",
+        bin.minor,
+        state.name,
+        if ok { "0" } else { "not 0" },
+        text.lines().next().unwrap_or(""),
+    );
+    assert!(
+        ok,
+        "0.{}: prikk's own route out of the stopped run must still finish it after a seal; \
+         prikk said: {text}",
+        bin.minor
+    );
+    assert_eq!(
+        reported_now, None,
+        "0.{}: the route prikk names must leave no stopped run behind; the marker file is \
+         {marker_now:?}",
+        bin.minor
+    );
+    let read = status.unwrap_or_else(|e| panic!("0.{}: status after the route: {e}", bin.minor));
+    assert!(
+        read.clean,
+        "0.{}: the worktree must be clean once the stopped run is finished; {clean}",
+        bin.minor
+    );
+    drop(fixture);
+}

@@ -3,6 +3,10 @@ name: CI
 on:
   push:
   pull_request:
+  # **Dispatch, for the legs no pull request should pay for.** RFC 079 Handoff B §7's C test needs a
+  # real prikk and a real repository on the runner -- `cargo install prikk` is minutes of build time
+  # on a Windows runner -- so it runs when someone asks for it and is skipped on every push.
+  workflow_dispatch:
 
 jobs:
   gates:
@@ -139,6 +143,57 @@ jobs:
           else
             cargo run -p stikk-gui --example window_probe --locked -- --scale 2.5 --seconds 30
           fi
+      - name: Rule 8's viewport, on the long confirmation at 250 % (C, dispatched, Windows)
+        # **RFC 079 Handoff B §7's C test.** The step above runs rule 8's sequence at 250 % on a
+        # read-only card (the Glossary); this runs it on **a confirmation longer than the window**,
+        # which is the card the window writes from -- and the one RFC 065's W2 bug would have shown
+        # itself on, where a card reported its end visible before the window's scaled size arrived.
+        #
+        # **A confirmation is prikk's own preview of a write**, so this leg needs a prikk and a
+        # repository: the probe's other mode deliberately has neither. The ceiling is read from the
+        # project's own source of truth (`print_version_matrix`), never restated here, exactly as
+        # `real-binary.yml` reads it.
+        #
+        # **Windows, and dispatch only:** the handoff asks for the Windows runner, and
+        # `cargo install prikk` costs minutes of build time that no pull request should pay.
+        #
+        # The probe walks to the card through the catalog's own keys, each step waiting for the
+        # state the step before it left, and **confirms nothing**: it reads the repository, reaches
+        # the confirmation, records what rule 8 claims about it, and exits.
+        if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # `print_version_matrix` prints the two **minor** numbers, as `real-binary.yml` reads them;
+          # the version is built from the ceiling here exactly as that workflow builds it.
+          read -r FLOOR CEILING < <(cargo run --quiet -p stikk-prikk --example print_version_matrix)
+          echo "the ceiling stikk validates: 0.${CEILING}.0 (its floor is 0.${FLOOR}.0)"
+          cargo install prikk --version "0.${CEILING}.0" --locked --root "$RUNNER_TEMP/prikk"
+          P="$RUNNER_TEMP/prikk/bin/prikk.exe"
+          "$P" --version
+          W="$RUNNER_TEMP/probe-repo"
+          rm -rf "$W"
+          mkdir -p "$W/keys"
+          "$P" key generate --out "$W/keys/author.seed" >/dev/null
+          pk=$("$P" key generate --out "$W/keys/m1.seed" | sed -n 's/^public key: //p')
+          "$P" init "$W/repo" >/dev/null
+          cd "$W/repo"
+          "$P" trust maintainer add --key-id m1 --public-key "$pk" >/dev/null
+          export PRIKK_AUTHOR_KEY_ID=author PRIKK_AUTHOR_SEED_FILE="$W/keys/author.seed"
+          export PRIKK_MAINTAINER_KEY_ID=m1 PRIKK_MAINTAINER_SEED_FILE="$W/keys/m1.seed"
+          echo "the first line" > notes.txt
+          "$P" commit --from-worktree --ref heads/main -m "the first change" >/dev/null
+          "$P" seal --allow-no-audit --ref heads/main >/dev/null
+          "$P" branch create heads/feature --from heads/main >/dev/null
+          "$P" branch switch heads/feature >/dev/null
+          # **Eight files**, so the switch's file plan alone is longer than 512 x 288.
+          for i in 1 2 3 4 5 6 7 8; do echo "the feature's line $i" > "feature-$i.txt"; done
+          "$P" commit --from-worktree --ref heads/feature -m "the feature's change" >/dev/null
+          "$P" seal --allow-no-audit --ref heads/feature >/dev/null
+          "$P" branch switch heads/main >/dev/null
+          cd "$GITHUB_WORKSPACE"
+          STIKK_PRIKK_BIN="$P" cargo run -p stikk-gui --example window_probe --locked -- \
+            --scale 2.5 --seconds 90 --repo "$W/repo" --card switch-confirmation
       - name: Rule 2's macOS question — is the system UI font in the database under another name? (macOS)
         # **RFC 070 Handoff B §1.4.** Handoff A measured `.AppleSystemUIFont` resolving to nothing
         # in the database iced draws with, so the app fell through to Helvetica Neue — a real face,

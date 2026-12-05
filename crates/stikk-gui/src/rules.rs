@@ -14,6 +14,8 @@ use stikk_gui_design::Preset;
 
 use crate::harness::{self, Screen, TextBox};
 
+mod writing;
+
 /// One scene the matrix measures: what it is called, the program it starts from, and the key that
 /// opens its card, if it has one.
 type Scene = (&'static str, fn() -> App, Option<stikk_core::Key>);
@@ -476,6 +478,22 @@ fn role_line_heights() -> Vec<(f32, &'static str)> {
             typography.heading.size * typography.heading.line_height,
             "heading",
         ),
+        // **The one text in the app the window does not lay out itself**: a form control's own
+        // label. `snora::design::checkbox` draws it through its skin
+        // (`snora-widgets-0.67.0/src/form.rs`, `Skin::label`), which sets the **label** role's
+        // size and leaves the leading to iced's default — so the height is that size times
+        // `LineHeight::default()`, and not the role's own line height as every text this app
+        // writes is. Taken from iced here rather than written as a number, so a change in either
+        // library moves this with it.
+        //
+        // The seal's consent is the only card with one (decision 5: the consent is a checkbox, so
+        // that one act is a tick and not a press), and its label is the catalog's own words.
+        (
+            iced::widget::text::LineHeight::default()
+                .to_absolute(typography.label.size.into())
+                .0,
+            "the form control's label",
+        ),
     ]
 }
 
@@ -618,7 +636,17 @@ fn every_text_meets_the_contrast_floor() {
                     covered += 1;
                     continue;
                 }
-                let is_label = controls.iter().any(|control| covers(*control, text.bounds));
+                // **An unavailable control's label is still a label** (rule 3's own table: *a
+                // text inside a control*). It is in no list the keyboard can reach, because a
+                // control with no `on_press` reports no box of its own, so the drawing names its
+                // box instead (`crate::CARD_CONFIRM_UNAVAILABLE`). Without this the seal's
+                // consent — the first card in the app to draw a control that cannot be pressed —
+                // held `"Confirm"` to the content floor and read 5.27 : 1 against the fill its
+                // own style chose for the label floor (measured, 2026-12-05).
+                let is_label = controls
+                    .iter()
+                    .chain(survey.unavailable.iter())
+                    .any(|control| covers(*control, text.bounds));
                 let floor = floor_for(is_label, preset);
                 let Some(ratio) = picture.contrast_in(area) else {
                     continue;
@@ -3547,8 +3575,52 @@ fn cards() -> Vec<Scene> {
         ("the operations", harness::on_operations, None),
         // **Not the loading card**: `on_loading` is a *screen* waiting for its answer
         // (`Focus::Loading`), and every path to an `Overlay::Loading` runs through a writing
-        // card's preview, which this handoff does not draw. Its entry is held from the overlay
-        // value itself in `each_card_has_the_entry_its_kind_asks_for`.
+        // card's preview. Its entry is held from the overlay value itself in
+        // `each_card_has_the_entry_its_kind_asks_for`.
+        //
+        // ----- RFC 079 Handoff B's own, so every rule above reaches them (§7) -----
+        //
+        // **The five confirmations**, each reached as a reader reaches it: the ref picker or the
+        // Trust list, the catalog's own action, and the preview answered as the worker answers it.
+        (
+            "the switch confirmation",
+            harness::on_the_switch_confirmation,
+            None,
+        ),
+        (
+            "the merge confirmation",
+            harness::on_the_merge_confirmation,
+            None,
+        ),
+        (
+            "the seal confirmation",
+            harness::on_the_seal_confirmation,
+            None,
+        ),
+        (
+            "the close-branch confirmation",
+            harness::on_the_close_branch_confirmation,
+            None,
+        ),
+        (
+            "the remove-key confirmation",
+            harness::on_the_remove_key_confirmation,
+            None,
+        ),
+        ("the seal's consent", harness::on_the_seal_consent, None),
+        ("the trust conflict", harness::on_the_trust_conflict, None),
+        // **The eleven result cards.**
+        ("a commit's result", harness::on_a_commit_result, None),
+        ("an undo recorded", harness::on_an_undo_recorded, None),
+        ("an undo stopped", harness::on_an_undo_stopped, None),
+        ("a seal's result", harness::on_a_seal_result, None),
+        ("a save's result", harness::on_a_saved_file, None),
+        ("a trust write's result", harness::on_a_trust_result, None),
+        ("an export's result", harness::on_an_export_result, None),
+        ("an import's result", harness::on_an_import_result, None),
+        ("a ref write's result", harness::on_a_ref_write_result, None),
+        ("a switch's result", harness::on_a_switch_result, None),
+        ("a merge's result", harness::on_a_merge_result, None),
     ]
 }
 
@@ -3688,7 +3760,11 @@ fn each_card_has_the_entry_its_kind_asks_for() {
             Some(crate::CARD_EXIT),
         ),
         (
-            "a writing card",
+            // **The seal's consent**, which RFC 079 Handoff B draws: its entry is its own text,
+            // as a confirmation's is, so nothing on it has focus when it opens and `Enter`
+            // reaches the program. Held here as a value as well as in `cards()`, because what
+            // this app does with one is the claim.
+            "the seal's consent",
             stikk_app::Overlay::SealConsent {
                 reff: "heads/main".to_string(),
                 acknowledged: false,
@@ -3699,6 +3775,8 @@ fn each_card_has_the_entry_its_kind_asks_for() {
         assert_eq!(crate::card::entry_of(&overlay), expected, "{name}'s entry");
     }
     println!("D §3.1: eight cards drawn and four more held, each with the entry its kind asks for");
+    // RFC 079 Handoff B's fourteen are held by `writing::every_writing_cards_entry_and_focus_return`,
+    // which also measures the focus return each of them owes rule 6.
 }
 
 /// **§3.1, H: a letter never acts while the palette is open** — it types.
@@ -5114,58 +5192,45 @@ fn no_card_drawn_as_not_drawn_yet_is_taken_as_read() {
     );
 }
 
-/// **F3, measured, and decision 2's own run** (§1.1): `Enter` on the Switch, Merge and Seal
-/// confirmations, pressed through the window's own message path, reaches the worker with nothing.
+/// **Decision 2's second run, over the cards that are still not drawn** (§1.1, kept by RFC 079
+/// Handoff B §6): a press on one of them sends no write.
 ///
-/// **What stopped it, named:** the program refuses to dispatch a confirmation whose card has not
-/// been read (`App::select`, the `seen_whole_card` gate), and after decision 2 the card is never
-/// read, because it has no sensors to report with. The seal's consent is behind that same
-/// confirmation, so its toggle and its `Enter` are never reached either.
+/// **What this measured when it was written, and what it measures now.** F3 was the Switch, Merge
+/// and Seal confirmations: each reached the worker with a write from a card that said *"not drawn
+/// yet"*, because a one-line body put the end of the card in view and the program's latch took
+/// that as read. Those three cards are drawn now (Handoff B §2), and their gate is
+/// `writing::the_gate_holds_until_the_card_is_read`, which asserts both halves — nothing on an
+/// unread card, that operation's own write on a read one.
+///
+/// **What is left is the nine text prompts**, and the claim here is the one F3 cost: a card whose
+/// body is one sentence has no reading sensors (decision 2), so the program cannot take it as
+/// read, and no key on it can start a write. Every prompt is measured, and every finding is
+/// collected before anything is asserted, so one run names them all.
 #[test]
 fn a_press_on_a_card_not_drawn_sends_no_write_request() {
     let settings = harness::drawing(Preset::LightAaa);
     let size = harness::logical(harness::WINDOW, 1.0);
     let enter = harness::named(iced::keyboard::key::Named::Enter);
     let space = harness::named(iced::keyboard::key::Named::Space);
-    // **Every one of the three is measured before anything is asserted**, so one run records all
-    // three — which is what F3 asked for.
     let mut findings: Vec<String> = Vec::new();
-    for (name, (app, channel), presses) in [
-        (
-            "Switch",
-            harness::on_a_switch_confirmation(),
-            vec![enter.clone()],
-        ),
-        (
-            "Merge",
-            harness::on_a_merge_confirmation(),
-            vec![enter.clone()],
-        ),
-        (
-            // The confirmation, then the consent: its toggle key, then `Enter`.
-            "Seal",
-            harness::on_a_seal_confirmation(),
-            vec![enter.clone(), space.clone(), enter.clone()],
-        ),
-    ] {
-        let title = app
-            .top_overlay()
-            .map(stikk_app::Overlay::title)
-            .unwrap_or_default();
+    let mut measured = 0;
+    for (name, overlay) in harness::cards_not_drawn_yet() {
+        let (app, channel) = harness::loaded_for_test();
         let mut screen = Screen::opened_knowing(app, &settings, size, iced::theme::Mode::Light);
-        // Nothing has been asked of the worker since the preview was answered.
+        screen.stikk_mut().push_card_for_test(overlay);
+        screen.draw();
         assert!(
             requests_on(&channel).is_empty(),
             "{name}: the fixture leaves the channel empty"
         );
         let read = screen.stikk().app().seen_whole_card();
-        for press in presses {
-            screen.key(press);
-        }
+        // **Both keys a card could act on**: `Enter`, and the consent's own `Space`.
+        screen.key(enter.clone());
+        screen.key(space.clone());
         let reached = requests_on(&channel);
         println!(
-            "§1.1 {name}: the card drawn is {title:?}; the program takes it as read: {read}; \
-             what reached the worker: {reached:?}"
+            "decision 2: {name} — the program takes it as read: {read}; what reached the \
+             worker: {reached:?}"
         );
         if read {
             findings.push(format!(
@@ -5177,6 +5242,8 @@ fn a_press_on_a_card_not_drawn_sends_no_write_request() {
                 "{name}: a write request reached the worker: {reached:?}"
             ));
         }
+        measured += 1;
     }
     assert!(findings.is_empty(), "{}", findings.join("\n"));
+    assert_eq!(measured, 9, "the nine prompts Handoff C draws");
 }

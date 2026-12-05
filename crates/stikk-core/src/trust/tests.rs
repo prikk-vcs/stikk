@@ -978,3 +978,23 @@ fn whether_a_trust_list_can_be_written_follows_the_view() {
         TrustWriting::ReadOnly
     );
 }
+
+/// **RFC 079 decision 3: whether the typed id is the key's own default is core's comparison** —
+/// and both notices are core's sentences, so the two front ends cannot state them differently.
+#[test]
+fn rfc079_whether_the_typed_id_is_the_default_is_core_s_answer() {
+    let key = "a".repeat(64);
+    let default = default_key_id(&key);
+    assert_eq!(key_id_typed(&key, &default), KeyIdTyped::TheDefault);
+    assert_eq!(
+        key_id_typed(&key, "ed25519-something-else"),
+        KeyIdTyped::Another
+    );
+    // **The comparison is the whole id, not its head**: an id that merely starts like the default
+    // is another id.
+    let nearly = format!("{default}x");
+    assert_eq!(key_id_typed(&key, &nearly), KeyIdTyped::Another);
+    // The two sentences the prompt draws, both from here.
+    assert!(THE_DEFAULT_ID.starts_with("This is the id prikk gives this key."));
+    assert!(not_the_default_id(&key).contains(&default));
+}

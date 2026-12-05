@@ -1372,3 +1372,15 @@ fn the_fetch_directory_is_outside_the_repository_and_removed() {
     drop(fetch);
     assert!(!dir.exists(), "deleted whatever happened");
 }
+
+/// **RFC 079 decision 3: what a stopped undo had already changed is core's claim** — the two
+/// variants, and the paths travelling with the one that has them.
+#[test]
+fn rfc079_what_was_changed_before_the_stop_is_a_claim_core_names() {
+    assert_eq!(changed_before_the_stop(&[]), ChangedBeforeTheStop::Nothing);
+    let changed = vec!["a.txt".to_string(), "b.txt".to_string()];
+    match changed_before_the_stop(&changed) {
+        ChangedBeforeTheStop::Changed(paths) => assert_eq!(paths, changed.as_slice()),
+        ChangedBeforeTheStop::Nothing => panic!("two paths were changed"),
+    }
+}

@@ -566,6 +566,37 @@ pub fn default_key_id(public_key: &str) -> String {
     format!("ed25519-{head}")
 }
 
+/// **Whether the id typed is the one prikk gives this key** (RFC 079 decision 3).
+///
+/// The prompt says one of two things that are not the same claim: that this is the key's own
+/// default id, or that it is another one, which is allowed and must be the id its owner signs
+/// with. **The comparison is here rather than in a renderer** — the terminal was making it by
+/// comparing the typed text with [`default_key_id`] (`stikk-tui`'s `render_trust_key_id`), so a
+/// change to how the default is formed would have left that claim behind, and the desktop app
+/// would have compared a second time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyIdTyped {
+    /// The id prikk gives this key.
+    TheDefault,
+    /// Another id. prikk does not tie an id to its key (RFC 056 F3), so this is legitimate.
+    Another,
+}
+
+/// [`KeyIdTyped`], for `typed` beside the key it is being adopted for.
+#[must_use]
+pub fn key_id_typed(public_key: &str, typed: &str) -> KeyIdTyped {
+    if typed == default_key_id(public_key) {
+        KeyIdTyped::TheDefault
+    } else {
+        KeyIdTyped::Another
+    }
+}
+
+/// The notice for [`KeyIdTyped::TheDefault`] — the other half of [`not_the_default_id`], moved
+/// here beside it (RFC 079 decision 3) so both front ends state the same two claims.
+pub const THE_DEFAULT_ID: &str = "This is the id prikk gives this key. If its owner signs under a different one, type that \
+     instead.";
+
 /// The notice for an id that is not [`default_key_id`] (decision 2).
 #[must_use]
 pub fn not_the_default_id(public_key: &str) -> String {

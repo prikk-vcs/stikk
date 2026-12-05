@@ -306,17 +306,48 @@ impl FilePlan {
         self.written.is_empty() && self.deleted.is_empty()
     }
 
-    /// Every path, written first then deleted, each with stikk's own one-word mark.
+    /// Every path, written first then deleted, each with the half of the plan it is in.
     ///
     /// **The mark is stikk's and the path is prikk's**, which is why they are returned apart: the
     /// frontend styles the mark as chrome and renders the path inert.
+    ///
+    /// **The half is a [`PlanKind`], not its word** (RFC 079 decision 3). It was the word, and the
+    /// terminal was deciding which rows are deletions by comparing that word with `"deleted"` — so
+    /// the day the word changed, the warning colour would have gone quietly, and the desktop app
+    /// would have compared a second time. Each front end matches the kind, with no `_` arm, and
+    /// draws [`PlanKind::mark`] for the word.
     #[must_use]
-    pub fn rows(&self) -> Vec<(&'static str, &str)> {
+    pub fn rows(&self) -> Vec<(PlanKind, &str)> {
         self.written
             .iter()
-            .map(|path| ("written", path.as_str()))
-            .chain(self.deleted.iter().map(|path| ("deleted", path.as_str())))
+            .map(|path| (PlanKind::Written, path.as_str()))
+            .chain(
+                self.deleted
+                    .iter()
+                    .map(|path| (PlanKind::Deleted, path.as_str())),
+            )
             .collect()
+    }
+}
+
+/// **Which half of a [`FilePlan`] a row is in** (RFC 079 decision 3) — what the switch will do to
+/// that path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlanKind {
+    /// The switch writes this path: prikk's `added` and `modified`, and a rename's destination.
+    Written,
+    /// The switch deletes it: prikk's `deleted`, and a rename's source.
+    Deleted,
+}
+
+impl PlanKind {
+    /// stikk's own one-word mark for the row, which both front ends draw.
+    #[must_use]
+    pub fn mark(self) -> &'static str {
+        match self {
+            Self::Written => "written",
+            Self::Deleted => "deleted",
+        }
     }
 }
 

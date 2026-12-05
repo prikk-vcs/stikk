@@ -5572,3 +5572,86 @@ fn the_terminal_measures_no_list() {
         "no text was measured at all, so this guard proves nothing"
     );
 }
+
+// =============================================================================================
+// RFC 079 decision 3 — the variants of a moved decision that no frame already draws
+//
+// The other two moves are drawn already: both message fates have their own tests above
+// (`commit_message_below_0_32_says_the_message_is_not_persisted` and its pair), and both of a
+// switch plan's marks are in `a_switch_card_marks_every_path_written_or_deleted`.
+// =============================================================================================
+
+/// **The stopped card with nothing changed yet** (`ChangedBeforeTheStop::Nothing`).
+///
+/// The scene that exists draws the other variant — paths, under a `Changed:` heading — so this is
+/// the one the golden frames never showed: the claim that no file had been changed at all.
+#[test]
+fn rfc079_a_stopped_undo_that_changed_nothing_says_so() {
+    let text = draw_at(
+        &Overlay::UndoStopped {
+            changed: Vec::new(),
+            text: "refusing: precondition not met: the active WAL is owned by heads/other"
+                .to_string(),
+        },
+        80,
+        24,
+    );
+    assert!(
+        flattened(&text).contains(&flattened("No file had been changed yet.")),
+        "the claim for an empty list:\n{text}"
+    );
+    assert!(
+        !text.contains("Changed:"),
+        "**and never the heading of a list that is not there**:\n{text}"
+    );
+    assert!(
+        flattened(&text).contains(&flattened(stikk_core::NOTHING_WAS_COMMITTED)),
+        "{text}"
+    );
+}
+
+/// **The key-id prompt when what is typed is the key's own default** (`KeyIdTyped::TheDefault`).
+///
+/// The golden scene types an id the key did not derive, which is the other variant, so this is
+/// the claim no frame showed. Both sentences are core's, and this is the one the prompt opens
+/// with, because the prompt is prefilled with the default.
+#[test]
+fn rfc079_the_key_id_prompt_says_when_the_id_is_the_keys_own() {
+    let key = "6762b6359a650c0a5acaa723a5fc2ad78b354fcac296495b9cbf46c0d32a3f7f";
+    let default = stikk_core::default_key_id(key);
+    let text = draw_at(
+        &Overlay::TrustKeyId {
+            public_key: key.to_string(),
+            typed: default.clone(),
+            error: None,
+        },
+        80,
+        24,
+    );
+    assert!(
+        flattened(&text).contains(&flattened(stikk_core::THE_DEFAULT_ID)),
+        "the default id's own notice:\n{text}"
+    );
+    assert!(
+        !flattened(&text).contains(&flattened("This id is not this key's default")),
+        "**never both claims at once**:\n{text}"
+    );
+    // The other variant, from the same prompt, for the contrast the one run records.
+    let another = draw_at(
+        &Overlay::TrustKeyId {
+            public_key: key.to_string(),
+            typed: "ed25519-2222222222222222".to_string(),
+            error: None,
+        },
+        80,
+        24,
+    );
+    assert!(
+        flattened(&another).contains(&flattened("This id is not this key's default")),
+        "{another}"
+    );
+    assert!(
+        !flattened(&another).contains(&flattened(stikk_core::THE_DEFAULT_ID)),
+        "{another}"
+    );
+}

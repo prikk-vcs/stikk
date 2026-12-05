@@ -79,6 +79,39 @@ pub fn interrupted_sentence(routes: &[String]) -> String {
     )
 }
 
+/// **What this prikk does with a commit message** (RFC 079 decision 3).
+///
+/// The commit prompt says one of two things that are not the same claim: that the message is kept
+/// and `prikk log` will show it, or that this prikk validates it and throws it away. Which one is
+/// true is a fact about the prikk in use ([`OrientationView::prikk_persists_messages`], from
+/// `MESSAGES_PERSIST_MIN`), and **the claim is named here rather than derived from the flag in a
+/// renderer** — where the terminal was making it (`stikk-tui`'s `render_commit_message`), and
+/// where the desktop app would have made it a second time.
+///
+/// Each front end matches every variant with no `_` arm and words it, so a third state would
+/// fail to build in both rather than be drawn by one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MessageFate {
+    /// The message is stored, and `prikk log` shows it (prikk 0.32 and later).
+    Stored,
+    /// This prikk validates the message and discards it, so nothing will show it.
+    Discarded,
+}
+
+/// [`MessageFate`], from the flag the view carries.
+///
+/// **A function of the view's own fact, not of the version**: a front end holding the flag can ask
+/// without knowing which prikk it came from, and the band stays in one place
+/// (`MESSAGES_PERSIST_MIN`).
+#[must_use]
+pub fn message_fate(prikk_persists_messages: bool) -> MessageFate {
+    if prikk_persists_messages {
+        MessageFate::Stored
+    } else {
+        MessageFate::Discarded
+    }
+}
+
 /// The active-patch warning, in whichever voice prikk's report allows (RFC 057 decision 2).
 ///
 /// **Below the JSON band these are prikk's own words**, carried verbatim (`ER-02`), which is

@@ -133,6 +133,35 @@ pub const SEAL_THE_UNDO: &str = "Seal as usual to make the undo part of the hist
 /// was recorded, so the next thing to look at is Changes.
 pub const NOTHING_WAS_COMMITTED: &str = "Nothing was committed. The Changes view shows them.";
 
+/// **What an undo that stopped had already changed** (RFC 079 decision 3).
+///
+/// The card says one of two things that are not the same claim: that no file had been changed
+/// yet, or that these were. Which one is true follows from the list prikk's own stop left behind,
+/// and **the claim is named here rather than derived from the list's emptiness in a renderer** —
+/// where the terminal was deriving it (`stikk-tui`'s `render_undo_stopped`), and where the desktop
+/// app would have derived it a second time.
+///
+/// **The paths travel with the claim**, so a front end that matches `Changed` has them and a front
+/// end that matches `Nothing` has nothing to draw: the list and the sentence about it cannot
+/// disagree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChangedBeforeTheStop<'a> {
+    /// No file had been changed when the undo stopped.
+    Nothing,
+    /// These paths had been changed, in prikk's own order.
+    Changed(&'a [String]),
+}
+
+/// [`ChangedBeforeTheStop`], from the paths the stopped undo reported.
+#[must_use]
+pub fn changed_before_the_stop(changed: &[String]) -> ChangedBeforeTheStop<'_> {
+    if changed.is_empty() {
+        ChangedBeforeTheStop::Nothing
+    } else {
+        ChangedBeforeTheStop::Changed(changed)
+    }
+}
+
 /// The message an undo is prefilled with (decision 5): `Undo: ` and the block's **first** patch
 /// message, which is prikk's text and is rendered inert like any other.
 ///

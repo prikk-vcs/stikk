@@ -334,3 +334,14 @@ fn rfc078_the_lead_in_fits_the_number_of_routes() {
     assert!(interrupted_lead_in(&two).starts_with(opening));
     assert!(interrupted_sentence(&one).starts_with(opening));
 }
+
+/// **RFC 079 decision 3: what this prikk does with a commit message is core's claim**, not a
+/// renderer's reading of a flag — both variants, from the flag the view carries.
+#[test]
+fn rfc079_the_message_fate_is_a_claim_core_names() {
+    assert_eq!(message_fate(true), MessageFate::Stored);
+    assert_eq!(message_fate(false), MessageFate::Discarded);
+    // The flag itself comes from the band, so the two agree by construction: a prikk at or above
+    // `MESSAGES_PERSIST_MIN` keeps the message.
+    assert_eq!(MESSAGES_PERSIST_MIN, (0, 32, 0));
+}

@@ -1661,12 +1661,14 @@ fn plan_lines(
     if rows.is_empty() {
         return Vec::new();
     }
-    let drawn = |(mark, path): &(&'static str, &str)| -> Vec<Line<'static>> {
-        let style = if *mark == "deleted" {
-            Style::default().fg(palette.warn)
-        } else {
-            Style::default().fg(palette.fg)
+    let drawn = |(kind, path): &(stikk_core::PlanKind, &str)| -> Vec<Line<'static>> {
+        // **Core says which half the row is in** (RFC 079 decision 3); this was a comparison with
+        // the word `"deleted"`, which would have gone quiet the day the word changed. No `_` arm.
+        let style = match kind {
+            stikk_core::PlanKind::Written => Style::default().fg(palette.fg),
+            stikk_core::PlanKind::Deleted => Style::default().fg(palette.warn),
         };
+        let mark = kind.mark();
         let head = format!("    {mark}  ");
         let text = inert(path);
         if Span::raw(text.as_str()).width() + Span::raw(head.as_str()).width() <= text_width {
@@ -1916,10 +1918,18 @@ fn render_commit_message(
     // `UD-01` retired at prikk 0.32 (RFC 015 F2): stikk supports prikk on both sides of that boundary,
     // so neither a blanket "not persisted" nor a blanket "persisted" claim is true — this session's own
     // handshake decides which sentence is honest here.
-    let notice = if messages_persist {
-        "  A message is required — it is stored and will appear in `prikk log`."
-    } else {
-        "  A message is required — core does not yet persist it (it will not appear in `prikk log`)."
+    //
+    // **The claim is core's and the words are this front end's** (RFC 079 decision 3): the choice
+    // between these two sentences says something different about prikk each way, so
+    // `stikk_core::message_fate` names which is true and this match only words it. Every variant,
+    // with no `_` arm, so a third fate fails to build here.
+    let notice = match stikk_core::message_fate(messages_persist) {
+        stikk_core::MessageFate::Stored => {
+            "  A message is required — it is stored and will appear in `prikk log`."
+        }
+        stikk_core::MessageFate::Discarded => {
+            "  A message is required — core does not yet persist it (it will not appear in `prikk log`)."
+        }
     };
     // RFC 024 F2: the notice is one logical line that wraps to two rows at this width, which cost the
     // footer its place under `lines.len() + 2`. Wrapped here so the count is exact.
@@ -2119,18 +2129,25 @@ fn render_undo_stopped(
         crate::theme::heading(palette.warn),
     )));
     prose.blank();
-    if changed.is_empty() {
-        prose.row(Line::from(Span::styled(
-            "  No file had been changed yet.",
-            Style::default().fg(palette.fg),
-        )));
-    } else {
-        prose.row(Line::from(Span::styled(
-            "  Changed:",
-            Style::default().fg(palette.dim),
-        )));
-        for path in changed {
-            prose.verbatim(Style::default().fg(palette.fg), "    ", inert(path));
+    // **The claim is core's and the words are this front end's** (RFC 079 decision 3): *no file
+    // had been changed* and *these were changed* are two different claims about the worktree, and
+    // the renderer was making the choice from the list's own emptiness. No `_` arm, so a third
+    // answer fails to build here.
+    match stikk_core::changed_before_the_stop(changed) {
+        stikk_core::ChangedBeforeTheStop::Nothing => {
+            prose.row(Line::from(Span::styled(
+                "  No file had been changed yet.",
+                Style::default().fg(palette.fg),
+            )));
+        }
+        stikk_core::ChangedBeforeTheStop::Changed(paths) => {
+            prose.row(Line::from(Span::styled(
+                "  Changed:",
+                Style::default().fg(palette.dim),
+            )));
+            for path in paths {
+                prose.verbatim(Style::default().fg(palette.fg), "    ", inert(path));
+            }
         }
     }
     prose.blank();
@@ -2602,12 +2619,13 @@ fn render_trust_key_id(
         identifier(public_key),
     );
     prose.blank();
-    let notice = if typed == stikk_core::default_key_id(public_key) {
-        "This is the id prikk gives this key. If its owner signs under a different one, type \
-         that instead."
-            .to_string()
-    } else {
-        stikk_core::not_the_default_id(public_key)
+    // **The comparison is core's** (RFC 079 decision 3): whether what was typed is the id prikk
+    // gives this key is a fact about the key, and the renderer was deriving it. Both sentences are
+    // core's too, as `not_the_default_id` already was, so the two front ends cannot state the same
+    // two claims differently. No `_` arm.
+    let notice = match stikk_core::key_id_typed(public_key, typed) {
+        stikk_core::KeyIdTyped::TheDefault => stikk_core::THE_DEFAULT_ID.to_string(),
+        stikk_core::KeyIdTyped::Another => stikk_core::not_the_default_id(public_key),
     };
     prose.prose(Style::default().fg(palette.dim), "  ", &notice);
     prose.blank();

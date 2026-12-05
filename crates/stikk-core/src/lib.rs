@@ -77,7 +77,7 @@ pub use compare::{
 };
 pub use confirm::{
     Aside, ConfirmationSummary, ConfirmedToken, Evidence, FilePlan, FrozenPatches, Intent,
-    KeyClaim, MAKE_THE_WINDOW_BIGGER, Outcome, PreviewToken, READ_TO_THE_END_TO_CONFIRM,
+    KeyClaim, MAKE_THE_WINDOW_BIGGER, Outcome, PlanKind, PreviewToken, READ_TO_THE_END_TO_CONFIRM,
     SHORT_ID_CHARS, Seen, TargetId, branch_notice, capability_gate, confirm, execute, preview,
     signing_key_claim, unshown_declarations_line, unshown_patches_line, unshown_paths_line,
     unshown_plan_lines_line,
@@ -107,8 +107,8 @@ pub use merge::{
     not_confluent,
 };
 pub use orient::{
-    OrientationView, PrikkSupport, SigningClaim, SigningRole, SigningWords, active_patch_sentence,
-    interrupted_lead_in, interrupted_sentence, orient,
+    MessageFate, OrientationView, PrikkSupport, SigningClaim, SigningRole, SigningWords,
+    active_patch_sentence, interrupted_lead_in, interrupted_sentence, message_fate, orient,
 };
 pub use patch::{
     AS_AT_BLOCK_END, CONTENT_DISPLAY_BYTES, CONTENT_FROM_MINOR, NO_PATH_REPORTED, OperationRow,
@@ -140,24 +140,26 @@ pub use switch::{
 pub use trust::{
     ADOPT_CONSEQUENCE, ADOPT_OPERATION, ALREADY_TRUSTED, AdoptPreview, HOW_TO_ADOPT,
     ID_REMOVED_BUT_BOUND, INVALID_SEAL, INVALID_SEAL_HEADING, KEY_ID_SHAPE,
-    KEY_TRUSTED_HERE_UNREAD, KeySoundness, LAST_KEY, NAMES_BUT_DOES_NOT_PROVE, NO_LONGER_TRUSTED,
-    NONE_ADOPTED, OWN_KEY_UNKNOWN, PRIKK_REFUSED_ADOPT, PUBLIC_KEY_SHAPE, REMOVE_CONSEQUENCE,
-    REMOVE_MAY_FAIL_VERIFY, REMOVE_OPERATION, REMOVE_YOUR_OWN, REMOVED_SEE_VERIFY, RemovePreview,
-    Sealer, SealerTrust, SealerTrustRead, SecurityWarning, TRUST_FROM_MINOR, TWO_KEYS_ONE_ID,
-    TWO_KEYS_ONE_ID_HEADING, TrustRow, TrustView, TrustWriteResult, TrustWriting, TwoKeysOneId,
-    WHAT_TRUST_MEANS, WHERE_TO_GET_THE_KEY, WarningRow, adopt_confirm_and_execute, adopt_preview,
-    adopted_line, check_key_id, check_public_key, default_key_id, invalid_seal_warning,
-    key_id_conflict_warning, not_the_default_id, remove_confirm_and_execute, remove_preview,
-    sealers, trust_unavailable, two_keys_warning,
+    KEY_TRUSTED_HERE_UNREAD, KeyIdTyped, KeySoundness, LAST_KEY, NAMES_BUT_DOES_NOT_PROVE,
+    NO_LONGER_TRUSTED, NONE_ADOPTED, OWN_KEY_UNKNOWN, PRIKK_REFUSED_ADOPT, PUBLIC_KEY_SHAPE,
+    REMOVE_CONSEQUENCE, REMOVE_MAY_FAIL_VERIFY, REMOVE_OPERATION, REMOVE_YOUR_OWN,
+    REMOVED_SEE_VERIFY, RemovePreview, Sealer, SealerTrust, SealerTrustRead, SecurityWarning,
+    THE_DEFAULT_ID, TRUST_FROM_MINOR, TWO_KEYS_ONE_ID, TWO_KEYS_ONE_ID_HEADING, TrustRow,
+    TrustView, TrustWriteResult, TrustWriting, TwoKeysOneId, WHAT_TRUST_MEANS,
+    WHERE_TO_GET_THE_KEY, WarningRow, adopt_confirm_and_execute, adopt_preview, adopted_line,
+    check_key_id, check_public_key, default_key_id, invalid_seal_warning, key_id_conflict_warning,
+    key_id_typed, not_the_default_id, remove_confirm_and_execute, remove_preview, sealers,
+    trust_unavailable, two_keys_warning,
 };
 pub use undo::{
-    A_MERGE_BLOCK, DEEPER_THAN_STIKK_LOOKED, IGNORE_NOT_UTF8, INTERRUPTED, NOT_THE_CURRENT_BRANCH,
-    NOTHING_TO_UNDO, NOTHING_WAS_COMMITTED, SEAL_THE_UNDO, THE_FIRST_BLOCK, UNDO_CONSEQUENCE,
-    UNDO_FROM_MINOR, UNDO_HISTORY_LIMIT, UNDO_LEAD, UNDO_OPERATION, UndoAction, UndoPlan,
-    UndoPreview, UndoPreviewOutcome, UndoResult, UndoStep, UndoStopped, UndoToken, WORK_IS_QUEUED,
-    WORKTREE_HAS_CHANGES, cannot_invert, ignore_rules_not_read, ignored_at_commit, in_the_way,
-    later_block_changed, prefilled_undo_message, stopped_text, undo_confirm_and_execute,
-    undo_preview, undo_unavailable, unsafe_path,
+    A_MERGE_BLOCK, ChangedBeforeTheStop, DEEPER_THAN_STIKK_LOOKED, IGNORE_NOT_UTF8, INTERRUPTED,
+    NOT_THE_CURRENT_BRANCH, NOTHING_TO_UNDO, NOTHING_WAS_COMMITTED, SEAL_THE_UNDO, THE_FIRST_BLOCK,
+    UNDO_CONSEQUENCE, UNDO_FROM_MINOR, UNDO_HISTORY_LIMIT, UNDO_LEAD, UNDO_OPERATION, UndoAction,
+    UndoPlan, UndoPreview, UndoPreviewOutcome, UndoResult, UndoStep, UndoStopped, UndoToken,
+    WORK_IS_QUEUED, WORKTREE_HAS_CHANGES, cannot_invert, changed_before_the_stop,
+    ignore_rules_not_read, ignored_at_commit, in_the_way, later_block_changed,
+    prefilled_undo_message, stopped_text, undo_confirm_and_execute, undo_preview, undo_unavailable,
+    unsafe_path,
 };
 pub use verify::{
     Attached, Checked, ConditionRow, Conditions, JSON_OMITS, OtherWarnings, PublicationRow,

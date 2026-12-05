@@ -412,3 +412,24 @@ fn a_typed_confirmation_is_refused_unread_too() {
     .expect_err("an unread card is not a confirmation");
     assert!(matches!(error, StikkError::Declined { .. }), "{error:?}");
 }
+
+/// **RFC 079 decision 3: a switch plan's row carries which half it is in, as a type** — the word
+/// is drawn from the type, so a front end never decides a row is a deletion by comparing text.
+#[test]
+fn rfc079_a_plan_row_says_which_half_it_is_in() {
+    let plan = FilePlan {
+        written: vec!["kept.txt".to_string()],
+        deleted: vec!["gone.txt".to_string()],
+    };
+    assert_eq!(
+        plan.rows(),
+        vec![
+            (PlanKind::Written, "kept.txt"),
+            (PlanKind::Deleted, "gone.txt"),
+        ],
+        "written first, then deleted"
+    );
+    // The marks the front ends draw, which were the only thing a row used to carry.
+    assert_eq!(PlanKind::Written.mark(), "written");
+    assert_eq!(PlanKind::Deleted.mark(), "deleted");
+}

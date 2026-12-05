@@ -2914,3 +2914,468 @@ fn piece_names(row: &[stikk_core::Piece]) -> Vec<String> {
         })
         .collect()
 }
+
+// ------------------------------------------------------------------------------------------------
+// The writing cards (RFC 079 §1)
+
+/// The repository the fixtures below answer for — the same path every other fixture uses.
+fn writing_repo() -> &'static std::path::Path {
+    std::path::Path::new("/repo")
+}
+
+/// A program loaded with `view`, and the request channel the worker would answer on.
+fn loaded_with(view: stikk_core::OrientationView) -> (App, mpsc::Receiver<Request>) {
+    let (tx, rx) = mpsc::channel();
+    (
+        App::from_state("/repo", OrientationState::Loaded(view), tx),
+        rx,
+    )
+}
+
+/// **A session that may write**: [`orientation_view`]'s readiness, on `heads/main`, with nothing
+/// queued — what Switch and Merge both need before the program offers either.
+#[must_use]
+pub fn writing_orientation_view() -> stikk_core::OrientationView {
+    stikk_core::OrientationView {
+        current_branch: stikk_model::CurrentBranch::Branch(
+            stikk_model::RefName::parse("heads/main").expect("a ref name"),
+        ),
+        queued_patches: 0,
+        queued_target: None,
+        ..orientation_view()
+    }
+}
+
+/// The two branches the picker lists for these fixtures: the current one, and one to act on.
+fn two_branches() -> stikk_core::RefList {
+    stikk_core::RefList {
+        refs: [("heads/main", '4'), ("heads/feature", '7')]
+            .into_iter()
+            .map(|(name, tag)| stikk_prikk::RefEntry {
+                name: name.to_string(),
+                id: long_id(tag),
+                closed: false,
+                received: false,
+            })
+            .collect(),
+        unpublished_current: stikk_prikk::UnpublishedBranch::None,
+    }
+}
+
+/// **prikk as the three previews read it** — one backend, so a token minted here was computed
+/// from the same repository the card restates.
+///
+/// Built in `stikk-core`, by the function the worker itself calls: a `PreviewToken` has no public
+/// constructor (`stikk-app`'s `Overlay::Confirmation` carries only the summary), so a confirmation
+/// is armed the way the program arms one or not at all.
+fn writing_backend() -> stikk_prikk::NullBackend {
+    let current = stikk_model::CurrentBranch::Branch(
+        stikk_model::RefName::parse("heads/main").expect("a ref name"),
+    );
+    stikk_prikk::NullBackend::supported()
+        .with_version(0, 59, 0)
+        .with_orientation(stikk_prikk::Orientation {
+            interrupted_materialization: None,
+            queued_patches: 0,
+            queued_target: None,
+            main_ref_state: None,
+            trailing_partial_wal_bytes: 0,
+            active_patch_warning: None,
+            current_branch: current.clone(),
+        })
+        .with_change_token(stikk_model::ChangeToken::compose(
+            [("heads/main", "0".repeat(64).as_str())],
+            0,
+            None,
+            &current,
+        ))
+        .with_refs(
+            two_branches()
+                .refs
+                .into_iter()
+                .collect::<Vec<stikk_prikk::RefEntry>>(),
+        )
+}
+
+/// One changed file, which is the plan a switch confirmation restates.
+fn one_file_switched() -> stikk_prikk::Diff {
+    let side = |point: &str| stikk_prikk::DiffSide {
+        point: point.to_string(),
+        target: stikk_prikk::DiffTarget::Block(long_id('b')),
+        queued: stikk_prikk::QueuedOnSide::NotApplicable,
+    };
+    stikk_prikk::Diff {
+        from: side("heads/main"),
+        to: side("heads/feature"),
+        entries: vec![stikk_prikk::DiffEntry {
+            path: "notes.txt".to_string(),
+            status: "modified".to_string(),
+            from_path: None,
+            from: None,
+            to: None,
+            minimal: true,
+            hunks: Vec::new(),
+            raw: "{}".to_string(),
+        }],
+        unsupported_paths: Vec::new(),
+    }
+}
+
+/// **The program on the Switch confirmation**, and the channel a press would reach (§1.1).
+///
+/// Reached as a reader reaches it: the ref picker, the cursor on the other branch, the catalog's
+/// own `ref.switch`, and the preview answered as the worker answers it.
+#[must_use]
+pub fn on_a_switch_confirmation() -> (App, mpsc::Receiver<Request>) {
+    let (mut app, rx) = loaded_with(writing_orientation_view());
+    app.open_ref_picker();
+    answer(&mut app, &rx, ResponseKind::Refs(Ok(two_branches())));
+    app.nav_down();
+    assert!(app.run_action("ref.switch"), "the catalog runs the switch");
+    let preview = stikk_core::switch_preview(
+        &writing_backend().with_diff(one_file_switched()),
+        writing_repo(),
+        "heads/feature",
+    )
+    .expect("the switch preview reads");
+    assert!(
+        matches!(preview, stikk_core::SwitchPreview::Ready { .. }),
+        "the fixture arms the card"
+    );
+    answer(&mut app, &rx, ResponseKind::SwitchPreview(Ok(preview)));
+    (app, rx)
+}
+
+/// The backend a merge reads: two branches sharing a root, and a confluent plan.
+fn merge_backend() -> stikk_prikk::NullBackend {
+    let lineage = |reff: &str, tip: &str| stikk_prikk::History {
+        reff: reff.to_string(),
+        blocks: vec![
+            block_row(tip, 2, "Normal", 1),
+            block_row(&long_id('a'), 1, "Root", 0),
+        ],
+    };
+    writing_backend()
+        .with_orientation(stikk_prikk::Orientation {
+            // Neither side is the branch the repository is on, which is the merge stikk offers at
+            // every version (`into_current_branch`).
+            current_branch: stikk_model::CurrentBranch::Branch(
+                stikk_model::RefName::parse("heads/other").expect("a ref name"),
+            ),
+            interrupted_materialization: None,
+            queued_patches: 0,
+            queued_target: None,
+            main_ref_state: None,
+            trailing_partial_wal_bytes: 0,
+            active_patch_warning: None,
+        })
+        .with_history_of("heads/main", lineage("heads/main", &long_id('c')))
+        .with_history_of("heads/feature", lineage("heads/feature", &long_id('d')))
+        .with_merge_plan(
+            vec!["evidence outcome: Confluent".to_string()],
+            stikk_prikk::MergeOutcome::Confluent,
+        )
+}
+
+/// One block of a lineage.
+fn block_row(id: &str, seq: u64, kind: &str, parents: u64) -> stikk_prikk::BlockRow {
+    stikk_prikk::BlockRow {
+        block_id: id.to_string(),
+        ref_state_id: format!("rs-{seq}"),
+        update_seq: seq,
+        kind: kind.to_string(),
+        rollback_block: false,
+        parents,
+        patches: 1,
+        rollback_patches: 0,
+        required_attestations: 0,
+        messages: Vec::new(),
+        previous_ref_state: None,
+    }
+}
+
+/// **The program on the Merge confirmation**, and the channel a press would reach (§1.1).
+///
+/// The marked branch into the selected one, prikk's plan read, then `merge.run`.
+#[must_use]
+pub fn on_a_merge_confirmation() -> (App, mpsc::Receiver<Request>) {
+    let backend = merge_backend();
+    let (mut app, rx) = loaded_with(writing_orientation_view());
+    app.open_ref_picker();
+    answer(&mut app, &rx, ResponseKind::Refs(Ok(two_branches())));
+    app.nav_down();
+    app.mark_block(); // heads/feature is the side merged from
+    app.nav_up();
+    assert!(
+        app.run_action("ref.merge-plan"),
+        "the catalog runs the plan"
+    );
+    let plan = stikk_core::merge_plan_view(
+        &backend,
+        writing_repo(),
+        "heads/main",
+        "heads/feature",
+        stikk_core::MERGE_LINEAGE_LIMIT,
+    )
+    .expect("the plan reads");
+    let stikk_core::MergePlanRead::Read(plan) = plan else {
+        panic!("the fixture's plan is confluent");
+    };
+    let shown_baseline = plan.baseline_short();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::MergePlan(Ok(stikk_core::MergePlanRead::Read(plan))),
+    );
+    assert!(app.run_action("merge.run"), "the catalog runs the merge");
+    let preview = stikk_core::merge_preview(
+        &backend,
+        writing_repo(),
+        "heads/main",
+        "heads/feature",
+        &shown_baseline,
+        stikk_core::MERGE_LINEAGE_LIMIT,
+    )
+    .expect("the merge preview reads");
+    assert!(
+        matches!(preview, stikk_core::MergePreview::Ready { .. }),
+        "the fixture arms the card"
+    );
+    answer(&mut app, &rx, ResponseKind::MergePreview(Ok(preview)));
+    (app, rx)
+}
+
+/// **The program on the Seal confirmation**, and the channel a press would reach (§1.1).
+#[must_use]
+pub fn on_a_seal_confirmation() -> (App, mpsc::Receiver<Request>) {
+    let (mut app, rx) = loaded_with(writing_orientation_view());
+    app.open_history();
+    answer(&mut app, &rx, ResponseKind::History(Ok(history_view())));
+    app.begin_seal();
+    let preview = stikk_core::seal_preview(
+        &writing_backend().with_queue(stikk_prikk::QueueReport::Unreported {
+            count: 2,
+            target: Some("heads/main".to_string()),
+        }),
+        writing_repo(),
+        "heads/main",
+    )
+    .expect("the seal preview reads");
+    assert!(
+        matches!(preview, stikk_core::SealPreviewOutcome::Ready { .. }),
+        "the fixture arms the card"
+    );
+    answer(&mut app, &rx, ResponseKind::SealPreview(Ok(preview)));
+    (app, rx)
+}
+
+/// **Every card the desktop app still draws as *not drawn yet*** — F1's 23, each with the data the
+/// program would carry (RFC 079 decision 2).
+///
+/// **The list is the test's subject, and Handoffs B and C take entries out of it** as each card is
+/// drawn: a card drawn has reading sensors, and this list is what must not. The eleven cards the
+/// desktop app draws are not here; `every_card_says_what_it_is_for` holds those.
+#[must_use]
+pub fn cards_not_drawn_yet() -> Vec<(&'static str, stikk_app::Overlay)> {
+    let commit_result = stikk_prikk::CommitResult {
+        baseline_ref: "heads/main".to_string(),
+        patch_id: long_id('1'),
+        wal_sequence: 1,
+        operations: 1,
+        referenced_blobs: 1,
+        text_edits: 0,
+        changes: Vec::new(),
+        notes: vec!["note: multi-operation diffs are not minimised".to_string()],
+    };
+    vec![
+        (
+            "the confirmation",
+            stikk_app::Overlay::Confirmation {
+                summary: Box::new(a_confirmation_summary()),
+                tier: stikk_model::Tier::Three,
+                typed: String::new(),
+                error: None,
+            },
+        ),
+        (
+            "the commit message",
+            stikk_app::Overlay::CommitMessage {
+                reff: "heads/main".to_string(),
+                typed: String::new(),
+                messages_persist: true,
+            },
+        ),
+        (
+            "the undo message",
+            stikk_app::Overlay::UndoMessage {
+                block: long_id('c'),
+                typed: String::new(),
+            },
+        ),
+        (
+            "an undo recorded",
+            stikk_app::Overlay::UndoRecorded {
+                result: Box::new(commit_result.clone()),
+            },
+        ),
+        (
+            "an undo stopped",
+            stikk_app::Overlay::UndoStopped {
+                changed: vec!["notes.txt".to_string()],
+                text: "prikk stopped before it wrote anything.".to_string(),
+            },
+        ),
+        (
+            "a commit's result",
+            stikk_app::Overlay::CommitResult {
+                result: commit_result,
+            },
+        ),
+        (
+            "the seal's consent",
+            stikk_app::Overlay::SealConsent {
+                reff: "heads/main".to_string(),
+                acknowledged: false,
+            },
+        ),
+        (
+            "a seal's result",
+            stikk_app::Overlay::SealResult {
+                result: stikk_prikk::SealResult {
+                    patches: 2,
+                    block_id: long_id('2'),
+                    reff: "heads/main".to_string(),
+                    ref_state: long_id('3'),
+                    notes: Vec::new(),
+                },
+            },
+        ),
+        (
+            "a ref name",
+            stikk_app::Overlay::RefName {
+                kind: stikk_app::RefNameKind::Branch,
+                source: "heads/main".to_string(),
+                typed: String::new(),
+            },
+        ),
+        (
+            "the export path",
+            stikk_app::Overlay::ExportPath {
+                reff: "heads/main".to_string(),
+                typed: String::new(),
+            },
+        ),
+        (
+            "the save path",
+            stikk_app::Overlay::SavePath {
+                what: stikk_app::SavePathKind::File {
+                    block: long_id('c'),
+                    path: "notes.txt".to_string(),
+                },
+                heading: "Save notes.txt as it was at this block".to_string(),
+                typed: String::new(),
+            },
+        ),
+        (
+            "a save's result",
+            stikk_app::Overlay::SaveResult {
+                lines: vec!["wrote notes.txt".to_string()],
+            },
+        ),
+        (
+            "a public key",
+            stikk_app::Overlay::TrustPublicKey {
+                typed: String::new(),
+                error: None,
+            },
+        ),
+        (
+            "a key id",
+            stikk_app::Overlay::TrustKeyId {
+                public_key: "ed25519:AAAA".to_string(),
+                typed: String::new(),
+                error: None,
+            },
+        ),
+        (
+            "the trust conflict",
+            stikk_app::Overlay::TrustConflict {
+                warning: Box::new(stikk_core::two_keys_warning(&stikk_core::TwoKeysOneId {
+                    key_id: "ed25519-9c0a44b1d2e3f501".to_string(),
+                    adopted: "ed25519:AAAA".to_string(),
+                    given: "ed25519:BBBB".to_string(),
+                })),
+            },
+        ),
+        (
+            "a trust write's result",
+            stikk_app::Overlay::TrustResult {
+                printed: vec!["adopted maintainer key: ed25519-9c0a44b1d2e3f501".to_string()],
+                see_verify: None,
+            },
+        ),
+        (
+            "the bundle path",
+            stikk_app::Overlay::BundlePath {
+                typed: String::new(),
+            },
+        ),
+        (
+            "the tag message",
+            stikk_app::Overlay::TagMessage {
+                name: "tags/v1".to_string(),
+                target: long_id('c'),
+                typed: String::new(),
+            },
+        ),
+        (
+            "an export's result",
+            stikk_app::Overlay::ExportResult {
+                printed: vec!["wrote main.prikkbundle".to_string()],
+            },
+        ),
+        (
+            "an import's result",
+            stikk_app::Overlay::ImportResult {
+                printed: vec!["imported 2 patches".to_string()],
+            },
+        ),
+        (
+            "a ref write's result",
+            stikk_app::Overlay::RefWriteResult {
+                kind: stikk_app::RefWriteKind::CreateBranch,
+                lines: vec!["created heads/feature".to_string()],
+            },
+        ),
+        (
+            "a switch's result",
+            stikk_app::Overlay::SwitchResult {
+                printed: vec!["wrote notes.txt".to_string()],
+                noted: vec!["note: 1 file written".to_string()],
+            },
+        ),
+        (
+            "a merge's result",
+            stikk_app::Overlay::MergeResult {
+                printed: vec!["sealed merge block".to_string()],
+            },
+        ),
+    ]
+}
+
+/// One real [`stikk_core::ConfirmationSummary`], from the preview that mints one.
+///
+/// Built rather than written: the summary is what a preview stamped, and a hand-made one could
+/// claim something no read produced.
+fn a_confirmation_summary() -> stikk_core::ConfirmationSummary {
+    let preview = stikk_core::switch_preview(
+        &writing_backend().with_diff(one_file_switched()),
+        writing_repo(),
+        "heads/feature",
+    )
+    .expect("the switch preview reads");
+    let stikk_core::SwitchPreview::Ready { token } = preview else {
+        panic!("the fixture arms the card");
+    };
+    token.summary().clone()
+}

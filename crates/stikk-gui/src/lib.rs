@@ -17,9 +17,12 @@
 //!
 //! - **It names no colour, size, font or Snora style.** Those are `stikk-gui-design`'s, and a
 //!   source check holds it (rule 1's test).
-//! - **It opens no card that writes.** The writing cards come in the release that publishes the
-//!   app; until then no path in the desktop app changes a repository (RFC 070's *What this RFC does
-//!   not do*).
+//! - **It draws no writing card yet, and never takes one as read** (RFC 079 decision 2). Its keys
+//!   reach the whole catalog, so a writing card does *open* — and each one is drawn as a single
+//!   sentence saying the terminal draws it. **A card drawn that way has no reading sensors**, so
+//!   the program never takes it as read and its confirm gate holds: nothing in the desktop app
+//!   changes a repository until Handoffs B and C draw these cards. The sentence this bullet used to
+//!   carry — *"It opens no card that writes"* — was the opposite of what was measured (RFC 079 F3).
 //! - **It is not published.** `publish = false`, and the release builds `-p stikk`.
 
 #![forbid(unsafe_code)]

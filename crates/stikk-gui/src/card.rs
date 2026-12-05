@@ -43,17 +43,34 @@ const CARD_STEP_MORE: &str = "card-step-more";
 /// surface is on screen, and one past the last, which says its end is in view. Each names the
 /// surface it was drawn for, so a late event from a card that has closed names a surface that is no
 /// longer current and the program ignores it.
+///
+/// **A card this front end does not draw yet has neither** (RFC 079 decision 2). Its body is one
+/// sentence saying the terminal draws it, and a sentence is read to its end the moment it is on
+/// screen — so with the sensors on, the program's latch said the reader had read a consequence
+/// they were never shown, and `Enter` confirmed it (F3, measured: a switch, a merge and a seal all
+/// reached the worker). Nothing is reported for such a card, so the program never takes it as
+/// read, and its gate holds. Decision 1 removes the last of them.
 pub fn view<'a>(
     overlay: &'a Overlay,
     surface: Surface,
     stikk: &'a Stikk,
     tokens: &Tokens,
 ) -> Element<'a, Message> {
-    let top = iced::widget::sensor(design::title(tokens, overlay.title().trim().to_string()))
-        .key(surface)
-        .on_show(move |_| Message::TopShown(surface));
+    // **The one match in `body` decides whether this card is drawn at all**, and the sensors
+    // follow its answer: there is no second list here of which cards those are.
+    let mut drawn = true;
+    let text = body(overlay, stikk, tokens, &mut drawn);
+    let title = design::title(tokens, overlay.title().trim().to_string());
+    let top: Element<'a, Message> = if drawn {
+        iced::widget::sensor(title)
+            .key(surface)
+            .on_show(move |_| Message::TopShown(surface))
+            .into()
+    } else {
+        title.into()
+    };
     let mut lines = Column::new().spacing(tokens.spacing.sm).push(top);
-    lines = lines.push(body(overlay, stikk, tokens));
+    lines = lines.push(text);
     // A zero-height sentinel past the last line: when it is laid out, the end of the card is in
     // view. `on_hide` is as important as `on_show` — a card scrolled back up is not read.
     let end = iced::widget::sensor(design::meta(tokens, " "))
@@ -67,8 +84,15 @@ pub fn view<'a>(
         .anticipate(1.0)
         .on_show(move |_| Message::EndVisible(surface, true))
         .on_hide(Message::EndVisible(surface, false));
+    let lines = if drawn {
+        lines.push(end)
+    } else {
+        // **No end sensor on a card that is not drawn** (decision 2): nothing measured it, so
+        // nothing claims it was read.
+        lines
+    };
     let scrolling = shell::scrollable(
-        lines.push(end),
+        lines,
         CARD_SCROLL,
         stikk,
         tokens,
@@ -99,7 +123,10 @@ pub fn view<'a>(
     let scrolling = iced::widget::container(scrolling)
         .height(Length::Shrink)
         .max_height((room - design::card_chrome(tokens, entry_of(overlay).is_some())).max(0.0));
-    let hint = if overlay.is_a_list() || stikk.app().at_end() {
+    // **A card not drawn says *Esc closes this***, like a card read to its end: its body is one
+    // sentence, so *there is more below* would be a claim about this card that is not true — and
+    // with no end sensor the program has no `at_end` of its own to answer from (decision 2).
+    let hint = if overlay.is_a_list() || !drawn || stikk.app().at_end() {
         Say::CardWayOut
     } else {
         Say::CardMoreBelow
@@ -156,7 +183,17 @@ pub fn view<'a>(
 ///
 /// Handoff A draws the **Glossary**; every other card says so in one sentence rather than drawing
 /// an empty frame.
-fn body<'a>(overlay: &'a Overlay, stikk: &'a Stikk, tokens: &Tokens) -> Element<'a, Message> {
+///
+/// **`drawn` is the one answer to *does this front end draw this card?*** The arm that says a card
+/// is not drawn yet sets it to `false`, and [`view`] reads it to decide whether the card gets
+/// reading sensors (RFC 079 decision 2). It is carried in rather than returned so that the match
+/// below stays the only place that knows which cards those are.
+fn body<'a>(
+    overlay: &'a Overlay,
+    stikk: &'a Stikk,
+    tokens: &Tokens,
+    drawn: &mut bool,
+) -> Element<'a, Message> {
     match overlay {
         Overlay::Glossary => glossary(tokens),
         // **The three cards a reader chooses from** (§3.1): the list is the card, and the cursor
@@ -217,11 +254,17 @@ fn body<'a>(overlay: &'a Overlay, stikk: &'a Stikk, tokens: &Tokens) -> Element<
         // **A writing card is not this handoff's** (§0): the commit message, a confirmation that
         // changes the repository, the ref-name and path prompts. Each says so in one sentence
         // rather than drawing an empty frame.
-        other => design::body(
-            tokens,
-            Say::NotDrawnYet.fill(&[("screen", &inert(other.title().trim()))]),
-        )
-        .into(),
+        //
+        // **And a card not drawn is never read** (RFC 079 decision 2): this is the arm that says
+        // so, and `view` takes the reading sensors off the card because of it.
+        other => {
+            *drawn = false;
+            design::body(
+                tokens,
+                Say::NotDrawnYet.fill(&[("screen", &inert(other.title().trim()))]),
+            )
+            .into()
+        }
     }
 }
 

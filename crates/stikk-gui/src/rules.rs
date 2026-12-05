@@ -5044,3 +5044,139 @@ fn verify_says_what_prikk_found_wrong_with_publication_trust() {
     );
     println!("RFC 077 §4: the window says what prikk found wrong with publication trust");
 }
+
+// ---------------------------------------------------------------------------------------------
+// RFC 079 decision 2 — a card not drawn is never read
+// ---------------------------------------------------------------------------------------------
+
+/// **Whether a request writes** — every one of them is a `*ConfirmExecute` (`stikk_app::worker`).
+///
+/// Read from the request's own name rather than matched variant by variant, so a writing request
+/// added after this was written is still a write here. A preview reads and is not one.
+fn is_a_write(request: &stikk_app::Request) -> bool {
+    format!("{:?}", request.kind).contains("ConfirmExecute")
+}
+
+/// Every request that reached the channel, named.
+fn requests_on(channel: &std::sync::mpsc::Receiver<stikk_app::Request>) -> Vec<String> {
+    let mut seen = Vec::new();
+    while let Ok(request) = channel.try_recv() {
+        let name = format!("{:?}", request.kind);
+        let head = name
+            .split_once(' ')
+            .map_or(name.clone(), |(w, _)| w.to_string());
+        seen.push(format!(
+            "{head}{}",
+            if is_a_write(&request) {
+                " (a write)"
+            } else {
+                ""
+            }
+        ));
+    }
+    seen
+}
+
+/// **Decision 2, over every card still drawn as *not drawn yet***: the program never takes one as
+/// read, so its `Enter` can confirm nothing.
+///
+/// The failing run is the state this handoff found: with the card's two reading sensors on a
+/// one-line body, the end of the card was in view the moment it was drawn, and the program's latch
+/// said the reader had read it (F3).
+#[test]
+fn no_card_drawn_as_not_drawn_yet_is_taken_as_read() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    for (name, overlay) in harness::cards_not_drawn_yet() {
+        let mut screen = Screen::opened_knowing(
+            harness::on_orientation(),
+            &settings,
+            size,
+            iced::theme::Mode::Light,
+        );
+        screen.stikk_mut().push_card_for_test(overlay);
+        screen.draw();
+        let drawn = texts_of(&screen);
+        assert!(
+            drawn.iter().any(|text| text.contains(
+                "is drawn by the terminal front end; the desktop app draws it in a later increment"
+            )),
+            "{name} is still a card drawn as one sentence; it drew:\n{drawn:#?}"
+        );
+        assert!(
+            !screen.stikk().app().seen_whole_card(),
+            "{name}: a card not drawn has no reading sensors, so the program cannot take it as read"
+        );
+    }
+    println!(
+        "decision 2: {} cards drawn as one sentence, none of them read",
+        harness::cards_not_drawn_yet().len()
+    );
+}
+
+/// **F3, measured, and decision 2's own run** (§1.1): `Enter` on the Switch, Merge and Seal
+/// confirmations, pressed through the window's own message path, reaches the worker with nothing.
+///
+/// **What stopped it, named:** the program refuses to dispatch a confirmation whose card has not
+/// been read (`App::select`, the `seen_whole_card` gate), and after decision 2 the card is never
+/// read, because it has no sensors to report with. The seal's consent is behind that same
+/// confirmation, so its toggle and its `Enter` are never reached either.
+#[test]
+fn a_press_on_a_card_not_drawn_sends_no_write_request() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let enter = harness::named(iced::keyboard::key::Named::Enter);
+    let space = harness::named(iced::keyboard::key::Named::Space);
+    // **Every one of the three is measured before anything is asserted**, so one run records all
+    // three — which is what F3 asked for.
+    let mut findings: Vec<String> = Vec::new();
+    for (name, (app, channel), presses) in [
+        (
+            "Switch",
+            harness::on_a_switch_confirmation(),
+            vec![enter.clone()],
+        ),
+        (
+            "Merge",
+            harness::on_a_merge_confirmation(),
+            vec![enter.clone()],
+        ),
+        (
+            // The confirmation, then the consent: its toggle key, then `Enter`.
+            "Seal",
+            harness::on_a_seal_confirmation(),
+            vec![enter.clone(), space.clone(), enter.clone()],
+        ),
+    ] {
+        let title = app
+            .top_overlay()
+            .map(stikk_app::Overlay::title)
+            .unwrap_or_default();
+        let mut screen = Screen::opened_knowing(app, &settings, size, iced::theme::Mode::Light);
+        // Nothing has been asked of the worker since the preview was answered.
+        assert!(
+            requests_on(&channel).is_empty(),
+            "{name}: the fixture leaves the channel empty"
+        );
+        let read = screen.stikk().app().seen_whole_card();
+        for press in presses {
+            screen.key(press);
+        }
+        let reached = requests_on(&channel);
+        println!(
+            "§1.1 {name}: the card drawn is {title:?}; the program takes it as read: {read}; \
+             what reached the worker: {reached:?}"
+        );
+        if read {
+            findings.push(format!(
+                "{name}: the card is drawn as one sentence, and the program took it as read"
+            ));
+        }
+        if reached.iter().any(|request| request.contains("a write")) {
+            findings.push(format!(
+                "{name}: a write request reached the worker: {reached:?}"
+            ));
+        }
+    }
+    assert!(findings.is_empty(), "{}", findings.join("\n"));
+}

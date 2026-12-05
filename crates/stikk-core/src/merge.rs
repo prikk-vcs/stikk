@@ -379,7 +379,25 @@ pub fn merge_preview(
         // **The handshake, read once beside the guards** (RFC 063 decision 2): one of them is a
         // version gate now, and the card's own line is the same answer.
         let minor = prikk.handshake()?.version.minor;
-        let guarded = blocked_reason(prikk, repo, &into, &from, minor)?;
+        // **A stopped checkout or switch is the first thing asked, for every `into` and at every
+        // prikk version** (RFC 079 decision 9), as `switch_preview` has asked it since RFC 078 --
+        // and before every other guard, so a merge over that state is never answered with
+        // something else first.
+        //
+        // **Read once, here**, and handed to the guards below, which need the same orientation:
+        // one read, one instant, and the card cannot be made from two.
+        //
+        // **Why over a 0.63 too, where prikk means the merge into the current branch** (its letter
+        // 040 §3.3: it finishes the switch and refuses over a changed file): one rule for Commit,
+        // Undo, Switch and Merge, each naming prikk's own command; and the plan this card shows
+        // was read before the stopped run was known about, so confirming it would confirm a merge
+        // that also finishes a switch the card never mentioned. Nothing is lost -- prikk's route
+        // finishes the run, and the merge follows.
+        let orientation = prikk.orientation(repo)?;
+        if let Some(routes) = &orientation.interrupted_materialization {
+            return Ok(blocked(&crate::interrupted_sentence(routes)));
+        }
+        let guarded = blocked_reason(&orientation, prikk, repo, &into, &from, minor)?;
         if let Some(reason) = guarded.declined {
             return Ok(blocked(&reason));
         }
@@ -521,9 +539,12 @@ pub const SWITCH_TO_SEE_THE_FILES: &str = "The worktree is unchanged. Switch to 
 
 /// Every Handoff A guard, re-asked from freshly read state (§2).
 ///
-/// **Read once, here, for both sides.** The ref list and the orientation each cost one spawn, and
-/// asking per guard would cost several for an answer that cannot differ between them.
+/// **Read once, for both sides.** The ref list costs one spawn, and asking per guard would cost
+/// several for an answer that cannot differ between them. **The orientation is the caller's**
+/// (RFC 079 decision 9): it reads it before every guard, for the stopped run, and the two must be
+/// the same read or the card could say the queue of one instant and the branch of another.
 fn blocked_reason(
+    orientation: &stikk_prikk::Orientation,
     prikk: &impl Prikk,
     repo: &Path,
     into: &str,
@@ -546,7 +567,6 @@ fn blocked_reason(
             _ => {}
         }
     }
-    let orientation = prikk.orientation(repo)?;
     // **F3 and F4, and only about `into`.** Both are facts about the branch merged *into*; the
     // branch merged *from* is read, not moved, and neither applies to it.
     //

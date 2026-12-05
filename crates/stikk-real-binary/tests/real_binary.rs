@@ -15309,3 +15309,1106 @@ fn rfc078_the_trust_list_over_a_closed_current_branch_is_shown() {
         keys.len()
     );
 }
+
+// =============================================================================================
+// RFC 079 §3 and §4 — a merge over a stopped run, and what every writing card meets there
+//
+// **Two states, named by prikk's own letter 040 §3.3.** A checkout or branch switch that stopped
+// part-way leaves a marker; what prikk does over it depends on which ref the command names:
+//
+// - **the current branch's own stopped switch**, where from 0.63 a merge *into* that branch is
+//   meant — it finishes the switch, and refuses only over a file it would overwrite;
+// - **another branch's stopped switch**, where a merge onto that ref is refused.
+//
+// stikk's rule is one rule for both (RFC 079 decision 9): Commit, Undo, Switch **and Merge**
+// refuse while a run has stopped, and say prikk's own way out. §4's table measures every other
+// writing command over these same two states, and reports — never fixes — any that writes.
+// =============================================================================================
+
+/// The two states of §3, each with the ref its marker names and the merge §3 measures there.
+struct Rfc079State {
+    /// For the record line.
+    name: &'static str,
+    /// The ref the stopped switch names, which is also the ref §4's commands name where they
+    /// take one.
+    stopped_ref: &'static str,
+    /// §3's merge in this state.
+    merge_into: &'static str,
+    /// Where it merges from.
+    merge_from: &'static str,
+}
+
+/// `heads/main` is current in both, so the first state is prikk's letter 040 §3.3 and the second
+/// is RFC 078 §5.1's.
+const RFC079_STATES: [Rfc079State; 2] = [
+    Rfc079State {
+        name: "stopped-switch-of-the-current-branch(heads/main)",
+        stopped_ref: "heads/main",
+        merge_into: "heads/main",
+        merge_from: "heads/topic",
+    },
+    Rfc079State {
+        name: "stopped-switch-of-another-branch(heads/topic)",
+        stopped_ref: "heads/topic",
+        merge_into: "heads/topic",
+        merge_from: "heads/main",
+    },
+];
+
+/// Build one of §3's states: RFC 078's two branches, then prikk's marker for `state`.
+fn rfc079_state(bin: &PrikkBin, state: &Rfc079State) -> (Fixture, std::path::PathBuf) {
+    let fixture = Fixture::build(bin);
+    let repo = rfc078_two_branches(bin, &fixture);
+    rfc078_mark_stopped(&repo, &format!("switch {}", state.stopped_ref));
+    (fixture, repo)
+}
+
+/// The marker itself, read as bytes — **outside the worktree snapshot**, which skips `.prikk`, so
+/// *the marker is still there* is its own claim.
+fn rfc079_marker(repo: &std::path::Path) -> Option<String> {
+    std::fs::read_to_string(repo.join(".prikk/worktree.marker")).ok()
+}
+
+/// prikk's own routes out of the stopped run, as `status-report-v1` reports them — one command
+/// from 0.63, two below it. **Read from prikk, never written here**, so the sentence stikk is
+/// measured against is prikk's.
+fn rfc079_routes(
+    bin: &PrikkBin,
+    backend: &impl stikk_prikk::Prikk,
+    repo: &std::path::Path,
+) -> Vec<String> {
+    stikk_prikk::Prikk::orientation(backend, repo)
+        .unwrap_or_else(|e| panic!("0.{}: orientation: {e}", bin.minor))
+        .interrupted_materialization
+        .unwrap_or_else(|| {
+            panic!(
+                "0.{}: the fixture's marker must be a stopped run prikk reports",
+                bin.minor
+            )
+        })
+}
+
+/// The tip block id of `reff`, which a merge's baseline and a save's block both need.
+fn rfc079_tip(
+    bin: &PrikkBin,
+    backend: &impl stikk_prikk::Prikk,
+    repo: &std::path::Path,
+    reff: &str,
+) -> String {
+    stikk_prikk::Prikk::history(backend, repo, reff, 1)
+        .unwrap_or_else(|e| panic!("0.{}: history {reff}: {e}", bin.minor))
+        .blocks
+        .first()
+        .unwrap_or_else(|| panic!("0.{}: {reff} has a tip", bin.minor))
+        .block_id
+        .clone()
+}
+
+/// **RFC 079 §3.2, in the suite: a merge over a stopped run is blocked, and writes nothing.**
+///
+/// Both of §3's states, at whatever ceiling the suite runs: the sentence stikk draws is made from
+/// **prikk's own routes**, so this holds at 0.63 (one command) and at 0.62 (two) without a band.
+///
+/// **The run that fails it:** before decision 9, the merge card in the first state *armed* —
+/// `merge_preview` answered `Ready`, with prikk 0.63's own letter saying that merge would write
+/// this worktree. The recorded run is in the report's `evidence/`.
+#[test]
+#[ignore = "requires a real prikk binary; see this file's module doc"]
+fn rfc079_a_merge_over_a_stopped_run_is_blocked_and_writes_nothing() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    for state in &RFC079_STATES {
+        let (fixture, repo) = rfc079_state(&bin, state);
+        let backend = CliBackend::with_program(&bin.path);
+        let before = rfc078_worktree(&repo);
+        let marker_before = rfc079_marker(&repo);
+        let refs_before = rfc079_refs(&bin, &backend, &repo);
+        let routes = rfc079_routes(&bin, &backend, &repo);
+
+        fixture.set_maintainer_env();
+        let plan = stikk_core::merge_plan_view(
+            &backend,
+            &repo,
+            state.merge_into,
+            state.merge_from,
+            stikk_core::MERGE_LINEAGE_LIMIT,
+        );
+        Fixture::clear_env();
+        let plan = plan.unwrap_or_else(|e| {
+            panic!(
+                "0.{}: {}: the plan is read from history alone, so a stopped run cannot refuse \
+                 it: {e}",
+                bin.minor, state.name
+            )
+        });
+        let stikk_core::MergePlanRead::Read(plan) = plan else {
+            panic!(
+                "0.{}: {}: expected a plan, got {plan:?}",
+                bin.minor, state.name
+            );
+        };
+
+        fixture.set_maintainer_env();
+        let preview = stikk_core::merge_preview(
+            &backend,
+            &repo,
+            state.merge_into,
+            state.merge_from,
+            &plan.baseline_short(),
+            stikk_core::MERGE_LINEAGE_LIMIT,
+        );
+        Fixture::clear_env();
+        let preview = preview
+            .unwrap_or_else(|e| panic!("0.{}: {}: merge_preview: {e}", bin.minor, state.name));
+        let stikk_core::MergePreview::Blocked(reason) = preview else {
+            panic!(
+                "0.{}: {}: RFC 079 decision 9 — a merge over a stopped run is never armed, got \
+                 {preview:?}",
+                bin.minor, state.name
+            );
+        };
+        // **prikk's sentence, from prikk's own routes**, which is what Commit, Undo and Switch
+        // already say in this state (RFC 078 decision 3).
+        assert_eq!(
+            reason,
+            stikk_core::interrupted_sentence(&routes),
+            "0.{}: {}: the block says what prikk says",
+            bin.minor,
+            state.name
+        );
+        // **Nothing was written**: no new block, the marker still there, the worktree as it was.
+        assert_eq!(
+            rfc079_refs(&bin, &backend, &repo),
+            refs_before,
+            "0.{}: {}: no ref moved and nothing was closed",
+            bin.minor,
+            state.name
+        );
+        assert_eq!(
+            rfc079_marker(&repo),
+            marker_before,
+            "0.{}: {}: the stopped run is still stopped",
+            bin.minor,
+            state.name
+        );
+        assert_eq!(
+            rfc078_worktree(&repo),
+            before,
+            "0.{}: {}: the worktree is byte for byte what it was",
+            bin.minor,
+            state.name
+        );
+        eprintln!(
+            "RFC 079 §3.2 RECORD  state={}  version=0.{}  merge --into {} --from {}  \
+             stikk blocked: {reason:?}  prikk's routes: {routes:?}  \
+             written: nothing (refs, marker and worktree all unchanged)",
+            state.name, bin.minor, state.merge_into, state.merge_from
+        );
+        drop(fixture);
+    }
+}
+
+/// Every ref prikk lists, with its tip and whether it is closed — so *no ref moved* is one claim.
+///
+/// **Branches and tags together**, because `branch list --all` lists no tags and a tag write is a
+/// ref write: without the second read, §4's tag row would record *nothing written* over a tag it
+/// had just made.
+fn rfc079_refs(
+    bin: &PrikkBin,
+    backend: &impl stikk_prikk::Prikk,
+    repo: &std::path::Path,
+) -> std::collections::BTreeMap<String, (String, bool)> {
+    let mut found: std::collections::BTreeMap<String, (String, bool)> =
+        stikk_prikk::Prikk::refs(backend, repo)
+            .unwrap_or_else(|e| panic!("0.{}: refs: {e}", bin.minor))
+            .refs
+            .into_iter()
+            .map(|entry| (entry.name, (entry.id, entry.closed)))
+            .collect();
+    found.extend(
+        stikk_prikk::Prikk::tags(backend, repo)
+            .unwrap_or_else(|e| panic!("0.{}: tags: {e}", bin.minor))
+            .into_iter()
+            .map(|entry| (entry.name, (entry.id, entry.closed))),
+    );
+    found
+}
+
+/// What one command over a stopped run showed the reader.
+#[derive(Debug)]
+enum Rfc079Shown {
+    /// **stikk's own block**, before prikk was asked to write anything.
+    Blocked(String),
+    /// **prikk's refusal**, carried verbatim.
+    Refused(String),
+    /// It ran, and this is the result the card shows.
+    Ran(String),
+    /// Neither: a failed condition or a read error, which is its own row.
+    Failed(String),
+}
+
+impl Rfc079Shown {
+    fn label(&self) -> &'static str {
+        match self {
+            Self::Blocked(_) => "stikk blocked",
+            Self::Refused(_) => "prikk refused",
+            Self::Ran(_) => "it ran",
+            Self::Failed(_) => "a failure",
+        }
+    }
+
+    fn text(&self) -> &str {
+        match self {
+            Self::Blocked(t) | Self::Refused(t) | Self::Ran(t) | Self::Failed(t) => t,
+        }
+    }
+
+    /// **Did the command run?** stikk's block and prikk's refusal are both refusals; a failure
+    /// wrote nothing either. Only this one can carry §4's finding.
+    fn ran(&self) -> bool {
+        matches!(self, Self::Ran(_))
+    }
+
+    /// prikk was asked, so a `refusal-v1` id and an exit code exist to record.
+    fn reached_prikk(&self) -> bool {
+        !matches!(self, Self::Blocked(_))
+    }
+}
+
+/// One armed write's answer, as the table records it.
+fn rfc079_shown<T: std::fmt::Debug>(
+    out: stikk_model::Result<stikk_core::Outcome<T>>,
+) -> Rfc079Shown {
+    match out {
+        Ok(outcome) => Rfc079Shown::Ran(format!("{:?}", outcome.result)),
+        Err(StikkError::Refusal { message }) => Rfc079Shown::Refused(message),
+        Err(other) => Rfc079Shown::Failed(format!("{other:?}")),
+    }
+}
+
+/// The **exit code prikk gave the command stikk ran**, and the `refusal-v1` id of the same
+/// command asked for a JSON document.
+///
+/// Two runs, because they are two questions: the code is prikk's answer to *the argv stikk
+/// built*, and `--format json` is a different argv that some of these commands do not take at
+/// all. Only ever called for a row that refused, where neither run writes anything.
+fn rfc079_exit_and_id(bin: &PrikkBin, repo: &std::path::Path, args: &[String]) -> (String, String) {
+    let argv: Vec<&str> = args.iter().map(String::as_str).collect();
+    let out = std::process::Command::new(&bin.path)
+        .args(&argv)
+        .current_dir(repo)
+        .output()
+        .unwrap_or_else(|e| panic!("0.{}: spawn prikk {argv:?}: {e}", bin.minor));
+    let code = out
+        .status
+        .code()
+        .map_or_else(|| "(no exit code)".to_string(), |code| code.to_string());
+    (code, rfc078_refusal_id(bin, repo, &argv))
+}
+
+/// What §4's table reads of the repository before and after one command.
+struct Rfc079Snap {
+    /// Every byte of the worktree, `.prikk` aside (`rfc078_worktree`).
+    worktree: std::collections::BTreeMap<std::path::PathBuf, Vec<u8>>,
+    /// Every ref, its tip and its closed flag.
+    refs: std::collections::BTreeMap<String, (String, bool)>,
+    /// prikk's stopped-run marker, which lives inside `.prikk`.
+    marker: Option<String>,
+    /// How deep the queue is, so a commit's write is visible at all.
+    queued: String,
+    /// What lies beside the repository, for a save or an export's own destination.
+    beside: Vec<String>,
+}
+
+fn rfc079_snap(bin: &PrikkBin, backend: &CliBackend, repo: &std::path::Path) -> Rfc079Snap {
+    let root = repo.parent().unwrap_or(repo);
+    let mut beside: Vec<String> = std::fs::read_dir(root)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                .filter(|name| name != "repo" && name != "keys")
+                .collect()
+        })
+        .unwrap_or_default();
+    beside.sort();
+    let queued = match stikk_prikk::Prikk::queue(backend, repo) {
+        Ok(stikk_prikk::QueueReport::Listed(queue)) => queue.count.to_string(),
+        Ok(stikk_prikk::QueueReport::Unreported { count, .. }) => count.to_string(),
+        Err(e) => format!("(unread: {e})"),
+    };
+    Rfc079Snap {
+        worktree: rfc078_worktree(repo),
+        refs: rfc079_refs(bin, backend, repo),
+        marker: rfc079_marker(repo),
+        queued,
+        beside,
+    }
+}
+
+/// **What was written**, in the reader's terms — and whether any of it is §4's finding: the
+/// worktree, or the stopped run's own ref, moved by a command that did not refuse.
+fn rfc079_written(before: &Rfc079Snap, after: &Rfc079Snap, stopped_ref: &str) -> (String, bool) {
+    let mut parts: Vec<String> = Vec::new();
+    let mut the_repository = false;
+    if before.worktree != after.worktree {
+        the_repository = true;
+        parts.push(format!(
+            "the worktree changed ({} files → {})",
+            before.worktree.len(),
+            after.worktree.len()
+        ));
+    }
+    for (name, entry) in &after.refs {
+        match before.refs.get(name) {
+            None => parts.push(format!("{name} is new, at {}", entry.0)),
+            Some(was) if was != entry => {
+                if name == stopped_ref {
+                    the_repository = true;
+                }
+                parts.push(format!(
+                    "{name} went {} (closed {}) → {} (closed {})",
+                    was.0, was.1, entry.0, entry.1
+                ));
+            }
+            Some(_) => {}
+        }
+    }
+    for name in before.refs.keys() {
+        if !after.refs.contains_key(name) {
+            if name == stopped_ref {
+                the_repository = true;
+            }
+            parts.push(format!("{name} is gone"));
+        }
+    }
+    if before.marker != after.marker {
+        parts.push(match &after.marker {
+            None => "the stopped run's marker was cleared".to_string(),
+            Some(_) => "the stopped run's marker was rewritten".to_string(),
+        });
+    }
+    if before.queued != after.queued {
+        parts.push(format!(
+            "the queue went {} → {}",
+            before.queued, after.queued
+        ));
+    }
+    for name in &after.beside {
+        if !before.beside.contains(name) {
+            parts.push(format!("{name} appeared beside the repository"));
+        }
+    }
+    (
+        if parts.is_empty() {
+            "nothing".to_string()
+        } else {
+            parts.join("; ")
+        },
+        the_repository,
+    )
+}
+
+/// A bundle exported from a repository of its own, for §4's import row.
+fn rfc079_a_bundle(bin: &PrikkBin) -> (std::path::PathBuf, Fixture) {
+    let fixture = Fixture::build(bin);
+    let repo = rfc078_two_branches(bin, &fixture);
+    let out = repo
+        .parent()
+        .unwrap_or(repo.as_path())
+        .join("to-import.bundle");
+    let backend = CliBackend::with_program(&bin.path);
+    fixture.set_maintainer_env();
+    let exported = stikk_prikk::Prikk::bundle_export(&backend, &repo, "heads/topic", &out);
+    Fixture::clear_env();
+    exported.unwrap_or_else(|e| panic!("0.{}: a bundle to import: {e}", bin.minor));
+    (out, fixture)
+}
+
+/// The id §4's adopt row adopts under, and its remove row removes.
+const RFC079_SECOND_KEY_ID: &str = "another-maintainer";
+
+/// The fourteen writing commands §4 names, in the handoff's own order.
+const RFC079_COMMANDS: [&str; 14] = [
+    "commit",
+    "seal",
+    "merge",
+    "switch",
+    "branch create",
+    "branch close",
+    "tag create",
+    "undo",
+    "import",
+    "export",
+    "adopt a key",
+    "remove a key",
+    "save a file",
+    "save a block's files",
+];
+
+/// Run **one** of §4's commands over the state the repository is already in, through stikk's own
+/// preview and confirmation — the path the card takes, never a bare prikk call.
+///
+/// Returns what the reader was shown, and the argv prikk was asked to run where there is a single
+/// one, so a refusal's exit code and `refusal-v1` id can be read back from the same repository.
+///
+/// The caller holds `ENV_LOCK`; this function sets both signing roles for the row and clears them
+/// before it returns, so one row's readiness is never the next row's.
+///
+/// Its context is one struct rather than eight arguments: every field is this row's, and a row is
+/// one repository, one fixture and one ceiling together.
+struct Rfc079Row<'a> {
+    /// The ceiling this run measures.
+    bin: &'a PrikkBin,
+    /// The repository's own fixture, for its signing roles and its key ids.
+    fixture: &'a Fixture,
+    /// The repository, already in the state its row names.
+    repo: &'a std::path::Path,
+    /// The seam, pointed at the same binary.
+    backend: &'a CliBackend,
+    /// A real public key from a repository of its own, for the adopt row.
+    another_public: &'a str,
+    /// A bundle from a repository of its own, for the import row.
+    bundle: &'a std::path::Path,
+}
+
+#[allow(clippy::too_many_lines)]
+fn rfc079_one_command(
+    command: &str,
+    state: &Rfc079State,
+    row: &Rfc079Row<'_>,
+) -> (Rfc079Shown, Option<Vec<String>>) {
+    let Rfc079Row {
+        bin,
+        fixture,
+        repo,
+        backend,
+        another_public,
+        bundle,
+    } = *row;
+    let root = repo.parent().unwrap_or(repo).to_path_buf();
+    let yes = || stikk_core::Evidence::ExplicitYes(stikk_core::Seen::WholeCard);
+    // **A maintainer at the keyboard**, which is the reader these commands are offered to; a
+    // readiness gate declining first would measure the gate, not the stopped run.
+    fixture.set_author_env();
+    fixture.set_maintainer_env();
+    let readiness = stikk_prikk::Prikk::readiness(backend, repo)
+        .unwrap_or_else(|e| panic!("0.{}: readiness: {e}", bin.minor))
+        .readiness;
+    let tip = rfc079_tip(bin, backend, repo, state.stopped_ref);
+    let current_tip = rfc079_tip(bin, backend, repo, "heads/main");
+
+    let (shown, argv): (Rfc079Shown, Option<Vec<String>>) = match command {
+        "commit" => {
+            let argv = vec![
+                "commit".to_string(),
+                "--from-worktree".to_string(),
+                "--ref".to_string(),
+                "heads/main".to_string(),
+                "-m".to_string(),
+                "over a stopped run".to_string(),
+            ];
+            match stikk_core::commit_preview(backend, repo, "heads/main") {
+                Err(e) => (Rfc079Shown::Failed(format!("{e:?}")), None),
+                Ok(stikk_core::CommitPreviewOutcome::Ready { token, .. }) => (
+                    rfc079_shown(stikk_core::commit_confirm_and_execute(
+                        backend,
+                        repo,
+                        *token,
+                        readiness,
+                        yes(),
+                        "over a stopped run",
+                    )),
+                    Some(argv),
+                ),
+                Ok(stikk_core::CommitPreviewOutcome::Blocked(reason)) => {
+                    (Rfc079Shown::Blocked(reason), None)
+                }
+                Ok(other) => (
+                    Rfc079Shown::Blocked(format!("nothing armed: {other:?}")),
+                    None,
+                ),
+            }
+        }
+        "seal" => {
+            let argv = vec![
+                "seal".to_string(),
+                "--allow-no-audit".to_string(),
+                "--ref".to_string(),
+                "heads/main".to_string(),
+            ];
+            match stikk_core::seal_preview(backend, repo, "heads/main") {
+                Err(e) => (Rfc079Shown::Failed(format!("{e:?}")), None),
+                Ok(stikk_core::SealPreviewOutcome::Blocked(reason)) => {
+                    (Rfc079Shown::Blocked(reason), None)
+                }
+                Ok(stikk_core::SealPreviewOutcome::Ready { token }) => (
+                    rfc079_shown(stikk_core::seal_confirm_and_execute(
+                        backend,
+                        repo,
+                        *token,
+                        readiness,
+                        yes(),
+                        "heads/main",
+                    )),
+                    Some(argv),
+                ),
+            }
+        }
+        "merge" => {
+            let plan = stikk_core::merge_plan_view(
+                backend,
+                repo,
+                state.merge_into,
+                state.merge_from,
+                stikk_core::MERGE_LINEAGE_LIMIT,
+            );
+            match plan {
+                Err(e) => (Rfc079Shown::Failed(format!("the plan: {e:?}")), None),
+                Ok(stikk_core::MergePlanRead::Read(plan)) => {
+                    let argv = vec![
+                        "merge".to_string(),
+                        "--allow-no-audit".to_string(),
+                        "--baseline-block".to_string(),
+                        plan.baseline.clone(),
+                        "--into".to_string(),
+                        state.merge_into.to_string(),
+                        "--from".to_string(),
+                        state.merge_from.to_string(),
+                    ];
+                    match stikk_core::merge_preview(
+                        backend,
+                        repo,
+                        state.merge_into,
+                        state.merge_from,
+                        &plan.baseline_short(),
+                        stikk_core::MERGE_LINEAGE_LIMIT,
+                    ) {
+                        Err(e) => (Rfc079Shown::Failed(format!("{e:?}")), None),
+                        Ok(stikk_core::MergePreview::Blocked(reason)) => {
+                            (Rfc079Shown::Blocked(reason), None)
+                        }
+                        Ok(stikk_core::MergePreview::Ready { token }) => (
+                            rfc079_shown(stikk_core::merge_confirm_and_execute(
+                                backend,
+                                repo,
+                                *token,
+                                readiness,
+                                yes(),
+                                &stikk_core::MergeTarget {
+                                    baseline: plan.baseline.clone(),
+                                    into: state.merge_into.to_string(),
+                                    from: state.merge_from.to_string(),
+                                },
+                            )),
+                            Some(argv),
+                        ),
+                    }
+                }
+                Ok(other) => (
+                    Rfc079Shown::Blocked(format!("no plan to confirm: {other:?}")),
+                    None,
+                ),
+            }
+        }
+        "switch" => {
+            let argv = vec![
+                "branch".to_string(),
+                "switch".to_string(),
+                state.stopped_ref.to_string(),
+            ];
+            match stikk_core::switch_preview(backend, repo, state.stopped_ref) {
+                Err(e) => (Rfc079Shown::Failed(format!("{e:?}")), None),
+                Ok(stikk_core::SwitchPreview::Blocked(reason)) => {
+                    (Rfc079Shown::Blocked(reason), None)
+                }
+                Ok(stikk_core::SwitchPreview::Ready { token }) => (
+                    rfc079_shown(stikk_core::switch_confirm_and_execute(
+                        backend,
+                        repo,
+                        *token,
+                        readiness,
+                        yes(),
+                        state.stopped_ref,
+                    )),
+                    Some(argv),
+                ),
+            }
+        }
+        "branch create" => {
+            let argv = vec![
+                "branch".to_string(),
+                "create".to_string(),
+                "heads/second".to_string(),
+                "--from".to_string(),
+                state.stopped_ref.to_string(),
+            ];
+            match stikk_core::create_branch_preview(
+                backend,
+                repo,
+                "heads/second",
+                state.stopped_ref,
+            ) {
+                Err(e) => (Rfc079Shown::Failed(format!("{e:?}")), None),
+                Ok(stikk_core::RefWritePreview::Blocked(reason)) => {
+                    (Rfc079Shown::Blocked(reason), None)
+                }
+                Ok(stikk_core::RefWritePreview::Ready { token }) => (
+                    rfc079_shown(stikk_core::create_branch_confirm_and_execute(
+                        backend,
+                        repo,
+                        *token,
+                        readiness,
+                        yes(),
+                        "heads/second",
+                        state.stopped_ref,
+                    )),
+                    Some(argv),
+                ),
+            }
+        }
+        "branch close" => {
+            let argv = vec![
+                "branch".to_string(),
+                "close".to_string(),
+                state.stopped_ref.to_string(),
+            ];
+            match stikk_core::close_branch_preview(backend, repo, state.stopped_ref) {
+                Err(e) => (Rfc079Shown::Failed(format!("{e:?}")), None),
+                Ok(stikk_core::RefWritePreview::Blocked(reason)) => {
+                    (Rfc079Shown::Blocked(reason), None)
+                }
+                Ok(stikk_core::RefWritePreview::Ready { token }) => (
+                    rfc079_shown(stikk_core::close_branch_confirm_and_execute(
+                        backend,
+                        repo,
+                        *token,
+                        readiness,
+                        yes(),
+                        state.stopped_ref,
+                    )),
+                    Some(argv),
+                ),
+            }
+        }
+        "tag create" => {
+            let tag = stikk_core::NewTag {
+                name: "tags/over-a-stopped-run",
+                target: tip.as_str(),
+                message: "over a stopped run",
+            };
+            let argv = vec![
+                "tag".to_string(),
+                "create".to_string(),
+                "tags/over-a-stopped-run".to_string(),
+                "--target".to_string(),
+                tip.clone(),
+                "-m".to_string(),
+                "over a stopped run".to_string(),
+            ];
+            match stikk_core::create_tag_preview(backend, repo, tag) {
+                Err(e) => (Rfc079Shown::Failed(format!("{e:?}")), None),
+                Ok(stikk_core::RefWritePreview::Blocked(reason)) => {
+                    (Rfc079Shown::Blocked(reason), None)
+                }
+                Ok(stikk_core::RefWritePreview::Ready { token }) => (
+                    rfc079_shown(stikk_core::create_tag_confirm_and_execute(
+                        backend,
+                        repo,
+                        *token,
+                        readiness,
+                        yes(),
+                        tag,
+                    )),
+                    Some(argv),
+                ),
+            }
+        }
+        "undo" => {
+            // **No single prikk command**: stikk's Undo reads the block, writes the worktree from
+            // it and queues the result, so there is no argv to ask for a `refusal-v1` id.
+            match stikk_core::undo_preview(backend, repo, &current_tip, "Undo: over a stopped run")
+            {
+                Err(e) => (Rfc079Shown::Failed(format!("{e:?}")), None),
+                Ok(stikk_core::UndoPreviewOutcome::Blocked(reason)) => {
+                    (Rfc079Shown::Blocked(reason), None)
+                }
+                Ok(stikk_core::UndoPreviewOutcome::Ready { token, .. }) => (
+                    rfc079_shown(stikk_core::undo_confirm_and_execute(
+                        backend,
+                        repo,
+                        *token,
+                        readiness,
+                        yes(),
+                    )),
+                    None,
+                ),
+            }
+        }
+        "import" => {
+            let argv = vec![
+                "bundle".to_string(),
+                "import".to_string(),
+                "--input".to_string(),
+                bundle.display().to_string(),
+            ];
+            match stikk_core::import_preview(
+                backend,
+                repo,
+                bundle,
+                stikk_core::BUNDLE_LINEAGE_LIMIT,
+            ) {
+                Err(e) => (Rfc079Shown::Failed(format!("{e:?}")), None),
+                Ok(stikk_core::ImportPreview::Ready { token }) => (
+                    rfc079_shown(stikk_core::import_confirm_and_execute(
+                        backend,
+                        repo,
+                        *token,
+                        readiness,
+                        yes(),
+                        &stikk_core::ImportTarget {
+                            path: bundle.to_path_buf(),
+                            received: "remotes/heads/topic".to_string(),
+                        },
+                    )),
+                    Some(argv),
+                ),
+                Ok(stikk_core::ImportPreview::Blocked(reason)) => {
+                    (Rfc079Shown::Blocked(reason), None)
+                }
+                Ok(other) => (
+                    Rfc079Shown::Blocked(format!("nothing armed: {other:?}")),
+                    None,
+                ),
+            }
+        }
+        "export" => {
+            let out = root.join("exported-over-a-stopped-run.bundle");
+            let argv = vec![
+                "bundle".to_string(),
+                "export".to_string(),
+                "--ref".to_string(),
+                state.stopped_ref.to_string(),
+                "--output".to_string(),
+                out.display().to_string(),
+            ];
+            match stikk_core::export_preview(backend, repo, state.stopped_ref, &out) {
+                Err(e) => (Rfc079Shown::Failed(format!("{e:?}")), None),
+                Ok(stikk_core::ExportPreview::Blocked(reason)) => {
+                    (Rfc079Shown::Blocked(reason), None)
+                }
+                Ok(stikk_core::ExportPreview::Ready { token }) => (
+                    rfc079_shown(stikk_core::export_confirm_and_execute(
+                        backend,
+                        repo,
+                        *token,
+                        readiness,
+                        yes(),
+                        &stikk_core::ExportTarget {
+                            reff: state.stopped_ref.to_string(),
+                            output: out.clone(),
+                        },
+                    )),
+                    Some(argv),
+                ),
+            }
+        }
+        "adopt a key" => {
+            let key_id = RFC079_SECOND_KEY_ID;
+            let argv = vec![
+                "trust".to_string(),
+                "maintainer".to_string(),
+                "add".to_string(),
+                "--key-id".to_string(),
+                key_id.to_string(),
+                "--public-key".to_string(),
+                another_public.to_string(),
+            ];
+            match stikk_core::adopt_preview(backend, repo, readiness, key_id, another_public) {
+                Err(e) => (Rfc079Shown::Failed(format!("{e:?}")), None),
+                Ok(stikk_core::AdoptPreview::Ready { token }) => (
+                    rfc079_shown(stikk_core::adopt_confirm_and_execute(
+                        backend,
+                        repo,
+                        *token,
+                        readiness,
+                        stikk_core::Evidence::TypedName(
+                            key_id.to_string(),
+                            stikk_core::Seen::WholeCard,
+                        ),
+                        key_id,
+                        another_public,
+                    )),
+                    Some(argv),
+                ),
+                Ok(stikk_core::AdoptPreview::Blocked(reason)) => {
+                    (Rfc079Shown::Blocked(reason), None)
+                }
+                Ok(other) => (
+                    Rfc079Shown::Blocked(format!("nothing armed: {other:?}")),
+                    None,
+                ),
+            }
+        }
+        "remove a key" => {
+            // The second key `rfc079_prepare` adopted, never the repository's own.
+            let key_id = RFC079_SECOND_KEY_ID.to_string();
+            let argv = vec![
+                "trust".to_string(),
+                "maintainer".to_string(),
+                "remove".to_string(),
+                "--key-id".to_string(),
+                key_id.clone(),
+            ];
+            match stikk_core::remove_preview(backend, repo, readiness, &key_id) {
+                Err(e) => (Rfc079Shown::Failed(format!("{e:?}")), None),
+                Ok(stikk_core::RemovePreview::Blocked(reason)) => {
+                    (Rfc079Shown::Blocked(reason), None)
+                }
+                Ok(stikk_core::RemovePreview::Ready { token }) => (
+                    rfc079_shown(stikk_core::remove_confirm_and_execute(
+                        backend,
+                        repo,
+                        *token,
+                        readiness,
+                        stikk_core::Evidence::TypedName(
+                            key_id.clone(),
+                            stikk_core::Seen::WholeCard,
+                        ),
+                        &key_id,
+                    )),
+                    Some(argv),
+                ),
+            }
+        }
+        "save a file" => {
+            // **Beside the repository, never into the worktree**: stikk's Save takes an absolute
+            // path the reader chose, and a destination inside the worktree would make this row's
+            // *the worktree changed* the reader's own instruction rather than a finding.
+            let out = root.join("saved-base.txt");
+            let argv = vec![
+                "cat".to_string(),
+                "--path".to_string(),
+                "base.txt".to_string(),
+                "--ref".to_string(),
+                tip.clone(),
+                "--output".to_string(),
+                out.display().to_string(),
+            ];
+            match stikk_core::save_file_preview(backend, repo, &tip, "base.txt", &out) {
+                Err(e) => (Rfc079Shown::Failed(format!("{e:?}")), None),
+                Ok(stikk_core::SaveFilePreview::Blocked(reason)) => {
+                    (Rfc079Shown::Blocked(reason), None)
+                }
+                Ok(stikk_core::SaveFilePreview::Ready { token }) => (
+                    rfc079_shown(stikk_core::save_file_confirm_and_execute(
+                        backend,
+                        repo,
+                        *token,
+                        readiness,
+                        yes(),
+                        &stikk_core::SaveFileTarget {
+                            block: tip.clone(),
+                            path: "base.txt".to_string(),
+                            output: out.clone(),
+                        },
+                    )),
+                    Some(argv),
+                ),
+            }
+        }
+        "save a block's files" => {
+            let dir = root.join("saved-block");
+            let argv = vec![
+                "extract".to_string(),
+                "--ref".to_string(),
+                tip.clone(),
+                dir.display().to_string(),
+            ];
+            match stikk_core::save_all_preview(backend, repo, &tip, &dir) {
+                Err(e) => (Rfc079Shown::Failed(format!("{e:?}")), None),
+                Ok(stikk_core::SaveAllPreview::Blocked(reason)) => {
+                    (Rfc079Shown::Blocked(reason), None)
+                }
+                Ok(stikk_core::SaveAllPreview::Ready { token }) => (
+                    rfc079_shown(stikk_core::save_all_confirm_and_execute(
+                        backend,
+                        repo,
+                        *token,
+                        readiness,
+                        yes(),
+                        &stikk_core::SaveAllTarget {
+                            block: tip.clone(),
+                            dir: dir.clone(),
+                        },
+                    )),
+                    Some(argv),
+                ),
+            }
+        }
+        other => panic!("0.{}: §4's table has no command {other:?}", bin.minor),
+    };
+    Fixture::clear_env();
+    (shown, argv)
+}
+
+/// What one of §4's commands needs to be a **real offer** — prepared before the run stops, so the
+/// row measures the stopped run and not an empty queue.
+fn rfc079_prepare(
+    command: &str,
+    bin: &PrikkBin,
+    fixture: &Fixture,
+    repo: &std::path::Path,
+    backend: &CliBackend,
+    another_public: &str,
+) {
+    match command {
+        // **A key to remove that is not the repository's only one.** prikk keeps at least one
+        // trusted key, and stikk says so before asking — a true answer, and not the one this row
+        // is for, so the second key is adopted before the run stops.
+        "remove a key" => {
+            fixture.set_maintainer_env();
+            rfc056_adopt(
+                backend,
+                repo,
+                bin.minor,
+                RFC079_SECOND_KEY_ID,
+                another_public,
+            );
+            Fixture::clear_env();
+        }
+        // Something to commit: a file the worktree holds and history does not.
+        "commit" => {
+            std::fs::write(repo.join("work.txt"), "work\n").expect("write work.txt");
+        }
+        // Something to seal: that same file, already queued onto the current branch.
+        "seal" => {
+            std::fs::write(repo.join("work.txt"), "work\n").expect("write work.txt");
+            fixture.set_author_env();
+            let committed = stikk_prikk::Prikk::commit(backend, repo, "heads/main", "work");
+            Fixture::clear_env();
+            committed.unwrap_or_else(|e| panic!("0.{}: a queued commit to seal: {e}", bin.minor));
+        }
+        _ => {}
+    }
+}
+
+/// **RFC 079 §4: every writing command over a stopped run, measured.**
+///
+/// Fourteen commands over each of §3's two states, each in a repository of its own, each through
+/// stikk's own preview and confirmation. Every row records what the reader was shown, prikk's
+/// exit code and `refusal-v1` id where prikk was asked, and what was written.
+///
+/// **This leg reports; it does not fix.** A command that wrote the worktree or the stopped run's
+/// own ref *without refusing* is printed as a `FINDING` line with its row, for the review request
+/// to carry — the handoff's §4 says so in as many words, and a fix would be a decision nobody has
+/// taken yet.
+///
+/// The one thing it asserts is its own fixture: every row starts over a stopped run prikk itself
+/// reports, or `rfc079_routes` panics.
+#[test]
+#[ignore = "requires a real prikk binary; see this file's module doc"]
+fn rfc079_the_writing_commands_over_a_stopped_run_are_measured() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if bin.minor < ONE_ROUTE_FROM_MINOR {
+        eprintln!(
+            "RFC 079 §4 SKIPPED at 0.{}: the table is prikk 0.{}'s, whose refusals over a \
+             stopped run are the ones measured.",
+            bin.minor, ONE_ROUTE_FROM_MINOR
+        );
+        return;
+    }
+    // A real key pair, read from a second repository's own trust list — **no seed read here**.
+    let keys = CliBackend::with_program(&bin.path);
+    let (another_public, _another) = rfc056_another_key(&bin, &keys);
+    // And a bundle from a repository of its own, for the import row.
+    let (bundle, _donor) = rfc079_a_bundle(&bin);
+
+    let mut rows = 0_usize;
+    let mut findings: Vec<String> = Vec::new();
+    for state in &RFC079_STATES {
+        for command in RFC079_COMMANDS {
+            // **A fresh repository per row**, so one command's answer is never the next's state.
+            let fixture = Fixture::build(&bin);
+            let repo = rfc078_two_branches(&bin, &fixture);
+            let backend = CliBackend::with_program(&bin.path);
+            rfc079_prepare(command, &bin, &fixture, &repo, &backend, &another_public);
+            rfc078_mark_stopped(&repo, &format!("switch {}", state.stopped_ref));
+            let routes = rfc079_routes(&bin, &backend, &repo);
+            let before = rfc079_snap(&bin, &backend, &repo);
+
+            let (shown, argv) = rfc079_one_command(
+                command,
+                state,
+                &Rfc079Row {
+                    bin: &bin,
+                    fixture: &fixture,
+                    repo: &repo,
+                    backend: &backend,
+                    another_public: &another_public,
+                    bundle: &bundle,
+                },
+            );
+
+            let after = rfc079_snap(&bin, &backend, &repo);
+            let (written, the_repository) = rfc079_written(&before, &after, state.stopped_ref);
+            let (exit, refusal) = match (&argv, shown.ran()) {
+                (Some(argv), false) if written == "nothing" => {
+                    rfc079_exit_and_id(&bin, &repo, argv)
+                }
+                (Some(_), false) => (
+                    "(not asked again: this row wrote something)".to_string(),
+                    "(not read, for the same reason)".to_string(),
+                ),
+                (Some(_), true) => (
+                    "0 — the seam takes any other code as a failure".to_string(),
+                    "(none: it ran)".to_string(),
+                ),
+                (None, _) if shown.reached_prikk() => (
+                    "(no single command: stikk's Undo is a read, a worktree write and a queue \
+                     write)"
+                        .to_string(),
+                    "(none)".to_string(),
+                ),
+                (None, _) => (
+                    "(prikk was not asked: stikk blocked the card)".to_string(),
+                    "(none)".to_string(),
+                ),
+            };
+            rows += 1;
+            eprintln!(
+                "RFC 079 §4 ROW  version=0.{}  state={}  command={command}  ref={}  \
+                 shown={}  exit={exit}  refusal-v1={refusal}  written={written}  \
+                 routes={routes:?}  text={:?}",
+                bin.minor,
+                state.name,
+                state.stopped_ref,
+                shown.label(),
+                shown.text()
+            );
+            if shown.ran() && the_repository {
+                findings.push(format!(
+                    "0.{}  state={}  command={command}: it ran without refusing, and wrote the \
+                     worktree or the stopped run's own ref — {written}",
+                    bin.minor, state.name
+                ));
+            }
+            drop(fixture);
+        }
+    }
+    for finding in &findings {
+        eprintln!("RFC 079 §4 FINDING  {finding}");
+    }
+    eprintln!(
+        "RFC 079 §4 TOTAL  version=0.{}  rows={rows}  findings={}",
+        bin.minor,
+        findings.len()
+    );
+}

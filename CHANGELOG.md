@@ -32,6 +32,8 @@ been checked against it.
   already on, stikk used to answer *"this is already the current branch."* — true, and the one
   thing not to act on, because that very switch is what finishes the stopped run. stikk now shows
   prikk's own way out for every target.
+- **Merge refuses while a checkout or branch switch has stopped part-way, as Commit, Undo and
+  Switch do, and names prikk's command that finishes it.**
 
 ## 0.23.0 — 2026-12-04
 

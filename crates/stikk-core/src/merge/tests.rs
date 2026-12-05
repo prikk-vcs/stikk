@@ -787,3 +787,81 @@ fn into_current_branch_answers_the_three_cases() {
         );
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// RFC 079 decision 9 — Merge refuses over a stopped run, at every prikk version
+// ---------------------------------------------------------------------------------------------
+
+/// prikk's own route out of the stopped switch measured at 0.63 (RFC 078's §5 fixture).
+const STOPPED_ROUTE: &str = "prikk branch switch heads/main";
+
+/// [`mergeable`], over a checkout or switch that stopped part-way, with `current` as the branch
+/// the repository is on.
+fn over_a_stopped_run(current: &str) -> NullBackend {
+    mergeable().with_orientation(Orientation {
+        interrupted_materialization: Some(vec![STOPPED_ROUTE.to_string()]),
+        ..orientation(current, 0, None)
+    })
+}
+
+/// The sentence both front ends draw for it — core's, and the same one Commit, Undo and Switch
+/// show (RFC 078 decision 3).
+fn the_stopped_sentence() -> String {
+    crate::interrupted_sentence(&[STOPPED_ROUTE.to_string()])
+}
+
+/// **The merge into another branch, over a stopped run: blocked, in prikk's route** (decision 9).
+#[test]
+fn rfc079_a_stopped_run_blocks_a_merge_into_another_branch() {
+    assert_eq!(
+        blocked_for(&over_a_stopped_run("heads/other"), "88f34150"),
+        the_stopped_sentence()
+    );
+}
+
+/// **And the merge into the current branch, at 0.63 — where prikk means that one** (its letter
+/// 040 §3.3: into the current branch, a merge finishes the stopped switch).
+///
+/// stikk blocks it all the same: one rule for Commit, Undo, Switch and Merge, and the plan this
+/// card was made from says nothing about finishing a switch.
+#[test]
+fn rfc079_a_stopped_run_blocks_a_merge_into_the_current_branch_at_0_63() {
+    let backend = over_a_stopped_run("heads/main").with_version(0, 63, 0);
+    assert_eq!(blocked_for(&backend, "88f34150"), the_stopped_sentence());
+    // **At every version**, including the band where prikk's own merge cleared the marker and left
+    // the stopped run's files to be committed (0.63's *Fixed*).
+    let below = over_a_stopped_run("heads/main").with_version(0, 55, 0);
+    assert_eq!(blocked_for(&below, "88f34150"), the_stopped_sentence());
+}
+
+/// **Asked before every other guard** (decision 9): over a stopped run the card says the stopped
+/// run, not the second thing that is also wrong.
+#[test]
+fn rfc079_the_stopped_run_is_asked_before_every_other_guard() {
+    let backend = over_a_stopped_run("heads/main").with_version(0, 63, 0);
+    // The same branch twice, which `blocked_reason` answers first of all.
+    let both_ways = merge_preview(
+        &backend,
+        Path::new("."),
+        "heads/main",
+        "heads/main",
+        "88f34150",
+        50,
+    )
+    .expect("a preview");
+    match both_ways {
+        MergePreview::Blocked(reason) => assert_eq!(reason, the_stopped_sentence()),
+        MergePreview::Ready { .. } => panic!("expected a block"),
+    }
+    // A baseline that moved, which is decided after the plan is read: still the stopped run.
+    assert_eq!(blocked_for(&backend, "deadbeef"), the_stopped_sentence());
+}
+
+/// **With no stopped run, nothing changed**: the same repository still arms the card.
+#[test]
+fn rfc079_a_merge_with_no_stopped_run_is_unchanged() {
+    assert!(matches!(
+        preview(&mergeable(), "88f34150"),
+        MergePreview::Ready { .. }
+    ));
+}

@@ -2932,14 +2932,33 @@ fn loaded_with(view: stikk_core::OrientationView) -> (App, mpsc::Receiver<Reques
     )
 }
 
+/// A ref name the fixture names itself.
+///
+/// **`panic!`, not `expect`** — this module is not a test module, and the workspace warns on
+/// `expect_used` (`-D warnings` makes that an error); every other fixture here says what it is
+/// with a `panic!` in the same voice.
+fn a_ref(name: &'static str) -> stikk_model::RefName {
+    match stikk_model::RefName::parse(name) {
+        Ok(parsed) => parsed,
+        Err(_) => panic!("the fixture's own ref name {name} is a ref name"),
+    }
+}
+
+/// A read the fixture needs: core's own preview function over a [`stikk_prikk::NullBackend`],
+/// which answers from the script it was given and cannot fail for a reason worth carrying.
+fn reads<T>(what: &'static str, read: stikk_model::Result<T>) -> T {
+    match read {
+        Ok(answer) => answer,
+        Err(e) => panic!("the fixture's {what} reads: {e}"),
+    }
+}
+
 /// **A session that may write**: [`orientation_view`]'s readiness, on `heads/main`, with nothing
 /// queued — what Switch and Merge both need before the program offers either.
 #[must_use]
 pub fn writing_orientation_view() -> stikk_core::OrientationView {
     stikk_core::OrientationView {
-        current_branch: stikk_model::CurrentBranch::Branch(
-            stikk_model::RefName::parse("heads/main").expect("a ref name"),
-        ),
+        current_branch: stikk_model::CurrentBranch::Branch(a_ref("heads/main")),
         queued_patches: 0,
         queued_target: None,
         ..orientation_view()
@@ -2969,9 +2988,7 @@ fn two_branches() -> stikk_core::RefList {
 /// constructor (`stikk-app`'s `Overlay::Confirmation` carries only the summary), so a confirmation
 /// is armed the way the program arms one or not at all.
 fn writing_backend() -> stikk_prikk::NullBackend {
-    let current = stikk_model::CurrentBranch::Branch(
-        stikk_model::RefName::parse("heads/main").expect("a ref name"),
-    );
+    let current = stikk_model::CurrentBranch::Branch(a_ref("heads/main"));
     stikk_prikk::NullBackend::supported()
         .with_version(0, 59, 0)
         .with_orientation(stikk_prikk::Orientation {
@@ -3032,12 +3049,14 @@ pub fn on_a_switch_confirmation() -> (App, mpsc::Receiver<Request>) {
     answer(&mut app, &rx, ResponseKind::Refs(Ok(two_branches())));
     app.nav_down();
     assert!(app.run_action("ref.switch"), "the catalog runs the switch");
-    let preview = stikk_core::switch_preview(
-        &writing_backend().with_diff(one_file_switched()),
-        writing_repo(),
-        "heads/feature",
-    )
-    .expect("the switch preview reads");
+    let preview = reads(
+        "switch preview",
+        stikk_core::switch_preview(
+            &writing_backend().with_diff(one_file_switched()),
+            writing_repo(),
+            "heads/feature",
+        ),
+    );
     assert!(
         matches!(preview, stikk_core::SwitchPreview::Ready { .. }),
         "the fixture arms the card"
@@ -3059,9 +3078,7 @@ fn merge_backend() -> stikk_prikk::NullBackend {
         .with_orientation(stikk_prikk::Orientation {
             // Neither side is the branch the repository is on, which is the merge stikk offers at
             // every version (`into_current_branch`).
-            current_branch: stikk_model::CurrentBranch::Branch(
-                stikk_model::RefName::parse("heads/other").expect("a ref name"),
-            ),
+            current_branch: stikk_model::CurrentBranch::Branch(a_ref("heads/other")),
             interrupted_materialization: None,
             queued_patches: 0,
             queued_target: None,
@@ -3110,14 +3127,16 @@ pub fn on_a_merge_confirmation() -> (App, mpsc::Receiver<Request>) {
         app.run_action("ref.merge-plan"),
         "the catalog runs the plan"
     );
-    let plan = stikk_core::merge_plan_view(
-        &backend,
-        writing_repo(),
-        "heads/main",
-        "heads/feature",
-        stikk_core::MERGE_LINEAGE_LIMIT,
-    )
-    .expect("the plan reads");
+    let plan = reads(
+        "merge plan",
+        stikk_core::merge_plan_view(
+            &backend,
+            writing_repo(),
+            "heads/main",
+            "heads/feature",
+            stikk_core::MERGE_LINEAGE_LIMIT,
+        ),
+    );
     let stikk_core::MergePlanRead::Read(plan) = plan else {
         panic!("the fixture's plan is confluent");
     };
@@ -3128,15 +3147,17 @@ pub fn on_a_merge_confirmation() -> (App, mpsc::Receiver<Request>) {
         ResponseKind::MergePlan(Ok(stikk_core::MergePlanRead::Read(plan))),
     );
     assert!(app.run_action("merge.run"), "the catalog runs the merge");
-    let preview = stikk_core::merge_preview(
-        &backend,
-        writing_repo(),
-        "heads/main",
-        "heads/feature",
-        &shown_baseline,
-        stikk_core::MERGE_LINEAGE_LIMIT,
-    )
-    .expect("the merge preview reads");
+    let preview = reads(
+        "merge preview",
+        stikk_core::merge_preview(
+            &backend,
+            writing_repo(),
+            "heads/main",
+            "heads/feature",
+            &shown_baseline,
+            stikk_core::MERGE_LINEAGE_LIMIT,
+        ),
+    );
     assert!(
         matches!(preview, stikk_core::MergePreview::Ready { .. }),
         "the fixture arms the card"
@@ -3152,15 +3173,17 @@ pub fn on_a_seal_confirmation() -> (App, mpsc::Receiver<Request>) {
     app.open_history();
     answer(&mut app, &rx, ResponseKind::History(Ok(history_view())));
     app.begin_seal();
-    let preview = stikk_core::seal_preview(
-        &writing_backend().with_queue(stikk_prikk::QueueReport::Unreported {
-            count: 2,
-            target: Some("heads/main".to_string()),
-        }),
-        writing_repo(),
-        "heads/main",
-    )
-    .expect("the seal preview reads");
+    let preview = reads(
+        "seal preview",
+        stikk_core::seal_preview(
+            &writing_backend().with_queue(stikk_prikk::QueueReport::Unreported {
+                count: 2,
+                target: Some("heads/main".to_string()),
+            }),
+            writing_repo(),
+            "heads/main",
+        ),
+    );
     assert!(
         matches!(preview, stikk_core::SealPreviewOutcome::Ready { .. }),
         "the fixture arms the card"
@@ -3368,12 +3391,14 @@ pub fn cards_not_drawn_yet() -> Vec<(&'static str, stikk_app::Overlay)> {
 /// Built rather than written: the summary is what a preview stamped, and a hand-made one could
 /// claim something no read produced.
 fn a_confirmation_summary() -> stikk_core::ConfirmationSummary {
-    let preview = stikk_core::switch_preview(
-        &writing_backend().with_diff(one_file_switched()),
-        writing_repo(),
-        "heads/feature",
-    )
-    .expect("the switch preview reads");
+    let preview = reads(
+        "switch preview",
+        stikk_core::switch_preview(
+            &writing_backend().with_diff(one_file_switched()),
+            writing_repo(),
+            "heads/feature",
+        ),
+    );
     let stikk_core::SwitchPreview::Ready { token } = preview else {
         panic!("the fixture arms the card");
     };

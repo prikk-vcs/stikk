@@ -22,7 +22,9 @@ use stikk_model::{Capability, RequestCategory, Result, StaleCause, StikkError, T
 use stikk_prikk::{CommitResult, Prikk};
 
 use crate::changes::{self, ChangeKind, ChangesView, DeclarationState};
-use crate::confirm::{self, ConfirmationSummary, Evidence, Intent, Outcome, PreviewToken};
+use crate::confirm::{
+    self, ConfirmationSummary, CountKind, Evidence, Intent, Outcome, PreviewToken,
+};
 
 /// stikk's own short name for this operation — used verbatim in [`stikk_model::StikkError::Stale`]/
 /// [`stikk_model::StikkError::Declined`] messages (never prikk's words) and as the palette/`Intent` operation id.
@@ -159,6 +161,18 @@ pub struct CommitToken {
 }
 
 impl CommitToken {
+    /// **Core's judgment of the evidence for this confirmation** (RFC 079 Handoff C §0.4), so the
+    /// program can ask before the token leaves and get the answer the worker will give.
+    ///
+    /// Forwards to [`crate::confirm::judge_evidence`] — there is still one judgment, and the inner
+    /// preview stays private.
+    ///
+    /// # Errors
+    /// [`stikk_model::StikkError::Declined`] when the evidence does not satisfy this tier.
+    pub fn judge_evidence(&self, evidence: &Evidence) -> Result<()> {
+        crate::confirm::judge_evidence(&self.preview, evidence)
+    }
+
     /// The tier this commit's confirmation must satisfy.
     #[must_use]
     pub fn tier(&self) -> Tier {
@@ -381,13 +395,13 @@ fn compute(
     let refs = prikk.refs(repo)?.refs;
     let history = changes::history_from(reff, &refs, &orientation);
     let mut counts = vec![
-        ("modified", view.modified),
-        ("missing", view.missing),
-        ("untracked", view.untracked),
-        ("unsupported", view.unsupported),
+        (CountKind::Modified, view.modified),
+        (CountKind::Missing, view.missing),
+        (CountKind::Untracked, view.untracked),
+        (CountKind::Unsupported, view.unsupported),
     ];
     if view.renames > 0 {
-        counts.push(("renames", view.renames));
+        counts.push((CountKind::Renames, view.renames));
     }
     let summary = ConfirmationSummary {
         operation: "Commit worktree changes".to_string(),

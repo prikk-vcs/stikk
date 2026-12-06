@@ -848,7 +848,7 @@ fn confirmation_summary(target_name: Option<&str>) -> ConfirmationSummary {
     ConfirmationSummary {
         operation: "Test operation".to_string(),
         target_ids: vec![stikk_core::TargetId::bare("abc123")],
-        counts: vec![("items", 1)],
+        counts: vec![(stikk_core::CountKind::Patches, 1)],
         capability: Some(Capability::Author),
         consequence: "Nothing real happens".to_string(),
         target_name: target_name.map(str::to_string),
@@ -6474,4 +6474,142 @@ fn a_list_is_walked_and_a_text_is_read_before_it_is_chosen_from() {
         matches!(app.nav_down(), Effect::Scroll { .. }),
         "a text is read to its end before anything is chosen from it"
     );
+}
+
+// -------------------------------------------------------------------------------------------
+// RFC 079 Handoff C §0.4 — a mistyped name keeps the card open, and says why
+// -------------------------------------------------------------------------------------------
+
+/// **A remove-key confirmation, armed and read**, for §0.4's cases.
+///
+/// Trust is the one category whose tier is `ThreeTyped` and has operations
+/// (`RequestCategory::tier`; `Recovery` is `ThreeTyped` too and no operation uses it yet), so this
+/// is the shape every typed confirmation has.
+fn on_a_typed_confirmation() -> (App, mpsc::Receiver<Request>, String) {
+    let (mut app, rx) = on_trust();
+    app.nav_down();
+    assert!(app.run_action("trust.remove"));
+    let Request { seq, kind, .. } = next_request(&rx);
+    assert!(
+        matches!(kind, RequestKind::TrustRemovePreview { .. }),
+        "{kind:?}"
+    );
+    let backend = stikk_prikk::NullBackend::supported().with_trusted_keys(vec![
+        stikk_prikk::TrustedKey {
+            key_id: RFC056_THEIRS.to_string(),
+            public_key: RFC056_THEIRS_KEY.to_string(),
+            defect: None,
+            defect_message: None,
+        },
+        stikk_prikk::TrustedKey {
+            key_id: RFC056_MINE.to_string(),
+            public_key: RFC056_MINE_KEY.to_string(),
+            defect: None,
+            defect_message: None,
+        },
+    ]);
+    let preview = stikk_core::remove_preview(
+        &backend,
+        std::path::Path::new("/repo"),
+        trust_band_orientation().readiness,
+        RFC056_THEIRS,
+    )
+    .expect("the fixture's read succeeds");
+    assert!(
+        matches!(preview, stikk_core::RemovePreview::Ready { .. }),
+        "the fixture arms the card: {preview:?}"
+    );
+    app.apply(Response {
+        seq,
+        kind: ResponseKind::TrustRemovePreview(Ok(preview)),
+    });
+    // **Read to its end**, so the reading gate is not what this measures.
+    read_to_the_end(&mut app);
+    (app, rx, RFC056_THEIRS.to_string())
+}
+
+/// The card on top, reported as read to its end.
+fn read_to_the_end(app: &mut App) {
+    let surface = app.reading_surface().expect("the card is a surface");
+    app.report_reading(Reading {
+        surface,
+        more_above: false,
+        at_end: true,
+    });
+}
+
+/// **Typed character by character**, as a reader types — never one message carrying a whole name,
+/// which is what hid the window's field losing characters (Handoff B, R, 2026-12-05).
+fn type_into_the_card(app: &mut App, name: &str) {
+    while let Some((Overlay::Confirmation { typed, .. }, _)) = app.top_card() {
+        if typed.is_empty() {
+            break;
+        }
+        app.handle(Intent::Backspace);
+    }
+    for ch in name.chars() {
+        app.handle(Intent::Input(ch));
+    }
+    match app.top_card() {
+        Some((Overlay::Confirmation { typed, .. }, _)) => {
+            assert_eq!(typed, name, "every character reached the card");
+        }
+        other => panic!("the card takes text; got {other:?}"),
+    }
+}
+
+/// **A wrong name keeps the card, says why, and sends nothing** (§0.4) — then the right name sends
+/// the request.
+///
+/// **The defect this holds.** `submit_trust_confirmation` popped the card and dispatched, and core
+/// declined the name in the worker — with no card left to say so. RFC 013 §4 and the `error`
+/// field's own documentation say a declined attempt is shown **in place**; nothing ever set that
+/// field, and `Presentation::InConfirmation` went to the banner.
+#[test]
+fn a_wrong_typed_name_keeps_the_card_and_says_why() {
+    let (mut app, rx, right) = on_a_typed_confirmation();
+    let wrong = format!("{right}-not");
+
+    for attempt in [String::new(), wrong.clone()] {
+        type_into_the_card(&mut app, &attempt);
+        read_to_the_end(&mut app);
+        let _ = app.select();
+        // **Nothing was sent.**
+        assert!(
+            rx.try_recv().is_err(),
+            "{attempt:?}: nothing reaches the worker"
+        );
+        // **The card is still the card**, and it still holds what was typed.
+        match app.top_card() {
+            Some((Overlay::Confirmation { typed, error, .. }, _)) => {
+                assert_eq!(typed, &attempt, "{attempt:?}: what was typed is kept");
+                let said = error
+                    .as_deref()
+                    .unwrap_or_else(|| panic!("{attempt:?}: the card says why"));
+                assert!(
+                    said.contains("was not confirmed as this tier requires"),
+                    "{attempt:?}: core's own sentence, on the card; it says {said:?}"
+                );
+            }
+            other => panic!("{attempt:?}: the card stays open; got {other:?}"),
+        }
+        // **And the banner is not where it went** (§0.4): the reader is mid-confirmation.
+        assert!(
+            app.banner().is_none(),
+            "{attempt:?}: not the banner; it says {:?}",
+            app.banner()
+        );
+    }
+
+    // **Corrected, it goes.**
+    type_into_the_card(&mut app, &right);
+    read_to_the_end(&mut app);
+    let _ = app.select();
+    match next_request(&rx).kind {
+        RequestKind::TrustRemoveConfirmExecute { evidence, .. } => assert!(
+            matches!(&evidence, stikk_core::Evidence::TypedName(name, _) if name == &right),
+            "the right name is the evidence sent: {evidence:?}"
+        ),
+        other => panic!("expected the remove to be dispatched, got {other:?}"),
+    }
 }

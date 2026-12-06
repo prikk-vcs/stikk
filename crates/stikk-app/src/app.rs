@@ -1666,6 +1666,16 @@ impl App {
             Tier::ThreeTyped => stikk_core::Evidence::TypedName(typed.to_string(), self.seen()),
             _ => stikk_core::Evidence::ExplicitYes(self.seen()),
         };
+        // **Core judges before the token leaves** (RFC 079 Handoff C §0.4). A wrong or empty
+        // typed name used to be found in the worker, with the card already popped and nowhere to
+        // say so; now the card stays, keeps what was typed, and shows core's own sentence.
+        if !self.evidence_is_enough(
+            stikk_core::judge_evidence(&token, &evidence),
+            OperationContext::Trust,
+        ) {
+            self.pending_trust = Some(PendingTrust::Confirming { token, target });
+            return;
+        }
         self.pop_overlay();
         let readiness = self.readiness();
         let kind = match target {
@@ -1825,6 +1835,13 @@ impl App {
             Tier::ThreeTyped => stikk_core::Evidence::TypedName(typed.to_string(), self.seen()),
             _ => stikk_core::Evidence::ExplicitYes(self.seen()),
         };
+        // **Core judges before the token leaves** (RFC 079 Handoff C §0.4). A wrong or empty
+        // typed name used to be found in the worker, with the card already popped and nowhere to
+        // say so; now the card stays, keeps what was typed, and shows core's own sentence.
+        if !self.evidence_is_enough(token.judge_evidence(&evidence), OperationContext::Other) {
+            self.pending_commit = Some(PendingCommit::Confirming { token, message });
+            return;
+        }
         self.pop_overlay();
         let readiness = self.readiness();
         let seq = self.dispatch(RequestKind::CommitConfirmExecute {
@@ -2451,6 +2468,16 @@ impl App {
             Tier::ThreeTyped => stikk_core::Evidence::TypedName(typed.to_string(), self.seen()),
             _ => stikk_core::Evidence::ExplicitYes(self.seen()),
         };
+        // **Core judges before the token leaves** (RFC 079 Handoff C §0.4). A wrong or empty
+        // typed name used to be found in the worker, with the card already popped and nowhere to
+        // say so; now the card stays, keeps what was typed, and shows core's own sentence.
+        if !self.evidence_is_enough(
+            stikk_core::judge_evidence(&token, &evidence),
+            OperationContext::Other,
+        ) {
+            self.pending_import = Some(PendingImport::Confirming { token, target });
+            return;
+        }
         self.pop_overlay();
         let readiness = self.readiness();
         let seq = self.dispatch(RequestKind::ImportConfirmExecute {
@@ -2674,6 +2701,16 @@ impl App {
             Tier::ThreeTyped => stikk_core::Evidence::TypedName(typed.to_string(), self.seen()),
             _ => stikk_core::Evidence::ExplicitYes(self.seen()),
         };
+        // **Core judges before the token leaves** (RFC 079 Handoff C §0.4). A wrong or empty
+        // typed name used to be found in the worker, with the card already popped and nowhere to
+        // say so; now the card stays, keeps what was typed, and shows core's own sentence.
+        if !self.evidence_is_enough(
+            stikk_core::judge_evidence(&token, &evidence),
+            OperationContext::Other,
+        ) {
+            self.pending_export = Some(PendingExport::Confirming { token, target });
+            return;
+        }
         self.pop_overlay();
         let readiness = self.readiness();
         let seq = self.dispatch(RequestKind::ExportConfirmExecute {
@@ -2802,6 +2839,16 @@ impl App {
             Tier::ThreeTyped => stikk_core::Evidence::TypedName(typed.to_string(), self.seen()),
             _ => stikk_core::Evidence::ExplicitYes(self.seen()),
         };
+        // **Core judges before the token leaves** (RFC 079 Handoff C §0.4). A wrong or empty
+        // typed name used to be found in the worker, with the card already popped and nowhere to
+        // say so; now the card stays, keeps what was typed, and shows core's own sentence.
+        if !self.evidence_is_enough(
+            stikk_core::judge_evidence(&token, &evidence),
+            OperationContext::Other,
+        ) {
+            self.pending_save = Some(PendingSave::Confirming { token, target });
+            return;
+        }
         self.pop_overlay();
         let readiness = self.readiness();
         let kind = match target.clone() {
@@ -2917,6 +2964,13 @@ impl App {
             Tier::ThreeTyped => stikk_core::Evidence::TypedName(typed.to_string(), self.seen()),
             _ => stikk_core::Evidence::ExplicitYes(self.seen()),
         };
+        // **Core judges before the token leaves** (RFC 079 Handoff C §0.4). A wrong or empty
+        // typed name used to be found in the worker, with the card already popped and nowhere to
+        // say so; now the card stays, keeps what was typed, and shows core's own sentence.
+        if !self.evidence_is_enough(token.judge_evidence(&evidence), OperationContext::Other) {
+            self.pending_undo = Some(PendingUndo::Confirming { token });
+            return;
+        }
         self.pop_overlay();
         let readiness = self.readiness();
         let seq = self.dispatch(RequestKind::UndoConfirmExecute {
@@ -3218,6 +3272,16 @@ impl App {
             Tier::ThreeTyped => stikk_core::Evidence::TypedName(typed.to_string(), self.seen()),
             _ => stikk_core::Evidence::ExplicitYes(self.seen()),
         };
+        // **Core judges before the token leaves** (RFC 079 Handoff C §0.4). A wrong or empty
+        // typed name used to be found in the worker, with the card already popped and nowhere to
+        // say so; now the card stays, keeps what was typed, and shows core's own sentence.
+        if !self.evidence_is_enough(
+            stikk_core::judge_evidence(&token, &evidence),
+            OperationContext::Other,
+        ) {
+            self.pending_merge = Some(PendingMerge::Confirming { token, target });
+            return;
+        }
         self.pop_overlay();
         let readiness = self.readiness();
         let seq = self.dispatch(RequestKind::MergeConfirmExecute {
@@ -3353,6 +3417,16 @@ impl App {
             Tier::ThreeTyped => stikk_core::Evidence::TypedName(typed.to_string(), self.seen()),
             _ => stikk_core::Evidence::ExplicitYes(self.seen()),
         };
+        // **Core judges before the token leaves** (RFC 079 Handoff C §0.4). A wrong or empty
+        // typed name used to be found in the worker, with the card already popped and nowhere to
+        // say so; now the card stays, keeps what was typed, and shows core's own sentence.
+        if !self.evidence_is_enough(
+            stikk_core::judge_evidence(&token, &evidence),
+            OperationContext::Other,
+        ) {
+            self.pending_switch = Some(PendingSwitch::Confirming { token, target });
+            return;
+        }
         self.pop_overlay();
         let readiness = self.readiness();
         let seq = self.dispatch(RequestKind::SwitchConfirmExecute {
@@ -3423,6 +3497,16 @@ impl App {
             Tier::ThreeTyped => stikk_core::Evidence::TypedName(typed.to_string(), self.seen()),
             _ => stikk_core::Evidence::ExplicitYes(self.seen()),
         };
+        // **Core judges before the token leaves** (RFC 079 Handoff C §0.4). A wrong or empty
+        // typed name used to be found in the worker, with the card already popped and nowhere to
+        // say so; now the card stays, keeps what was typed, and shows core's own sentence.
+        if !self.evidence_is_enough(
+            stikk_core::judge_evidence(&token, &evidence),
+            OperationContext::Other,
+        ) {
+            self.pending_ref_write = Some(PendingRefWrite::Confirming { token, op });
+            return;
+        }
         self.pop_overlay();
         let readiness = self.readiness();
         let seq = self.dispatch(RequestKind::RefWriteConfirmExecute {
@@ -5884,9 +5968,23 @@ impl App {
                     cursor: 0,
                 });
             }
-            Presentation::Banner { message, .. }
-            | Presentation::RoutedIntoView { message, .. }
-            | Presentation::InConfirmation { message } => self.banner = Some(message),
+            Presentation::Banner { message, .. } | Presentation::RoutedIntoView { message, .. } => {
+                self.banner = Some(message)
+            }
+            // **On the card it belongs to, not in the banner** (RFC 079 Handoff C §0.4).
+            //
+            // The variant is named `InConfirmation` and RFC 013 §4 says a declined attempt is
+            // shown **in place** — *"the user is still mid-confirmation, not facing a new
+            // failure"* — which is also what `Overlay::Confirmation::error`'s own documentation
+            // says. This arm sent it to the banner instead, so **nothing ever set that field**:
+            // a reader who mistyped a name saw the card vanish and a one-line banner behind it.
+            //
+            // **The banner is still the answer when no confirmation is on top.** `Limits` reaches
+            // this arm too, and it can arrive with no card at all.
+            Presentation::InConfirmation { message } => match self.confirmation_error_mut() {
+                Some(slot) => *slot = Some(message),
+                None => self.banner = Some(message),
+            },
             Presentation::InlineGuidance { detail, toward: _ } => {
                 // RFC 018 F2: this arm used to send `Target::TrustKeys` toward "see Glossary → Trust &
                 // Keys" — there is no such section (`Keys` names the keybinding table; a user following
@@ -6363,6 +6461,41 @@ impl App {
     #[must_use]
     pub fn top_card(&self) -> Option<(&Overlay, Surface)> {
         self.cards.top().map(|top| (top, self.cards.surface()))
+    }
+
+    /// **Core's judgment of the evidence, asked before the token leaves** (RFC 079 Handoff C
+    /// §0.4) — `true` when the write may go.
+    ///
+    /// **A front end asking first does not move the gate.** `stikk_core::confirm` asks the same
+    /// function in the worker, so a submit that forgot this still cannot write. What this buys is
+    /// the card: on a decline the caller puts its pending state back and returns, and the reader
+    /// keeps the card, keeps what they typed, and reads core's own sentence on it — which is what
+    /// RFC 013 §4 asked for and what the `error` field was for all along.
+    ///
+    /// **The caller must restore its pending state when this is `false`.** Every submit takes the
+    /// pending flow out of `self` before it can build the evidence, and a declined attempt is not
+    /// the end of that flow.
+    fn evidence_is_enough(
+        &mut self,
+        judged: stikk_model::Result<()>,
+        op: OperationContext,
+    ) -> bool {
+        match judged {
+            Ok(()) => true,
+            Err(error) => {
+                self.surface(&error, op);
+                false
+            }
+        }
+    }
+
+    /// **The confirmation on top, by its inline-message field** — `None` if the card on top is
+    /// anything else (RFC 079 Handoff C §0.4).
+    fn confirmation_error_mut(&mut self) -> Option<&mut Option<String>> {
+        match self.cards.top_mut() {
+            Some(Overlay::Confirmation { error, .. }) => Some(error),
+            _ => None,
+        }
     }
 
     /// **Every surface a reader can still return to** (review v1 F1).

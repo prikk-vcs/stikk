@@ -78,6 +78,38 @@ impl TargetId {
     }
 }
 
+/// **What a confirmation is counting** — one variant per count core hands out, and no others
+/// (RFC 079 Handoff C §0.5).
+///
+/// **Every one of these was a word until this release**, and two of them were the wrong word
+/// whenever the number was one: *"1 patches"* on a seal's card and *"1 renames"* on a commit's.
+/// The other six are participles a reader of English reads the same at any number, which is how
+/// `switch_preview` avoided *"1 files deleted"* in the first place — a choice that worked for the
+/// counts it had and could not work for the seal's.
+///
+/// **The words are each front end's.** Core says what is counted; the terminal and the window
+/// each write it with its number, with no `_` arm, so a kind added here is a compile error in
+/// both until someone writes its words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CountKind {
+    /// Patches queued on the ref, waiting to be sealed into a block.
+    Patches,
+    /// Declared renames prikk will author as renames (RFC 032 decision 4).
+    Renames,
+    /// Tracked paths whose content differs from the baseline.
+    Modified,
+    /// Tracked paths that are gone from the worktree.
+    Missing,
+    /// Paths in the worktree that the baseline does not track.
+    Untracked,
+    /// Paths prikk will not take, of a kind it does not support.
+    Unsupported,
+    /// Files a materialization will write.
+    Written,
+    /// Files a materialization will delete.
+    Deleted,
+}
+
 /// The `TU-09` fact set a confirmation restates — fixed and uniform, not a per-operation blob (RFC 013
 /// Q1). Composed once, at preview time, and carried unchanged through to [`confirm`]; never re-derived
 /// there, which would reintroduce the drift this token exists to prevent.
@@ -101,8 +133,15 @@ pub struct ConfirmationSummary {
     pub preamble: Option<String>,
     /// The target ids and names involved, from prikk-authoritative values.
     pub target_ids: Vec<TargetId>,
-    /// Labelled counts (e.g. `("patches", 3)`) — a label stikk authored, a number prikk reported.
-    pub counts: Vec<(&'static str, u64)>,
+    /// **What is counted and how many** — a kind core answers with, a number prikk reported.
+    ///
+    /// **A kind, not a word** (RFC 079 Handoff C §0.5). These were `&'static str` labels, and both
+    /// front ends drew `{count} {label}` — so a seal with one queued patch said *"1 patches"*, and
+    /// a commit with one paired rename said *"1 renames"*. A front end cannot put that right by
+    /// reading the string: it would be guessing at English from a word core chose. With a kind,
+    /// each front end words it with its number, and the multilingual work has exactly the hook it
+    /// needs for each language's own plural rules.
+    pub counts: Vec<(CountKind, u64)>,
     /// The capability this operation consumes (`AUTHOR`/`MAINTAINER`) — informative only for
     /// tier-3-typed, which is gated on Operator readiness (`AC-04`), not the signing ladder.
     ///
@@ -700,6 +739,46 @@ pub fn capability_gate(
     }
 }
 
+/// **Does this evidence satisfy the tier?** — the one judgment, so a front end can ask it before
+/// the token leaves and still get the same answer [`confirm`] will give (RFC 079 Handoff C §0.4).
+///
+/// **Why a front end asks at all.** Every `submit_*` in the program popped the card and *then*
+/// sent the request, so when the worker declined a mistyped name there was no card left to show
+/// the sentence on — and RFC 013 §4, with the `error` field's own documentation, says a declined
+/// attempt is shown **in place**. The program now asks this first and keeps the card open on a
+/// decline. **The gate does not move:** [`confirm`] calls this too, in the worker, so a front end
+/// that skips the question still cannot write.
+///
+/// **The sentence is core's**, written once here, so both front ends show the same words the
+/// worker would have.
+///
+/// **The whole token, not its parts.** A signature of `(operation, tier, target_name, evidence)`
+/// would let a caller pass one preview's tier with another's name, and the answer would look just
+/// as authoritative. The token carries all three, and only `preview` can make one.
+///
+/// # Errors
+/// [`StikkError::Declined`] when `evidence` does not satisfy the token's tier — an empty typed
+/// name, or one that is not the token's `target_name`.
+pub fn judge_evidence(token: &PreviewToken, evidence: &Evidence) -> Result<()> {
+    let satisfied = match (token.tier, evidence) {
+        (Tier::One, _) => true, // never reached in practice: tier 1 never calls confirm
+        (Tier::Two | Tier::Three, Evidence::ExplicitYes(_)) => true,
+        (Tier::ThreeTyped, Evidence::TypedName(typed, _)) => {
+            !typed.is_empty() && token.summary.target_name.as_deref() == Some(typed.as_str())
+        }
+        _ => false,
+    };
+    if satisfied {
+        return Ok(());
+    }
+    Err(StikkError::Declined {
+        detail: format!(
+            "{} was not confirmed as this tier requires",
+            token.intent.operation
+        ),
+    })
+}
+
 /// Consume a preview and produce a [`ConfirmedToken`] — the only way to get one (RFC 013, "a decision
 /// that followed from Q1/Q2"). This is where every gate lives (`OPL-04`'s first check): read-only and
 /// capability ([`capability_gate`]), then a fresh change-token comparison
@@ -741,22 +820,7 @@ pub fn confirm(
         });
     }
 
-    let satisfied = match (token.tier, &evidence) {
-        (Tier::One, _) => true, // never reached in practice: tier 1 never calls confirm
-        (Tier::Two | Tier::Three, Evidence::ExplicitYes(_)) => true,
-        (Tier::ThreeTyped, Evidence::TypedName(typed, _)) => {
-            !typed.is_empty() && token.summary.target_name.as_deref() == Some(typed.as_str())
-        }
-        _ => false,
-    };
-    if !satisfied {
-        return Err(StikkError::Declined {
-            detail: format!(
-                "{} was not confirmed as this tier requires",
-                token.intent.operation
-            ),
-        });
-    }
+    judge_evidence(&token, &evidence)?;
 
     Ok(ConfirmedToken {
         intent: token.intent,

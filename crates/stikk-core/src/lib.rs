@@ -76,11 +76,11 @@ pub use compare::{
     ComparedSide, ComparesHere, HunkRow, compare, compared,
 };
 pub use confirm::{
-    Aside, ConfirmationSummary, ConfirmedToken, Evidence, FilePlan, FrozenPatches, Intent,
-    KeyClaim, MAKE_THE_WINDOW_BIGGER, Outcome, PlanKind, PreviewToken, READ_TO_THE_END_TO_CONFIRM,
-    SHORT_ID_CHARS, Seen, TargetId, branch_notice, capability_gate, confirm, execute, preview,
-    signing_key_claim, unshown_declarations_line, unshown_patches_line, unshown_paths_line,
-    unshown_plan_lines_line,
+    Aside, ConfirmationSummary, ConfirmedToken, CountKind, Evidence, FilePlan, FrozenPatches,
+    Intent, KeyClaim, MAKE_THE_WINDOW_BIGGER, Outcome, PlanKind, PreviewToken,
+    READ_TO_THE_END_TO_CONFIRM, SHORT_ID_CHARS, Seen, TargetId, branch_notice, capability_gate,
+    confirm, execute, judge_evidence, preview, signing_key_claim, unshown_declarations_line,
+    unshown_patches_line, unshown_paths_line, unshown_plan_lines_line,
 };
 pub use files::{
     BlockCursorRow, COPY_CONSEQUENCE, DESTINATION_EXISTS as FILES_DESTINATION_EXISTS,

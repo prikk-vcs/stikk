@@ -817,6 +817,18 @@ pub struct UndoToken {
 }
 
 impl UndoToken {
+    /// **Core's judgment of the evidence for this confirmation** (RFC 079 Handoff C §0.4), so the
+    /// program can ask before the token leaves and get the answer the worker will give.
+    ///
+    /// Forwards to [`crate::confirm::judge_evidence`] — there is still one judgment, and the inner
+    /// preview stays private.
+    ///
+    /// # Errors
+    /// [`stikk_model::StikkError::Declined`] when the evidence does not satisfy this tier.
+    pub fn judge_evidence(&self, evidence: &Evidence) -> Result<()> {
+        crate::confirm::judge_evidence(&self.preview, evidence)
+    }
+
     /// The tier this confirmation must satisfy — Tier Three, like a switch (decision 5).
     #[must_use]
     pub fn tier(&self) -> Tier {

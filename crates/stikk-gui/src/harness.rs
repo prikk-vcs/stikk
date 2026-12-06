@@ -1224,6 +1224,39 @@ pub fn answer(app: &mut App, requests: &mpsc::Receiver<Request>, kind: ResponseK
     app.apply(Response { seq, kind });
 }
 
+/// **Answer the last request the program sent**, with `kind`.
+///
+/// **Why the last and not the first.** `answer` takes the next request off the channel, which is
+/// right when a fixture answers each read in turn. Opening a block also asks for the tip's state
+/// (RFC 031 §7), so a fixture that opened a block and then submitted a prompt had two requests
+/// waiting: `answer` gave the preview the block-state request's sequence number, the program
+/// dropped the mismatched answer, and the prompt stayed open -- the run then read the *next*
+/// screen's read where it expected the write (measured, RFC 079 Handoff C §3).
+pub fn answer_latest(app: &mut App, waiting: &mpsc::Receiver<Request>, kind: ResponseKind) {
+    let sent = requests(waiting);
+    apply(app, &sent, kind);
+}
+
+/// **Every request the program has sent and not had answered**, in order.
+///
+/// **For naming the request rather than counting it**: a confirmation that sent some other
+/// operation's write would empty the channel just as a correct one does, so a run that only
+/// checked the channel was no longer empty would pass for the wrong write (RFC 079 Handoff C §3).
+#[must_use]
+pub fn requests(requests: &mpsc::Receiver<Request>) -> Vec<Request> {
+    let mut sent = Vec::new();
+    while let Ok(request) = requests.try_recv() {
+        sent.push(request);
+    }
+    sent
+}
+
+/// Answer the last of `sent` with `kind` — the request the program is waiting on.
+pub fn apply(app: &mut App, sent: &[Request], kind: ResponseKind) {
+    let seq = sent.last().map_or(0, |request| request.seq);
+    app.apply(Response { seq, kind });
+}
+
 /// A full-length object id, as prikk reports one, from one character.
 pub fn long_id(tag: char) -> String {
     std::iter::repeat_n(tag, 64).collect()
@@ -4208,4 +4241,505 @@ pub fn on_focused(stikk: &Stikk, size: Size, id: &'static str, key: IcedKey) -> 
         published: messages,
         captured: statuses.contains(&iced::event::Status::Captured),
     }
+}
+
+// ===== RFC 079 Handoff C §3: the nine operations Handoff B did not take end to end =====
+//
+// **Each is reached as a reader reaches it**: the screen it starts on, the catalog's own action,
+// the text typed into its prompt one character at a time, and the preview answered as the worker
+// answers it — built in `stikk-core`, by the function the worker itself calls, because a
+// `PreviewToken` has no public constructor. A fixture that armed a card any other way would be
+// measuring a card the program cannot reach.
+
+/// What a commit reads: a worktree with one modified file, which is what makes a commit possible.
+fn dirty_worktree() -> stikk_prikk::WorktreeStatus {
+    stikk_prikk::WorktreeStatus {
+        refused_declarations: None,
+        reff: "heads/main".to_string(),
+        clean: false,
+        tracked: 1,
+        unchanged: 0,
+        missing: 0,
+        modified: 1,
+        untracked: 0,
+        unsupported: 0,
+        refused: None,
+        entries: Vec::new(),
+        queued_elsewhere: None,
+        declarations: Vec::new(),
+    }
+}
+
+/// **One file with both of its sides**, which is the comparison an undo needs: to put a file back
+/// it must know what the file was, and prikk reports that as the comparison's `from`.
+fn one_file_undone() -> stikk_prikk::Diff {
+    let file = || stikk_prikk::DiffFile {
+        kind: "file".to_string(),
+        encoding: "text".to_string(),
+        mode: 33188,
+        size: 4,
+        content_id: None,
+    };
+    let mut diff = one_file_switched();
+    for entry in &mut diff.entries {
+        entry.from = Some(file());
+        entry.to = Some(file());
+    }
+    diff
+}
+
+/// **A clean worktree**, which is what an undo requires: *"Undo needs a clean worktree. It must
+/// not overwrite your work"* -- core's own refusal, met on this fixture's first run.
+fn clean_worktree() -> stikk_prikk::WorktreeStatus {
+    stikk_prikk::WorktreeStatus {
+        clean: true,
+        modified: 0,
+        unchanged: 1,
+        ..dirty_worktree()
+    }
+}
+
+/// The backend an undo and a save read: a **clean** worktree, and a history to act on.
+fn undoing_backend() -> stikk_prikk::NullBackend {
+    writing_backend_with_work()
+        .with_worktree_status(clean_worktree())
+        // **A comparison with both sides of the file**, because an undo reads one for each
+        // direction and refuses without them. Core's own refusals, met on this fixture's second
+        // and third runs: *"prikk reported no comparison at or above 0.54"*, then *"prikk's
+        // comparison carries no earlier file for `notes.txt`"* -- which the switch fixture's own
+        // diff does not carry, because a switch needs no earlier content and an undo does.
+        .with_diff(one_file_undone())
+}
+
+/// The backend a commit reads: the writing backend with a dirty worktree -- one modified file,
+/// which is what makes a commit possible -- and a history to act on.
+fn writing_backend_with_work() -> stikk_prikk::NullBackend {
+    writing_backend()
+        .with_worktree_status(dirty_worktree())
+        .with_history(stikk_prikk::History {
+            reff: "heads/main".to_string(),
+            blocks: vec![
+                block_row(&long_id('b'), 2, "Normal", 1),
+                block_row(&long_id('a'), 1, "Root", 0),
+            ],
+        })
+}
+
+/// **Type one name into the card on top**, character by character, as a reader types it — which is
+/// also the path that lost characters in the real window (Handoff B, R, 2026-12-05).
+fn type_into(app: &mut App, text: &str) {
+    for ch in text.chars() {
+        app.input_char(ch);
+    }
+}
+
+/// **The program on a commit's confirmation**: the changes screen, the catalog's `op.commit`, a
+/// message typed, and the preview answered.
+#[must_use]
+pub fn on_a_commit_confirmation() -> (App, mpsc::Receiver<Request>) {
+    let (mut app, rx) = loaded_with(writing_orientation_view());
+    app.open_changes();
+    // **The screen's own read is answered first.** A fixture that left it waiting answered it
+    // with the preview instead, the sequence numbers did not match, the answer was dropped, and
+    // the prompt stayed open -- so the `Enter` that followed re-submitted the prompt and the run
+    // read a second preview request where it expected the write (measured, §3).
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Changes(Ok(stikk_core::ChangesRead {
+            view: changes_view(),
+            history: stikk_core::RefHistory::Published,
+        })),
+    );
+    assert!(app.run_action("op.commit"), "the catalog begins the commit");
+    type_into(&mut app, "a first note");
+    let _ = app.select();
+    let outcome = reads(
+        "commit preview",
+        stikk_core::commit_preview(&writing_backend_with_work(), writing_repo(), "heads/main"),
+    );
+    assert!(
+        matches!(outcome, stikk_core::CommitPreviewOutcome::Ready { .. }),
+        "the fixture arms the card: {outcome:?}"
+    );
+    answer(&mut app, &rx, ResponseKind::CommitPreview(Ok(outcome)));
+    (app, rx)
+}
+
+/// **The program on an undo's confirmation**: the history screen, a block opened, the catalog's
+/// `block.undo`, a message typed, and the preview answered.
+#[must_use]
+pub fn on_an_undo_confirmation() -> (App, mpsc::Receiver<Request>) {
+    let (mut app, rx) = loaded_with(writing_orientation_view());
+    app.open_history();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::History(Ok(stikk_core::HistoryView {
+            reff: "heads/main".to_string(),
+            queued: 0,
+            queued_target: None,
+            blocks: vec![
+                block_row(&long_id('b'), 2, "Normal", 1),
+                block_row(&long_id('a'), 1, "Root", 0),
+            ],
+        })),
+    );
+    assert!(app.run_action("block.undo"), "the catalog begins the undo");
+    type_into(&mut app, "putting it back");
+    let _ = app.select();
+    let outcome = reads(
+        "undo preview",
+        stikk_core::undo_preview(
+            &undoing_backend(),
+            writing_repo(),
+            &long_id('b'),
+            "putting it back",
+        ),
+    );
+    assert!(
+        matches!(outcome, stikk_core::UndoPreviewOutcome::Ready { .. }),
+        "the fixture arms the card: {outcome:?}"
+    );
+    answer(&mut app, &rx, ResponseKind::UndoPreview(Ok(outcome)));
+    (app, rx)
+}
+
+/// **The program on a new branch's confirmation**: the ref picker, the catalog's `ref.branch`, a
+/// name typed, and the preview answered.
+#[must_use]
+pub fn on_a_new_branch_confirmation() -> (App, mpsc::Receiver<Request>) {
+    let (mut app, rx) = loaded_with(writing_orientation_view());
+    app.open_ref_picker();
+    answer(&mut app, &rx, ResponseKind::Refs(Ok(two_branches())));
+    assert!(app.run_action("ref.branch"), "the catalog names the branch");
+    type_into(&mut app, "topic");
+    let _ = app.select();
+    let preview = reads(
+        "create branch preview",
+        stikk_core::create_branch_preview(
+            &writing_backend(),
+            writing_repo(),
+            "topic",
+            "heads/main",
+        ),
+    );
+    answer(&mut app, &rx, ResponseKind::RefWritePreview(Ok(preview)));
+    (app, rx)
+}
+
+/// **The program on a new tag's confirmation**: the ref picker, the catalog's `ref.tag`, a name
+/// and then a message typed, and the preview answered.
+#[must_use]
+pub fn on_a_new_tag_confirmation() -> (App, mpsc::Receiver<Request>) {
+    let (mut app, rx) = loaded_with(writing_orientation_view());
+    app.open_ref_picker();
+    answer(&mut app, &rx, ResponseKind::Refs(Ok(two_branches())));
+    assert!(app.run_action("ref.tag"), "the catalog names the tag");
+    type_into(&mut app, "v1");
+    let _ = app.select();
+    type_into(&mut app, "the first one");
+    let _ = app.select();
+    let preview = reads(
+        "create tag preview",
+        stikk_core::create_tag_preview(
+            &writing_backend(),
+            writing_repo(),
+            stikk_core::NewTag {
+                name: "v1",
+                target: "heads/main",
+                message: "the first one",
+            },
+        ),
+    );
+    answer(&mut app, &rx, ResponseKind::RefWritePreview(Ok(preview)));
+    (app, rx)
+}
+
+/// **The program on an export's confirmation**: the ref picker, the catalog's `ref.export`, the
+/// prefilled path taken as it stands, and the preview answered.
+#[must_use]
+pub fn on_an_export_confirmation() -> (App, mpsc::Receiver<Request>) {
+    let (mut app, rx) = loaded_with(writing_orientation_view());
+    app.open_ref_picker();
+    answer(&mut app, &rx, ResponseKind::Refs(Ok(two_branches())));
+    assert!(app.run_action("ref.export"), "the catalog exports");
+    // **The suggestion is taken as it stands**, which is what a reader does when the program has
+    // already put a path in the field.
+    let _ = app.select();
+    let preview = reads(
+        "export preview",
+        stikk_core::export_preview(
+            &writing_backend(),
+            writing_repo(),
+            "heads/main",
+            // **Outside the repository**, which core requires: *"That path is inside this
+            // repository. The bundle would sit in your worktree as an untracked file, and the
+            // next commit would capture it."* -- met on this fixture's first run.
+            std::path::Path::new("/elsewhere/heads-main.prikkbundle"),
+        ),
+    );
+    assert!(
+        matches!(preview, stikk_core::ExportPreview::Ready { .. }),
+        "the fixture arms the card: {preview:?}"
+    );
+    answer(&mut app, &rx, ResponseKind::ExportPreview(Ok(preview)));
+    (app, rx)
+}
+
+/// What a save reads: prikk's own plan for a block, and one file's own metadata.
+///
+/// The numbers are prikk 0.54.1's own, from `.git-exclude/reports/053-get-files-back`, which is
+/// where `stikk-core`'s own tests take them from.
+fn saving_backend() -> stikk_prikk::NullBackend {
+    let plan = stikk_prikk::ExtractReport {
+        target_block_id: long_id('b'),
+        provisional: false,
+        written: false,
+        file_count: 4,
+        total_bytes: 30,
+        largest_file_bytes: 18,
+    };
+    undoing_backend()
+        .with_file_meta(stikk_prikk::FileMeta {
+            kind: "file".to_string(),
+            encoding: "text".to_string(),
+            mode: 33188,
+            size: 4,
+        })
+        .with_extract_plan(plan)
+}
+
+/// **The program on a block's own screen, with its files listed** — where both saves start.
+fn on_a_block_with_files() -> (App, mpsc::Receiver<Request>) {
+    let (mut app, rx) = loaded_with(writing_orientation_view());
+    app.open_history();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::History(Ok(stikk_core::HistoryView {
+            reff: "heads/main".to_string(),
+            queued: 0,
+            queued_target: None,
+            blocks: vec![
+                block_row(&long_id('b'), 2, "Normal", 1),
+                block_row(&long_id('a'), 1, "Root", 0),
+            ],
+        })),
+    );
+    assert!(app.run_action("block.open"), "the catalog opens the block");
+    // **The block's own read is answered**, because opening a block asks prikk for the tip's
+    // state (RFC 031 §7): a fixture that left it waiting sat on a Loading screen, where neither
+    // save is available (measured, §3).
+    let view = block_detail_view();
+    let reff = "heads/main".to_string();
+    answer_latest(
+        &mut app,
+        &rx,
+        ResponseKind::BlockState {
+            reff,
+            result: Ok(view),
+        },
+    );
+    (app, rx)
+}
+
+/// **The program on a save's confirmation, for one file**: the history screen, a block opened, a
+/// file picked, the catalog's `file.save`, the prefilled path taken, and the preview answered.
+#[must_use]
+pub fn on_a_save_file_confirmation() -> (App, mpsc::Receiver<Request>) {
+    let (mut app, rx) = on_a_block_with_files();
+    // **Down to a file row, as the program itself says to.** Saving one file needs the cursor on
+    // a file, and `begin_save_file` opens nothing otherwise -- it puts its own sentence in the
+    // banner: *"move down to the files below the patches and press Enter there"*. A fixture that
+    // ran the action from the block's first row got that sentence, no card, and no request at
+    // all; `select` then opened the row's own actions card (measured, §3). So this walks down the
+    // screen until the action opens its prompt, which is what a reader does when the program
+    // tells them where to go.
+    let mut cursor_at = 0;
+    while !matches!(
+        app.top_card(),
+        Some((stikk_app::Overlay::SavePath { .. }, _))
+    ) {
+        assert!(
+            cursor_at < 12,
+            "a file row is reachable from the block's own screen; the banner says {:?}",
+            app.banner()
+        );
+        assert!(app.run_action("file.save"), "the catalog saves the file");
+        if matches!(
+            app.top_card(),
+            Some((stikk_app::Overlay::SavePath { .. }, _))
+        ) {
+            break;
+        }
+        app.nav_down();
+        cursor_at += 1;
+    }
+    let _ = app.select();
+    let preview = reads(
+        "save file preview",
+        stikk_core::save_file_preview(
+            &saving_backend(),
+            writing_repo(),
+            &long_id('b'),
+            "notes.txt",
+            // **Outside the repository**, for the reason the export is: a copy inside the
+            // worktree would be captured by the next commit.
+            std::path::Path::new("/elsewhere/notes.txt"),
+        ),
+    );
+    assert!(
+        matches!(preview, stikk_core::SaveFilePreview::Ready { .. }),
+        "the fixture arms the card: {preview:?}"
+    );
+    answer_latest(&mut app, &rx, ResponseKind::SaveFilePreview(Ok(preview)));
+    (app, rx)
+}
+
+/// **The program on a save's confirmation, for a whole block**: the same screen, the catalog's
+/// `file.save-all`, the prefilled directory taken, and the preview answered.
+#[must_use]
+pub fn on_a_save_all_confirmation() -> (App, mpsc::Receiver<Request>) {
+    let (mut app, rx) = on_a_block_with_files();
+    assert!(
+        app.run_action("file.save-all"),
+        "the catalog saves the block"
+    );
+    let _ = app.select();
+    let preview = reads(
+        "save all preview",
+        stikk_core::save_all_preview(
+            &saving_backend(),
+            writing_repo(),
+            &long_id('b'),
+            std::path::Path::new("/elsewhere/block-b"),
+        ),
+    );
+    assert!(
+        matches!(preview, stikk_core::SaveAllPreview::Ready { .. }),
+        "the fixture arms the card: {preview:?}"
+    );
+    answer_latest(&mut app, &rx, ResponseKind::SaveAllPreview(Ok(preview)));
+    (app, rx)
+}
+
+/// **The program on a key adoption's confirmation**: the trust screen, the catalog's
+/// `trust.adopt`, a public key typed, the id it suggests taken as it stands, and the preview
+/// answered.
+///
+/// **No key is generated and none is read.** The key below is an invented 64-character hex string
+/// of the shape core requires, and the seam is a `NullBackend`: nothing here runs `prikk key`
+/// (C-I1e), and no seed value is read, quoted or printed (C-I1).
+#[must_use]
+pub fn on_an_adopt_key_confirmation() -> (App, mpsc::Receiver<Request>) {
+    let (mut app, rx) = loaded_with(writing_orientation_view());
+    app.open_trust();
+    answer(&mut app, &rx, ResponseKind::TrustRead(Ok(trust_view())));
+    assert!(app.run_action("trust.adopt"), "the catalog adopts a key");
+    type_into(&mut app, ADOPTED_KEY);
+    let _ = app.select();
+    // **The suggested id is taken as it stands**, which is what the prompt prefills it for.
+    let _ = app.select();
+    let preview = reads(
+        "adopt preview",
+        stikk_core::adopt_preview(
+            // **With the keys scripted**, because `adopt_preview` reads the list to see whether
+            // this key is already adopted. Left unscripted the seam answers `Unavailable`, which
+            // core words as *"needs prikk >= 0.54 -- this prikk is 0.59"* -- a sentence that
+            // contradicts itself, and that no shipped build can reach: the seam answers
+            // `Unavailable` only below the band. Raised in the request's findings.
+            &writing_backend().with_trusted_keys(Vec::new()),
+            writing_repo(),
+            // The readiness the writing fixtures run under, as the remove fixture takes it.
+            writing_orientation_view().readiness,
+            &stikk_core::default_key_id(ADOPTED_KEY),
+            ADOPTED_KEY,
+        ),
+    );
+    assert!(
+        matches!(preview, stikk_core::AdoptPreview::Ready { .. }),
+        "the fixture arms the card: {preview:?}"
+    );
+    answer(&mut app, &rx, ResponseKind::TrustAdoptPreview(Ok(preview)));
+    (app, rx)
+}
+
+/// **The key the adoption fixture adopts** — invented, of the shape `check_public_key` requires,
+/// and never a key material of anyone's.
+const ADOPTED_KEY: &str = "9c0a44b1d2e3f5067890abcdef1234567890abcdef1234567890abcdef123456";
+
+/// **The program on an import's confirmation**: the bundle prompt, a path typed, the bundle read,
+/// the catalog's `bundle.import`, and the preview answered.
+///
+/// **The fourteenth operation, and the only one that asks for text and then reads a file before
+/// its confirmation**: `bundle.open` reads the bundle, and `bundle.import` previews writing it in.
+#[must_use]
+pub fn on_an_import_confirmation() -> (App, mpsc::Receiver<Request>) {
+    let stikk_core::BundleOpened::Read(mut read) = bundle_view() else {
+        panic!("the fixture is a bundle prikk read");
+    };
+    // **A bundle prikk would not refuse.** The screen's own fixture is the worst case a bundle
+    // screen draws and carries one of prikk's refusals -- *"a received ref of that name is
+    // already here"* -- and `begin_import` does nothing for such a bundle by design (RFC 063
+    // decision 6: the card says so and lists prikk's own sentences). On this fixture's first run
+    // the import key reported that it ran and sent nothing, and no card opened. The refusal's own
+    // card is measured elsewhere; this fixture is for the import that goes through.
+    read.preview.import_refusals = Some(Vec::new());
+    // **And prikk's own `tip block:` line**, which the screen's fixture also lacks:
+    // `received_branch` reads the tip from these lines and answers `None` without it, and
+    // `begin_import` then does nothing -- which on this fixture's second run left the bundle
+    // screen up with no card and no request.
+    read.verified.push(format!("tip block: {}", long_id('f')));
+    let (mut app, rx) = loaded_with(writing_orientation_view());
+    assert!(app.run_action("bundle.open"), "the catalog opens a bundle");
+    type_into(&mut app, "shared/feature.bundle");
+    let _ = app.select();
+    answer_latest(
+        &mut app,
+        &rx,
+        ResponseKind::OpenBundle(Ok(stikk_core::BundleOpened::Read(read.clone()))),
+    );
+    assert!(
+        matches!(app.focus(), stikk_app::Focus::Bundle(..)),
+        "the bundle screen is open; it is {:?}",
+        app.focus()
+    );
+    assert!(app.run_action("bundle.import"), "the catalog imports it");
+    let preview = reads(
+        "import preview",
+        stikk_core::import_preview(
+            &importing_backend(&read),
+            writing_repo(),
+            std::path::Path::new("shared/feature.bundle"),
+            stikk_core::BUNDLE_EFFECTS_SHOWN,
+        ),
+    );
+    assert!(
+        matches!(preview, stikk_core::ImportPreview::Ready { .. }),
+        "the fixture arms the card: {preview:?}"
+    );
+    answer_latest(&mut app, &rx, ResponseKind::ImportPreview(Ok(preview)));
+    assert!(
+        matches!(
+            app.top_card(),
+            Some((stikk_app::Overlay::Confirmation { .. }, _))
+        ),
+        "the import's confirmation is open; the card is {:?} and the screen is {:?}",
+        app.top_card().map(|(card, _)| card.title()),
+        app.focus()
+    );
+    (app, rx)
+}
+
+/// The backend an import reads: the bundle the screen is already showing, answered again for the
+/// preview — so the card restates the bundle the reader opened and not a second one.
+fn importing_backend(read: &stikk_core::BundleView) -> stikk_prikk::NullBackend {
+    // **The bundle the screen is showing, answered again** -- the same verified lines, the
+    // `tip block:` among them, which `import_preview` requires too: *"stikk will not guess at the
+    // bundle's tip, and will not offer an import without it"* (core's own refusal, met on this
+    // fixture's first run).
+    writing_backend()
+        .with_bundle_verify(read.verified.clone())
+        .with_bundle_preview(read.preview.clone())
 }

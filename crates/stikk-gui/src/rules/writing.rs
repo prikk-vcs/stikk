@@ -232,7 +232,12 @@ fn confirms_reason_is_drawn_while_the_card_is_unread() {
 /// Each step goes through the window's own message path — the field reports its text, `Space` is
 /// the catalog's key — so what is measured is what a reader's hands would do.
 fn confirm_through(screen: &mut Screen, name: &str, enter: &iced::keyboard::Key) {
-    if name == "removing a key" {
+    // **Every typed confirmation is typed into, read from the card's own tier** -- not from a
+    // list of names here. Adopting a key is `Tier::ThreeTyped` as removing one is (both are
+    // `RequestCategory::Trust`), and a run that typed only for the name it knew sent nothing at
+    // all for the other: §0.4's own guard refused the empty name and left the card standing,
+    // which is the behaviour this handoff added (measured, §3).
+    if is_typed(screen) {
         let typed = typed_name(screen);
         screen.filter(&typed);
         // **And the program holds it**, not merely the field: the fixture's worker does not judge
@@ -251,6 +256,21 @@ fn confirm_through(screen: &mut Screen, name: &str, enter: &iced::keyboard::Key)
         screen.key(harness::named(iced::keyboard::key::Named::Space));
         screen.key(enter.clone());
     }
+}
+
+/// **Whether the card on top asks for a name typed back** — the card's own tier, which is core's
+/// answer and not a guess from the operation's name.
+fn is_typed(screen: &Screen) -> bool {
+    matches!(
+        screen.stikk().app().top_card(),
+        Some((
+            stikk_app::Overlay::Confirmation {
+                tier: stikk_model::Tier::ThreeTyped,
+                ..
+            },
+            _
+        ))
+    )
 }
 
 /// **The name a typed confirmation asks for**, read from the card the program is holding — never a
@@ -1103,7 +1123,79 @@ fn answer_for(name: &str) -> stikk_app::ResponseKind {
                 warning: None,
             },
         ))),
-        other => panic!("{other} is not one of the five"),
+        // ----- RFC 079 Handoff C §3: the nine Handoff B did not take -----
+        "a commit" => stikk_app::ResponseKind::CommitConfirmExecute(Ok(outcome(
+            stikk_core::COMMIT_OPERATION,
+            a_commit_result(),
+        ))),
+        "an undo" => stikk_app::ResponseKind::UndoConfirmExecute(Ok(outcome(
+            stikk_core::UNDO_OPERATION,
+            stikk_core::UndoResult::Done(Box::new(a_commit_result())),
+        ))),
+        "a new branch" => stikk_app::ResponseKind::RefWriteConfirmExecute {
+            kind: stikk_app::RefWriteKind::CreateBranch,
+            result: Ok(outcome(
+                stikk_core::CREATE_BRANCH_OPERATION,
+                stikk_prikk::RefWrite::Done(vec!["created heads/topic".to_string()]),
+            )),
+        },
+        "a new tag" => stikk_app::ResponseKind::RefWriteConfirmExecute {
+            kind: stikk_app::RefWriteKind::CreateTag,
+            result: Ok(outcome(
+                stikk_core::CREATE_TAG_OPERATION,
+                stikk_prikk::RefWrite::Done(vec!["created tags/v1".to_string()]),
+            )),
+        },
+        "an export" => stikk_app::ResponseKind::ExportConfirmExecute(Ok(outcome(
+            stikk_core::EXPORT_OPERATION,
+            stikk_prikk::BundleExport::Done(vec![
+                "wrote /elsewhere/heads-main.prikkbundle".to_string(),
+            ]),
+        ))),
+        "saving one file" => stikk_app::ResponseKind::SaveFileConfirmExecute(Ok(outcome(
+            stikk_core::SAVE_FILE_OPERATION,
+            stikk_prikk::FileSaved::Done,
+        ))),
+        "saving a block" => stikk_app::ResponseKind::SaveAllConfirmExecute(Ok(outcome(
+            stikk_core::SAVE_ALL_OPERATION,
+            stikk_prikk::Extracted::Read(stikk_prikk::ExtractReport {
+                target_block_id: harness::long_id('b'),
+                provisional: false,
+                written: true,
+                file_count: 4,
+                total_bytes: 30,
+                largest_file_bytes: 18,
+            }),
+        ))),
+        "an import" => stikk_app::ResponseKind::ImportConfirmExecute(Ok(outcome(
+            stikk_core::IMPORT_OPERATION,
+            stikk_prikk::BundleImport::Done(vec!["imported heads/feature".to_string()]),
+        ))),
+        "adopting a key" => stikk_app::ResponseKind::TrustWrite(Ok(outcome(
+            stikk_core::ADOPT_OPERATION,
+            stikk_core::TrustWriteResult {
+                printed: vec!["adopted a key".to_string()],
+                view: harness::trust_view(),
+                see_verify: None,
+                warning: None,
+            },
+        ))),
+        other => panic!("{other} is not one of the fourteen"),
+    }
+}
+
+/// One commit prikk made, as prikk reports one — the shape both a commit's result card and an
+/// undo's are drawn from.
+fn a_commit_result() -> stikk_prikk::CommitResult {
+    stikk_prikk::CommitResult {
+        baseline_ref: "heads/main".to_string(),
+        patch_id: harness::long_id('7'),
+        wal_sequence: 1,
+        operations: 1,
+        referenced_blobs: 0,
+        text_edits: 1,
+        changes: Vec::new(),
+        notes: Vec::new(),
     }
 }
 
@@ -2359,4 +2451,128 @@ fn every_card_that_wants_text_has_a_field_the_window_answers_for() {
         !takes_none.is_empty(),
         "and the cards that take none: {takes_none:?}"
     );
+}
+
+/// **The fourteen operations that write** — the five Handoff B measured, and the nine this handoff
+/// adds, each with the request its confirmation sends.
+///
+/// **Fourteen, because `RefWriteConfirmExecute` is three operations.** Twelve request kinds carry
+/// a write, and a ref write is a new branch, a new tag or a closed branch — told apart by the
+/// program's own `RefWriteKind`, which the result card titles itself from.
+fn the_fourteen() -> Vec<Operation> {
+    let mut all = the_five();
+    all.extend([
+        (
+            "a commit",
+            harness::on_a_commit_confirmation as fn() -> (stikk_app::App, Receiver),
+            "CommitConfirmExecute",
+        ),
+        (
+            "an undo",
+            harness::on_an_undo_confirmation,
+            "UndoConfirmExecute",
+        ),
+        (
+            "a new branch",
+            harness::on_a_new_branch_confirmation,
+            "RefWriteConfirmExecute",
+        ),
+        (
+            "a new tag",
+            harness::on_a_new_tag_confirmation,
+            "RefWriteConfirmExecute",
+        ),
+        (
+            "an export",
+            harness::on_an_export_confirmation,
+            "ExportConfirmExecute",
+        ),
+        (
+            "saving one file",
+            harness::on_a_save_file_confirmation,
+            "SaveFileConfirmExecute",
+        ),
+        (
+            "saving a block",
+            harness::on_a_save_all_confirmation,
+            "SaveAllConfirmExecute",
+        ),
+        (
+            "adopting a key",
+            harness::on_an_adopt_key_confirmation,
+            "TrustAdoptConfirmExecute",
+        ),
+        (
+            "an import",
+            harness::on_an_import_confirmation,
+            "ImportConfirmExecute",
+        ),
+    ]);
+    all
+}
+
+/// **§3, H: each of the fourteen operations, end to end on the fixture backend** — from the screen
+/// it opens on, through the prompt it asks on, to the result card drawn.
+///
+/// **What this adds to Handoff B's run over five.** Nine of the fourteen ask for text first, and a
+/// prompt is where this handoff's own work is: each fixture reaches its confirmation by opening
+/// the prompt from its screen, typing into it **character by character**, and submitting — so a
+/// prompt that lost characters, prefilled nothing, or sent the wrong request would show up here
+/// rather than in a test of the prompt alone.
+///
+/// The five steps, in order: open it from its screen, read the card to its end, confirm (typed for
+/// removing a key, with the consent for seal), answer the worker, and **the result card is drawn**.
+/// The worker's answer is the shape the real worker sends, built from prikk's own result types.
+#[test]
+fn each_of_the_fourteen_draws_its_result() {
+    let enter = harness::named(iced::keyboard::key::Named::Enter);
+    let mut rows = Vec::new();
+    for (name, fixture, expected) in the_fourteen() {
+        let (app, channel) = fixture();
+        let mut screen = drawn(app, TALL);
+        assert!(
+            screen.stikk().app().seen_whole_card(),
+            "{name}: the card was read to its end"
+        );
+        confirm_through(&mut screen, name, &enter);
+        // **The request that left is this operation's own**, named rather than counted: a
+        // confirmation that sent some other write would still have emptied the channel.
+        let sent = harness::requests(&channel);
+        let kinds: Vec<String> = sent.iter().map(|r| format!("{:?}", r.kind)).collect();
+        assert!(
+            kinds.iter().any(|kind| kind.starts_with(expected)),
+            "{name}: the confirmation sent {expected}; it sent {kinds:?}"
+        );
+        assert!(
+            matches!(
+                screen.stikk().app().top_card(),
+                Some((stikk_app::Overlay::Loading { .. }, _))
+            ),
+            "{name}: the program waits for the worker: {:?}",
+            screen.stikk().app().top_card()
+        );
+        harness::apply(
+            screen.stikk_mut().app_mut_for_test(),
+            &sent,
+            answer_for(name),
+        );
+        screen.draw();
+        let (overlay, _) = screen
+            .stikk()
+            .app()
+            .top_card()
+            .unwrap_or_else(|| panic!("{name}: a result card is drawn"));
+        let title = overlay.title().trim().to_string();
+        let texts = super::texts_of(&screen);
+        assert!(
+            !texts.is_empty() && !matches!(overlay, stikk_app::Overlay::Loading { .. }),
+            "{name}: the Loading card was replaced by a result"
+        );
+        rows.push(format!("| {name} | {expected} | {title:?} |"));
+    }
+    println!("§3 RECORD — the fourteen, end to end:");
+    for row in &rows {
+        println!("{row}");
+    }
+    assert_eq!(rows.len(), 14, "all fourteen ran");
 }

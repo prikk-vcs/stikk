@@ -670,6 +670,8 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   Wayland is settled. The aarch64 Linux build waits for it;
 - **the multilingual RFC is written during 0.24.0** (Japanese first, right-to-left later), so its unknowns are
   measured before 0.25.0 is scoped;
+- **the prikk 0.64 re-baseline,** [RFC 081](rfcs/proposed/081-prikk-0-64-rebaseline.md) (proposed 2026-12-06): the
+  ceiling to 0.64, and 0.64's changes measured. No change to what stikk shows is expected;
 - **a new prikk release** gets its own re-baseline RFC first, as always.
 
 ## After 0.24.0 — 0.25.0 publishes the desktop app

@@ -173,7 +173,11 @@ jobs:
           "$P" --version
           W="$RUNNER_TEMP/probe-repo"
           rm -rf "$W"
-          mkdir -p "$W/keys"
+          # **`$W/repo` too**: `prikk init <path>` wants the directory to be there already,
+          # and answers `i/o error: ... The system cannot find the file specified` when it is
+          # not (measured on a runner, and again here under `ci-c-leg-keys.sh`). The local
+          # `window/make-repo.sh` has always made all three.
+          mkdir -p "$W/keys" "$W/repo"
           # **`--out` is refused on Windows, by prikk's own ruling** (`prikk-cli`'s
           # `windows_seed_file_refusal`, RFC 135 §2.1): mode 0600 has no portable equivalent
           # there without unsafe code, and prikk will not write a secret at inherited

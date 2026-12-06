@@ -871,7 +871,10 @@ fn summary() -> ConfirmationSummary {
         operation: "Commit worktree changes".to_string(),
         preamble: Some("What a commit will author:".to_string()),
         target_ids: vec![stikk_core::TargetId::bare(id('4'))],
-        counts: vec![("files", 9), ("renames", 0)],
+        counts: vec![
+            (stikk_core::CountKind::Modified, 9),
+            (stikk_core::CountKind::Renames, 0),
+        ],
         capability: Some(Capability::Author),
         consequence: long_consequence(),
         target_name: Some(MAIN.to_string()),

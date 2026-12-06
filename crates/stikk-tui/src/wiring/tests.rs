@@ -1316,7 +1316,7 @@ fn long_confirmation() -> stikk_core::ConfirmationSummary {
         operation: "Commit worktree changes".to_string(),
         preamble: Some("What a commit will author:".to_string()),
         target_ids: Vec::new(),
-        counts: vec![("files", 9)],
+        counts: vec![(stikk_core::CountKind::Modified, 9)],
         capability: Some(Capability::Author),
         consequence: (1..=14)
             .map(|n| format!("Consequence line {n}: what this will do, said once and in full."))

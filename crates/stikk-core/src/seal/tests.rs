@@ -79,7 +79,10 @@ fn a_ready_preview_carries_the_patch_count_and_tier_three() {
     match seal_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads") {
         SealPreviewOutcome::Ready { token } => {
             assert_eq!(token.tier(), Tier::Three);
-            assert_eq!(token.summary().counts, vec![("patches", 1)]);
+            assert_eq!(
+                token.summary().counts,
+                vec![(crate::confirm::CountKind::Patches, 1)]
+            );
             assert_eq!(
                 token.summary().capability,
                 Some(stikk_model::Capability::Maintainer)
@@ -409,7 +412,10 @@ fn at_0_42_the_summary_names_each_patch_with_its_message() {
         .with_version(0, 42, 0)
         .with_queue(listed(42, "heads/main"));
     let summary = ready_summary(&backend);
-    assert_eq!(summary.counts, vec![("patches", 2)]);
+    assert_eq!(
+        summary.counts,
+        vec![(crate::confirm::CountKind::Patches, 2)]
+    );
     assert_eq!(
         summary.freezes,
         Some(crate::confirm::FrozenPatches::Listed {
@@ -440,7 +446,10 @@ fn at_0_41_the_summary_names_short_ids_and_says_messages_are_not_reported() {
 fn below_0_39_the_summary_says_prikk_does_not_list_queued_patches() {
     // `NullBackend::supported()` reports prikk 0.30.
     let summary = ready_summary(&ready_backend());
-    assert_eq!(summary.counts, vec![("patches", 1)]);
+    assert_eq!(
+        summary.counts,
+        vec![(crate::confirm::CountKind::Patches, 1)]
+    );
     assert_eq!(
         summary.freezes,
         Some(crate::confirm::FrozenPatches::Unlisted(
@@ -456,7 +465,10 @@ fn the_blocks_and_the_count_come_from_the_queue_read_not_orientation() {
         .with_version(0, 42, 0)
         .with_orientation(orientation(5, Some("heads/other")))
         .with_queue(listed(42, "heads/main"));
-    assert_eq!(ready_summary(&backend).counts, vec![("patches", 2)]);
+    assert_eq!(
+        ready_summary(&backend).counts,
+        vec![(crate::confirm::CountKind::Patches, 2)]
+    );
 
     let empty_queue = ready_backend()
         .with_orientation(orientation(3, Some("heads/main")))
@@ -483,7 +495,10 @@ fn missing_target_metadata_does_not_block_and_prikk_decides() {
         queue.target = stikk_prikk::QueueTarget::MissingMetadata;
     }
     let backend = ready_backend().with_version(0, 42, 0).with_queue(report);
-    assert_eq!(ready_summary(&backend).counts, vec![("patches", 2)]);
+    assert_eq!(
+        ready_summary(&backend).counts,
+        vec![(crate::confirm::CountKind::Patches, 2)]
+    );
 }
 
 #[test]
@@ -529,7 +544,10 @@ fn at_0_58_an_interrupted_seal_is_said_once_on_the_card() {
         summary.notices
     );
     // The patches it freezes are still named, because they are still what is in the queue.
-    assert_eq!(summary.counts, vec![("patches", 2)]);
+    assert_eq!(
+        summary.counts,
+        vec![(crate::confirm::CountKind::Patches, 2)]
+    );
 }
 
 /// **Nothing extra where prikk reports no such block** — the ordinary seal, at the same version.

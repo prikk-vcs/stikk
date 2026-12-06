@@ -643,7 +643,7 @@ fn summary(target_ids: Vec<&str>, target_name: Option<&str>) -> ConfirmationSumm
             .into_iter()
             .map(stikk_core::TargetId::bare)
             .collect(),
-        counts: vec![("patches", 3)],
+        counts: vec![(stikk_core::CountKind::Patches, 3)],
         capability: Some(Capability::Author),
         consequence: "Queues patches for the next seal; nothing is sealed yet.".to_string(),
         target_name: target_name.map(str::to_string),
@@ -698,18 +698,65 @@ fn confirmation_tier_three_typed_shows_the_prompt_and_typed_input_so_far() {
     assert!(!text.contains("Enter to confirm")); // that prompt is tier 2/3's, not this tier's
 }
 
+/// **The declined sentence is drawn on the card, beside what was typed** (RFC 013 §4, and RFC 079
+/// Handoff C §0.4).
+///
+/// **The sentence is core's own**, taken from `judge_evidence` rather than written out here: this
+/// test used to hand-type it, and a change to core's words would have left it passing while the
+/// card drew something else. **No golden frame changes for §0.4** — what changed is which field
+/// the program sets, and this card's drawing of that field is what it always was.
 #[test]
 fn confirmation_shows_an_inline_declined_error_not_a_separate_popup() {
+    // Core's refusal of a wrong name, asked for as the program now asks for it.
+    let declined = stikk_core::judge_evidence(
+        &a_typed_preview(),
+        &stikk_core::Evidence::TypedName("wrong".to_string(), stikk_core::Seen::WholeCard),
+    )
+    .expect_err("a wrong name is declined");
+    let stikk_model::StikkError::Declined { detail } = &declined else {
+        panic!("expected Declined, got {declined:?}");
+    };
+
     let overlay = Overlay::Confirmation {
         summary: Box::new(summary(vec!["heads/main"], Some("heads/main"))),
         tier: Tier::ThreeTyped,
         typed: "wrong".to_string(),
-        error: Some("test-op was not confirmed as this tier requires".to_string()),
+        error: Some(detail.clone()),
     };
     let text = draw(&overlay);
-    assert!(text.contains("was not confirmed"));
+    let flat = joined(&text);
+    assert!(
+        flat.contains("was not confirmed as this tier requires"),
+        "core's own sentence is on the card; it says:\n{text}"
+    );
+    // **And what was typed is still there**, which is the other half of §0.4: the reader does not
+    // retype the name to find out what was wrong with it.
+    assert!(
+        flat.contains("wrong"),
+        "what was typed is kept; it says:\n{text}"
+    );
     // Still the one overlay — the error is a line inside it, not a second title/overlay.
     assert_eq!(text.matches("Confirm").count(), 1);
+}
+
+/// A tier-three-typed preview whose target name is `heads/main`, for core's own judgment.
+fn a_typed_preview() -> stikk_core::PreviewToken {
+    let backend = stikk_prikk::NullBackend::supported();
+    let (_, token) = stikk_core::preview(
+        &backend,
+        std::path::Path::new("/r"),
+        stikk_core::Intent {
+            category: stikk_model::RequestCategory::Trust,
+            operation: "test-op",
+        },
+        || {
+            let mut summary = summary(vec!["heads/main"], Some("heads/main"));
+            summary.target_name = Some("heads/main".to_string());
+            Ok(((), summary))
+        },
+    )
+    .expect("the fixture previews");
+    token
 }
 
 #[test]
@@ -1137,7 +1184,7 @@ fn summary_with_key_id(
     ConfirmationSummary {
         operation: operation.to_string(),
         target_ids: vec![stikk_core::TargetId::bare("heads/main")],
-        counts: vec![("patches", 3)],
+        counts: vec![(stikk_core::CountKind::Patches, 3)],
         capability: Some(capability),
         consequence: "Queues patches for the next seal; nothing is sealed yet.".to_string(),
         target_name: None,
@@ -1468,7 +1515,7 @@ fn gate_summary(consequence: &str) -> ConfirmationSummary {
     ConfirmationSummary {
         operation: "Seal the active WAL".to_string(),
         target_ids: vec![stikk_core::TargetId::bare("heads/main")],
-        counts: vec![("patches", 3)],
+        counts: vec![(stikk_core::CountKind::Patches, 3)],
         capability: Some(Capability::Maintainer),
         consequence: consequence.to_string(),
         target_name: None,
@@ -2294,7 +2341,7 @@ fn summary_with_claim(claim: stikk_core::KeyClaim, id: Option<&str>) -> Confirma
     ConfirmationSummary {
         operation: "Commit worktree changes".to_string(),
         target_ids: vec![stikk_core::TargetId::bare("heads/main")],
-        counts: vec![("modified", 1)],
+        counts: vec![(stikk_core::CountKind::Modified, 1)],
         capability: Some(Capability::Author),
         consequence: "Queues this worktree capture as a new patch in the active WAL; nothing is \
                       sealed until you run Seal."
@@ -2879,7 +2926,7 @@ fn twelve_rows() -> Vec<String> {
 
 fn seal_card(freezes: stikk_core::FrozenPatches, count: u64) -> Overlay {
     let mut summary = gate_summary(SEAL_CONSEQUENCE);
-    summary.counts = vec![("patches", count)];
+    summary.counts = vec![(stikk_core::CountKind::Patches, count)];
     summary.branch_notice = Some(NOTICE.to_string());
     summary.freezes = Some(freezes);
     Overlay::Confirmation {
@@ -3119,11 +3166,11 @@ fn rfc032_the_commit_card_counts_renames_and_names_what_it_will_not_author_at_80
     const ABSENT: &str = "declared rename c.txt → d.txt: prikk's report does not list d.txt, so prikk will not author it as a rename";
     let mut card = summary(vec!["heads/main"], None);
     card.counts = vec![
-        ("modified", 0),
-        ("missing", 2),
-        ("untracked", 1),
-        ("unsupported", 0),
-        ("renames", 1),
+        (stikk_core::CountKind::Modified, 0),
+        (stikk_core::CountKind::Missing, 2),
+        (stikk_core::CountKind::Untracked, 1),
+        (stikk_core::CountKind::Unsupported, 0),
+        (stikk_core::CountKind::Renames, 1),
     ];
     card.consequence = CONSEQUENCE.to_string();
     card.history_notice = Some(HISTORY.to_string());
@@ -3141,7 +3188,7 @@ fn rfc032_the_commit_card_counts_renames_and_names_what_it_will_not_author_at_80
         assert!(flat.contains(needle), "{needle:?} whole:\n{text}");
     }
     assert!(
-        flat.contains("0 modified, 2 missing, 1 untracked, 0 unsupported, 1 renames"),
+        flat.contains("0 modified, 2 missing, 1 untracked, 0 unsupported, 1 rename"),
         "{text}"
     );
     assert!(text.contains("Enter to confirm · Esc to cancel"), "{text}");
@@ -3154,8 +3201,8 @@ fn rfc032_the_commit_card_counts_renames_and_names_what_it_will_not_author_at_80
         row("    heads/main") < row("no published history"),
         "{text}"
     );
-    assert!(row("no published history") < row("1 renames"), "{text}");
-    assert!(row("1 renames") < row("each rename is also"), "{text}");
+    assert!(row("no published history") < row("1 rename"), "{text}");
+    assert!(row("1 rename") < row("each rename is also"), "{text}");
     assert!(
         row("each rename is also") < row("declared rename c.txt"),
         "{text}"
@@ -5771,4 +5818,72 @@ fn rfc079_the_key_id_prompt_says_when_the_id_is_the_keys_own() {
         !flattened(&another).contains(&flattened(stikk_core::THE_DEFAULT_ID)),
         "{another}"
     );
+}
+
+// -------------------------------------------------------------------------------------------
+// RFC 079 Handoff C §0.5 — a count says *1 patch*
+// -------------------------------------------------------------------------------------------
+
+/// **Every kind, at one and at two** (§0.5): the word the terminal writes for each.
+///
+/// **The two that pluralise are the two that were wrong.** `patches` and `renames` are nouns, and
+/// the card drew core's label whatever the number was, so a seal with one queued patch said
+/// *"1 patches"*. The other six are participles — *modified*, *missing*, *untracked*,
+/// *unsupported*, *written*, *deleted* — which read the same at any number, and the table says so
+/// rather than leaving it to be assumed.
+#[test]
+fn every_count_kind_has_its_word_at_one_and_at_two() {
+    let table = [
+        (stikk_core::CountKind::Patches, "patch", "patches"),
+        (stikk_core::CountKind::Renames, "rename", "renames"),
+        (stikk_core::CountKind::Modified, "modified", "modified"),
+        (stikk_core::CountKind::Missing, "missing", "missing"),
+        (stikk_core::CountKind::Untracked, "untracked", "untracked"),
+        (
+            stikk_core::CountKind::Unsupported,
+            "unsupported",
+            "unsupported",
+        ),
+        (stikk_core::CountKind::Written, "written", "written"),
+        (stikk_core::CountKind::Deleted, "deleted", "deleted"),
+    ];
+    for (kind, one, more) in table {
+        assert_eq!(count_word(kind, 1), one, "{kind:?} at one");
+        assert_eq!(count_word(kind, 2), more, "{kind:?} at two");
+        // **And at none**, which is the number a commit's card draws most often: English takes the
+        // plural there, so it is the same word as at two.
+        assert_eq!(count_word(kind, 0), more, "{kind:?} at none");
+    }
+    // Every kind is in the table, so a kind core adds is a failure here as well as a compile
+    // error in `count_word` itself.
+    assert_eq!(table.len(), 8, "every kind core hands out");
+}
+
+/// **The card itself says *1 patch***, drawn (§0.5) — not the helper, the card.
+///
+/// **This is the sentence the review found.** A seal with one queued patch drew *"1 patches"*,
+/// because the template was `{count} {label}` and the label was core's plural noun.
+#[test]
+fn a_seal_card_with_one_queued_patch_says_one_patch() {
+    for (count, want, wrong) in [
+        (1_u64, "1 patch", "1 patches"),
+        (2, "2 patches", "2 patch "),
+    ] {
+        let overlay = seal_card(
+            stikk_core::FrozenPatches::Listed {
+                rows: Vec::new(),
+                foot: None,
+            },
+            count,
+        );
+        let text = joined(&draw_at(&overlay, 100, 40));
+        assert!(
+            text.contains(want),
+            "the card says {want:?}; it says:\n{text}"
+        );
+        assert!(
+            !text.contains(wrong),
+            "and never {wrong:?}; it says:\n{text}"
+        );
+    }
 }

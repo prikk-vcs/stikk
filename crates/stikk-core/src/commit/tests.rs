@@ -760,12 +760,22 @@ fn a_paired_rename_is_counted_with_its_line_and_no_notice() {
     ));
     let summary = ready_summary(&backend);
     assert!(
-        summary.counts.contains(&("renames", 1)),
+        summary
+            .counts
+            .contains(&(crate::confirm::CountKind::Renames, 1)),
         "{:?}",
         summary.counts
     );
-    assert!(summary.counts.contains(&("missing", 1)));
-    assert!(summary.counts.contains(&("untracked", 1)));
+    assert!(
+        summary
+            .counts
+            .contains(&(crate::confirm::CountKind::Missing, 1))
+    );
+    assert!(
+        summary
+            .counts
+            .contains(&(crate::confirm::CountKind::Untracked, 1))
+    );
     assert_eq!(
         summary.rename_note.as_deref(),
         Some("each rename is also counted above as one missing and one untracked path")
@@ -781,7 +791,12 @@ fn rows_1_and_2_are_named_on_the_card_and_never_counted_as_renames() {
         vec![declared("a.txt", "b.txt")],
     ));
     let summary = ready_summary(&row_1);
-    assert!(summary.counts.iter().all(|(label, _)| *label != "renames"));
+    assert!(
+        summary
+            .counts
+            .iter()
+            .all(|(kind, _)| *kind != crate::confirm::CountKind::Renames)
+    );
     assert_eq!(summary.rename_note, None);
     assert_eq!(
         summary.declaration_notices,
@@ -1054,7 +1069,9 @@ fn the_card_carries_prikks_content_words_for_a_resolved_rename() {
     let backend = ready_backend().with_worktree_status(status);
     let summary = ready_summary(&backend);
     assert!(
-        summary.counts.contains(&("renames", 1)),
+        summary
+            .counts
+            .contains(&(crate::confirm::CountKind::Renames, 1)),
         "{:?}",
         summary.counts
     );

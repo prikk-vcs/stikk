@@ -22,7 +22,7 @@ use stikk_model::{Capability, RequestCategory, Result};
 use stikk_prikk::{Prikk, QueueReport, QueueTarget, QueuedMessage, SealResult};
 
 use crate::confirm::{
-    self, ConfirmationSummary, Evidence, FrozenPatches, Intent, Outcome, PreviewToken,
+    self, ConfirmationSummary, CountKind, Evidence, FrozenPatches, Intent, Outcome, PreviewToken,
 };
 
 /// stikk's own short name for this operation — used verbatim in [`stikk_model::StikkError::Stale`]/
@@ -158,7 +158,7 @@ fn compute(
     let summary = ConfirmationSummary {
         operation: "Seal the active WAL".to_string(),
         target_ids: vec![crate::confirm::TargetId::bare(reff)],
-        counts: vec![("patches", queued_patches)],
+        counts: vec![(CountKind::Patches, queued_patches)],
         capability: Some(Capability::Maintainer),
         consequence: consequence(report.readiness.maintainer),
         target_name: None,

@@ -108,7 +108,10 @@ fn the_plan_is_what_compare_says_the_switch_will_write_and_delete() {
     assert_eq!(plan.deleted, vec!["b.txt"]);
     assert_eq!(
         s.counts,
-        vec![("written", 2), ("deleted", 1)],
+        vec![
+            (crate::confirm::CountKind::Written, 2),
+            (crate::confirm::CountKind::Deleted, 1)
+        ],
         "the counts prikk itself reported for this comparison"
     );
 }

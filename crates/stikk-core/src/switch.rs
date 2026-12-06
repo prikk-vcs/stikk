@@ -28,7 +28,7 @@ use stikk_model::{CurrentBranch, RequestCategory, Result, StikkError};
 use stikk_prikk::{Comparison, DiffReport, Prikk, SwitchResult};
 
 use crate::confirm::{
-    self, ConfirmationSummary, Evidence, FilePlan, Intent, Outcome, PreviewToken,
+    self, ConfirmationSummary, CountKind, Evidence, FilePlan, Intent, Outcome, PreviewToken,
 };
 use crate::orient::interrupted_sentence;
 
@@ -215,8 +215,8 @@ pub fn switch_preview(prikk: &impl Prikk, repo: &Path, target: &str) -> Result<S
                 // `{count} {label}`, and "1 files deleted" is a sentence nobody wrote on
                 // purpose. The row marks below use the same two words.
                 counts: vec![
-                    ("written", plan.written.len() as u64),
-                    ("deleted", plan.deleted.len() as u64),
+                    (CountKind::Written, plan.written.len() as u64),
+                    (CountKind::Deleted, plan.deleted.len() as u64),
                 ],
                 // **No key** (decision 2). prikk needs none, so the card says so rather than
                 // naming a capability the operation never consumes.

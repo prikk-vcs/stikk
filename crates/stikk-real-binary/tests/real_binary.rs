@@ -2852,7 +2852,7 @@ fn rfc028b_the_seal_confirmation_names_the_patches_that_freeze() {
             .unwrap_or_else(|e| panic!("0.{}: orientation: {e}", bin.minor));
         assert_eq!(
             summary.counts,
-            vec![("patches", orientation.queued_patches)],
+            vec![(stikk_core::CountKind::Patches, orientation.queued_patches)],
             "0.{}: counts",
             bin.minor
         );
@@ -3179,7 +3179,9 @@ fn rfc032_a_paired_declared_rename_is_marked_counted_and_authored_as_a_rename() 
             };
             let summary = token.summary();
             assert!(
-                summary.counts.contains(&("renames", renames)),
+                summary
+                    .counts
+                    .contains(&(stikk_core::CountKind::Renames, renames)),
                 "{ctx}: {:?}",
                 summary.counts
             );
@@ -3326,7 +3328,10 @@ fn rfc032_a_declaration_without_its_destination_is_named_and_commit_authors_a_de
             };
             let summary = token.summary();
             assert!(
-                summary.counts.iter().all(|(label, _)| *label != "renames"),
+                summary
+                    .counts
+                    .iter()
+                    .all(|(kind, _)| *kind != stikk_core::CountKind::Renames),
                 "{ctx}"
             );
             assert_eq!(summary.rename_note, None, "{ctx}");

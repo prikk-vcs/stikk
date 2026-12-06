@@ -24,8 +24,8 @@ use ratatui::widgets::{Block, Borders, Clear, Paragraph};
 
 use stikk_app::{Operation, OperationStatus, Overlay, RefNameKind, RefWriteKind, SavePathKind};
 use stikk_core::{
-    ConfirmationSummary, Key, KeyClaim, NextStep, RefusalCard, RefusalRecord, RefusedPath, actions,
-    glossary,
+    ConfirmationSummary, CountKind, Key, KeyClaim, NextStep, RefusalCard, RefusalRecord,
+    RefusedPath, actions, glossary,
 };
 use stikk_model::{Capability, Tier};
 
@@ -1212,6 +1212,31 @@ fn render_refusals(
     }
     .render(frame, area);
 }
+/// **The terminal's word for a count** (RFC 079 Handoff C §0.5).
+///
+/// **The number decides the word**, so a seal with one queued patch says *1 patch* and not
+/// *"1 patches"*, and a commit with one paired rename says *1 rename*. Six of the eight kinds are
+/// participles that read the same at any number — which is how `switch_preview` avoided
+/// *"1 files deleted"* by choosing `written` and `deleted` in the first place.
+///
+/// **No `_` arm**, and no catch-all on the kind: a count core starts handing out is a compile
+/// error here until someone writes its word. The window's own words are held to these by rule 11,
+/// read out of this source.
+fn count_word(kind: CountKind, count: u64) -> &'static str {
+    let one = count == 1;
+    match kind {
+        CountKind::Patches if one => "patch",
+        CountKind::Patches => "patches",
+        CountKind::Renames if one => "rename",
+        CountKind::Renames => "renames",
+        CountKind::Modified => "modified",
+        CountKind::Missing => "missing",
+        CountKind::Untracked => "untracked",
+        CountKind::Unsupported => "unsupported",
+        CountKind::Written => "written",
+        CountKind::Deleted => "deleted",
+    }
+}
 
 /// The `TU-09` confirmation overlay (RFC 013 §6): restates `summary` from the preview — never a fresh
 /// read (RFC 013 §3) — and shows the evidence shape `tier` requires. `typed` is the user's in-progress
@@ -1348,7 +1373,7 @@ fn render_confirmation(
         let counts_line = summary
             .counts
             .iter()
-            .map(|(label, count)| format!("{count} {label}"))
+            .map(|(kind, count)| format!("{count} {}", count_word(*kind, *count)))
             .collect::<Vec<_>>()
             .join(", ");
         lines.prose(Style::default().fg(palette.fg), "  ", counts_line);

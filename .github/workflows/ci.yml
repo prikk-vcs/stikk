@@ -174,8 +174,26 @@ jobs:
           W="$RUNNER_TEMP/probe-repo"
           rm -rf "$W"
           mkdir -p "$W/keys"
-          "$P" key generate --out "$W/keys/author.seed" >/dev/null
-          pk=$("$P" key generate --out "$W/keys/m1.seed" | sed -n 's/^public key: //p')
+          # **`--out` is refused on Windows, by prikk's own ruling** (`prikk-cli`'s
+          # `windows_seed_file_refusal`, RFC 135 §2.1): mode 0600 has no portable equivalent
+          # there without unsafe code, and prikk will not write a secret at inherited
+          # permissions silently. Measured on a runner, 2026-12-06:
+          #   error: writing a seed to a file is not yet supported on Windows -- ... Run
+          #   `prikk key generate` without --out, then save the printed seed yourself.
+          # This takes the route that refusal names. **The seed is never echoed**: it goes from
+          # the command's output into the file through `sed`, and only the public key is
+          # printed. There is no environment channel for a seed either -- `PRIKK_<ROLE>_SEED`
+          # stopped being read in 0.41.0 -- so a file is the only way in, and the key id comes
+          # from `PRIKK_<ROLE>_KEY_ID` below rather than from the key-id file `--out` would
+          # have written beside it.
+          gen() { # gen <seed-file> -- writes the seed, prints the public key
+            said=$("$P" key generate)
+            printf '%s\n' "$said" | sed -n 's/^seed: //p' >"$1"
+            chmod 600 "$1"
+            printf '%s\n' "$said" | sed -n 's/^public key: //p'
+          }
+          gen "$W/keys/author.seed" >/dev/null
+          pk=$(gen "$W/keys/m1.seed")
           "$P" init "$W/repo" >/dev/null
           cd "$W/repo"
           "$P" trust maintainer add --key-id m1 --public-key "$pk" >/dev/null

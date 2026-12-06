@@ -2576,3 +2576,58 @@ fn each_of_the_fourteen_draws_its_result() {
     }
     assert_eq!(rows.len(), 14, "all fourteen ran");
 }
+
+/// **A Japanese commit message reaches the program whole** (§3).
+///
+/// **Why this and not a wider alphabet test.** The window's field is iced's `text_input`, and its
+/// own copy of the text is the one the program never sees; what the program gets is whatever
+/// `Message::Filter` carries. A message typed in a script whose characters are **three bytes
+/// each** is the case where a path that counted bytes where it meant characters, or truncated on a
+/// byte boundary, would lose or mangle the text — and `Stikk::filter` does count, because it keeps
+/// the common prefix and re-types the rest.
+///
+/// **Characters, not bytes, and both ways round.** The message is typed one character at a time,
+/// and then one character is deleted from the end and retyped — which is the path the prefix
+/// arithmetic takes. A run that only set the whole string at once would not touch it.
+///
+/// The same message reaching **prikk** whole is the real-binary suite's leg, at 0.63 and 0.62,
+/// read back from prikk's own history.
+#[test]
+fn a_japanese_commit_message_reaches_the_program_whole() {
+    // **One sentence a reader might actually write**, in three scripts at once: kanji, hiragana,
+    // and a halfwidth digit — because a mixed-width line is where a column count drifts.
+    let message = "設定ファイルを3つ直しました。";
+    assert_eq!(message.chars().count(), 15, "characters a reader counts");
+    assert_eq!(message.len(), 43, "bytes the field carries");
+
+    let mut screen = drawn(harness::on_the_commit_message_prompt(), TALL);
+    for ch in message.chars() {
+        screen.type_char(ch);
+    }
+    assert_eq!(
+        typed_on_the_prompt(&screen),
+        message,
+        "the message reached the program whole, character by character"
+    );
+
+    // **One character off the end and back on**, which is what `Stikk::filter`'s common-prefix
+    // arithmetic does on every keystroke: a run that never shortened the text would not exercise
+    // the backspace side of it at all.
+    let shorter: String = message.chars().take(message.chars().count() - 1).collect();
+    let _ = screen
+        .stikk_mut()
+        .update(crate::Message::Filter(shorter.clone()));
+    screen.draw();
+    assert_eq!(
+        typed_on_the_prompt(&screen),
+        shorter,
+        "one character deleted leaves the rest whole"
+    );
+    screen.type_char('。');
+    assert_eq!(
+        typed_on_the_prompt(&screen),
+        message,
+        "and retyping it gives the message back"
+    );
+    println!("§3: {message} reached the program whole, 15 characters in 43 bytes");
+}

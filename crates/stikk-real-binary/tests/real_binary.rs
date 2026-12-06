@@ -16598,3 +16598,158 @@ fn rfc079b_a_seal_over_a_stopped_run_leaves_prikks_route_working() {
     );
     drop(fixture);
 }
+
+/// **RFC 079 Handoff C §3: a Japanese commit message reaches prikk whole, and comes back whole.**
+///
+/// **Why the real binary and not a scripted seam.** The window's own leg of this is measured at H
+/// (`a_japanese_commit_message_reaches_the_program_whole`): the message reaches the *program*
+/// whole. Whether it reaches **prikk** whole is a question about the process boundary — argument
+/// encoding, the child's own locale, and prikk's JSON — and no `NullBackend` can answer it. The
+/// message is read back from **prikk's own history**, byte for byte, which is the only answer that
+/// settles it.
+///
+/// **Three scripts in one sentence** — kanji, katakana, hiragana and a halfwidth digit — because a
+/// boundary that truncated on a byte rather than a character would cut a three-byte character in
+/// half and the comparison would fail on the exact byte.
+///
+/// **At ≥ 0.42** prikk reports each queued patch's message, so the message is read back from the
+/// queue as well as from the sealed block. Below that the queue says nothing about messages, and
+/// the sealed block is the only place to read it — announced rather than silent (RFC 022 §3).
+#[test]
+#[ignore = "needs two real prikk binaries; see this file's module doc"]
+fn rfc079_a_japanese_commit_message_reaches_prikk_whole_and_comes_back_whole() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    // The same sentence the window's own H run types, character for character.
+    let message = "設定ファイルを3つ直しました。";
+    assert_eq!(message.chars().count(), 15, "characters a reader counts");
+    assert_eq!(message.len(), 43, "bytes that cross the boundary");
+
+    for bin in [PrikkBin::floor(), PrikkBin::ceiling()] {
+        let fixture = Fixture::build(&bin);
+        let backend = CliBackend::with_program(&bin.path);
+        let repo = fixture.repo().to_path_buf();
+
+        fixture.set_author_env();
+        // **An ASCII path, deliberately.** prikk refuses a non-ASCII *path* at both ends --
+        // *"invalid name: non-ASCII paths are deferred until Unicode NFC normalization is
+        // implemented"* (measured at 0.28 and 0.63, 2026-12-07) -- and what is measured here is
+        // the **message**, which prikk does accept. A fixture that used a Japanese filename
+        // measured prikk's path rule instead and never reached the message at all.
+        std::fs::write(repo.join("settings.txt"), "a\n")
+            .unwrap_or_else(|e| panic!("0.{}: write: {e}", bin.minor));
+        // **Through stikk's own commit path**, not a hand-run command: the message travels the
+        // way the window sends it.
+        let preview = stikk_core::commit_preview(&backend, &repo, "heads/main")
+            .unwrap_or_else(|e| panic!("0.{}: commit_preview: {e}", bin.minor));
+        let stikk_core::CommitPreviewOutcome::Ready { token, .. } = preview else {
+            panic!("0.{}: expected Ready, got {preview:?}", bin.minor);
+        };
+        let readiness = backend
+            .readiness(&repo)
+            .unwrap_or_else(|e| panic!("0.{}: readiness: {e}", bin.minor))
+            .readiness;
+        let committed = stikk_core::commit_confirm_and_execute(
+            &backend,
+            &repo,
+            *token,
+            readiness,
+            stikk_core::Evidence::ExplicitYes(stikk_core::Seen::WholeCard),
+            message,
+        )
+        .unwrap_or_else(|e| panic!("0.{}: the commit must go through: {e}", bin.minor));
+        Fixture::clear_env();
+        println!(
+            "0.{}: prikk recorded patch {} for {} change(s)",
+            bin.minor,
+            committed.result.patch_id,
+            committed.result.changes.len()
+        );
+
+        // **Read back from the queue**, where prikk reports it from 0.42.
+        let queue = backend
+            .queue(&repo)
+            .unwrap_or_else(|e| panic!("0.{}: queue: {e}", bin.minor));
+        if bin.minor >= 42 {
+            let stikk_prikk::QueueReport::Listed(listed) = &queue else {
+                panic!(
+                    "0.{}: prikk lists its queue from 0.39: {queue:?}",
+                    bin.minor
+                );
+            };
+            let found: Vec<&stikk_prikk::QueuedMessage> =
+                listed.patches.iter().map(|patch| &patch.message).collect();
+            assert_eq!(
+                found,
+                vec![&stikk_prikk::QueuedMessage::Text(message.to_string())],
+                "0.{}: prikk's queue carries the message byte for byte",
+                bin.minor
+            );
+            println!("0.{}: the queue reads {found:?}", bin.minor);
+        } else {
+            eprintln!(
+                "RFC 079 §3: the queue leg SKIPPED at 0.{} — prikk reports no queued message \
+                 below 0.42. Announced rather than silent (RFC 022 §3).",
+                bin.minor
+            );
+        }
+
+        // **And read back from the sealed block**, which is prikk's own history.
+        fixture.set_maintainer_env();
+        backend
+            .seal(&repo, "heads/main")
+            .unwrap_or_else(|e| panic!("0.{}: seal: {e}", bin.minor));
+        Fixture::clear_env();
+        let history = backend
+            .history(&repo, "heads/main", 5)
+            .unwrap_or_else(|e| panic!("0.{}: history: {e}", bin.minor));
+        let messages: Vec<&str> = history.blocks[0]
+            .messages
+            .iter()
+            .map(|patch| patch.message.as_str())
+            .collect();
+        // **Messages persist from prikk 0.32** (`UD-01` retired, RFC 015 F2); below it prikk
+        // validates and discards them, so an empty list at the floor is correct rather than a
+        // loss. **This is the counter-case**: a run where the message does not come back, which
+        // is what makes the assertion above mean something at the ceiling.
+        if bin.minor < 32 {
+            assert!(
+                messages.is_empty(),
+                "0.{}: this prikk does not persist commit messages, so none should be reported: \
+                 {messages:?}",
+                bin.minor
+            );
+            eprintln!(
+                "RFC 079 §3: the history leg SKIPPED at 0.{} — prikk validates a message and \
+                 discards it below 0.32, and reported none. Announced rather than silent \
+                 (RFC 022 §3).",
+                bin.minor
+            );
+            continue;
+        }
+        assert!(
+            messages.contains(&message),
+            "0.{}: prikk's history carries the message byte for byte; it carries {messages:?}",
+            bin.minor
+        );
+        let back = messages
+            .iter()
+            .find(|held| **held == message)
+            .unwrap_or_else(|| panic!("0.{}: the message just asserted", bin.minor));
+        assert_eq!(
+            back.len(),
+            43,
+            "0.{}: the same 43 bytes came back, not a re-encoding of them",
+            bin.minor
+        );
+        assert_eq!(
+            back.chars().count(),
+            15,
+            "0.{}: and the same 15 characters",
+            bin.minor
+        );
+        println!("0.{}: prikk's history reads {back}", bin.minor);
+    }
+}

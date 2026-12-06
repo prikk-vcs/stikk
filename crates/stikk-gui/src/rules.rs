@@ -4236,6 +4236,18 @@ fn a_card_is_as_tall_as_what_is_in_it() {
 /// **Measured, both ways**: with `Fill` and a maximum this guard reports *"the action list at
 /// light_aaa 1x 1280x720: the pixel at x = 2 is the card's own"* — white against white — and with
 /// the card's own width it passes over every cell of the matrix.
+///
+/// **The card's colour is the band's commonest, not one pixel at the centre** (CI, macOS,
+/// 2026-12-06). The first form of this guard compared the edge against the single pixel at the
+/// window's centre, and that pixel is wherever the text happens to fall: on macOS the seal's
+/// consent put an anti-aliased glyph edge at `hc_light` 1.5x 1280x720 exactly on the scrim's own
+/// mid-grey (143/255), the two pixels matched, and the guard reported a card running to the
+/// window's edge where the frame was 560 px wide and centred. A grey ramp through a mid-grey
+/// scrim is what *any* greyscale anti-aliasing does, so the reference has to be a colour the
+/// text cannot forge: the card's own left padding, a strip of eight pixels just inside the
+/// card's left edge, where the card is centred and `card_width()` wide. A 120 px band at the
+/// window's middle was measured first and rejected — the consent's copy fills it with glyphs,
+/// and no colour held half of it.
 #[test]
 fn every_card_is_narrower_than_its_window_with_the_scrim_on_both_sides() {
     let mut measured = 0;
@@ -4261,9 +4273,38 @@ fn every_card_is_narrower_than_its_window_with_the_scrim_on_both_sides() {
                 open,
             );
             let middle = (size.height / 2.0) as u32;
-            let centre = picture
-                .at((size.width / 2.0) as u32, middle)
-                .expect("a pixel at the window's centre");
+            // **The card's surface, read where no glyph can be**: the card is centred and
+            // `card_width()` wide, so its own left padding starts a few pixels in from
+            // `(window - card) / 2`, and `spacing.md` of padding is wider than the strip read
+            // here. The commonest colour of those eight pixels is the surface the scrim has to
+            // differ from — and where the painted chrome is wider than the card (the defect
+            // this guard is for) the strip is inside that chrome, so it reads the same surface.
+            let left = ((size.width - stikk_gui_design::card_width()) / 2.0) as u32 + 3;
+            // The type is left to inference: rule 1 holds this crate to naming no
+            // `snora::design` path, and a pixel's colour is the picture's business, not this
+            // guard's.
+            let mut counts = Vec::new();
+            for x in left..left + 8 {
+                let pixel = picture
+                    .at(x, middle)
+                    .expect("a pixel in the card's own padding");
+                match counts.iter_mut().find(|(seen, _)| *seen == pixel) {
+                    Some((_, n)) => *n += 1,
+                    None => counts.push((pixel, 1)),
+                }
+            }
+            let (centre, common) = counts
+                .into_iter()
+                .max_by_key(|(_, n)| *n)
+                .expect("the strip had pixels");
+            assert!(
+                common >= 6,
+                "{name} at {} {zoom}x {}x{}: the eight pixels at x = {left} are not one flat \
+                 surface, so the card's own colour cannot be read there",
+                preset.name(),
+                window.width,
+                window.height
+            );
             for edge in [2_u32, (size.width as u32).saturating_sub(3)] {
                 let beside = picture
                     .at(edge, middle)

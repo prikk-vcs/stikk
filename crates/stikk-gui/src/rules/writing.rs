@@ -1082,8 +1082,9 @@ fn answer_for(name: &str) -> stikk_app::ResponseKind {
 ///
 /// **Line continuations are joined and whitespace collapsed** before the comparison, because a
 /// sentence the terminal wraps across three source lines with `\` is one sentence, and a template
-/// here is written on one line. Nothing else is normalised: the words, the punctuation and the
-/// order are compared as they are.
+/// here is written on one line. **CRLF is folded to LF before that join**, because a Windows
+/// checkout puts a `\r` between the backslash and the newline. Nothing else is normalised: the
+/// words, the punctuation and the order are compared as they are.
 ///
 /// **The window's own words are named, with the reason each one is the window's** — the list below
 /// is the whole of what this app says that the terminal does not, and a word added to the table
@@ -1099,6 +1100,14 @@ fn every_word_this_handoff_added_is_the_terminals() {
             text.push_str(&source);
             text.push('\n');
         }
+        // **CRLF first** (CI, Windows, 2026-12-06). A checkout on a Windows runner has
+        // `\r\n` line endings, so a line continuation in the terminal's source is `\` `\r`
+        // `\n` and the join below missed it: the backslash stayed in the text, the collapse
+        // left it between two words, and `ConfirmPublishedExample`'s sentence — which the
+        // terminal wraps across three source lines — was reported as not the terminal's. The
+        // words on disk are the same on every platform; only the bytes between the lines
+        // differ, and this is where that difference belongs.
+        let text = text.replace("\r\n", "\n");
         let joined = unescaped(&text.replace("\\\n", "\n"));
         joined.split_whitespace().collect::<Vec<&str>>().join(" ")
     };

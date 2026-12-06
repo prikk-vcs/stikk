@@ -112,8 +112,19 @@ pub fn state_line(app: &App, viewport: &Viewport, report: &Report) -> String {
         }
         None => "measured none".to_string(),
     };
+    // **The banner, where there is one** (RFC 079 Handoff C §3). An operation the program will not
+    // start says why in the banner and closes the card it was asked from -- a blocked commit, for
+    // instance, is `CommitPreviewOutcome::Blocked(reason)`, and `apply_commit_preview` pops the
+    // card and puts the reason there. Without it in this line a real-window pass sees the card
+    // vanish and **cannot tell why**: the nine's pass of 2026-12-07 read
+    // `state | focus Trust` where it expected a confirmation, and the program's own explanation
+    // was on screen the whole time but nowhere in the record.
+    let banner = match app.banner() {
+        Some(said) => format!(" | banner {said:?}"),
+        None => String::new(),
+    };
     format!(
-        "{top}{cursor} | at_end {} more_above {} seen {} | {measured} | {}",
+        "{top}{cursor} | at_end {} more_above {} seen {} | {measured} | {}{banner}",
         app.at_end(),
         app.more_above(),
         app.seen_whole_card(),

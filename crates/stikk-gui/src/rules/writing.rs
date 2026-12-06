@@ -455,48 +455,70 @@ fn the_consents_words_are_cores_and_its_label_is_the_catalogs() {
     println!("§3: the consent's sentence is core's, and its label is the catalog's {label:?}");
 }
 
-/// **§3's measurement: what iced does with `Enter` on a focused checkbox** — recorded, because
-/// whatever it does must not confirm a consent that is not checked.
+/// **§3's measurement: what `Enter` does on a focused checkbox** — recorded, because whatever it
+/// does must not confirm a consent that is not checked.
 ///
-/// **What this run records.** The consent's card is drawn, focus settles where the card's entry
-/// says (which is nowhere: the entry is the card's text, so `Enter` reaches the program), and then
-/// focus is put on the checkbox itself — the state a reader is in after one Tab. `Enter` is then
-/// pressed, and what is recorded is: whether the checkbox toggled, and whether anything reached
-/// the worker.
+/// **Rewritten for Handoff C §0.2, and the first form was measuring the wrong thing.** It moved
+/// focus with `screen.key(Tab)` and then pressed `Enter`. Tab's focus move is a **`Task`**
+/// (`snora::keyboard::traverse` issues `sequential_focus`), and this harness drops the tasks an
+/// update returns — so focus never moved, and the run recorded `Enter` **with focus nowhere**:
+/// *"the consent went false -> false"*. True, and not an answer to the question asked.
 ///
-/// **Snora's own answer** (`snora-widgets`' `Checkbox`, RFC-134): `Enter` and `Space` both press a
-/// focused checkbox, so `Enter` there **toggles** rather than confirming. That is the safe
-/// direction — a reader whose focus is on the box cannot seal by holding `Enter`, because the
-/// first press checks the box and the card is still open — and this records it rather than
-/// assuming it.
+/// **Focus is asserted before the key is pressed**, by the runtime's own `find_focused`
+/// (`harness::on_focused`), and the run fails rather than measures if focus is anywhere else.
+///
+/// **What this records**: where focus is, what the view published, whether the control captured
+/// the key, whether the box toggled, and what reached the worker — for `Enter` and for `Space`.
 #[test]
 fn what_enter_does_on_a_focused_checkbox_is_recorded() {
-    let (app, channel) = harness::on_a_seal_confirmation();
-    let mut screen = drawn(app, TALL);
-    screen.key(harness::named(iced::keyboard::key::Named::Enter));
-    let was = match screen.stikk().app().top_card() {
+    for key in [
+        iced::keyboard::key::Named::Enter,
+        iced::keyboard::key::Named::Space,
+    ] {
+        let (app, channel) = harness::on_a_seal_confirmation();
+        let mut screen = drawn(app, TALL);
+        screen.key(harness::named(iced::keyboard::key::Named::Enter));
+        let was = acknowledged(&screen);
+        assert!(!was, "it opens unchecked");
+        // **Focus on the box itself**, where one Tab puts a keyboard reader — run as the app's
+        // own focus task runs it, and asserted inside `key_on_focused`.
+        let run = screen.key_on_focused(crate::CARD_CONSENT, harness::named(key));
+        let said: Vec<String> = run.published.iter().map(|m| format!("{m:?}")).collect();
+        for message in run.published {
+            drop(screen.stikk_mut().update(message));
+        }
+        screen.draw();
+        let now = acknowledged(&screen);
+        let reached = super::requests_on(&channel);
+        println!(
+            "§3 RECORD: {key:?} on a focused checkbox — focus {}, captured {}, the view said \
+             {said:?}, the consent went {was} -> {now}; what reached the worker: {reached:?}",
+            run.focused.as_deref().unwrap_or("nowhere"),
+            run.captured,
+        );
+        assert!(
+            run.captured,
+            "{key:?}: the focused checkbox takes the key for itself"
+        );
+        assert_eq!(
+            said,
+            vec!["Press(Space)".to_string()],
+            "{key:?}: it publishes the consent intent, the same one a click publishes"
+        );
+        assert!(now, "{key:?}: and the box is checked afterwards");
+        assert!(
+            reached.is_empty(),
+            "{key:?}: whatever it does there, it does not seal an unchecked consent: {reached:?}"
+        );
+    }
+}
+
+/// Whether the consent on top is checked.
+fn acknowledged(screen: &Screen) -> bool {
+    match screen.stikk().app().top_card() {
         Some((stikk_app::Overlay::SealConsent { acknowledged, .. }, _)) => *acknowledged,
         other => panic!("expected the consent, got {other:?}"),
-    };
-    assert!(!was, "it opens unchecked");
-    // One Tab, which is where a keyboard reader's focus goes: the card's only control.
-    screen.key(harness::named(iced::keyboard::key::Named::Tab));
-    screen.key(harness::named(iced::keyboard::key::Named::Enter));
-    let now = match screen.stikk().app().top_card() {
-        Some((stikk_app::Overlay::SealConsent { acknowledged, .. }, _)) => *acknowledged,
-        // A card that closed would mean Enter confirmed, which is the one outcome that must not
-        // happen while the consent is unchecked.
-        other => panic!("Enter on the focused checkbox left {other:?}"),
-    };
-    let reached = super::requests_on(&channel);
-    println!(
-        "§3 RECORD: Enter on a focused checkbox — the consent went {was} -> {now}; what reached \
-         the worker: {reached:?}"
-    );
-    assert!(
-        reached.is_empty(),
-        "whatever Enter does there, it does not seal an unchecked consent: {reached:?}"
-    );
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -859,12 +881,31 @@ fn every_writing_cards_entry_and_focus_return() {
             .top_card()
             .unwrap_or_else(|| panic!("{name} is a card"));
         assert_eq!(crate::card::entry_of(overlay), expected, "{name}'s entry");
-        if let Some(entry) = expected {
-            // **The control the entry names is drawn**, so focus has somewhere to settle.
-            assert!(
-                screen.stikk().focus() == Some(entry) || !screen.survey().controls.is_empty(),
-                "{name} draws the control its entry names"
-            );
+        // **Where focus actually is** (Handoff C §0.1). The first form of this asserted
+        // `focus() == Some(entry) || !controls.is_empty()`, and the second half is true of every
+        // card that draws any control — so a card whose focus went somewhere else, or nowhere,
+        // passed. Two things are asserted instead, and each can fail on its own:
+        //
+        //   1. **the window put focus where the entry says**, which is `Stikk::focus`;
+        //   2. **the control the entry names is in the drawing, by its id** — not *some* control.
+        assert_eq!(
+            screen.stikk().focus(),
+            expected,
+            "{name}: the window put focus where the entry names"
+        );
+        match expected {
+            Some(entry) => assert!(
+                screen.survey().named(entry).is_some(),
+                "{name}: the drawing holds the control its entry names ({entry}); it draws {:?}",
+                screen.survey().control_ids()
+            ),
+            // **And a card whose entry names none leaves focus nowhere**, so every catalog key
+            // keeps reaching the program. The consent is the one such card that still draws a
+            // control (its checkbox), which is why this is about focus and not about controls.
+            None => assert!(
+                screen.stikk().focus().is_none(),
+                "{name}: its entry names no control, so focus settles nowhere"
+            ),
         }
         // **And focus comes back** when the card closes.
         screen.key(harness::named(iced::keyboard::key::Named::Escape));
@@ -1438,4 +1479,884 @@ fn placeholder_in(text: &str) -> Option<String> {
         rest = &rest[close + 1..];
     }
     None
+}
+
+/// **§0.3's cases**: one per kind of control the cards draw, with each key that could act on it.
+///
+/// `Enter` and `Space` both, because those are the two keys Snora's `Control` answers while
+/// focused (`snora_interaction::press::is_press`) and the two a reader would try.
+///
+/// **Reached as a reader reaches them, wherever that is possible.** A confirmation comes from its
+/// own preview fixture — the same five `the_five()` uses — so that *what reached the worker* is a
+/// real answer and not an artefact of a card pushed into place with no operation armed behind it.
+/// The three cards with no such fixture (the consent as a card of its own, a result card, and the
+/// trust conflict) are pushed, and nothing in those rows claims anything about the worker.
+type Case = (&'static str, &'static str, iced::keyboard::key::Named, Open);
+
+/// How a case's card is put on screen.
+enum Open {
+    /// Through its own preview fixture, as a reader reaches it.
+    Fixture(fn() -> (stikk_app::App, Receiver)),
+    /// Pushed, for a card no read-only fixture reaches.
+    Pushed(fn() -> stikk_app::Overlay),
+}
+
+fn key_cases() -> Vec<Case> {
+    use iced::keyboard::key::Named;
+    fn result() -> stikk_app::Overlay {
+        stikk_app::Overlay::SwitchResult {
+            printed: vec!["wrote notes.txt".to_string()],
+            noted: Vec::new(),
+        }
+    }
+    // **Core's own warning**, from the type core stamps for two keys under one id — never a
+    // hand-written one, which could claim something no read produced.
+    fn conflict() -> stikk_app::Overlay {
+        stikk_app::Overlay::TrustConflict {
+            warning: Box::new(stikk_core::two_keys_warning(&stikk_core::TwoKeysOneId {
+                key_id: "ed25519-9c0a44b1d2e3f501".to_string(),
+                adopted: "ed25519:AAAA".to_string(),
+                given: "ed25519:BBBB".to_string(),
+            })),
+        }
+    }
+    fn consent() -> stikk_app::Overlay {
+        stikk_app::Overlay::SealConsent {
+            reff: "heads/main".to_string(),
+            acknowledged: false,
+        }
+    }
+    let mut cases = Vec::new();
+    for key in [Named::Enter, Named::Space] {
+        cases.push((
+            "Back, on a switch confirmation",
+            crate::CARD_BACK,
+            key,
+            Open::Fixture(harness::on_a_switch_confirmation),
+        ));
+        cases.push((
+            "Confirm, on a switch confirmation read to its end",
+            crate::CARD_CONFIRM,
+            key,
+            Open::Fixture(harness::on_a_switch_confirmation),
+        ));
+        cases.push((
+            "the checkbox, unchecked",
+            crate::CARD_CONSENT,
+            key,
+            Open::Pushed(consent),
+        ));
+        cases.push((
+            "Close, on a result card",
+            crate::CARD_EXIT,
+            key,
+            Open::Pushed(result),
+        ));
+        cases.push((
+            "Close, on the trust conflict",
+            crate::CARD_EXIT,
+            key,
+            Open::Pushed(conflict),
+        ));
+    }
+    cases
+}
+
+/// **§0.3, H: what `Enter` and `Space` do with focus on each kind of control the cards draw.**
+///
+/// Handoff B's review asked for this because two claims in the code did not fit together: a
+/// comment in `card.rs` said `Enter` on Back goes back, *"which is iced's own button behaviour"*,
+/// while the trust conflict's entry is its Close button and `Enter` there was said to leave the
+/// card standing. Both cannot be true of the same widget, and until now no test pressed either
+/// key.
+///
+/// **Two paths, measured apart.** Snora's `Control` *presses on a click and does not focus*
+/// (snora-interaction's RFC-121, in `control.rs`), so a click and a key are different readings:
+/// `Screen::clicked_on` is the pointer's, and `Screen::key_on_focused` puts focus where the
+/// app's own focus task puts it and then presses the key. A single run that clicked and then
+/// pressed would report the click's message as the key's — the first form of this test did, and
+/// that is why there are two.
+///
+/// **Every card here is read to its end first** (`TALL`), because the reading gate is not what
+/// any of these rows is about; the unread Confirm has its own test
+/// (`confirms_reason_is_drawn_while_the_card_is_unread`), and nothing reaches the worker from it.
+///
+/// **The table this prints is the request's** (§0.3), one row per control and key.
+#[test]
+fn enter_and_space_on_each_focused_control() {
+    let mut rows: Vec<String> = Vec::new();
+    for (what, control, key, open) in key_cases() {
+        let (mut screen, channel) = open_for(open);
+        let before = title_of(&screen);
+        assert!(
+            screen.survey().named(control).is_some(),
+            "{what}: the drawing holds no control named {control}; it draws {:?}",
+            screen.survey().control_ids()
+        );
+        // **The keyboard path**: focus where the app's own task puts it, then the key.
+        let run = screen.key_on_focused(control, harness::named(key));
+        let said: Vec<String> = run.published.iter().map(|m| format!("{m:?}")).collect();
+        for message in run.published {
+            drop(screen.stikk_mut().update(message));
+        }
+        screen.draw();
+        let after = title_of(&screen);
+        let requests: Vec<String> = std::iter::from_fn(|| channel.try_recv().ok())
+            .map(|request| format!("{:?}", request.kind))
+            .collect();
+        let card = match (&before, &after) {
+            (Some(b), Some(a)) if b == a => format!("{a}, unchanged"),
+            (_, Some(a)) => format!("now {a}"),
+            (_, None) => "closed".to_string(),
+        };
+        rows.push(format!(
+            "| {what} | {key:?} | captured: {} | the view said: {} | the worker got: {} | the card: {card} |",
+            run.captured,
+            if said.is_empty() {
+                "nothing".to_string()
+            } else {
+                said.join(", ")
+            },
+            if requests.is_empty() {
+                "nothing".to_string()
+            } else {
+                requests.join(", ")
+            },
+        ));
+    }
+    println!("§0.3 RECORD — the keyboard path: focus on the control, then the key");
+    for row in &rows {
+        println!("{row}");
+    }
+    assert_eq!(rows.len(), 10, "five controls, two keys each");
+}
+
+/// **§0.3, H: the pointer path, beside the keyboard's.**
+///
+/// A click on each of the same controls, and **where focus is afterwards**. Snora's answer is
+/// *nowhere* by design (RFC-121: a pointer user's keyboard starting point is the application's to
+/// give with a focus task), and this records it rather than taking it on trust — because if a
+/// click ever did focus, `Enter` would then press the control a reader had only clicked.
+#[test]
+fn a_click_presses_each_control_and_focuses_nothing() {
+    let mut rows: Vec<String> = Vec::new();
+    for (what, control, _, open) in key_cases().into_iter().take(5) {
+        let (mut screen, _channel) = open_for(open);
+        let focused = screen.focused_after_clicking(control);
+        let published = screen.clicked_on(control);
+        let said: Vec<String> = published.iter().map(|m| format!("{m:?}")).collect();
+        rows.push(format!(
+            "| {what} | a click | focus after it: {} | the view said: {} |",
+            focused.as_deref().unwrap_or("nowhere"),
+            if said.is_empty() {
+                "nothing".to_string()
+            } else {
+                said.join(", ")
+            },
+        ));
+    }
+    println!("§0.3 RECORD — the pointer path: a click, and where focus is left");
+    for row in &rows {
+        println!("{row}");
+    }
+    assert_eq!(rows.len(), 5, "each control clicked once");
+}
+
+/// **The card on screen, in a window tall enough to read it whole**, and the worker's channel.
+///
+/// `TALL` on purpose: the reading gate is measured by its own tests, and a row here that found an
+/// unread card would be measuring the gate instead of the key.
+fn open_for(open: Open) -> (Screen, Receiver) {
+    match open {
+        Open::Fixture(fixture) => {
+            let (app, channel) = fixture();
+            (drawn(app, TALL), channel)
+        }
+        Open::Pushed(overlay) => {
+            let (app, channel) = harness::loaded_for_test();
+            let mut screen = drawn(app, TALL);
+            screen.stikk_mut().push_card_for_test(overlay());
+            screen.draw();
+            (screen, channel)
+        }
+    }
+}
+
+/// The card on top, by the title it draws, for §0.3's table.
+fn title_of(screen: &Screen) -> Option<String> {
+    screen
+        .stikk()
+        .app()
+        .top_card()
+        .map(|(overlay, _)| overlay.title().trim().to_string())
+}
+
+// ---------------------------------------------------------------------------------------------
+// §0.5 — a count says *1 patch*
+// ---------------------------------------------------------------------------------------------
+
+/// **Every count word the window writes is the terminal's, kind by kind and number by number**
+/// (§0.5, rule 11).
+///
+/// **Read out of the terminal's own `count_word`, arm by arm**, not compared as loose fragments.
+/// Rule 11's general guard skips a fragment shorter than eight characters with no space in it,
+/// which is six of these eight words — so *patch* and *patches* could have drifted between the
+/// two front ends without that guard noticing. This reads the terminal's match arms and holds the
+/// window's `Say::count_word` to them.
+#[test]
+fn every_count_word_is_the_terminals_arm_for_arm() {
+    // The terminal's arms, as its source writes them: `CountKind::Patches if one => "patch",`
+    // and `CountKind::Patches => "patches",`.
+    let mut one = std::collections::BTreeMap::new();
+    let mut more = std::collections::BTreeMap::new();
+    for (_, source) in super::sources("stikk-tui") {
+        for line in source.lines() {
+            let line = line.trim();
+            let Some(rest) = line.strip_prefix("CountKind::") else {
+                continue;
+            };
+            let Some((head, word)) = rest.split_once("=> \"") else {
+                continue;
+            };
+            let Some((word, _)) = word.split_once('"') else {
+                continue;
+            };
+            let head = head.trim();
+            match head.strip_suffix("if one") {
+                Some(kind) => one.insert(kind.trim().to_string(), word.to_string()),
+                None => more.insert(head.to_string(), word.to_string()),
+            };
+        }
+    }
+    assert_eq!(
+        more.len(),
+        8,
+        "the terminal's own arms were read; found {more:?}"
+    );
+    assert_eq!(
+        one.len(),
+        2,
+        "two kinds take a different word at one; found {one:?}"
+    );
+
+    let kinds = [
+        ("Patches", stikk_core::CountKind::Patches),
+        ("Renames", stikk_core::CountKind::Renames),
+        ("Modified", stikk_core::CountKind::Modified),
+        ("Missing", stikk_core::CountKind::Missing),
+        ("Untracked", stikk_core::CountKind::Untracked),
+        ("Unsupported", stikk_core::CountKind::Unsupported),
+        ("Written", stikk_core::CountKind::Written),
+        ("Deleted", stikk_core::CountKind::Deleted),
+    ];
+    let mut rows = Vec::new();
+    for (name, kind) in kinds {
+        let terminal_more = more.get(name).unwrap_or_else(|| {
+            panic!("the terminal has an arm for {name}; it has {more:?}");
+        });
+        let terminal_one = one.get(name).unwrap_or(terminal_more);
+        for (count, want) in [(1_u64, terminal_one), (2, terminal_more)] {
+            let said = crate::words::Say::count_word(kind, count).template();
+            assert_eq!(
+                said, want,
+                "{name} at {count}: the window says {said:?}, the terminal {want:?}"
+            );
+        }
+        rows.push(format!("| {name} | 1 {terminal_one} | 2 {terminal_more} |"));
+    }
+    println!("§0.5 RECORD — the window's count words, held to the terminal's:");
+    for row in rows {
+        println!("{row}");
+    }
+}
+
+/// **The window's card draws *1 patch***, measured in a window, not in the helper (§0.5).
+#[test]
+fn a_seal_card_with_one_queued_patch_says_one_patch_in_the_window() {
+    for (count, want, wrong) in [
+        (1_u64, "1 patch", "1 patches"),
+        (2, "2 patches", "2 patch "),
+    ] {
+        let (app, _channel) = harness::on_a_seal_confirmation();
+        let mut screen = drawn(app, TALL);
+        let mut summary = harness::a_confirmation_summary();
+        summary.counts = vec![(stikk_core::CountKind::Patches, count)];
+        screen
+            .stikk_mut()
+            .push_card_for_test(stikk_app::Overlay::Confirmation {
+                summary: Box::new(summary),
+                tier: stikk_model::Tier::Three,
+                typed: String::new(),
+                error: None,
+            });
+        screen.draw();
+        let texts = screen.survey().texts;
+        let drawn_texts: Vec<&str> = texts.iter().map(|text| text.content.as_str()).collect();
+        assert!(
+            drawn_texts.contains(&want),
+            "the card draws {want:?} as one unbreakable text; it draws:\n{drawn_texts:#?}"
+        );
+        assert!(
+            !drawn_texts.iter().any(|text| text.contains(wrong)),
+            "and never {wrong:?}; it draws:\n{drawn_texts:#?}"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// §0.4 — a mistyped name keeps the card open, and says why
+// ---------------------------------------------------------------------------------------------
+
+/// **In the window, over the matrix: a wrong name keeps the card, and says why where it can**
+/// (§0.4).
+///
+/// **Every cell**, because the sentence is drawn text and so subject to every rule that holds for
+/// drawn text: it must fit the card at 800 × 600 and at 150 %, and be legible in each preset.
+/// Rules 2, 3, 4 and 5 are measured over the whole matrix by `rules.rs`; what this adds is that
+/// the sentence is *there*, and that the typed name is still in the field, in every cell that can
+/// reach the decline at all.
+///
+/// **Two outcomes, and the cell decides which.** A remove-key confirmation is taller than
+/// 800 × 600 and taller than 1280 × 720 at 150 %, so in those cells the reading gate holds `Enter`
+/// before any submit runs — the card has not been read to its end, and that is the gate working.
+/// **Both outcomes are asserted**, and the split is printed, so a cell that silently stopped
+/// measuring anything would show up as a changed count rather than as a pass:
+///
+/// - **read to its end** → nothing is sent, the card stays, what was typed is kept, and core's
+///   sentence is drawn on it;
+/// - **not read** → nothing is sent and the card stays, and no sentence is expected: the submit
+///   was never reached.
+#[test]
+fn a_wrong_typed_name_keeps_the_card_in_the_window() {
+    let mut said = Vec::new();
+    let mut gated = Vec::new();
+    for (preset, zoom, window) in harness::matrix() {
+        let (app, channel) = harness::on_a_remove_key_confirmation();
+        // The matrix's own cell: the preset's settings, the zoom folded into the logical size,
+        // and the desktop mode the high-contrast pair needs — `rules::scene`'s shape.
+        let mut screen = harness::Screen::opened_knowing(
+            app,
+            &harness::drawing(preset),
+            harness::logical(window, zoom),
+            if preset.is_dark() {
+                iced::theme::Mode::Dark
+            } else {
+                iced::theme::Mode::Light
+            },
+        );
+        screen.draw();
+        let at = format!(
+            "{} at {zoom}x {}x{}",
+            preset.name(),
+            window.width,
+            window.height
+        );
+
+        // The name the card asks for, with one character changed: typed character by character,
+        // as a reader types.
+        let right = typed_name(&screen);
+        let wrong = format!("{right}-not");
+        screen.filter(&wrong);
+        assert_eq!(
+            typed_so_far(&screen),
+            wrong,
+            "{at}: every character reached the field"
+        );
+        let read = screen.stikk().app().seen_whole_card();
+        screen.key(harness::named(iced::keyboard::key::Named::Enter));
+        screen.draw();
+
+        // **Nothing was sent**, whichever of the two held it.
+        assert!(
+            super::requests_on(&channel).is_empty(),
+            "{at}: nothing reaches the worker"
+        );
+        // **The card is still the card, and still holds what was typed.**
+        assert_eq!(typed_so_far(&screen), wrong, "{at}: what was typed is kept");
+
+        let texts = screen.survey().texts;
+        let drawn_texts: Vec<&str> = texts.iter().map(|text| text.content.as_str()).collect();
+        let sentence = drawn_texts
+            .iter()
+            .any(|text| text.contains("was not confirmed as this tier requires"));
+        if read {
+            assert!(
+                sentence,
+                "{at}: the card was read to its end, so it says why; it draws:\n{drawn_texts:#?}"
+            );
+            said.push(at);
+        } else {
+            assert!(
+                !sentence,
+                "{at}: the card was not read, so the gate held `Enter` and no submit ran — \
+                 nothing should have declined anything; it draws:\n{drawn_texts:#?}"
+            );
+            gated.push(at);
+        }
+    }
+    assert_eq!(
+        said.len() + gated.len(),
+        16,
+        "four presets x two zooms x two windows"
+    );
+    // **Both outcomes happened.** A run where every cell was gated would assert nothing about the
+    // sentence, and a run where none was would mean the gate stopped holding an unread card.
+    assert!(
+        !said.is_empty() && !gated.is_empty(),
+        "both outcomes are measured: {} said why, {} were gated",
+        said.len(),
+        gated.len()
+    );
+    println!(
+        "§0.4 RECORD — a wrong name in the window, over the matrix:\n\
+         - said why ({}): {said:?}\n\
+         - gated unread ({}): {gated:?}",
+        said.len(),
+        gated.len()
+    );
+}
+
+/// **Corrected, it goes** (§0.4): the same card, the right name, and the request dispatched.
+#[test]
+fn correcting_the_typed_name_sends_the_request() {
+    let (app, channel) = harness::on_a_remove_key_confirmation();
+    let mut screen = drawn(app, TALL);
+    let right = typed_name(&screen);
+
+    screen.filter(&format!("{right}-not"));
+    screen.key(harness::named(iced::keyboard::key::Named::Enter));
+    screen.draw();
+    assert!(
+        super::requests_on(&channel).is_empty(),
+        "the wrong name sent nothing"
+    );
+
+    // **Corrected in place**: the field is cleared to the end and retyped, as a reader corrects it.
+    while !typed_so_far(&screen).is_empty() {
+        screen.key(harness::named(iced::keyboard::key::Named::Backspace));
+    }
+    screen.filter(&right);
+    screen.key(harness::named(iced::keyboard::key::Named::Enter));
+    screen.draw();
+    let sent = super::requests_on(&channel);
+    assert!(
+        sent.iter()
+            .any(|request| request.contains("TrustRemoveConfirmExecute")),
+        "the right name dispatched the remove: {sent:?}"
+    );
+    println!(
+        "§0.4: the corrected name dispatched {} request(s)",
+        sent.len()
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
+// §1 and §3 — the nine text prompts
+// ---------------------------------------------------------------------------------------------
+
+/// **What a prompt holds, whichever of the nine it is.**
+fn typed_on_the_prompt(screen: &Screen) -> String {
+    use stikk_app::Overlay;
+    match screen.stikk().app().top_card() {
+        Some((
+            Overlay::CommitMessage { typed, .. }
+            | Overlay::UndoMessage { typed, .. }
+            | Overlay::TagMessage { typed, .. }
+            | Overlay::RefName { typed, .. }
+            | Overlay::BundlePath { typed }
+            | Overlay::ExportPath { typed, .. }
+            | Overlay::SavePath { typed, .. }
+            | Overlay::TrustPublicKey { typed, .. }
+            | Overlay::TrustKeyId { typed, .. },
+            _,
+        )) => typed.clone(),
+        other => panic!("expected one of the nine prompts, got {other:?}"),
+    }
+}
+
+/// **A prompt on screen, with nothing typed into it yet.**
+fn on_a_prompt(overlay: stikk_app::Overlay) -> (Screen, Receiver) {
+    let (app, channel) = harness::loaded_for_test();
+    let mut screen = drawn(app, TALL);
+    screen.stikk_mut().push_card_for_test(overlay);
+    screen.draw();
+    (screen, channel)
+}
+
+/// **Rule 6 on each of the nine prompts** (§3): the entry, Escape, Escape mid-composition, the
+/// letter rule, and a held `Enter`.
+///
+/// **One run over all nine**, with every finding collected before anything is asserted, so a
+/// failure names every prompt it applies to rather than only the first.
+#[test]
+fn rule_6_holds_on_each_of_the_nine_prompts() {
+    let escape = harness::named(iced::keyboard::key::Named::Escape);
+    let enter = harness::named(iced::keyboard::key::Named::Enter);
+    let mut findings: Vec<String> = Vec::new();
+    let mut rows = Vec::new();
+
+    for (name, overlay) in harness::the_nine_prompts() {
+        // ---- the entry, and focus in the field (§0.1's stronger form) ----
+        let (mut screen, channel) = on_a_prompt(overlay.clone());
+        let entry = crate::card::entry_of(&overlay);
+        if entry != Some(crate::CARD_FILTER) {
+            findings.push(format!("{name}: its entry is its field, not {entry:?}"));
+        }
+        if screen.stikk().focus() != Some(crate::CARD_FILTER) {
+            findings.push(format!(
+                "{name}: the window put focus at {:?}, not in the field",
+                screen.stikk().focus()
+            ));
+        }
+        if screen.survey().named(crate::CARD_FILTER).is_none()
+            && !screen
+                .survey()
+                .control_ids()
+                .iter()
+                .any(|id| id.contains(crate::CARD_FILTER))
+        {
+            // A field is a focusable, not a `Control`: the id is read from the focus the runtime
+            // reports above, and this only records what was drawn for the message.
+            rows.push(format!(
+                "| {name} | drawn: {:?} |",
+                screen.survey().control_ids()
+            ));
+        }
+
+        // ---- a letter is a letter (rule 6) ----
+        let acted = crate::keys::dispatch(
+            &harness::character("v"),
+            iced::keyboard::Modifiers::empty(),
+            screen.stikk().app().wants_text_input(),
+        );
+        if acted != stikk_app::Intent::None {
+            findings.push(format!(
+                "{name}: `v` acted as a key while the field has focus: {acted:?}"
+            ));
+        }
+        screen.filter("verse");
+        if typed_on_the_prompt(&screen) != "verse" {
+            findings.push(format!(
+                "{name}: typing reached the program as {:?}",
+                typed_on_the_prompt(&screen)
+            ));
+        }
+
+        // ---- Escape during a composition does not close the card ----
+        screen.composing(true);
+        screen.key(escape.clone());
+        let held = screen.stikk().app().top_card().is_some();
+        if !held {
+            findings.push(format!(
+                "{name}: Escape closed the card while an input method was composing"
+            ));
+        }
+        screen.composing(false);
+
+        // ---- a held `Enter` submits once ----
+        let (mut held_screen, held_channel) = on_a_prompt(overlay.clone());
+        held_screen.filter("verse");
+        held_screen.key(enter.clone());
+        let after_one = super::requests_on(&held_channel).len();
+        held_screen.key_held(enter.clone());
+        held_screen.key_held(enter.clone());
+        let after_three = after_one + super::requests_on(&held_channel).len();
+        if after_three != after_one {
+            findings.push(format!(
+                "{name}: a held `Enter` submitted again — {after_one} then {after_three}"
+            ));
+        }
+
+        // ---- Escape closes the card ----
+        screen.key(escape.clone());
+        if screen.stikk().app().top_card().is_some() {
+            findings.push(format!("{name}: Escape left the card standing"));
+        }
+        // And nothing was sent by Escape or by a letter.
+        let stray = super::requests_on(&channel);
+        if !stray.is_empty() {
+            findings.push(format!("{name}: typing and Escape sent {stray:?}"));
+        }
+        rows.push(format!(
+            "| {name} | entry: the field | a letter types | Escape mid-composition: held | \
+             Escape: closed | held Enter: {after_one} request(s) |"
+        ));
+    }
+    println!("§3 RECORD — rule 6 on the nine prompts:");
+    for row in &rows {
+        println!("{row}");
+    }
+    assert!(findings.is_empty(), "{}", findings.join("\n"));
+    assert_eq!(
+        harness::the_nine_prompts().len(),
+        9,
+        "the nine prompts decision 7 names"
+    );
+}
+
+/// **A prefilled prompt opens with its suggestion, and the cursor at its end** (§1).
+///
+/// **Measured, not assumed.** iced's `text_input::focus` ends with `move_cursor_to_end`
+/// (`iced_widget-0.14.2/src/text_input.rs:1520`), so the claim ought to hold for free — but
+/// *ought to* is not a measurement, and reading the source of a dependency says what it does
+/// today. **The observable fact is where the next character lands**: with the cursor at the end a
+/// typed `x` arrives after the suggestion, and with it at the front it arrives before. This runs
+/// the app's own view through the runtime, moves focus as the window moves it, sends one
+/// character, and reads the text the field publishes.
+///
+/// **The four prompts the program prefills** are the export path, the save path for one file and
+/// for a whole block, and the key id (prefilled from the public key just typed). The other five
+/// open empty, and are included so a prompt that started prefilling by accident would show up.
+#[test]
+fn a_prefilled_prompt_puts_the_cursor_at_the_end() {
+    let mut rows = Vec::new();
+    let mut findings = Vec::new();
+    let mut prefilled = 0;
+    for (name, overlay) in harness::the_nine_prompts() {
+        let (screen, _channel) = on_a_prompt(overlay);
+        let opens_with = typed_on_the_prompt(&screen);
+
+        // One character, typed into the field the runtime has focused.
+        let run = screen.key_on_focused(crate::CARD_FILTER, harness::character("x"));
+        let published: Vec<String> = run
+            .published
+            .iter()
+            .filter_map(|message| match message {
+                crate::Message::Filter(text) => Some(text.clone()),
+                _ => None,
+            })
+            .collect();
+        let Some(after) = published.first() else {
+            findings.push(format!(
+                "{name}: the field published no text for a typed character; it published {:?}",
+                run.published
+            ));
+            continue;
+        };
+        if opens_with.is_empty() {
+            if after != "x" {
+                findings.push(format!("{name}: opens empty, and a typed x gave {after:?}"));
+            }
+            rows.push(format!("| {name} | opens empty | typed x -> {after:?} |"));
+        } else {
+            prefilled += 1;
+            let at_the_end = format!("{opens_with}x");
+            if after != &at_the_end {
+                findings.push(format!(
+                    "{name}: prefilled {opens_with:?}, and a typed x gave {after:?} — the cursor \
+                     was not at the end"
+                ));
+            }
+            rows.push(format!(
+                "| {name} | prefilled {opens_with:?} | typed x -> {after:?} |"
+            ));
+        }
+    }
+    // **A prompt the program actually prefilled**, reached as a reader reaches it: a public key
+    // typed, `Enter`, and the id prompt opens with the key's own default id in it.
+    //
+    // **The nine fixtures above all open empty**, because `the_nine_prompts` builds each by hand
+    // with nothing typed — so without this the run would assert nothing about a cursor at all.
+    // They stay as the counter-case: a prompt that started prefilling by accident shows up there.
+    let key = "9c0a44b1d2e3f5067890abcdef1234567890abcdef1234567890abcdef123456";
+    let (mut screen, _channel) = on_a_prompt(stikk_app::Overlay::TrustPublicKey {
+        typed: String::new(),
+        error: None,
+    });
+    screen.paste(key);
+    screen.key(harness::named(iced::keyboard::key::Named::Enter));
+    screen.draw();
+    let suggestion = typed_on_the_prompt(&screen);
+    assert!(
+        !suggestion.is_empty(),
+        "the id prompt opened with the key's own default id; it holds {suggestion:?}"
+    );
+    prefilled += 1;
+
+    let run = screen.key_on_focused(crate::CARD_FILTER, harness::character("x"));
+    let after = run
+        .published
+        .iter()
+        .find_map(|message| match message {
+            crate::Message::Filter(text) => Some(text.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "the field published text for a typed character; it published {:?}",
+                run.published
+            )
+        });
+    rows.push(format!(
+        "| the key id, prefilled | prefilled {suggestion:?} | typed x -> {after:?} |"
+    ));
+    if after != format!("{suggestion}x") {
+        findings.push(format!(
+            "the key id: prefilled {suggestion:?}, and a typed x gave {after:?} — the cursor was \
+             not at the end"
+        ));
+    }
+
+    println!("§1 RECORD — where a typed character lands in each prompt:");
+    for row in &rows {
+        println!("{row}");
+    }
+    assert!(findings.is_empty(), "{}", findings.join("\n"));
+    // **At least one prompt is prefilled**, or this measured nothing about the cursor at all.
+    assert!(
+        prefilled > 0,
+        "some prompt opens with a suggestion: {rows:?}"
+    );
+}
+
+/// **Pasting goes through the same path as typing** (§1), so a pasted public key is checked
+/// exactly as a typed one is.
+///
+/// **One path, because the field has one message.** `field` wires `on_input(Message::Filter)`, and
+/// iced publishes that for a paste as for a keystroke — there is no separate paste handler to
+/// diverge. This measures it: a 64-character key pasted into the field reaches the program whole,
+/// and the program's own check answers the same way for it as for the same key typed.
+#[test]
+fn a_pasted_key_is_checked_as_a_typed_one_is() {
+    // A real 64-character lowercase-hex key, which is the shape core requires.
+    let key = "9c0a44b1d2e3f5067890abcdef1234567890abcdef1234567890abcdef123456";
+    assert_eq!(key.len(), 64, "the shape core asks for");
+
+    let (mut pasted, _a) = on_a_prompt(stikk_app::Overlay::TrustPublicKey {
+        typed: String::new(),
+        error: None,
+    });
+    // **A paste is one `Filter`**, which is what iced publishes for `Ctrl+V` in a `text_input`.
+    pasted.paste(key);
+    assert_eq!(
+        typed_on_the_prompt(&pasted),
+        key,
+        "the pasted key reached the program whole"
+    );
+
+    let (mut typed, _b) = on_a_prompt(stikk_app::Overlay::TrustPublicKey {
+        typed: String::new(),
+        error: None,
+    });
+    // **The same key, character by character**, which is the path Handoff B's R pass found losing
+    // characters when the window held its own copy.
+    for ch in key.chars() {
+        typed.type_char(ch);
+    }
+    assert_eq!(
+        typed_on_the_prompt(&typed),
+        key,
+        "and so did the key typed one character at a time"
+    );
+
+    // **And the program answers the same way for both**: `Enter` on each moves to the key-id
+    // prompt, prefilled with the same default id.
+    let enter = harness::named(iced::keyboard::key::Named::Enter);
+    let mut ids = Vec::new();
+    for mut screen in [pasted, typed] {
+        screen.key(enter.clone());
+        screen.draw();
+        match screen.stikk().app().top_card() {
+            Some((
+                stikk_app::Overlay::TrustKeyId {
+                    public_key, typed, ..
+                },
+                _,
+            )) => {
+                ids.push((public_key.clone(), typed.clone()));
+            }
+            other => panic!("the key was accepted and the id asked for; got {other:?}"),
+        }
+    }
+    assert_eq!(
+        ids[0], ids[1],
+        "pasted and typed are the same key to the program"
+    );
+    println!(
+        "§1: a pasted key and a typed one both reached the id prompt as {:?}",
+        ids[0]
+    );
+}
+
+/// **Every card the program says takes text has a field the window can answer for** (§1).
+///
+/// **Two lists of the same thing is how the defect got in.** `App::wants_text_input` names the
+/// cards whose keys carry characters; `Stikk::filter` names the cards `Message::Filter` can be
+/// answered from. A card in the first and not the second keeps **only the last character typed**:
+/// the field publishes what it now holds, the program's copy never moves, and the next draw puts
+/// the field back to that copy. That is exactly what the real window found on the typed
+/// confirmation (Handoff B, R, 2026-12-05), and what §1's own run found again on all nine prompts
+/// before this guard existed.
+///
+/// **Held against the program's answer, card by card**, over the nine prompts, the typed
+/// confirmation, the palette, and — as the counter-case — the cards that take no text at all.
+#[test]
+fn every_card_that_wants_text_has_a_field_the_window_answers_for() {
+    let mut takes_text = Vec::new();
+    let mut takes_none = Vec::new();
+    let mut findings = Vec::new();
+
+    let mut cards: Vec<(&'static str, stikk_app::Overlay)> = harness::the_nine_prompts();
+    cards.extend(harness::writing_cards());
+    for (name, overlay) in cards {
+        let (mut screen, _channel) = on_a_prompt(overlay);
+        let wants = screen.stikk().app().wants_text_input();
+        let has_field = screen.stikk().filter().is_some();
+        if wants != has_field {
+            findings.push(format!(
+                "{name}: the program says it takes text ({wants}), the window can answer for a \
+                 field ({has_field})"
+            ));
+        }
+        if wants {
+            // **And a character typed into it reaches the program**, which is the fact the two
+            // lists exist to make true. Two characters, because the defect kept only the last.
+            screen.type_char('a');
+            screen.type_char('b');
+            let held = screen.stikk().filter().unwrap_or("").to_string();
+            if !held.ends_with("ab") {
+                findings.push(format!(
+                    "{name}: two characters typed, and the program holds {held:?}"
+                ));
+            }
+            takes_text.push(name);
+        } else {
+            takes_none.push(name);
+        }
+    }
+    // **And the typed confirmation**, which is not in either list above: `writing_cards`'s
+    // confirmation fixture is tier Three, and only `ThreeTyped` takes a name. It comes from its
+    // own preview fixture, as a reader reaches it.
+    let (app, _channel) = harness::on_a_remove_key_confirmation();
+    let mut screen = drawn(app, TALL);
+    if !screen.stikk().app().wants_text_input() {
+        findings.push("the typed confirmation: the program says it takes no text".to_string());
+    }
+    screen.type_char('a');
+    screen.type_char('b');
+    let held = screen.stikk().filter().unwrap_or("").to_string();
+    if !held.ends_with("ab") {
+        findings.push(format!(
+            "the typed confirmation: two characters typed, and the program holds {held:?}"
+        ));
+    }
+    takes_text.push("the typed confirmation");
+
+    println!(
+        "§1: {} cards take text and each keeps what is typed into it; {} take none",
+        takes_text.len(),
+        takes_none.len()
+    );
+    assert!(findings.is_empty(), "{}", findings.join("\n"));
+    // **Both sides are measured**: a run where no card took text would assert nothing, and one
+    // where every card did would mean `wants_text_input` had stopped distinguishing them.
+    assert_eq!(
+        takes_text.len(),
+        10,
+        "the nine prompts and the typed confirmation: {takes_text:?}"
+    );
+    assert!(
+        !takes_none.is_empty(),
+        "and the cards that take none: {takes_none:?}"
+    );
 }

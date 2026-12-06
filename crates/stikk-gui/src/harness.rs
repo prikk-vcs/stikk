@@ -330,7 +330,11 @@ impl Screen {
     /// calls [`Screen::window_says`], and a test about rule 8's condition does not.
     #[must_use]
     pub fn open(app: App, settings: &Settings, size: Size) -> Self {
-        let stikk = Stikk::for_test(app, settings);
+        let mut stikk = Stikk::for_test(app, settings);
+        // **A fixture may arrive with a card already open**, and the shipped window only settles
+        // focus on an update that changes the top card — so without this the drawing would have
+        // focus nowhere while `entry_of` named a control, which is what §0.1 found.
+        stikk.settle_focus_for_test();
         let scale = stikk.scale_factor();
         let mut screen = Self {
             stikk,
@@ -428,6 +432,49 @@ impl Screen {
         self.draw();
     }
 
+    /// **One character typed into the field**, as iced publishes a keystroke: the text the field
+    /// now holds, which is what it had plus the character.
+    ///
+    /// **Character by character on purpose** (RFC 079 Handoff B, R, 2026-12-05). A test that
+    /// typed a whole name in one message could not see a field that lost characters between
+    /// messages, and the real window had one.
+    pub fn type_char(&mut self, ch: char) {
+        let now = format!("{}{ch}", self.text_in_the_field());
+        let _ = self.stikk.update(Message::Filter(now));
+        self.draw();
+    }
+
+    /// **A paste into the field**, as iced publishes one: the whole clipboard in a single
+    /// `Filter`, which is the same message a keystroke publishes — there is no second path for a
+    /// paste to take.
+    pub fn paste(&mut self, text: &str) {
+        let now = format!("{}{text}", self.text_in_the_field());
+        let _ = self.stikk.update(Message::Filter(now));
+        self.draw();
+    }
+
+    /// What the card on top holds for its field — the program's copy, which is the only one.
+    fn text_in_the_field(&self) -> String {
+        use stikk_app::Overlay;
+        match self.stikk.app().top_card() {
+            Some((Overlay::Palette { filter, .. }, _)) => filter.clone(),
+            Some((
+                Overlay::Confirmation { typed, .. }
+                | Overlay::CommitMessage { typed, .. }
+                | Overlay::UndoMessage { typed, .. }
+                | Overlay::TagMessage { typed, .. }
+                | Overlay::RefName { typed, .. }
+                | Overlay::BundlePath { typed }
+                | Overlay::ExportPath { typed, .. }
+                | Overlay::SavePath { typed, .. }
+                | Overlay::TrustPublicKey { typed, .. }
+                | Overlay::TrustKeyId { typed, .. },
+                _,
+            )) => typed.clone(),
+            other => panic!("the card on top takes no text: {other:?}"),
+        }
+    }
+
     /// A key with modifiers held — the zoom keys, which are `Ctrl` and one of three (rule 5).
     pub fn key_with(&mut self, key: IcedKey, modifiers: Modifiers) {
         let _ = self.stikk.update(Message::Key(key, modifiers, false));
@@ -446,6 +493,79 @@ impl Screen {
     pub fn press(&mut self, key: CatalogKey) {
         let _ = self.stikk.update(Message::Press(key));
         self.draw();
+    }
+
+    /// **A key pressed with focus actually on one named control** (RFC 079 Handoff C §0.3), and
+    /// what the view published because of it — focus first, then the key, and the key's messages
+    /// alone.
+    ///
+    /// See [`on_focused`] for why this cannot go through `Simulator`, and for the method it uses
+    /// instead.
+    ///
+    /// # Panics
+    /// When focus does not land on `id` — a run that measured a key with focus elsewhere would
+    /// report the router's behaviour as the control's.
+    pub fn key_on_focused(&self, id: &'static str, key: IcedKey) -> FocusRun {
+        on_focused(&self.stikk, self.size(), id, key)
+    }
+
+    /// **A pointer press on one named control**, and what the view published because of it — the
+    /// pointer path, kept apart from the keyboard's.
+    ///
+    /// Both are needed, and they are different readings: Snora's `Control` **presses on a click
+    /// and does not focus** (snora-interaction's RFC-121), so a click publishes the control's
+    /// message and moves focus nowhere, while a key publishes it only *while focused*. Measuring
+    /// a key after a click reports the click's own message as the key's — which is what the first
+    /// form of this measurement did (RFC 079 Handoff C §0.3), and why there are two methods.
+    ///
+    /// Answers the messages the view published, in order, and **nothing is given to the
+    /// program**: a caller decides whether to feed them on, so that *what the view said* and
+    /// *what the program did about it* stay two separate readings.
+    ///
+    /// # Panics
+    /// When the drawing holds no control with that id — a test naming a control that is not
+    /// there is a test measuring nothing, which is what §0.1 was about.
+    pub fn clicked_on(&mut self, id: &'static str) -> Vec<Message> {
+        let _one_at_a_time = rendering();
+        let mut simulator =
+            Simulator::with_size(iced::Settings::default(), self.size(), self.stikk.view());
+        simulator
+            .click(iced_test::selector::id(id))
+            .unwrap_or_else(|error| panic!("no control named {id} in this drawing: {error}"));
+        simulator.into_messages().collect()
+    }
+
+    /// **Which control the rendered tree has focus on after a click on `id`** — iced's own
+    /// answer, read back through the same drawing that did the clicking.
+    ///
+    /// # Panics
+    /// When the drawing holds no control with that id.
+    #[must_use]
+    pub fn focused_after_clicking(&self, id: &'static str) -> Option<String> {
+        let _one_at_a_time = rendering();
+        let mut simulator =
+            Simulator::with_size(iced::Settings::default(), self.size(), self.stikk.view());
+        simulator
+            .click(iced_test::selector::id(id))
+            .unwrap_or_else(|error| panic!("no control named {id} in this drawing: {error}"));
+        // **The id of whatever the tree now has focus on.** `selector::is_focused()` answers a
+        // `Target`, which carries no `id()` accessor, so the candidate is read directly — the
+        // same way `survey` reads one.
+        simulator
+            .find(
+                |candidate: iced_test::selector::Candidate<'_>| match candidate {
+                    iced_test::selector::Candidate::Focusable { id, state, .. }
+                        if state.is_focused() =>
+                    {
+                        Some(match id {
+                            Some(id) => format!("{id:?}"),
+                            None => "(no id)".to_string(),
+                        })
+                    }
+                    _ => None,
+                },
+            )
+            .ok()
     }
 
     /// Let the program's own clock run, which is how an opening script advances.
@@ -604,7 +724,13 @@ impl Screen {
                         bounds,
                         visible_bounds,
                     }),
-                    Candidate::Focusable { bounds, .. } => survey.controls.push(bounds),
+                    Candidate::Focusable {
+                        id, bounds, state, ..
+                    } => survey.controls.push(Control {
+                        id: id.cloned(),
+                        bounds,
+                        focused: state.is_focused(),
+                    }),
                     Candidate::Scrollable {
                         bounds,
                         content_bounds,
@@ -672,13 +798,33 @@ pub struct TextBox {
     pub visible_bounds: Option<Rectangle>,
 }
 
+/// **One control the keyboard can reach**, as the rendered tree reports it.
+///
+/// **The id is what makes rule 6 measurable** (RFC 079 Handoff C §0.1). Before this, a survey
+/// carried a control's rectangle and nothing else, so the strongest thing a focus test could say
+/// was *"this card draws some control"* — true of every card that draws any, which is why the
+/// entry-and-focus tests could not fail on the entry. With the id, a test names the control the
+/// entry names and asks whether that one is there.
+#[derive(Debug, Clone)]
+pub struct Control {
+    /// The id the view gave it, when it gave one.
+    pub id: Option<iced::widget::Id>,
+    /// The area a pointer must hit (rule 5's 44 px).
+    pub bounds: Rectangle,
+    /// **Whether the rendered tree has focus on it.** A fresh `Simulator` is built for every
+    /// draw, so this is focus *within this drawing* — what a click in the same drawing moved,
+    /// never what an earlier call did. The window's own record of where it put focus is
+    /// `Stikk::focus`, and the two answer different questions.
+    pub focused: bool,
+}
+
 /// **One drawing, as every guard reads it** — from one layout. See [`Screen::survey`].
 #[derive(Debug, Clone, Default)]
 pub struct Survey {
     /// Every text, with what it says and where it was laid out.
     pub texts: Vec<TextBox>,
-    /// Every control the keyboard can reach, with the area a pointer must hit.
-    pub controls: Vec<Rectangle>,
+    /// Every control the keyboard can reach, with its id and the area a pointer must hit.
+    pub controls: Vec<Control>,
     /// **Every control that is drawn unavailable**, which the keyboard cannot reach and which is
     /// therefore in no other list here (`crate::CARD_CONFIRM_UNAVAILABLE`).
     pub unavailable: Vec<Rectangle>,
@@ -689,6 +835,28 @@ pub struct Survey {
 }
 
 impl Survey {
+    /// **The control with this id**, when the drawing holds one — what a focus test names.
+    #[must_use]
+    pub fn named(&self, id: &'static str) -> Option<&Control> {
+        let wanted = iced::widget::Id::from(id);
+        self.controls
+            .iter()
+            .find(|control| control.id.as_ref() == Some(&wanted))
+    }
+
+    /// Every control the keyboard can reach, by id, in the order the tree gave them — so a test
+    /// can say what Tab would walk and name what it found when an assertion fails.
+    #[must_use]
+    pub fn control_ids(&self) -> Vec<String> {
+        self.controls
+            .iter()
+            .map(|control| match &control.id {
+                Some(id) => format!("{id:?}"),
+                None => "(no id)".to_string(),
+            })
+            .collect()
+    }
+
     /// Every scrollable that is actually scrolling, and so has a bar drawn on it.
     #[must_use]
     pub fn scrolling(&self) -> Vec<ScrollBox> {
@@ -2615,7 +2783,50 @@ pub fn facts_of_card(card: &str) -> Vec<String> {
         "a ref write's result" => lines_of_card(on_a_ref_write_result()),
         "a switch's result" => lines_of_card(on_a_switch_result()),
         "a merge's result" => lines_of_card(on_a_merge_result()),
+        // ----- RFC 079 Handoff C's nine text prompts (§1) -----
+        //
+        // **Each prompt's facts are the values its own overlay carries**, read from the fixture
+        // and never written out here: the ref a commit is for, the block an undo puts back, the
+        // tag and what it points at, the ref a branch starts from, the path a save or export is
+        // headed to, the key an id is being chosen for. What has been typed is not a fact the
+        // card supplies — it is what the reader is supplying — so it is not in these lists.
+        "the commit-message prompt" => prompt_facts(on_the_commit_message_prompt()),
+        "the undo-message prompt" => prompt_facts(on_the_undo_message_prompt()),
+        "the tag-message prompt" => prompt_facts(on_the_tag_message_prompt()),
+        "the ref-name prompt" => prompt_facts(on_the_ref_name_prompt()),
+        "the open-a-bundle prompt" => prompt_facts(on_the_bundle_path_prompt()),
+        "the export-path prompt" => prompt_facts(on_the_export_path_prompt()),
+        "the save-path prompt" => prompt_facts(on_the_save_path_prompt()),
+        "the public-key prompt" => prompt_facts(on_the_public_key_prompt()),
+        "the key-id prompt" => prompt_facts(on_the_key_id_prompt()),
         other => panic!("no fact list for the card {other}"),
+    }
+}
+
+/// **The facts one text prompt's own overlay supplies**, in the order the card draws them
+/// (`card::prompt`): the value the heading names, and the second one the tag-message prompt has.
+///
+/// **No `_` arm**, so a tenth prompt is a build error here rather than a card whose facts nothing
+/// checks. A prompt that names no value supplies none, and an empty list is the honest answer for
+/// it — three of the nine are like that.
+fn prompt_facts(app: App) -> Vec<String> {
+    use stikk_app::Overlay;
+    let Some((overlay, _)) = app.top_card() else {
+        panic!("the prompt is open");
+    };
+    match overlay {
+        Overlay::CommitMessage { reff, .. } => vec![reff.clone()],
+        // **Core's own short form of the block id**, which is what the card draws.
+        Overlay::UndoMessage { block, .. } => vec![stikk_core::block_short(block)],
+        Overlay::TagMessage { name, target, .. } => vec![name.clone(), target.clone()],
+        Overlay::RefName { source, .. } => vec![source.clone()],
+        Overlay::ExportPath { reff, .. } => vec![reff.clone()],
+        Overlay::SavePath { heading, .. } => vec![heading.clone()],
+        Overlay::TrustKeyId { public_key, .. } => vec![public_key.clone()],
+        // **These two name no value**: the bundle prompt asks for a path with nothing to say
+        // about one yet, and the public-key prompt asks for the key itself.
+        Overlay::BundlePath { .. } | Overlay::TrustPublicKey { .. } => Vec::new(),
+        other => panic!("not one of the nine prompts: {other:?}"),
     }
 }
 
@@ -3415,6 +3626,72 @@ pub fn on_a_remove_key_confirmation() -> (App, mpsc::Receiver<Request>) {
     (app, rx)
 }
 
+/// The program on **the commit-message prompt** (RFC 079 decision 7, drawn in Handoff C §1).
+#[must_use]
+pub fn on_the_commit_message_prompt() -> App {
+    a_prompt("the commit message")
+}
+
+/// The program on **the undo-message prompt** (RFC 079 decision 7, drawn in Handoff C §1).
+#[must_use]
+pub fn on_the_undo_message_prompt() -> App {
+    a_prompt("the undo message")
+}
+
+/// The program on **the tag-message prompt** (RFC 079 decision 7, drawn in Handoff C §1).
+#[must_use]
+pub fn on_the_tag_message_prompt() -> App {
+    a_prompt("the tag message")
+}
+
+/// The program on **the ref-name prompt, which draws the prefix prikk will see** (RFC 079 decision 7, drawn in Handoff C §1).
+#[must_use]
+pub fn on_the_ref_name_prompt() -> App {
+    a_prompt("a ref name")
+}
+
+/// The program on **the open-a-bundle prompt** (RFC 079 decision 7, drawn in Handoff C §1).
+#[must_use]
+pub fn on_the_bundle_path_prompt() -> App {
+    a_prompt("the bundle path")
+}
+
+/// The program on **the export-path prompt** (RFC 079 decision 7, drawn in Handoff C §1).
+#[must_use]
+pub fn on_the_export_path_prompt() -> App {
+    a_prompt("the export path")
+}
+
+/// The program on **the save-path prompt** (RFC 079 decision 7, drawn in Handoff C §1).
+#[must_use]
+pub fn on_the_save_path_prompt() -> App {
+    a_prompt("the save path")
+}
+
+/// The program on **the adopt prompt's first step, the public key** (RFC 079 decision 7, drawn in Handoff C §1).
+#[must_use]
+pub fn on_the_public_key_prompt() -> App {
+    a_prompt("a public key")
+}
+
+/// The program on **the adopt prompt's second step, the key id** (RFC 079 decision 7, drawn in Handoff C §1).
+#[must_use]
+pub fn on_the_key_id_prompt() -> App {
+    a_prompt("a key id")
+}
+
+/// **One of [`the_nine_prompts`], on top of a loaded Orientation** — the shape every scene of the
+/// matrix needs, and the same route [`writing_cards`] takes for Handoff B's own cards.
+fn a_prompt(name: &str) -> App {
+    let (_, overlay) = the_nine_prompts()
+        .into_iter()
+        .find(|(card, _)| *card == name)
+        .unwrap_or_else(|| panic!("{name} is one of the nine prompts"));
+    let mut app = on_orientation();
+    app.push_overlay_for_test(overlay);
+    app
+}
+
 /// **One of [`writing_cards`], on top of a loaded Orientation** — the shape every scene of the
 /// matrix needs: a program with that card open.
 ///
@@ -3560,16 +3837,16 @@ fn commit_result_fixture() -> stikk_prikk::CommitResult {
     }
 }
 
-/// **Every card the desktop app still draws as *not drawn yet*** — each with the data the program
-/// would carry (RFC 079 decision 2).
+/// **The nine text prompts** — each with the data the program would carry (RFC 079 decision 7,
+/// drawn in Handoff C §1).
 ///
-/// **The list is the test's subject, and each handoff takes entries out of it** as a card is
-/// drawn: a card drawn has reading sensors, and this list is what must not. Handoff B took
-/// fourteen out — the confirmation, the consent, the trust conflict and the eleven result cards,
-/// which are [`writing_cards`] — and what is left is **Handoff C's nine text prompts**. The cards
-/// this app has drawn since RFC 070 are in `every_card_says_what_it_is_for`.
+/// **This list was `cards_not_drawn_yet`**, and each handoff took entries out of it as a card was
+/// drawn: Handoff B took fourteen (the confirmation, the consent, the trust conflict and the
+/// eleven result cards, which are [`writing_cards`]), and these nine were what was left. **They
+/// are drawn now**, so the list is no longer *what has no reading sensors* — it is the subject of
+/// §1's and §3's measurements: the matrix over the nine, rule 6 for each, and rules 11, 12 and 13.
 #[must_use]
-pub fn cards_not_drawn_yet() -> Vec<(&'static str, stikk_app::Overlay)> {
+pub fn the_nine_prompts() -> Vec<(&'static str, stikk_app::Overlay)> {
     vec![
         (
             "the commit message",
@@ -3650,7 +3927,7 @@ pub fn cards_not_drawn_yet() -> Vec<(&'static str, stikk_app::Overlay)> {
 /// **One list, for every test that must cover all of them**: the matrix, rules 3, 4, 5, 11, 12
 /// and 13, and rule 6's entry and focus return. A card added to the app and not to this list
 /// would be a card no guard measured, which is the whole reason the list that these came out of
-/// (`cards_not_drawn_yet`) is written the same way.
+/// (`the_nine_prompts`) is written the same way.
 ///
 /// **Each value is one a program produced or a type core stamps**, never a hand-made shape: the
 /// confirmation's summary comes from a real preview, and the trust conflict's warning from
@@ -3783,7 +4060,7 @@ pub fn writing_cards() -> Vec<(&'static str, stikk_app::Overlay)> {
 ///
 /// Built rather than written: the summary is what a preview stamped, and a hand-made one could
 /// claim something no read produced.
-fn a_confirmation_summary() -> stikk_core::ConfirmationSummary {
+pub fn a_confirmation_summary() -> stikk_core::ConfirmationSummary {
     let preview = reads(
         "switch preview",
         stikk_core::switch_preview(
@@ -3796,4 +4073,139 @@ fn a_confirmation_summary() -> stikk_core::ConfirmationSummary {
         panic!("the fixture arms the card");
     };
     token.summary().clone()
+}
+
+/// **What one key did, with focus where a test put it** — see [`on_focused`].
+#[derive(Debug)]
+pub struct FocusRun {
+    /// The id the runtime's own search reports focus on, after the focus operation ran.
+    pub focused: Option<String>,
+    /// Every message the view published while the key was delivered, in order.
+    pub published: Vec<Message>,
+    /// Whether the widget tree captured the key, which is how a control says *this was mine*.
+    pub captured: bool,
+}
+
+/// **Focus on one control, then a key on it** — the keyboard path, measured.
+///
+/// **Why not `Simulator`.** `iced_test`'s simulator has no runtime, and its selectors see a
+/// focusable's state read-only, so nothing in it can move focus. A click does not stand in for
+/// Tab either: Snora's `Control` **presses on a click and does not focus** (snora-interaction's
+/// RFC-121, in `control.rs`: *"A click presses and does not focus"*), so a click publishes the
+/// control's message and leaves focus where it was. Measuring a key after a click would report
+/// the click's own message as the key's.
+///
+/// **The method is Snora's**, from `snora-0.65.0/tests/focus_traversal.rs`, which closed the same
+/// gap for its sidebar: *"That reason was about the Simulator. It was not about iced. The
+/// runtime's own `UserInterface` is public, and `operate` takes any `Operation`, so a test can
+/// build the same interface the window loop builds and run the same operations against it."* This
+/// builds that interface around **this app's own `view`**, runs the same
+/// `widget::operation::focus` the app's own focus task runs, and then delivers the key.
+///
+/// **Operations run to completion**, as the window loop runs them: `focus` is a chain, and a
+/// helper that ran one pass would report *"focus did nothing"* — a fault in the helper that looks
+/// exactly like one in the widget. Snora's note on that is the reason this loops on
+/// `Outcome::Chain`.
+///
+/// **tiny-skia, never wgpu**: this measures focus, not pixels, and needs no GPU.
+///
+/// # Panics
+/// When the renderer cannot be built, or when focus does not land on `id` after the operation —
+/// a key measured with focus elsewhere is not a measurement of that control.
+#[must_use]
+pub fn on_focused(stikk: &Stikk, size: Size, id: &'static str, key: IcedKey) -> FocusRun {
+    use iced::advanced::widget::{Id, Operation, operation};
+    use iced_runtime::user_interface::{self, UserInterface};
+
+    let _one_at_a_time = rendering();
+    let built = iced::futures::executor::block_on(
+        <iced::Renderer as iced::advanced::renderer::Headless>::new(
+            iced::Font::DEFAULT,
+            iced::Pixels(16.0),
+            Some("tiny-skia"),
+        ),
+    );
+    let Some(mut renderer) = built else {
+        panic!("a tiny-skia renderer needs no GPU, and this one was not built")
+    };
+    let mut ui = UserInterface::build(
+        stikk.view(),
+        size,
+        user_interface::Cache::default(),
+        &mut renderer,
+    );
+
+    // **Run an operation to completion**, as the window loop does.
+    fn run<T: 'static>(
+        ui: &mut UserInterface<'_, Message, iced::Theme, iced::Renderer>,
+        renderer: &iced::Renderer,
+        operation: impl Operation<T> + 'static,
+    ) -> Option<T> {
+        let mut current: Box<dyn Operation<T>> = Box::new(operation);
+        loop {
+            ui.operate(renderer, &mut operation::black_box(current.as_mut()));
+            match current.finish() {
+                operation::Outcome::None => return None,
+                operation::Outcome::Some(value) => return Some(value),
+                operation::Outcome::Chain(next) => current = next,
+            }
+        }
+    }
+
+    // **The app's own focus task, run here**: `Stikk::focus_on` issues
+    // `iced::widget::operation::focus(id)`, and this is that operation.
+    run::<()>(
+        &mut ui,
+        &renderer,
+        operation::focusable::focus(Id::from(id)),
+    );
+    let focused = run(&mut ui, &renderer, operation::focusable::find_focused())
+        .map(|id: Id| format!("{id:?}"));
+    assert!(
+        focused == Some(format!("{:?}", Id::from(id))),
+        "focus did not land on {id}: the runtime reports {focused:?}"
+    );
+
+    let mut messages = Vec::new();
+    let mut clipboard = iced::advanced::clipboard::Null;
+    let (_, statuses) = ui.update(
+        &[
+            iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
+                key: key.clone(),
+                modified_key: key.clone(),
+                physical_key: iced::keyboard::key::Physical::Unidentified(
+                    iced::keyboard::key::NativeCode::Unidentified,
+                ),
+                location: iced::keyboard::Location::Standard,
+                modifiers: Modifiers::empty(),
+                // **A character key carries its text**, as a real keyboard sends it: iced's
+                // `text_input` inserts from `text` and ignores a key that has none, so a rig
+                // that left this `None` reported that a focused field took no characters at all
+                // (measured, RFC 079 Handoff C §1).
+                text: match &key {
+                    IcedKey::Character(character) => Some(character.clone()),
+                    _ => None,
+                },
+                repeat: false,
+            }),
+            iced::Event::Keyboard(iced::keyboard::Event::KeyReleased {
+                key: key.clone(),
+                modified_key: key,
+                physical_key: iced::keyboard::key::Physical::Unidentified(
+                    iced::keyboard::key::NativeCode::Unidentified,
+                ),
+                location: iced::keyboard::Location::Standard,
+                modifiers: Modifiers::empty(),
+            }),
+        ],
+        iced::advanced::mouse::Cursor::Unavailable,
+        &mut renderer,
+        &mut clipboard,
+        &mut messages,
+    );
+    FocusRun {
+        focused,
+        published: messages,
+        captured: statuses.contains(&iced::event::Status::Captured),
+    }
 }

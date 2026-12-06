@@ -645,8 +645,9 @@ fn every_text_meets_the_contrast_floor() {
                 // own style chose for the label floor (measured, 2026-12-05).
                 let is_label = controls
                     .iter()
-                    .chain(survey.unavailable.iter())
-                    .any(|control| covers(*control, text.bounds));
+                    .map(|control| control.bounds)
+                    .chain(survey.unavailable.iter().copied())
+                    .any(|control| covers(control, text.bounds));
                 let floor = floor_for(is_label, preset);
                 let Some(ratio) = picture.contrast_in(area) else {
                     continue;
@@ -1093,14 +1094,14 @@ fn targets(at: &Cell, survey: &harness::Survey, findings: &mut Vec<String>) -> u
     let mut measured = 0;
     for control in &survey.controls {
         measured += 1;
-        if control.width < TARGET - 0.1 || control.height < TARGET - 0.1 {
+        if control.bounds.width < TARGET - 0.1 || control.bounds.height < TARGET - 0.1 {
             findings.push(format!(
                 "a control on {} at {} {}x measured {}x{}, under {TARGET}x{TARGET}",
                 at.name,
                 at.preset.name(),
                 at.zoom,
-                control.width,
-                control.height
+                control.bounds.width,
+                control.bounds.height
             ));
         }
     }
@@ -1121,7 +1122,7 @@ fn without_the_target_override_the_floor_fails() {
     let controls = screen.survey().controls;
     assert!(!controls.is_empty(), "the card has a control to measure");
     assert!(
-        controls.iter().any(|c| c.height < TARGET),
+        controls.iter().any(|c| c.bounds.height < TARGET),
         "with Snora's own floor the card's control is under {TARGET} px: {controls:?}"
     );
     println!(
@@ -3621,6 +3622,49 @@ fn cards() -> Vec<Scene> {
         ("a ref write's result", harness::on_a_ref_write_result, None),
         ("a switch's result", harness::on_a_switch_result, None),
         ("a merge's result", harness::on_a_merge_result, None),
+        //
+        // ----- RFC 079 Handoff C's nine text prompts (§3), so every rule above reaches them ----
+        //
+        // **Each is a card that takes text**, so rules 3, 4 and 5 have a field to measure and
+        // Handoff B's own guards (no placeholder drawn as text, nothing labelled with nothing,
+        // every value wraps) reach the one widget that had none of them until now.
+        (
+            "the commit-message prompt",
+            harness::on_the_commit_message_prompt,
+            None,
+        ),
+        (
+            "the undo-message prompt",
+            harness::on_the_undo_message_prompt,
+            None,
+        ),
+        (
+            "the tag-message prompt",
+            harness::on_the_tag_message_prompt,
+            None,
+        ),
+        ("the ref-name prompt", harness::on_the_ref_name_prompt, None),
+        (
+            "the open-a-bundle prompt",
+            harness::on_the_bundle_path_prompt,
+            None,
+        ),
+        (
+            "the export-path prompt",
+            harness::on_the_export_path_prompt,
+            None,
+        ),
+        (
+            "the save-path prompt",
+            harness::on_the_save_path_prompt,
+            None,
+        ),
+        (
+            "the public-key prompt",
+            harness::on_the_public_key_prompt,
+            None,
+        ),
+        ("the key-id prompt", harness::on_the_key_id_prompt, None),
     ]
 }
 
@@ -3728,10 +3772,20 @@ fn each_card_has_the_entry_its_kind_asks_for() {
             Some(expected),
             "{name}'s entry"
         );
-        // **And the control it names is in the tree**, so focus has somewhere to settle.
+        // **Where focus actually is** (RFC 079 Handoff C §0.1). This read
+        // `focus() == Some(expected) || !controls.is_empty()`, whose second half is true of every
+        // card that draws any control — so the assertion could not fail on the entry. Both
+        // halves are asserted now, and each can fail alone: the window put focus where the entry
+        // names, and the control it names is in the drawing **by its id**.
+        assert_eq!(
+            screen.stikk().focus(),
+            Some(expected),
+            "{name}: the window put focus where the entry names"
+        );
         assert!(
-            screen.stikk().focus() == Some(expected) || !screen.survey().controls.is_empty(),
-            "{name} draws the control its entry names"
+            screen.survey().named(expected).is_some(),
+            "{name}: the drawing holds the control its entry names ({expected}); it draws {:?}",
+            screen.survey().control_ids()
         );
     }
     // **The cards no read-only build can reach**, held by their entry alone: every path to a
@@ -5196,95 +5250,19 @@ fn requests_on(channel: &std::sync::mpsc::Receiver<stikk_app::Request>) -> Vec<S
     seen
 }
 
-/// **Decision 2, over every card still drawn as *not drawn yet***: the program never takes one as
-/// read, so its `Enter` can confirm nothing.
-///
-/// The failing run is the state this handoff found: with the card's two reading sensors on a
-/// one-line body, the end of the card was in view the moment it was drawn, and the program's latch
-/// said the reader had read it (F3).
-#[test]
-fn no_card_drawn_as_not_drawn_yet_is_taken_as_read() {
-    let settings = harness::drawing(Preset::LightAaa);
-    let size = harness::logical(harness::WINDOW, 1.0);
-    for (name, overlay) in harness::cards_not_drawn_yet() {
-        let mut screen = Screen::opened_knowing(
-            harness::on_orientation(),
-            &settings,
-            size,
-            iced::theme::Mode::Light,
-        );
-        screen.stikk_mut().push_card_for_test(overlay);
-        screen.draw();
-        let drawn = texts_of(&screen);
-        assert!(
-            drawn.iter().any(|text| text.contains(
-                "is drawn by the terminal front end; the desktop app draws it in a later increment"
-            )),
-            "{name} is still a card drawn as one sentence; it drew:\n{drawn:#?}"
-        );
-        assert!(
-            !screen.stikk().app().seen_whole_card(),
-            "{name}: a card not drawn has no reading sensors, so the program cannot take it as read"
-        );
-    }
-    println!(
-        "decision 2: {} cards drawn as one sentence, none of them read",
-        harness::cards_not_drawn_yet().len()
-    );
-}
-
-/// **Decision 2's second run, over the cards that are still not drawn** (§1.1, kept by RFC 079
-/// Handoff B §6): a press on one of them sends no write.
-///
-/// **What this measured when it was written, and what it measures now.** F3 was the Switch, Merge
-/// and Seal confirmations: each reached the worker with a write from a card that said *"not drawn
-/// yet"*, because a one-line body put the end of the card in view and the program's latch took
-/// that as read. Those three cards are drawn now (Handoff B §2), and their gate is
-/// `writing::the_gate_holds_until_the_card_is_read`, which asserts both halves — nothing on an
-/// unread card, that operation's own write on a read one.
-///
-/// **What is left is the nine text prompts**, and the claim here is the one F3 cost: a card whose
-/// body is one sentence has no reading sensors (decision 2), so the program cannot take it as
-/// read, and no key on it can start a write. Every prompt is measured, and every finding is
-/// collected before anything is asserted, so one run names them all.
-#[test]
-fn a_press_on_a_card_not_drawn_sends_no_write_request() {
-    let settings = harness::drawing(Preset::LightAaa);
-    let size = harness::logical(harness::WINDOW, 1.0);
-    let enter = harness::named(iced::keyboard::key::Named::Enter);
-    let space = harness::named(iced::keyboard::key::Named::Space);
-    let mut findings: Vec<String> = Vec::new();
-    let mut measured = 0;
-    for (name, overlay) in harness::cards_not_drawn_yet() {
-        let (app, channel) = harness::loaded_for_test();
-        let mut screen = Screen::opened_knowing(app, &settings, size, iced::theme::Mode::Light);
-        screen.stikk_mut().push_card_for_test(overlay);
-        screen.draw();
-        assert!(
-            requests_on(&channel).is_empty(),
-            "{name}: the fixture leaves the channel empty"
-        );
-        let read = screen.stikk().app().seen_whole_card();
-        // **Both keys a card could act on**: `Enter`, and the consent's own `Space`.
-        screen.key(enter.clone());
-        screen.key(space.clone());
-        let reached = requests_on(&channel);
-        println!(
-            "decision 2: {name} — the program takes it as read: {read}; what reached the \
-             worker: {reached:?}"
-        );
-        if read {
-            findings.push(format!(
-                "{name}: the card is drawn as one sentence, and the program took it as read"
-            ));
-        }
-        if reached.iter().any(|request| request.contains("a write")) {
-            findings.push(format!(
-                "{name}: a write request reached the worker: {reached:?}"
-            ));
-        }
-        measured += 1;
-    }
-    assert!(findings.is_empty(), "{}", findings.join("\n"));
-    assert_eq!(measured, 9, "the nine prompts Handoff C draws");
-}
+// **Decision 2's two runs are gone with the last card that was not drawn** (RFC 079 Handoff C
+// §2).
+//
+// They were `no_card_drawn_as_not_drawn_yet_is_taken_as_read` and
+// `a_press_on_a_card_not_drawn_sends_no_write_request`, and they held one claim: a card whose
+// body was one sentence had no reading sensors, so the program could not take it as read and no
+// key on it could start a write. **Both iterated `harness::cards_not_drawn_yet`, which is empty
+// now** — every `Overlay` is drawn (§1), so a run over that list would assert nothing at all,
+// which is worse than no run.
+//
+// **What replaced their guarantee is the compiler.** `card::body` and `card::entry_of` match
+// `Overlay` with no `_` arm, so a variant added with no drawing is a build error rather than a
+// card that draws one sentence and quietly reports itself read. The reading gate itself is held
+// by `writing::the_gate_holds_until_the_card_is_read`, both halves, on the cards that have one;
+// the nine prompts have no gate to hold, because a prompt confirms nothing — `writing`'s rule 6
+// runs measure what each of them does with `Enter`, `Escape` and a letter instead.

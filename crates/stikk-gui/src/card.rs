@@ -13,11 +13,13 @@
 //! all, so `Enter` there reaches the program and the reading gate decides (RFC 079 decision 4,
 //! Q1 answered A, and rule 6 as amended).
 //!
-//! **The writing cards are here from RFC 079 Handoff B**: the confirmation, the seal's consent,
-//! the trust conflict, and the eleven result cards. What is left undrawn is Handoff C's text
-//! prompts, and the one arm in this module's own `body` that says so takes their reading sensors
-//! off (decision 2). (`body` is private, so it is named here rather than linked: a public doc
-//! comment may not link a private item, and gate 5 fails the build when it does.)
+//! **Every card the program can open is drawn here** (RFC 079 decision 1, completed in Handoff C):
+//! the confirmation, the seal's consent, the trust conflict and the eleven result cards from
+//! Handoff B, and Handoff C's nine text prompts. This module's own `body` matches `Overlay` with
+//! **no `_` arm**, so a variant added to it does not build until someone draws it — which is what
+//! replaced the `drawn` flag that used to tell the frame which cards had no reading sensors.
+//! (`body` is private, so it is named here rather than linked: a public doc comment may not link a
+//! private item, and gate 5 fails the build when it does.)
 
 use iced::widget::Column;
 use iced::{Element, Length};
@@ -65,19 +67,17 @@ pub fn view<'a>(
     stikk: &'a Stikk,
     tokens: &Tokens,
 ) -> Element<'a, Message> {
-    // **The one match in `body` decides whether this card is drawn at all**, and the sensors
-    // follow its answer: there is no second list here of which cards those are.
-    let mut drawn = true;
-    let text = body(overlay, stikk, tokens, &mut drawn);
+    // **Every card is drawn** (decision 1, completed in Handoff C §2), so every card gets the
+    // reading sensors. There was a `drawn` flag here, set by the one arm in `body` that said a
+    // card was not drawn yet and was read by three places — the top sensor, the end sensor and
+    // the footer's hint. It is gone with that arm: `body` matches `Overlay` with no `_` arm, and
+    // the compiler is what holds this now.
+    let text = body(overlay, stikk, tokens);
     let title = design::title(tokens, overlay.title().trim().to_string());
-    let top: Element<'a, Message> = if drawn {
-        iced::widget::sensor(title)
-            .key(surface)
-            .on_show(move |_| Message::TopShown(surface))
-            .into()
-    } else {
-        title.into()
-    };
+    let top: Element<'a, Message> = iced::widget::sensor(title)
+        .key(surface)
+        .on_show(move |_| Message::TopShown(surface))
+        .into();
     let mut lines = Column::new().spacing(tokens.spacing.sm).push(top);
     lines = lines.push(text);
     // A zero-height sentinel past the last line: when it is laid out, the end of the card is in
@@ -93,13 +93,7 @@ pub fn view<'a>(
         .anticipate(1.0)
         .on_show(move |_| Message::EndVisible(surface, true))
         .on_hide(Message::EndVisible(surface, false));
-    let lines = if drawn {
-        lines.push(end)
-    } else {
-        // **No end sensor on a card that is not drawn** (decision 2): nothing measured it, so
-        // nothing claims it was read.
-        lines
-    };
+    let lines = lines.push(end);
     let scrolling = shell::scrollable(
         lines,
         CARD_SCROLL,
@@ -132,10 +126,7 @@ pub fn view<'a>(
     let scrolling = iced::widget::container(scrolling)
         .height(Length::Shrink)
         .max_height((room - design::card_chrome(tokens, entry_of(overlay).is_some())).max(0.0));
-    // **A card not drawn says *Esc closes this***, like a card read to its end: its body is one
-    // sentence, so *there is more below* would be a claim about this card that is not true — and
-    // with no end sensor the program has no `at_end` of its own to answer from (decision 2).
-    let hint = if overlay.is_a_list() || !drawn || stikk.app().at_end() {
+    let hint = if overlay.is_a_list() || stikk.app().at_end() {
         Say::CardWayOut
     } else {
         Say::CardMoreBelow
@@ -148,7 +139,8 @@ pub fn view<'a>(
     // and it is the one that changes nothing.
     //
     // **Only on a card that has one.** A control that has focus takes `Enter` for itself — that is
-    // iced's own button behaviour, through Snora's `Control` — so a card that is *chosen from*
+    // **Snora's `Control`**, which registers the focus target iced's own `button` does not
+    // (measured, §0.3) — so a card that is *chosen from*
     // must not have a way out as its entry, or `Enter` would close it instead of running the row
     // the cursor is on. Measured in the real window: the first keyboard pass reached the action
     // list, pressed `Enter`, and the card closed (2026-11-28). So a card this handoff does not
@@ -190,19 +182,18 @@ pub fn view<'a>(
 
 /// A card's own text.
 ///
-/// Handoff A draws the **Glossary**; every other card says so in one sentence rather than drawing
-/// an empty frame.
+/// **Every card the program can open is drawn here** (RFC 079 decision 1, completed in Handoff C
+/// §2), and the match below has **no `_` arm**: a variant added to `Overlay` does not build until
+/// someone draws it and gives it an entry.
 ///
-/// **`drawn` is the one answer to *does this front end draw this card?*** The arm that says a card
-/// is not drawn yet sets it to `false`, and [`view`] reads it to decide whether the card gets
-/// reading sensors (RFC 079 decision 2). It is carried in rather than returned so that the match
-/// below stays the only place that knows which cards those are.
-fn body<'a>(
-    overlay: &'a Overlay,
-    stikk: &'a Stikk,
-    tokens: &Tokens,
-    drawn: &mut bool,
-) -> Element<'a, Message> {
+/// **That is what replaced the guarantee the `drawn` flag carried.** Through Handoffs A and B this
+/// function told [`view`] which cards it was not drawing, so the reading sensors could be left off
+/// them — a card nothing measured could not be taken as read, and its gate held. The flag was a
+/// list of undrawn cards kept in one place instead of two, which was the best that could be done
+/// while any were undrawn. There are none now, and the compiler says so at every future change,
+/// which a flag could not: a new `Overlay` variant with no drawing is a build error here, not a
+/// card that quietly draws one sentence.
+fn body<'a>(overlay: &'a Overlay, stikk: &'a Stikk, tokens: &Tokens) -> Element<'a, Message> {
     match overlay {
         Overlay::Glossary => glossary(tokens),
         // **The three cards a reader chooses from** (§3.1): the list is the card, and the cursor
@@ -304,20 +295,187 @@ fn body<'a>(
         ),
         Overlay::RefWriteResult { kind, lines } => ref_write_result(*kind, lines, tokens),
         Overlay::SwitchResult { printed, noted } => switch_result(printed, noted, tokens),
-        // **A text prompt is not this handoff's** (§0): the commit message, the ref-name, path,
-        // key and tag-message prompts. Each says so in one sentence rather than drawing an empty
-        // frame.
-        //
-        // **And a card not drawn is never read** (RFC 079 decision 2): this is the arm that says
-        // so, and `view` takes the reading sensors off the card because of it.
-        other => {
-            *drawn = false;
-            design::body(
-                tokens,
-                Say::NotDrawnYet.fill(&[("screen", &inert(other.title().trim()))]),
-            )
-            .into()
-        }
+        // -------------------------------------------------------------------------------------
+        // **The nine text prompts** (decision 7, Handoff C §1) — and with them, decision 1's end
+        // state: every `Overlay` is drawn, the match has no `_` arm, and the compiler is what
+        // holds that now. `Say::NotDrawnYet` and the `drawn` flag are gone with this arm.
+        // -------------------------------------------------------------------------------------
+        Overlay::CommitMessage {
+            reff,
+            typed,
+            messages_persist,
+        } => prompt(
+            tokens,
+            Prompt {
+                heading: Say::PromptCommitTo,
+                named: Some(reff.clone()),
+                also: None,
+                // **The claim is core's and the words are this front end's** (decision 3): which
+                // of the two sentences is true says something different about prikk each way, so
+                // `message_fate` names which, and this only words it. No `_` arm.
+                says: vec![
+                    match stikk_core::message_fate(*messages_persist) {
+                        stikk_core::MessageFate::Stored => Say::PromptMessageStored,
+                        stikk_core::MessageFate::Discarded => Say::PromptMessageDiscarded,
+                    }
+                    .template()
+                    .to_string(),
+                ],
+                prefix: None,
+                declined: None,
+                typed,
+            },
+        ),
+        Overlay::UndoMessage { block, typed } => prompt(
+            tokens,
+            Prompt {
+                heading: Say::PromptUndoBlock,
+                // **Core's own shortening** of the block id, as the terminal draws it.
+                named: Some(stikk_core::block_short(block)),
+                also: None,
+                says: vec![Say::PromptUndoMessage.template().to_string()],
+                prefix: None,
+                declined: None,
+                typed,
+            },
+        ),
+        Overlay::TagMessage {
+            name,
+            target,
+            typed,
+        } => prompt(
+            tokens,
+            Prompt {
+                heading: Say::PromptTagName,
+                named: Some(name.clone()),
+                also: Some((Say::PromptTagAt, target.clone())),
+                says: vec![Say::PromptTagMessage.template().to_string()],
+                prefix: None,
+                declined: None,
+                typed,
+            },
+        ),
+        Overlay::RefName {
+            kind,
+            source,
+            typed,
+        } => prompt(
+            tokens,
+            Prompt {
+                // **The program's kind, worded here** (rule 11, no `_` arm): a branch and a tag
+                // start in different places and say so.
+                heading: match kind {
+                    stikk_app::RefNameKind::Branch => Say::PromptBranchFrom,
+                    stikk_app::RefNameKind::Tag => Say::PromptTagKind,
+                },
+                named: Some(source.clone()),
+                also: None,
+                says: vec![
+                    match kind {
+                        stikk_app::RefNameKind::Branch => Say::PromptBranchName,
+                        stikk_app::RefNameKind::Tag => Say::PromptTagRefName,
+                    }
+                    .template()
+                    .to_string(),
+                ],
+                // **The prefix prikk will see, beside the field and not in it** — the program's
+                // own, so the two front ends cannot show a different one.
+                prefix: Some(kind.prefix()),
+                declined: None,
+                typed,
+            },
+        ),
+        Overlay::BundlePath { typed } => prompt(
+            tokens,
+            Prompt {
+                heading: Say::PromptOpenBundle,
+                named: None,
+                also: None,
+                says: vec![Say::PromptOpenBundleNotice.template().to_string()],
+                prefix: None,
+                declined: None,
+                typed,
+            },
+        ),
+        Overlay::ExportPath { reff, typed } => prompt(
+            tokens,
+            Prompt {
+                heading: Say::PromptExport,
+                named: Some(reff.clone()),
+                also: None,
+                says: vec![Say::PromptExportNotice.template().to_string()],
+                prefix: None,
+                declined: None,
+                typed,
+            },
+        ),
+        Overlay::SavePath {
+            what,
+            heading,
+            typed,
+        } => prompt(
+            tokens,
+            Prompt {
+                // **The program's kind again** (no `_` arm): one file, or every file of a block.
+                heading: match what {
+                    stikk_app::SavePathKind::File { .. } => Say::PromptSaveFile,
+                    stikk_app::SavePathKind::All { .. } => Say::PromptSaveAll,
+                },
+                named: Some(heading.clone()),
+                also: None,
+                says: vec![
+                    match what {
+                        stikk_app::SavePathKind::File { .. } => Say::PromptSaveFileNotice,
+                        stikk_app::SavePathKind::All { .. } => Say::PromptSaveAllNotice,
+                    }
+                    .template()
+                    .to_string(),
+                ],
+                prefix: None,
+                declined: None,
+                typed,
+            },
+        ),
+        Overlay::TrustPublicKey { typed, error } => prompt(
+            tokens,
+            Prompt {
+                heading: Say::PromptPublicKey,
+                named: None,
+                also: None,
+                // **Core's own three sentences**, drawn as themselves: where to get the key, what
+                // shape it has, and what adopting it means.
+                says: vec![
+                    stikk_core::WHERE_TO_GET_THE_KEY.to_string(),
+                    stikk_core::PUBLIC_KEY_SHAPE.to_string(),
+                    stikk_core::WHAT_TRUST_MEANS.to_string(),
+                ],
+                prefix: None,
+                declined: error.as_deref(),
+                typed,
+            },
+        ),
+        Overlay::TrustKeyId {
+            public_key,
+            typed,
+            error,
+        } => prompt(
+            tokens,
+            Prompt {
+                heading: Say::PromptKeyId,
+                named: Some(public_key.clone()),
+                also: None,
+                // **The comparison is core's** (decision 3): whether what was typed is the id
+                // prikk gives this key is a fact about the key, and both sentences are core's,
+                // so the two front ends cannot state the same claim differently. No `_` arm.
+                says: vec![match stikk_core::key_id_typed(public_key, typed) {
+                    stikk_core::KeyIdTyped::TheDefault => stikk_core::THE_DEFAULT_ID.to_string(),
+                    stikk_core::KeyIdTyped::Another => stikk_core::not_the_default_id(public_key),
+                }],
+                prefix: None,
+                declined: error.as_deref(),
+                typed,
+            },
+        ),
     }
 }
 
@@ -454,7 +612,7 @@ fn palette<'a>(
     // palette. It is [`field`], the one text field this app draws (decision 7).
     let mut rows = Column::new()
         .spacing(tokens.spacing.sm)
-        .push(field(tokens, Say::PaletteFilter, filter))
+        .push(field(tokens, Some(Say::PaletteFilter), filter))
         .push(design::line(tokens));
     if hits.is_empty() {
         return rows
@@ -1116,7 +1274,8 @@ fn seal_consent<'a>(
 ///
 /// Two controls, each reached by Tab, and **neither is the card's entry**: `Enter` on the card's
 /// text is the program's confirm, held by the reading gate, and `Enter` on Back goes back —
-/// which is iced's own button behaviour through Snora's control.
+/// which is **Snora's `Control`**, not iced's button: iced 0.14's `button` registers no focus
+/// target, so only Snora's adds the focus the key needs (measured, RFC 079 Handoff C §0.3).
 ///
 /// **The reason is drawn beside the control, not on hover** (rule 10). It is there while Confirm
 /// is unavailable and gone once it is not, so a reader who cannot press it is told why in words
@@ -1260,13 +1419,17 @@ fn confirmation<'a>(
     }
     if !summary.counts.is_empty() {
         let mut counted = iced::widget::Row::new().spacing(tokens.spacing.xs);
-        for (label, count) in &summary.counts {
+        for (kind, count) in &summary.counts {
             // A count and its number are one unbreakable text, as every other count row in this
             // app is (C2's lesson): the row breaks between two counts and never inside one.
+            //
+            // **The word comes from the kind and the number** (§0.5): `{what}` was core's label
+            // until this release, which is how the seal's card said *"1 patches"*.
+            let what = Say::count_word(*kind, *count).template();
             counted = counted.push(
                 design::body(
                     tokens,
-                    Say::ConfirmCount.fill(&[("count", &count.to_string()), ("what", label)]),
+                    Say::ConfirmCount.fill(&[("count", &count.to_string()), ("what", what)]),
                 )
                 .wrapping(iced::widget::text::Wrapping::None),
             );
@@ -1364,7 +1527,7 @@ fn confirmation<'a>(
             )
             .into(),
         ));
-        rows = rows.push(field(tokens, Say::ConfirmTypedField, typed));
+        rows = rows.push(field(tokens, Some(Say::ConfirmTypedField), typed));
     }
     // **A declined attempt's sentence, in the card** (decision 4) — never a second card: the
     // reader is still mid-confirmation, and this is the reason they are being asked again.
@@ -1390,6 +1553,96 @@ fn confirmation<'a>(
     .into()
 }
 
+/// **What a text prompt is made of** (RFC 079 decision 7, Handoff C §1).
+///
+/// **Nine prompts, one shape.** Every one of them is a heading, an optional value beside it, the
+/// sentences that say what typing here does, a declined attempt where there is one, and the field
+/// with its footer. Nine functions would be nine chances for one of them to grow a different
+/// order; this is the shape, and [`prompt`] draws it.
+struct Prompt<'a> {
+    /// The heading's own words.
+    heading: Say,
+    /// The value the heading names — an id, a ref, a path — drawn as its own isolated piece
+    /// (rule 12), never interpolated into the heading (rule 13).
+    named: Option<String>,
+    /// A second label-and-value pair under the heading, which only the tag-message prompt has
+    /// (*"Tag v1 · at heads/main"*).
+    also: Option<(Say, String)>,
+    /// The sentences under it: what is required, what it will do, and who judges it. Each is this
+    /// front end's wording of a claim the program or core made, or one of core's own sentences
+    /// drawn as itself.
+    says: Vec<String>,
+    /// Drawn **beside** the field and not editable, as the terminal draws it: a ref name's
+    /// `heads/` or `tags/`.
+    prefix: Option<&'static str>,
+    /// A declined attempt, shown in place (RFC 013 §4) — the trust prompts' own `error`.
+    declined: Option<&'a str>,
+    /// What has been typed so far. The program's copy; the field never holds a second one.
+    typed: &'a str,
+}
+
+/// **A text prompt** (§1): the heading, what it says, the field, and the footer.
+///
+/// **The field is the card's entry** (`entry_of`), so focus settles there when the card opens:
+/// `Enter` submits through the program, `Escape` closes the card unless an input method is
+/// composing, and a letter typed here is a letter and never a key (rule 6).
+fn prompt<'a>(tokens: &Tokens, parts: Prompt<'a>) -> Element<'a, Message> {
+    let Prompt {
+        heading,
+        named,
+        also,
+        says,
+        prefix,
+        declined,
+        typed,
+    } = parts;
+
+    let mut rows = Column::new().spacing(tokens.spacing.sm);
+    // **The heading and its value are two pieces** (rules 12 and 13): the words are this app's,
+    // the value is the repository's, and no `format!` joins them in a view.
+    rows = rows.push(match named {
+        Some(value) => crate::view::row(
+            tokens,
+            heading.template(),
+            id_text(tokens, &crate::text::name(&value)).into(),
+        ),
+        None => design::heading(tokens, heading.template()).into(),
+    });
+    if let Some((label, value)) = also {
+        rows = rows.push(crate::view::row(
+            tokens,
+            label.template(),
+            meta_id_text(tokens, &crate::text::name(&value)).into(),
+        ));
+    }
+    for sentence in says {
+        rows = rows.push(design::meta(tokens, sentence));
+    }
+    // **A declined attempt, above the field it was typed into**, so the reason to type again is
+    // read before the thing being typed again.
+    if let Some(sentence) = declined {
+        rows = rows.push(design::body(tokens, sentence.to_string()));
+    }
+    // **The prefix is beside the field, and is not in it** (§1), as the terminal draws it: it is
+    // part of the name prikk will see and no part of what the reader may edit.
+    rows = rows.push(match prefix {
+        Some(fixed) => iced::widget::Row::new()
+            .spacing(tokens.spacing.xs)
+            .align_y(iced::Alignment::Center)
+            .push(design::meta(tokens, fixed))
+            // **A prompt's field takes no placeholder** (§1). Handoff B's guard holds that
+            // nothing is labelled with nothing and no placeholder is drawn as text, and a
+            // prompt's own sentence above the field already says what to type — a grey example
+            // inside it would be a second claim, and one a reader could mistake for what they
+            // had typed.
+            .push(field(tokens, None, typed))
+            .into(),
+        None => field(tokens, None, typed),
+    });
+    rows.push(design::meta(tokens, Say::PromptEnterOrEsc.template()))
+        .into()
+}
+
 /// **The one text field this app draws** (decision 7): the palette's filter, a typed
 /// confirmation's answer, and — from Handoff C — every text prompt.
 ///
@@ -1410,10 +1663,10 @@ fn confirmation<'a>(
 /// which is smaller than `size × line_height`: padding computed from the line box came out
 /// **42.4 px**, 1.6 short of the floor, and rule 5's guard said so the moment the palette joined
 /// the matrix. Taller than the floor is no fault; shorter is.
-fn field<'a>(tokens: &Tokens, placeholder: Say, typed: &'a str) -> Element<'a, Message> {
+fn field<'a>(tokens: &Tokens, placeholder: Option<Say>, typed: &'a str) -> Element<'a, Message> {
     let text = tokens.typography.body;
     let padding = ((tokens.targets.min - text.size) / 2.0).max(tokens.spacing.sm);
-    iced::widget::text_input(placeholder.template(), typed)
+    iced::widget::text_input(placeholder.map_or("", Say::template), typed)
         .id(CARD_FILTER)
         .on_input(Message::Filter)
         .size(text.size)
@@ -1575,8 +1828,15 @@ pub fn entry_of(overlay: &Overlay) -> Option<&'static str> {
         // **A confirmation's entry is its own text** (decision 4, Q1 answered A): the text is not
         // a control, so nothing has focus when the card opens, `Enter` reaches the program, and
         // the reading gate holds it until the card has been read to its end. Back and Confirm are
-        // each a control reached by Tab, and `Enter` on Back goes back — which is iced's own
-        // button behaviour and needs nothing here.
+        // each a control reached by Tab, and `Enter` on Back goes back.
+        //
+        // **That is Snora's `Control`, not iced's button** — measured, after this comment said
+        // *"iced's own button behaviour"* and no test pressed the key (RFC 079 Handoff C §0.3).
+        // iced 0.14's `button` answers the pointer only: it registers no focus target, so it can
+        // neither hold focus nor be sent a key. `snora_widgets::Control` adds the focus target,
+        // the ring, and `Enter`/`Space` while focused — and it publishes **the message a click
+        // publishes** and captures the event (snora-interaction RFC-121). So `Enter` on a focused
+        // Back publishes `Press(Back)`, exactly as clicking it does, and needs nothing here.
         //
         // **Except where the card takes text**: a tier-three-typed confirmation's field *is* its
         // entry (decision 7), as the palette's is, because typing is what the reader must do.
@@ -1587,8 +1847,14 @@ pub fn entry_of(overlay: &Overlay) -> Option<&'static str> {
         // **And the consent's is its text too** (decision 5): the checkbox is a control reached by
         // Tab, and a focused checkbox would take `Enter` for itself.
         Overlay::SealConsent { .. } => None,
-        // **A text prompt is not this handoff's** (§0), so it draws one sentence and no control:
-        // focus settles nowhere and every catalog key still reaches the program.
+        // **A text prompt's entry is its field** (decision 7, Handoff C §1): typing is the whole
+        // of what the reader is here to do, so focus settles in the field when the card opens and
+        // `Enter` submits through the program.
+        //
+        // **Which is why a letter must not act as a key here** (rule 6): with focus in a field,
+        // `v` is a `v` and not *open Verify*. `keys::dispatch` answers `Intent::None` for every
+        // letter while a field has focus, and `writing`'s rule 6 run presses one on each of the
+        // nine.
         Overlay::CommitMessage { .. }
         | Overlay::UndoMessage { .. }
         | Overlay::RefName { .. }
@@ -1597,6 +1863,6 @@ pub fn entry_of(overlay: &Overlay) -> Option<&'static str> {
         | Overlay::TrustPublicKey { .. }
         | Overlay::TrustKeyId { .. }
         | Overlay::BundlePath { .. }
-        | Overlay::TagMessage { .. } => None,
+        | Overlay::TagMessage { .. } => Some(CARD_FILTER),
     }
 }

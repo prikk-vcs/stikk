@@ -935,22 +935,43 @@ impl Stikk {
         here
     }
 
-    /// **What the palette's filter holds**, or `None` when no palette is open.
+    /// **What the field on the card on top holds**, or `None` when the card on top has no field.
+    ///
+    /// **`Message::Filter` is answered from here**, so a card missing from this match loses every
+    /// character typed into it: the field publishes what it now holds, the program's own copy
+    /// never moves, and the next draw puts the field back to that copy. The window then keeps
+    /// **only the last character typed**. Measured in the real window on the typed confirmation
+    /// (RFC 079 Handoff B, R, 2026-12-05): the state log read `filter "m"` and then `filter "2"`
+    /// for a field typed `m2`, and a name typed correctly was refused.
+    ///
+    /// **So this match is the one list of cards that take text**, and it is held to the program's
+    /// own answer: `every_card_that_wants_text_has_a_field_here` asserts it against
+    /// `App::wants_text_input` over every `Overlay`, because two lists of the same thing is how
+    /// the defect above got in.
     #[must_use]
     pub fn filter(&self) -> Option<&str> {
+        use stikk_app::Overlay;
         match self.app.top_card()? {
-            (stikk_app::Overlay::Palette { filter, .. }, _) => Some(filter),
-            // **The typed confirmation's name is typed text too** (decision 7). Without this arm
-            // `Message::Filter` returned here and typed nothing: the field published what was in
-            // it, the program's `typed` never moved, and the next draw put the field back to the
-            // program's empty string -- so the window **lost every character but the last**, and a
-            // name typed correctly was refused. Measured in the real window (R, 2026-12-05): the
-            // state log read `filter "m"` and then `filter "2"` for a field typed `m2`.
-            (stikk_app::Overlay::Confirmation { tier, typed, .. }, _)
+            (Overlay::Palette { filter, .. }, _) => Some(filter),
+            // **A typed confirmation's name is typed text** (decision 7), and so is every one of
+            // decision 7's nine prompts (Handoff C §1).
+            (Overlay::Confirmation { tier, typed, .. }, _)
                 if *tier == stikk_model::Tier::ThreeTyped =>
             {
                 Some(typed)
             }
+            (
+                Overlay::CommitMessage { typed, .. }
+                | Overlay::UndoMessage { typed, .. }
+                | Overlay::TagMessage { typed, .. }
+                | Overlay::RefName { typed, .. }
+                | Overlay::BundlePath { typed }
+                | Overlay::ExportPath { typed, .. }
+                | Overlay::SavePath { typed, .. }
+                | Overlay::TrustPublicKey { typed, .. }
+                | Overlay::TrustKeyId { typed, .. },
+                _,
+            ) => Some(typed),
             _ => None,
         }
     }
@@ -1095,10 +1116,35 @@ impl Stikk {
         self.app.report_reading(reading);
     }
 
-    /// Put a card on the stack directly, through the program's own test fixture.
+    /// Put a card on the stack directly, through the program's own test fixture, **and settle
+    /// focus as the window does when a card opens**.
+    ///
+    /// **The settling is not decoration** (RFC 079 Handoff C §0.1). Without it this pushed the
+    /// card on the program and left `self.focus` as it was — `None` — so every test that opened
+    /// a card this way measured a window with focus nowhere. Handoff B's entry-and-focus test
+    /// could not see that, because its assertion was satisfied by the card drawing *any*
+    /// control; strengthened to name the control, it failed on the second card in its own list
+    /// and this is why.
+    ///
+    /// `close_card_without_settling_for_test` is the counterfactual, and stays as it is: a run
+    /// that needs a card closed with focus untouched asks for it by name.
     #[cfg(test)]
     pub fn push_card_for_test(&mut self, overlay: stikk_app::Overlay) {
+        let before = self.app.top_card().map(|(_, surface)| surface);
         self.app.push_overlay_for_test(overlay);
+        drop(self.settle_focus(before));
+    }
+
+    /// **Focus where the card already on top would have put it**, for a fixture that arrives with
+    /// one open.
+    ///
+    /// The shipped window never needs this: it starts with no card, and every card it opens goes
+    /// through `update`, which settles focus. A fixture that hands over a program with a card
+    /// already on the stack skips that, and `Screen::open` calls this so the drawing is in the
+    /// state a window would be in — which is what §0.1's assertion reads.
+    #[cfg(test)]
+    pub fn settle_focus_for_test(&mut self) {
+        drop(self.settle_focus(None));
     }
 
     /// Close the top card through the program alone, with no focus settling — the counterfactual

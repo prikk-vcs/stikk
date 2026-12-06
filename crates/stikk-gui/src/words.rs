@@ -93,8 +93,6 @@ pub enum Say {
     HistoryEmpty,
     /// A screen that has been asked for and has not arrived.
     LoadingScreen,
-    /// A screen this handoff does not draw yet.
-    NotDrawnYet,
     // ---- the cards (Handoff D §3) ----
     /// A card's list has nothing in it, and the card says which nothing it is.
     CardListEmpty,
@@ -236,8 +234,75 @@ pub enum Say {
     /// Queue: one queued patch's id.
     QueuePatch,
     /// **A confirmation's count and what it counts**, as the terminal writes one: the number, a
-    /// space, and the word core chose for it (`written`, `deleted`, `patch(es)`).
+    /// space, and the word for the kind core answered with — `Say::count_word` chooses which.
     ConfirmCount,
+    /// A confirmation's count: patch.
+    CountPatch,
+    /// A confirmation's count: patches.
+    CountPatches,
+    /// A confirmation's count: rename.
+    CountRename,
+    /// A confirmation's count: renames.
+    CountRenames,
+    /// A confirmation's count: modified.
+    CountModified,
+    /// A confirmation's count: missing.
+    CountMissing,
+    /// A confirmation's count: untracked.
+    CountUntracked,
+    /// A confirmation's count: unsupported.
+    CountUnsupported,
+    /// A confirmation's count: written.
+    CountWritten,
+    /// A confirmation's count: deleted.
+    CountDeleted,
+    /// **Every prompt's footer** (§1): the key that submits and the key that cancels, in the
+    /// terminal's own words.
+    PromptEnterOrEsc,
+    /// The commit-message prompt's heading; the ref follows it as its own isolated piece.
+    PromptCommitTo,
+    /// `stikk_core::MessageFate::Stored`, worded: this prikk keeps a commit message.
+    PromptMessageStored,
+    /// `stikk_core::MessageFate::Discarded`, worded: this prikk does not keep it.
+    PromptMessageDiscarded,
+    /// The undo-message prompt's heading; the block's short id follows it.
+    PromptUndoBlock,
+    /// What an undo's message is for.
+    PromptUndoMessage,
+    /// The tag-message prompt's heading; the tag's name follows it.
+    PromptTagName,
+    /// And what the tag points at, before the target's own id.
+    PromptTagAt,
+    /// A tag's message is the one prompt that may be left empty.
+    PromptTagMessage,
+    /// `stikk_app::RefNameKind::Branch`, worded: the heading, with the source ref after it.
+    PromptBranchFrom,
+    /// And what naming a branch does, and who judges the name.
+    PromptBranchName,
+    /// `stikk_app::RefNameKind::Tag`, worded: the heading for a new tag.
+    PromptTagKind,
+    /// And what naming a tag does.
+    PromptTagRefName,
+    /// The import prompt's heading.
+    PromptOpenBundle,
+    /// And what opening one does — and does not — do.
+    PromptOpenBundleNotice,
+    /// The export prompt's heading; the ref follows it.
+    PromptExport,
+    /// And where a bundle may be written.
+    PromptExportNotice,
+    /// `stikk_app::SavePathKind::File`, worded: the heading, with the path after it.
+    PromptSaveFile,
+    /// And where a saved file may go.
+    PromptSaveFileNotice,
+    /// `stikk_app::SavePathKind::All`, worded: the heading, with the block after it.
+    PromptSaveAll,
+    /// And where a saved block's files may go.
+    PromptSaveAllNotice,
+    /// The adopt prompt's first heading: the key itself.
+    PromptPublicKey,
+    /// The adopt prompt's second heading: the id for the key just typed.
+    PromptKeyId,
     /// Block detail: the block's own heading.
     BlockHeading,
     /// Block detail: the block's own facts, in one row.
@@ -445,6 +510,33 @@ pub enum Say {
 }
 
 impl Say {
+    /// **The window's word for a count**, by the kind core answered with and the number itself
+    /// (RFC 079 Handoff C §0.5).
+    ///
+    /// **The number decides the word**, so a seal with one queued patch says *1 patch* and not
+    /// *"1 patches"*. Six of the eight kinds are participles that read the same at any number.
+    ///
+    /// **No catch-all on the kind**: a count core starts handing out is a compile error here
+    /// until someone writes its word. Each word is the terminal's own
+    /// (`stikk_tui::overlay::count_word`), and rule 11's guard reads them out of that source.
+    #[must_use]
+    pub fn count_word(kind: stikk_core::CountKind, count: u64) -> Self {
+        use stikk_core::CountKind;
+        let one = count == 1;
+        match kind {
+            CountKind::Patches if one => Self::CountPatch,
+            CountKind::Patches => Self::CountPatches,
+            CountKind::Renames if one => Self::CountRename,
+            CountKind::Renames => Self::CountRenames,
+            CountKind::Modified => Self::CountModified,
+            CountKind::Missing => Self::CountMissing,
+            CountKind::Untracked => Self::CountUntracked,
+            CountKind::Unsupported => Self::CountUnsupported,
+            CountKind::Written => Self::CountWritten,
+            CountKind::Deleted => Self::CountDeleted,
+        }
+    }
+
     /// The sentence, with its placeholders.
     #[must_use]
     pub fn template(self) -> &'static str {
@@ -504,10 +596,6 @@ impl Say {
             Self::HistoryAttestations => "needs {count} attestation(s)",
             Self::HistoryEmpty => "No blocks on this ref yet.",
             Self::LoadingScreen => "Loading {screen}…",
-            Self::NotDrawnYet => {
-                "{screen} is drawn by the terminal front end; the desktop app draws it in a later \
-                 increment of this release."
-            }
             // ---- the cards (Handoff D §3). **The terminal's own words**, which rule 11 asks
             // for: each was read from `stikk-tui`'s renderer beside the card it draws.
             Self::CardListEmpty => "{what}",
@@ -619,6 +707,73 @@ impl Say {
             }
             Self::QueuePatch => "{id}",
             Self::ConfirmCount => "{count} {what}",
+            Self::CountPatch => "patch",
+            Self::CountPatches => "patches",
+            Self::CountRename => "rename",
+            Self::CountRenames => "renames",
+            Self::CountModified => "modified",
+            Self::CountMissing => "missing",
+            Self::CountUntracked => "untracked",
+            Self::CountUnsupported => "unsupported",
+            Self::CountWritten => "written",
+            Self::CountDeleted => "deleted",
+            Self::PromptEnterOrEsc => "Enter to continue · Esc to cancel",
+            Self::PromptCommitTo => "Commit to",
+            Self::PromptMessageStored => {
+                "A message is required — it is stored and will appear in `prikk log`."
+            }
+            Self::PromptMessageDiscarded => {
+                "A message is required — core does not yet persist it (it will not appear in `prikk log`)."
+            }
+            Self::PromptUndoBlock => "Undo block",
+            Self::PromptUndoMessage => {
+                "A message is required. The undo is an ordinary commit, and this is what `prikk log` will \
+                 show for it."
+            }
+            Self::PromptTagName => "Tag",
+            Self::PromptTagAt => "at",
+            Self::PromptTagMessage => {
+                "A message is optional. Leave it empty and the tag carries none."
+            }
+            Self::PromptBranchFrom => "Branch from",
+            Self::PromptBranchName => {
+                "A name is required. It will start at that ref's tip; nothing in the worktree changes. \
+                 stikk adds no naming rules of its own — prikk judges the name, and says so in \
+                 its own words."
+            }
+            Self::PromptTagKind => "Tag",
+            Self::PromptTagRefName => {
+                "A name is required. The tag will point there and nothing else moves. stikk adds no naming \
+                 rules of its own — prikk judges the name, and says so in its own words."
+            }
+            Self::PromptOpenBundle => "Open a bundle file",
+            Self::PromptOpenBundleNotice => {
+                "A path is required. stikk asks prikk what the file is and what importing it would change, \
+                 and writes nothing. A relative path is taken from the directory stikk was \
+                 started in, and the view shows the path it used."
+            }
+            Self::PromptExport => "Export",
+            Self::PromptExportNotice => {
+                "A path is required. stikk writes nowhere inside the repository -- the bundle would sit in \
+                 your worktree as an untracked file -- and never over a file that is already \
+                 there. A relative path is taken from the directory stikk was started in."
+            }
+            Self::PromptSaveFile => "Save",
+            Self::PromptSaveFileNotice => {
+                "A path is required. stikk writes nowhere inside the repository -- the copy would sit in \
+                 your worktree as untracked files -- and never over a path that is already there. \
+                 A relative path is taken from the directory stikk was started in. Nothing in the \
+                 repository or your worktree changes."
+            }
+            Self::PromptSaveAll => "Save every file at",
+            Self::PromptSaveAllNotice => {
+                "A folder is required, and stikk creates it. It writes nowhere inside the repository, and \
+                 never over a path that is already there. A relative path is taken from the \
+                 directory stikk was started in. Nothing in the repository or your worktree \
+                 changes."
+            }
+            Self::PromptPublicKey => "The public key of the key to adopt",
+            Self::PromptKeyId => "The id this key signs under",
             Self::BlockHeading => "Block {id}",
             Self::BlockFacts => {
                 "update {seq} · {kind} · {patches} patch(es) · {parents} parent(s) · \
@@ -875,7 +1030,6 @@ impl Say {
             Self::HistoryAttestations,
             Self::HistoryEmpty,
             Self::LoadingScreen,
-            Self::NotDrawnYet,
             Self::CardListEmpty,
             Self::CardUnavailable,
             Self::CardEntry,
@@ -939,6 +1093,39 @@ impl Say {
             Self::ChangesHiddenAfterTheQueuedWorkWarning,
             Self::QueuePatch,
             Self::ConfirmCount,
+            Self::CountPatch,
+            Self::CountPatches,
+            Self::CountRename,
+            Self::CountRenames,
+            Self::CountModified,
+            Self::CountMissing,
+            Self::CountUntracked,
+            Self::CountUnsupported,
+            Self::CountWritten,
+            Self::CountDeleted,
+            Self::PromptEnterOrEsc,
+            Self::PromptCommitTo,
+            Self::PromptMessageStored,
+            Self::PromptMessageDiscarded,
+            Self::PromptUndoBlock,
+            Self::PromptUndoMessage,
+            Self::PromptTagName,
+            Self::PromptTagAt,
+            Self::PromptTagMessage,
+            Self::PromptBranchFrom,
+            Self::PromptBranchName,
+            Self::PromptTagKind,
+            Self::PromptTagRefName,
+            Self::PromptOpenBundle,
+            Self::PromptOpenBundleNotice,
+            Self::PromptExport,
+            Self::PromptExportNotice,
+            Self::PromptSaveFile,
+            Self::PromptSaveFileNotice,
+            Self::PromptSaveAll,
+            Self::PromptSaveAllNotice,
+            Self::PromptPublicKey,
+            Self::PromptKeyId,
             Self::BlockHeading,
             Self::BlockFacts,
             Self::BlockTip,

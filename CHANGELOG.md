@@ -297,6 +297,13 @@ been checked against it.
 
 ### Fixed
 
+- **A confirmation that asks you to type a name no longer closes when the name is wrong:** it
+  stays open, keeps what you typed, and says why. Both front ends asked prikk to run the operation
+  and only then found that the name was wrong, by which point the card had already been closed and
+  there was nowhere to say so.
+- **A count of one now reads as one.** A seal with a single queued patch said *"1 patches"*, and a
+  commit with a single paired rename said *"1 renames"*. Each front end now chooses the word from
+  the number.
 - **A card in the desktop app is a card again, and not the whole window.** Since 0.22.1's
   development the card's surface and border had run edge to edge, leaving nothing of the screen
   beneath visible: a card read as a new screen rather than as something above one.

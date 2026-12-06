@@ -28,6 +28,13 @@ iced_test = { workspace = true }
 png = "=0.18.1"
 # The font database iced itself uses, asked by name (RFC 069 rule 2's font test).
 iced_graphics = "=0.14.0"
+# **The runtime's own `UserInterface`**, so a test can put focus on a control and press a key on
+# it (RFC 079 Handoff C §0.3). `iced_test`'s `Simulator` has no runtime and its selectors see a
+# focusable read-only, so focus cannot be moved through it; `iced` does not re-export
+# `UserInterface` (it reaches it through a private `iced_winit::runtime`). Snora's own
+# `focus_traversal.rs` measures focus this way and says why. Already in the lock through `iced`,
+# at the same pinned 0.14, and in no shipped build.
+iced_runtime = "=0.14.0"
 # `App::from_state` and `push_overlay_for_test` across the crate boundary, exactly as stikk-tui's
 # own tests reach them. Off in every normal build.
 stikk-app = { workspace = true, features = ["test-fixtures"] }

@@ -1,6 +1,8 @@
 # RFC 082 — What a commit records, on its confirmation
 
-**Status.** **Proposed, and revised 2026-12-07** by the architect, after the owner's reading (*"Almost accepted. Consider carefully
+**Status.** **Accepted by the project owner 2026-12-07** (*"Yes."*), as revised. **Its handoff is issued after RFC
+083's**, one handoff open at a time (RFC 083 Q1, answered A).
+**Revised 2026-12-07** by the architect, after the owner's reading (*"Almost accepted. Consider carefully
 on it again with my fundamental philosophy."*). The first draft is in this file's history (`c11d11a`). What changed
 was the vocabulary, a declared rename, the count line, clipping, and where the message's rule lives:
 - **The rows said each file's state, not what the commit records.** *"untracked"* and *"missing"* under *"Records

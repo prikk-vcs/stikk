@@ -674,12 +674,12 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   measured before 0.25.0 is scoped;
 - **the prikk 0.64 re-baseline,** [RFC 081](rfcs/accepted/081-prikk-0-64-rebaseline.md) (accepted 2026-12-07, taken
   after the writing cards): the ceiling to 0.64, and 0.64's changes measured. No change to what stikk shows is expected;
-- **a commit's confirmation names its files and its message,** [RFC 082](rfcs/proposed/082-what-a-commit-records.md)
-  (proposed 2026-12-07, revised the same day): the card says what the commit records, file by file (*new*,
-  *changed*, *deleted*, *renamed*), and shows its message. Taken after RFC 081's handoff;
-- **the prikk 0.65 re-baseline,** [RFC 083](rfcs/proposed/083-prikk-0-65-rebaseline.md) (proposed 2026-12-07): the
-  ceiling to 0.65; the adopt-key card stops saying an adopted key can't move a branch, which was never true; and stikk
-  offers no write onto a closed branch, at every prikk version;
+- **the prikk 0.65 re-baseline,** [RFC 083](rfcs/accepted/083-prikk-0-65-rebaseline.md) (accepted 2026-12-07,
+  taken after RFC 081): the ceiling to 0.65; the adopt-key card stops saying an adopted key can't move a branch,
+  which was never true; and stikk offers no write onto a closed branch, at every prikk version;
+- **a commit's confirmation says what it records,** [RFC 082](rfcs/accepted/082-what-a-commit-records.md) (accepted
+  2026-12-07, taken after RFC 083): every change, file by file (*new*, *changed*, *deleted*, *renamed*), and the
+  message;
 - **a new prikk release** gets its own re-baseline RFC first, as always.
 
 ## After 0.24.0 — 0.25.0 publishes the desktop app

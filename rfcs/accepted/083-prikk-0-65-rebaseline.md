@@ -1,6 +1,9 @@
 # RFC 083 — The prikk 0.65.0 re-baseline
 
-**Status.** **Proposed 2026-12-07** by the architect, after prikk 0.65.0's release (published 2026-12-07; the owner
+**Status.** **Accepted by the project owner 2026-12-07,** with **Q1 answered A: after RFC 081's Handoff A is
+approved** (*"Your recommendation is accepted."*; the recommendation was the architect's). Its handoff is issued
+then, from 081-A's ceiling; RFC 082's follows it.
+**Proposed 2026-12-07** by the architect, after prikk 0.65.0's release (published 2026-12-07; the owner
 installed it the same day) and prikk's letter 042 (`.git-exclude/upstream/prikk/receive/042-0-65-0-is-out-what-a-reader-sees.md`).
 **Read** against letter 042, prikk's release notes for 0.65.0 (GitHub release), and stikk's code on `main` at
 `b6004ad`.

@@ -3,6 +3,10 @@
 **Status.** **Accepted by the project owner 2026-12-07,** with **Q1 answered A: after RFC 081's Handoff A is
 approved** (*"Your recommendation is accepted."*; the recommendation was the architect's). Its handoff is issued
 then, from 081-A's ceiling; RFC 082's follows it.
+**Amended 2026-12-07** by the architect, after prikk's letter 043
+(`.git-exclude/upstream/prikk/receive/043-a-correction-to-042-extract-keeps-its-id.md`): `extract` answers a
+symbolic-link `.prikk` with its own id, `not-a-repository`, at 0.64 and 0.65, and stikk reads that document without
+the classifier. Decision 5 now covers that path too, so one fact gets one class.
 **Proposed 2026-12-07** by the architect, after prikk 0.65.0's release (published 2026-12-07; the owner
 installed it the same day) and prikk's letter 042 (`.git-exclude/upstream/prikk/receive/042-0-65-0-is-out-what-a-reader-sees.md`).
 **Read** against letter 042, prikk's release notes for 0.65.0 (GitHub release), and stikk's code on `main` at
@@ -159,11 +163,18 @@ environment (`classify.rs:162`).
 
 - **Add the clause `.prikk is a symbolic link` to `is_environment`,** beside *"no prikk repository at"*. prikk's
   words stay whole.
+- **`extract`'s own path, too** (amended after letter 043). `extract_report` (`cli_backend.rs:217`) reads a
+  `refusal-v1` document without the classifier, and makes every one a refusal. **`extract` and `cat` answer
+  `not-a-repository` for every repository they can't open**, at 0.64 and 0.65 alike (letter 043, measured by prikk).
+  - **That id becomes an environment fault,** with prikk's message whole, so `extract` says what every other read
+    says about the same folder. Every other id keeps today's path.
+  - **It's reached only if `.prikk` changes while stikk is open,** since Orientation reads first. It's still one
+    fact, and gets one class.
 - **Tests:**
-  - **(unit)** 0.65's message;
+  - **(unit)** 0.65's message; and an `extract` document with `not-a-repository`, at 0.64's and 0.65's words;
   - **(suite, at 0.65, Unix only:** a symbolic link on Windows needs a privilege the runner may not have**)** what
     stikk shows when opened there;
-  - **the run that fails it:** without the clause, the class is `refusal`.
+  - **the run that fails it:** without the clause, or without the id's route, the class is `refusal`.
 
 ### 6. Measured, no change expected
 

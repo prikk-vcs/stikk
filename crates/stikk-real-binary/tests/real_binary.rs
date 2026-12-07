@@ -17244,6 +17244,24 @@ fn rfc081_verify_counts_a_stale_commit_index_entry_it_does_not_draw() {
     let backend = CliBackend::with_program(&bin.path);
 
     std::fs::write(repo.join("a.txt"), "alpha\n").expect("write a.txt");
+    // **Backdate it before the commit**, as prikk's own test does (`support::backdate_mtime`).
+    // prikk does not record a commit-index entry for a file whose modification time it cannot
+    // tell apart from the commit's own -- the racy-index rule every such cache has. Without this
+    // the entry is simply absent, and the leg passed alone and failed inside the full suite,
+    // where the timings differ (measured, 2026-12-08).
+    let an_hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    let handle = std::fs::File::options()
+        .write(true)
+        .open(repo.join("a.txt"))
+        .expect("open a.txt to backdate it");
+    handle
+        .set_times(
+            std::fs::FileTimes::new()
+                .set_accessed(an_hour_ago)
+                .set_modified(an_hour_ago),
+        )
+        .expect("backdate a.txt");
+    drop(handle);
     fixture.set_author_env();
     backend
         .commit(&repo, "heads/main", "a")

@@ -998,3 +998,53 @@ fn rfc079_whether_the_typed_id_is_the_default_is_core_s_answer() {
     assert!(THE_DEFAULT_ID.starts_with("This is the id prikk gives this key."));
     assert!(not_the_default_id(&key).contains(&default));
 }
+
+// ============================================================ RFC 083 decision 2
+
+#[test]
+fn the_adopt_sentence_says_what_adopting_grants() {
+    // **What the sentence must say**, not merely that something is drawn (RFC 083 decision 2).
+    //
+    // **Why this test exists at all.** The window and terminal matrix tests read the sentence
+    // *from this constant* and check that every word of it reaches the drawing -- so reverting
+    // the constant moves both sides of their assertion and they pass on the withdrawn words.
+    // They answer *can a reader reach the sentence*; this one answers *is it the right
+    // sentence*, and the two are not the same question (found by the handoff's own
+    // `fails-without.sh`, whose first attempt at a failing run for decision 2 passed).
+    let sentence = ADOPT_CONSEQUENCE;
+    assert!(
+        sentence.contains("accepts what this key signs"),
+        "the grant, in the card's own words: {sentence}"
+    );
+    assert!(
+        sentence.contains("changes to branches"),
+        "and that it reaches branches, which is what prikk withdrew its denial of: {sentence}"
+    );
+    assert!(
+        sentence.contains("closing them included"),
+        "closures included, as prikk's 0.65 notes say: {sentence}"
+    );
+    assert!(
+        sentence.contains("Adopt only a key whose holder you trust"),
+        "the decision the card asks for, said plainly: {sentence}"
+    );
+    // **The withdrawn claim, in any of its forms.** prikk 0.65 withdrew the wording as never
+    // having been true, so the card must not deny the grant anywhere in it.
+    let lowered = sentence.to_ascii_lowercase();
+    for denial in [
+        "cannot move",
+        "never lets",
+        "object trust",
+        "not ref authority",
+    ] {
+        assert!(
+            !lowered.contains(denial),
+            "the withdrawn claim {denial:?} is back in the card: {sentence}"
+        );
+    }
+    // **No name in it** (RFC 044 C1): the key id and the public key are the card's own rows.
+    assert!(
+        !sentence.contains("maintainer-"),
+        "names belong to the rows, not the consequence: {sentence}"
+    );
+}

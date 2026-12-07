@@ -9,6 +9,12 @@ so Seal goes to prikk: a seal over a stopped run leaves the marker and prikk's r
 **The real window found four defects no H test could see,** among them a typed confirmation that couldn't be typed
 into. Each now has an H guard with a run that fails it. Decision 6 is amended (below).
 [Handoff C](../handoffs/079-the-desktop-app-writes/c-the-text-prompts-handoff-v1.md).
+**Handoff C approved 2026-12-07 (v2): RFC 079 is complete for 0.24.0,** and moves to `done/` with it. All 14
+operations that write do so from the desktop app, every card is drawn, and the compiler holds it. Two fixes reached the
+terminal too: a mistyped name keeps the confirmation open and says why (labelled *declined*, under the field), and a
+count says *1 patch*. The trust conflict's entry is its text, so `Enter` does nothing there in either front end.
+**Raised by Handoff C, outside this RFC:** a commit's confirmation names neither the files it records (an untracked
+file is recorded, and the card says only *"1 untracked"*) nor the message. That's a question for the owner.
 **Proposed 2026-12-05** by the architect, as 0.24.0's theme (`.git-exclude/release/0-24-0-scope.md`, revision 2,
 authorized by the project owner 2026-12-05: *"Authorized."*).
 **Read** on `main` at `a30c1cb`.

@@ -14280,6 +14280,14 @@ fn rfc077_a_format_newer_than_the_prikk_in_use_tells_it_so() {
         "0.{}: `init` makes a format-{expected_format} repository: {format}",
         bin.minor
     );
+    // **Say the number, don't only assert it** (RFC 081 Handoff A §1.3 asks for the confirmation
+    // in the record). A passing assertion is a line the record does not hold; this is one it does.
+    eprintln!(
+        "RFC 081 §1.3 RECORD  version=0.{}  command=format show --format json  \
+         expected=format {expected_format}  said={}",
+        bin.minor,
+        format.trim().replace('\n', " ")
+    );
 
     // **Every read stikk makes, through the older binary.** One class, one sentence, whichever
     // command asked -- prikk refuses all of them at open.
@@ -14896,8 +14904,23 @@ fn rfc078_the_warnings_prikk_counts_but_stikk_does_not_draw_are_counted() {
         bin.minor
     );
 
-    // The anchor, copied from the format-10 repository the fixture built.
-    let anchor = ten.join(".prikk/anchor/trust.container");
+    // **The anchor has to be a sound one, and from 0.64 that is the whole of the difference.**
+    // This copied the anchor of the fixture's own format-10 repository, which has adopted a
+    // maintainer key, so the anchor records one trust record and the format-9 chain beside it
+    // holds none. 0.63 never read the anchor -- it counted the file's presence -- so the verdict
+    // stayed sound and the warning was printed. **0.64 reads it** (prikk's JSON page, at the
+    // 0.64.0 tag: `anchor_not_read` is "a format-9 repository holds a *sound* anchor of the trust
+    // chain ... 0.63.0 counted any anchor file there and did not read it"), and reads 0 against 1
+    // as `PRIKK-TRUST-CHAIN-BROKEN`: a publication-trust failure, not a warning. Measured, and
+    // recorded in RFC 081's report.
+    //
+    // So the anchor now comes from a repository prikk has just made and nothing has trusted:
+    // chain 0, anchor 0, sound at both versions. **What this leg asserts is unchanged** -- the
+    // verdict is sound, prikk prints the anchor's warning, and stikk counts it.
+    let fresh = ten.parent().expect("the fixture's root").join("fresh-ten");
+    std::fs::create_dir_all(&fresh).expect("make the untrusted format-10 directory");
+    prikk_ok(&bin, &fresh, &["init"]);
+    let anchor = fresh.join(".prikk/anchor/trust.container");
     assert!(
         anchor.is_file(),
         "0.{}: a format-10 repository holds the chain's anchor at {}",

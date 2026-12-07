@@ -45,7 +45,7 @@ and on Windows in one line too
 stikk's own installers install stikk and nothing else; they check for
 prikk and print prikk's command when it is missing.
 This release requires prikk **≥ 0.28** and is validated
-through **0.63.0**; a newer prikk still runs, but stikk says its output shapes have not been checked
+through **0.64.0**; a newer prikk still runs, but stikk says its output shapes have not been checked
 against it rather than silently assuming they have. If `prikk` is missing, stikk opens and then
 explains that — by design.
 

@@ -660,8 +660,8 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
 - **the prikk 0.63 re-baseline,** [RFC 078](rfcs/accepted/078-prikk-0-63-rebaseline.md): **done on `main`
   2026-12-04, ships in 0.24.0.** A checkout or switch that stopped part-way names the one command that finishes it,
   and a Switch over that state says so rather than *already the current branch*; Verify says how many warnings prikk
-  printed that stikk does not draw. **The validated range is through `0.63.0` on `main`** (0.23.0, published:
-  `0.62.0`); the suite drives 122 cases at 0.28.0 and 0.63.0;
+  printed that stikk does not draw. **The range it set was `0.63.0`**, which [RFC 081](rfcs/accepted/081-prikk-0-64-rebaseline.md) has since
+  raised; the suite drove 122 cases at 0.28.0 and 0.63.0;
 - **the writing cards,** [RFC 079](rfcs/accepted/079-the-desktop-app-writes.md): **done on `main` 2026-12-07,
   ships in 0.24.0.** All 14 operations that write do so from the desktop app, under RFC 069's rules. For the terminal
   too: a mistyped name keeps the confirmation open and says why, and a count says *1 patch*. **Merge refuses over a
@@ -781,7 +781,7 @@ issues for the prikk project (requirement `UD-01…UD-05`):
 ## Releases and versioning
 
 stikk versions independently of prikk and declares, per release, the prikk range it was validated
-against — currently **`>= 0.28`, validated through `0.63.0`** (`NFR-R03`; 0.27.x dropped by owner
+against — currently **`>= 0.28`, validated through `0.64.0`** (`NFR-R03`; 0.27.x dropped by owner
 ruling 2026-09-04, RFC 009). A prikk newer than the validated ceiling still runs, and stikk says the
 range is unvalidated rather than pretending to know it. Before a 1.0, the repository format and command surface of
 prikk are still moving, so stikk stays pre-1.0 too and treats its own APIs as unstable. Changes are

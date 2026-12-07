@@ -1,16 +1,16 @@
 //! prikk version parsing and the validated-range gate (design SEAM-05, NFR-R03; RFC 009 decisions 6–7;
 //! RFC 012 F-e).
 //!
-//! stikk targets prikk `>= 0.28`, validated through `0.63.0` — **RFC 078**, the 0.63 re-baseline
-//! (and before it RFC 077 at 0.62, RFC 076 at 0.60 and RFC 074 at 0.59; each raise's own record is
-//! beside its constant below). The band below them is **RFC 063**, the 0.58 re-baseline,
+//! stikk targets prikk `>= 0.28`, validated through `0.64.0` — **RFC 081**, the 0.64 re-baseline
+//! (and before it RFC 078 at 0.63, RFC 077 at 0.62, RFC 076 at 0.60 and RFC 074 at 0.59; each
+//! raise's own record is beside its constant below). The band below them is **RFC 063**, the 0.58 re-baseline,
 //! raised from 0.55 across three releases: 0.56 made the worktree follow the current branch, which
 //! is what stikk's own letter asked for, so a commit now goes to prikk's current branch and a merge
 //! into the branch you are on is offered; 0.56 also reports prikk's own check of each recorded seal,
 //! and 0.58 reports the refusals an import would hit and names a seal that was interrupted after it
 //! published. It is the **first raise whose cost was not zero**: with only this constant moved, 8 of
 //! the suite's cases failed. Each change is banded by its own constant below, and the suite is green
-//! at 0.28.0 and 0.63.0.
+//! at 0.28.0 and 0.64.0.
 //!
 //! Before it **RFC 055**, the 0.55 re-baseline:
 //! the two things 0.55 changed that come near stikk cost nothing — `extract` refuses a
@@ -101,7 +101,7 @@ const SUPPORTED_MIN_MINOR: u32 = 28;
 /// 31 by RFC 012 F-e, to 32 by RFC 015 §2/§8, to 33 by RFC 017 §8, to 38 by RFC 021, to 41 by RFC 026,
 /// to 42 by RFC 029, to 46 by RFC 034, to 51 by RFC 035, to 52 by RFC 043, to 53 by RFC 049, to 54
 /// by RFC 052, to 55 by RFC 055, to 58 by RFC 063, to 59 by RFC 074, to 60 by RFC 076, to 62 by RFC 077,
-/// then to **63 by RFC 078**
+/// to 63 by RFC 078, then to **64 by RFC 081**
 /// — each only after empirical
 /// re-verification against a real released binary, never a changelog). RFC 017's re-verification found no output-shape
 /// drift; it found the classifier's own provenance gap instead (`classify.rs`'s module doc). A
@@ -116,6 +116,24 @@ const SUPPORTED_MIN_MINOR: u32 = 28;
 /// first raise made **to build a view on the new version's report** rather than to absorb drift, and
 /// the order held for the same reason: the suite would not have run `show` at 0.51 at all until this
 /// constant named it.
+///
+/// **64 means prikk 0.64.0** (RFC 081). **0.64 counts a file's mode as part of it**: after a
+/// `chmod +x` of a tracked file, `worktree-status-report-v1` says `clean: false` and `changes[]`
+/// holds a `modified` entry whose `detail` is prikk's own *"tracked file mode differs from the
+/// baseline (now executable)"* — which the Changes view already draws as the entry's note, so the
+/// change reaches a reader without a line of stikk's own. 0.63 called the same worktree clean and
+/// reset the file without a word. Three more of its changes touch what stikk reads, none of them
+/// a field: `declarations[].mode_changed` now follows what `commit` records, so a declared rename
+/// of a `0600` file no longer says *(mode also changes)*; `interrupted_materialization.routes`
+/// names the **`-delete`** form of the checkout that stopped, which stikk shows verbatim; and
+/// `commit-index-divergence` in a verdict now means **only** an entry `commit` would trust, any
+/// other disagreeing entry being counted in the new `warning_counts.commit_index_stale_entries`
+/// — a kind, not a verdict, and so one of the warnings stikk says the number of without naming
+/// ([`WARNING_COUNTS_FROM_MINOR`]). **0.64 also makes the checkouts, `mv` and `branch close` take
+/// the repository's lock**, as `commit` and `branch switch` already did: each waits
+/// `PRIKK_LOCK_WAIT_SECONDS` and then exits 1 with the `lock-conflict` sentence stikk already
+/// classifies, having written nothing. **`init` still makes format 10**, so the suite's
+/// repositories are the shape 0.63's were.
 ///
 /// **63 means prikk 0.63.0** (RFC 078). 0.63 adds **the trust chain's anchor in a new repository
 /// format, 10**, which `init` now makes, so the whole suite at this ceiling runs on a format-10
@@ -225,7 +243,7 @@ const SUPPORTED_MIN_MINOR: u32 = 28;
 /// machines, so only 0.54.1 was ever run (RFC 052 F3). What 0.54 changed that stikk shows is prikk's
 /// own fix: `show <block-id>` no longer refuses after consecutive text edits of one file, so Block
 /// and Patch detail open where 0.53 showed prikk's refusal verbatim.
-const VALIDATED_MAX_MINOR: u32 = 63;
+const VALIDATED_MAX_MINOR: u32 = 64;
 
 /// The first prikk minor whose reports stikk reads as **JSON** (prikk 0.39, where `log`, `branch` and
 /// `tag` gained `--format json`; RFC 026 §6).
@@ -435,8 +453,9 @@ pub const BUNDLE_VERIFY_JSON_FROM_MINOR: u32 = 60;
 /// same thing.
 ///
 /// **The keys are open.** 0.60 defined 18, 0.61 retired one (`object_temp_files`, always `0`) and
-/// added two, and 0.63 added `anchor_not_read`: 21 at 0.63, measured. A reader that knew the list
-/// would have broken three times in four releases, so the reader counts what prikk sent and names
+/// added two, 0.63 added `anchor_not_read` and 0.64 added `commit_index_stale_entries`: 21 at
+/// 0.63 and **22 at 0.64**, both measured. A reader that knew the list would have broken four
+/// times in five releases, so the reader counts what prikk sent and names
 /// nothing -- which is also why stikk can say *how many* warnings it does not draw without
 /// claiming to know what they are.
 pub const WARNING_COUNTS_FROM_MINOR: u32 = 60;

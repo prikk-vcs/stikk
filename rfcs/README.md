@@ -25,6 +25,7 @@ _Open for review; an implementer should not start until an RFC moves to `accepte
 | 004 | [stikk-export report schema](./proposed/004-stikk-export-schema.md) | the versioned shape of stikk-authored report exports |
 | 005 | [Linked-library prikk backend](./proposed/005-linked-library-prikk-backend.md) | a second seam backend, for when prikk's crates stabilize |
 | 082 | [What a commit records, on its confirmation](./proposed/082-what-a-commit-records.md) | a commit's card says what it records, file by file in plain words, drawn whole, and its message; core owns the message; **0.24.0** |
+| 083 | [The prikk 0.65.0 re-baseline](./proposed/083-prikk-0-65-rebaseline.md) | the ceiling to 0.65; the adopt card says truly what an adopted key may do; no write onto a closed branch; **0.24.0** |
 
 ## Accepted
 _Design settled; implementer may start; work has not yet shipped._

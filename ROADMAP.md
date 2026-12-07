@@ -673,8 +673,9 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
 - **the multilingual RFC is written during 0.24.0** (Japanese first, right-to-left later), so its unknowns are
   measured before 0.25.0 is scoped;
 - **the prikk 0.64 re-baseline,** [RFC 081](rfcs/accepted/081-prikk-0-64-rebaseline.md): **done on `main` 2026-12-08,
-  ships in 0.24.0.** The validated range is through `0.64.0` on `main`; a file whose mode changed is a change, and
-  stikk never runs `prikk init`, held by a test. The suite drives 130 cases at 0.28.0 and 0.64.0;
+  ships in 0.24.0.** The range **it** set was through `0.64.0`, raised again by RFC 083 below; a file whose mode
+  changed is a change, and stikk never runs `prikk init`, held by a test. The suite drove 130 cases at 0.28.0 and
+  0.64.0;
 - **the prikk 0.65 re-baseline,** [RFC 083](rfcs/accepted/083-prikk-0-65-rebaseline.md) (accepted 2026-12-07,
   taken after RFC 081): the ceiling to 0.65; the adopt-key card stops saying an adopted key can't move a branch,
   which was never true; and stikk offers no write onto a closed branch, at every prikk version;
@@ -782,7 +783,7 @@ issues for the prikk project (requirement `UD-01…UD-05`):
 ## Releases and versioning
 
 stikk versions independently of prikk and declares, per release, the prikk range it was validated
-against — currently **`>= 0.28`, validated through `0.64.0`** (`NFR-R03`; 0.27.x dropped by owner
+against — currently **`>= 0.28`, validated through `0.65.0`** (`NFR-R03`; 0.27.x dropped by owner
 ruling 2026-09-04, RFC 009). A prikk newer than the validated ceiling still runs, and stikk says the
 range is unvalidated rather than pretending to know it. Before a 1.0, the repository format and command surface of
 prikk are still moving, so stikk stays pre-1.0 too and treats its own APIs as unstable. Changes are

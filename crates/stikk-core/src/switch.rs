@@ -52,6 +52,20 @@ pub use stikk_prikk::DIFF_FROM_MINOR as SWITCH_FROM_MINOR;
 /// the same moment.
 pub const ALREADY_THE_CURRENT_BRANCH: &str = "this is already the current branch.";
 
+/// **A closed branch is not switched to** (RFC 045 decision 6; moved into core by RFC 083
+/// decision 3).
+///
+/// **The same sentence the program has said since RFC 045**, in the one place every closed-branch
+/// decision is now made. The program keeps answering `s` from the picker's own list, as it does
+/// for [`ALREADY_THE_CURRENT_BRANCH`] -- being told by the list you are looking at beats being
+/// told by a spawn -- and [`switch_preview`] asks the same question of a list it reads itself, so
+/// a caller that reaches the preview by another route gets the same answer.
+///
+/// **No reopen clause here**, unlike the writers' sentence: a reader who wants to work on this
+/// branch is told to switch to an open one, and reopening a branch in order to switch to it is a
+/// different intention from the one `s` expressed.
+pub const CLOSED_IS_NOT_SWITCHED_TO: &str = "this branch is closed; switch to an open one.";
+
 /// The first prikk that refuses this switch itself (RFC 074 F4; prikk 0.59.0's `### Output
 /// changes`, answering stikk's letter 024 §4).
 ///
@@ -155,6 +169,14 @@ pub fn switch_preview(prikk: &impl Prikk, repo: &Path, target: &str) -> Result<S
         let current = current.as_str().to_string();
         if current == target {
             return Ok(blocked(ALREADY_THE_CURRENT_BRANCH));
+        }
+        // **RFC 083 decision 3**: the program answers this from the picker's list before a
+        // preview is ever asked for, and this is the same question asked of a list read here --
+        // so the rule holds however `switch_preview` is reached. **After the stopped-run and
+        // already-current arms**, which are about the state the reader is in rather than the
+        // target they chose.
+        if crate::refs::is_a_closed_branch(&prikk.refs(repo)?.refs, &target) {
+            return Ok(blocked(CLOSED_IS_NOT_SWITCHED_TO));
         }
         // **F5, and only F5** (§6 trap 4). Work queued for *another* ref is prikk's own refusal,
         // which already names the way out; widening this guard would take a decision from prikk

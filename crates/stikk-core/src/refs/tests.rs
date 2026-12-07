@@ -459,3 +459,95 @@ fn the_picker_shape_asks_whether_anything_is_published_first() {
     assert_eq!(PickerShape::of(true, false), PickerShape::NothingPublished);
     assert_eq!(PickerShape::of(true, true), PickerShape::NothingPublished);
 }
+
+// ============================================================ RFC 083 decision 3 and 4
+
+/// A ref list in which `heads/side` is a closed branch and `heads/main` is open.
+fn with_a_closed_side(minor: u32) -> NullBackend {
+    maintainer_ready().with_version(0, minor, 0).with_refs(vec![
+        stikk_prikk::RefEntry {
+            name: "heads/main".to_string(),
+            id: "0".repeat(64),
+            closed: false,
+            received: false,
+        },
+        stikk_prikk::RefEntry {
+            name: "heads/side".to_string(),
+            id: "1".repeat(64),
+            closed: true,
+            received: false,
+        },
+    ])
+}
+
+#[test]
+fn a_closed_branch_already_has_its_name_and_branch_create_says_so_at_both_bands() {
+    // **0.65 names the way back; 0.64 has none to name.** The guard itself is the same at both:
+    // what is banded is one clause, not the refusal (RFC 083 decision 3).
+    for (minor, expect_reopen) in [(64_u32, false), (65, true)] {
+        let backend = with_a_closed_side(minor);
+        let preview =
+            create_branch_preview(&backend, Path::new("/repo"), "heads/side", "heads/main")
+                .expect("the preview reads");
+        let RefWritePreview::Blocked(reason) = preview else {
+            panic!("0.{minor}: a closed branch's name must block, got {preview:?}");
+        };
+        assert!(
+            reason.contains("a closed branch already has this name"),
+            "0.{minor}: {reason}"
+        );
+        assert_eq!(
+            reason.contains("prikk branch reopen heads/side"),
+            expect_reopen,
+            "0.{minor}: the reopen clause is banded at 0.{}: {reason}",
+            stikk_prikk::BRANCH_REOPEN_FROM_MINOR
+        );
+    }
+}
+
+#[test]
+fn an_open_branchs_name_is_free_and_branch_create_is_ready() {
+    // **The other half of the guard**: without this, a guard that blocked every create would
+    // pass the test above and break the feature.
+    let backend = with_a_closed_side(65);
+    let preview = create_branch_preview(&backend, Path::new("/repo"), "heads/new", "heads/main")
+        .expect("the preview reads");
+    assert!(
+        matches!(preview, RefWritePreview::Ready { .. }),
+        "an unused name is ready, got {preview:?}"
+    );
+}
+
+#[test]
+fn branch_closes_card_names_the_way_back_at_0_65_and_not_below() {
+    // **RFC 083 decision 4.** prikk's own result says it from 0.65 -- measured in the suite,
+    // where 0.64 ended *"and the branch is recoverable"* instead.
+    for (minor, expect_reopen) in [(64_u32, false), (65, true)] {
+        let backend = with_a_closed_side(minor);
+        let preview = close_branch_preview(&backend, Path::new("/repo"), "heads/side")
+            .expect("the preview reads");
+        let RefWritePreview::Ready { token } = preview else {
+            panic!("0.{minor}: closing another branch is offered, got {preview:?}");
+        };
+        let consequence = token.summary().consequence.clone();
+        assert!(
+            consequence.contains("every object remain"),
+            "0.{minor}: {consequence}"
+        );
+        assert_eq!(
+            consequence.contains("`prikk branch reopen` opens it again"),
+            expect_reopen,
+            "0.{minor}: {consequence}"
+        );
+        assert_eq!(
+            consequence.contains("the branch is recoverable"),
+            !expect_reopen,
+            "0.{minor}: {consequence}"
+        );
+        // **The name is in the rows, never in the sentence** (`refs.rs`' rule).
+        assert!(
+            !consequence.contains("heads/side"),
+            "0.{minor}: {consequence}"
+        );
+    }
+}

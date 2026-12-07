@@ -1,12 +1,17 @@
 //! Which maintainer keys this repository trusts, whether a bundle's sealer is one of them
 //! (RFC 054), and adopting or removing one (RFC 056).
 //!
-//! # What trust is here, and what it is not
+//! # What trust is here, and what it grants
 //!
-//! prikk accepts an adopted key's signatures on the objects that key signed. **Adopting a key
-//! never lets it move one of your branches.** prikk says so itself — but only in the prose form
-//! of `trust maintainer list`, not in the JSON stikk reads (RFC 054 F1), so the sentence a view
-//! shows beside the list is stikk's own rather than a second spawn to fetch prikk's.
+//! **Adopting a key means this repository accepts what that key signs**: the objects it sealed,
+//! and its changes to branches, closing them included. prikk says so in the prose form of
+//! `trust maintainer list`, not in the JSON stikk reads (RFC 054 F1), so the sentence a view shows
+//! beside the list is stikk's own rather than a second spawn to fetch prikk's.
+//!
+//! **This module said the opposite until RFC 083**, denying that an adopted key could change a
+//! branch of yours, on prikk's own earlier note (RFC 016 §3). prikk 0.65 withdrew that wording
+//! as never having been true, and the suite measures the grant at both ceilings before stikk
+//! states it ([`ADOPT_CONSEQUENCE`]).
 //!
 //! # What reads, and what writes
 //!
@@ -483,12 +488,26 @@ mod tests;
 
 // ============================================================ RFC 056: adopt and remove
 
-/// **What adopting does**, as the adopt card's consequence (RFC 056 decision 2).
+/// **What adopting does**, as the adopt card's consequence (RFC 056 decision 2; corrected by
+/// RFC 083 decision 2).
 ///
 /// **No name in it** (RFC 044 C1): the key id and the public key are drawn as the card's own
 /// rows, so this sentence stays stikk's chrome and the repository's text stays apart.
-pub const ADOPT_CONSEQUENCE: &str =
-    "Work this key sealed will verify here. It cannot move one of your branches.";
+///
+/// **What this said until RFC 083, and why it was wrong.** From 0.18.0 to 0.23.0 the card's
+/// second sentence **denied that an adopted key could change a branch of yours**. It came from
+/// prikk's own note (RFC 016 §3), and **prikk withdrew that wording in 0.65 as never having been
+/// true**: from adoption on, a repository accepts what that key signs, its
+/// seals and its changes to branches included. Measured here, at both ceilings, before this
+/// sentence shipped: a second maintainer key adopted in a fixture sealed onto a branch and closed
+/// one, exit 0 at 0.64 and 0.65 alike
+/// (`rfc083_an_adopted_key_seals_onto_and_closes_this_repositorys_branches`).
+///
+/// **The second sentence is the decision the card asks for.** This is a Tier Three Typed
+/// confirmation, where a reader decides whether to trust a key; a grant the card does not name is
+/// a grant they cannot weigh.
+pub const ADOPT_CONSEQUENCE: &str = "From now on this repository accepts what this key signs: its seals, and its changes to \
+     branches, closing them included. Adopt only a key whose holder you trust with that.";
 
 /// **What removing does**, as the remove card's consequence (decision 3).
 pub const REMOVE_CONSEQUENCE: &str =

@@ -980,6 +980,18 @@ fn compute(
     let stikk_model::CurrentBranch::Branch(current) = &orientation.current_branch else {
         return Ok(blocked(NOT_THE_CURRENT_BRANCH.to_string()));
     };
+
+    // **RFC 083 decision 3: no undo onto a closed branch, at every prikk version.**
+    //
+    // **First among the guards that need the branch**, for Commit's reason: an undo ends in a
+    // commit onto this very branch, so every later guard here would be work spent on an
+    // operation that cannot happen. The current branch is the only ref an undo writes.
+    if crate::refs::is_a_closed_branch(&prikk.refs(repo)?.refs, current.as_str()) {
+        return Ok(blocked(crate::refs::no_write_onto_a_closed_branch(
+            current.as_str(),
+            minor,
+        )));
+    }
     let reff = current.as_str().to_string();
     let lineage = prikk.history(repo, &reff, UNDO_HISTORY_LIMIT)?;
     let Some(at) = lineage

@@ -60,6 +60,64 @@ pub use stikk_prikk::CURRENT_BRANCH_FROM_MINOR as REF_WRITES_FROM_MINOR;
 pub const CLOSING_THE_CURRENT_BRANCH: &str = "this is the branch you are on; closing it would leave the repository on a closed branch. \
      Switch to another branch first, from its own actions in the ref picker.";
 
+// -------------------------------------------------------------------------------------------
+// RFC 083 decision 3: a closed branch stays closed. One rule, in one place.
+
+/// **Whether `name` is a closed branch**, from a ref list read in this same instant.
+///
+/// **The list's own flag, never a guess.** prikk marks a closed branch `(closed)` in
+/// `branch list` and [`stikk_prikk::RefEntry::closed`] carries it; a name the list does not hold
+/// is not closed, because stikk asserts nothing about a ref prikk did not report (`C-T2c′`).
+#[must_use]
+pub fn is_a_closed_branch(refs: &[stikk_prikk::RefEntry], name: &str) -> bool {
+    refs.iter().any(|entry| entry.name == name && entry.closed)
+}
+
+/// The way back, when this prikk has one (RFC 083 decision 3,
+/// [`stikk_prikk::BRANCH_REOPEN_FROM_MINOR`]).
+///
+/// **Empty below the band**, because there is no command to name there: `prikk branch reopen`
+/// arrived at 0.65. Naming it on an older prikk would send a reader to `unknown command`.
+fn reopen_clause(name: &str, minor: u32) -> String {
+    if minor >= stikk_prikk::BRANCH_REOPEN_FROM_MINOR {
+        format!(" To open it again, prikk's own command is `prikk branch reopen {name}`.")
+    } else {
+        String::new()
+    }
+}
+
+/// **stikk's reason for not writing onto a closed branch** — Commit, Seal and Undo (RFC 083
+/// decision 3).
+///
+/// **Why stikk refuses this at every prikk version, not only from 0.65.** Up to 0.64 a seal onto
+/// a closed branch **published and reopened the branch without a word** (prikk 0.65's release
+/// notes; the reopening is measured in the suite at 0.64). A branch the reader closed, reopened
+/// by an ordinary seal, is the confusion 0.65 removes — and stikk can remove it everywhere it
+/// runs, because the one fact it needs is in a list it already reads.
+///
+/// **The way out is stikk's own Switch**, named as [`crate::commits_to_the_current_branch`] names
+/// it: the keys, in the order they are pressed. The reopen clause is the only banded part.
+#[must_use]
+pub fn no_write_onto_a_closed_branch(name: &str, minor: u32) -> String {
+    format!(
+        "{name} is closed, and stikk writes nothing onto a closed branch. To work, switch to an \
+         open one: b, then the branch, then s.{}",
+        reopen_clause(name, minor)
+    )
+}
+
+/// **stikk's reason for not creating a branch over a closed one's name** (RFC 083 decision 3).
+///
+/// A closed branch still holds its name — prikk refuses the create, naming the closure from 0.65
+/// and saying only *already exists* below it. stikk says which it is before asking.
+#[must_use]
+pub fn a_closed_branch_already_has_this_name(name: &str, minor: u32) -> String {
+    format!(
+        "a closed branch already has this name.{}",
+        reopen_clause(name, minor)
+    )
+}
+
 /// **stikk's own reason, below the band** (decision 3; `C-T4d`), given the minor prikk reported.
 ///
 /// The three keys answer with this instead of previewing, so nothing is spawned and prikk is never
@@ -106,6 +164,13 @@ pub fn create_branch_preview(
         move |facts| {
             if name.is_empty() {
                 return Blocked("a branch needs a name.".to_string());
+            }
+            // **RFC 083 decision 3**: a closed branch already holds this name. prikk refuses it
+            // too -- naming the closure from 0.65, saying only *already exists* below it -- but
+            // the reader finds out after confirming, and from 0.64 down without being told the
+            // name is a closed branch's at all.
+            if is_a_closed_branch(&facts.refs, &name) {
+                return Blocked(a_closed_branch_already_has_this_name(&name, facts.minor));
             }
             Summary {
                 operation: "Create a branch".to_string(),
@@ -213,10 +278,22 @@ pub fn close_branch_preview(
         Summary {
             operation: "Close a branch".to_string(),
             target_ids: with_tip(vec![name.clone()], facts),
-            // prikk's own promise (F1), in stikk's restatement (decision 6).
+            // prikk's own promise (F1), in stikk's restatement (RFC 044 decision 6).
+            //
+            // **At 0.65 and above the way back has a name** (RFC 083 decision 4). prikk's own
+            // result ends *"`prikk branch reopen <name>` opens it again"* -- measured here at
+            // 0.65, where 0.64 ended *"and the branch is recoverable"* -- so the card says what
+            // the reader will be able to do, in prikk's own terms, rather than the vaguer word.
+            // **The name stays in the target row**, never in this sentence (`refs.rs`' rule),
+            // which is why the command is named without its argument here.
             consequence: format!(
                 "The branch will be closed. Nothing is reclaimed: the pointer, its history and \
-                 every object remain, and the branch is recoverable.{}",
+                 every object remain{}.{}",
+                if facts.minor >= stikk_prikk::BRANCH_REOPEN_FROM_MINOR {
+                    "; `prikk branch reopen` opens it again"
+                } else {
+                    ", and the branch is recoverable"
+                },
                 facts.unready
             ),
             message: None,
@@ -284,6 +361,13 @@ pub fn close_branch_confirm_and_execute(
 /// What every one of the three needs to know before it can word itself.
 struct Facts {
     current_branch: CurrentBranch,
+    /// **The ref list, read inside this preview** (RFC 083 decision 3). Branch create asks it
+    /// whether a closed branch already holds the name; it is read here, with everything else, so
+    /// one instant answers every question this card asks.
+    refs: Vec<stikk_prikk::RefEntry>,
+    /// The prikk minor, for the one banded clause in those sentences
+    /// ([`stikk_prikk::BRANCH_REOPEN_FROM_MINOR`]).
+    minor: u32,
     /// The sentence appended when MAINTAINER readiness is missing -- empty when it is present.
     unready: String,
     /// The **short block id the source or target is on**, read fresh inside this preview
@@ -371,6 +455,8 @@ fn preview(
         let report = prikk.readiness(repo)?;
         let ready = Capability::derive(report.readiness).may_publish();
         let facts = Facts {
+            refs: prikk.refs(repo)?.refs,
+            minor: prikk.handshake()?.version.minor,
             tip: resolve
                 .as_deref()
                 .and_then(|reff| tip_of(prikk, repo, reff)),

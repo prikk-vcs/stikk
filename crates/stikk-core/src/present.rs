@@ -557,9 +557,9 @@ fn trust_gloss(prikk_minor: Option<u32>) -> String {
     match prikk_minor {
         Some(minor) if minor >= NAMES_THE_STEP_FROM => mine.to_string(),
         _ => format!(
-            "The MAINTAINER key named above must be adopted in this repository's trust policy — \
-             object trust, not ref authority — which is done outside stikk (`prikk trust \
-             maintainer add`). {mine}"
+            "The MAINTAINER key named above must be adopted in this repository's trust policy, \
+             which is done outside stikk (`prikk trust maintainer add`) — and from then on this \
+             repository accepts what that key signs, its changes to branches included. {mine}"
         ),
     }
 }

@@ -297,6 +297,23 @@ fn compute(
         ));
     }
 
+    // **RFC 083 decision 3: no write onto a closed branch, at every prikk version.**
+    //
+    // **Before the worktree checks**, so a closed branch is the reason the card gives and not
+    // *nothing to commit* -- which would be true, useless, and would send the reader to make an
+    // edit that cannot be committed either. The ref list is read here rather than reused from
+    // the later read at the summary, because a guard that decides whether to arm anything must
+    // see the list as it is now.
+    if crate::refs::is_a_closed_branch(&prikk.refs(repo)?.refs, reff) {
+        return Ok((
+            CommitReadView::Blocked(crate::refs::no_write_onto_a_closed_branch(
+                reff,
+                handshake.version.minor,
+            )),
+            placeholder_summary(),
+        ));
+    }
+
     // RFC 034 §7.2: a checkout or branch switch that stopped part-way leaves the worktree unverified,
     // and prikk's own `commit` and `doctor` both say commit refuses. **Reads are not blocked** —
     // Changes and History keep working, measured with the marker set.

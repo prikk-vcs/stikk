@@ -94,7 +94,10 @@ fn a_trust_refusal_gets_a_refusal_overlay_not_a_cramped_banner() {
             .gloss
             .expect("a trust refusal must get adoption guidance");
         assert!(gloss.contains("adopted"));
-        assert!(gloss.contains("object trust"));
+        // **RFC 083 decision 2**, as in `glossary::tests`: the gloss below prikk 0.45 says what
+        // adoption grants, where it used to deny that an adopted key could change a branch.
+        assert!(gloss.contains("changes to branches"));
+        assert!(!gloss.contains("object trust"));
         assert!(!gloss.to_ascii_lowercase().contains("may publish"));
         assert!(gloss.contains("cannot verify"));
         assert!(

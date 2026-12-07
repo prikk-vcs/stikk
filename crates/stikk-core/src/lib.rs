@@ -133,9 +133,9 @@ pub use seal::{
 };
 pub use session::{REMEMBERED_REF_IS_GONE, Restored, restore};
 pub use switch::{
-    ALREADY_THE_CURRENT_BRANCH, INCOMPLETE_PLAN, NO_FILE_PLAN, SWITCH_FROM_MINOR, SWITCH_OPERATION,
-    SwitchPreview, WORK_IS_QUEUED_FOR_THIS_BRANCH, switch_confirm_and_execute, switch_preview,
-    switch_unavailable,
+    ALREADY_THE_CURRENT_BRANCH, CLOSED_IS_NOT_SWITCHED_TO, INCOMPLETE_PLAN, NO_FILE_PLAN,
+    SWITCH_FROM_MINOR, SWITCH_OPERATION, SwitchPreview, WORK_IS_QUEUED_FOR_THIS_BRANCH,
+    switch_confirm_and_execute, switch_preview, switch_unavailable,
 };
 pub use trust::{
     ADOPT_CONSEQUENCE, ADOPT_OPERATION, ALREADY_TRUSTED, AdoptPreview, HOW_TO_ADOPT,

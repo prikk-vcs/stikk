@@ -369,8 +369,8 @@ not a refusal — received branches exist precisely so history you have not vouc
 beside your own, where `v` can check it.
 
 **`t`** shows the keys this repository trusts, anywhere a repository is open: each key's id and
-public key, with your own marked. Adopting a key means prikk accepts that key's signatures on
-what it signed; it never lets the key move one of your branches. Where nothing is adopted, the
+public key, with your own marked. Adopting a key means this repository accepts what that key
+signs — its seals, and its changes to branches, closing them included. Where nothing is adopted, the
 view says so and gives prikk's own command — and the one caution worth repeating: **get the
 public key from its owner, not from a bundle they sent.**
 

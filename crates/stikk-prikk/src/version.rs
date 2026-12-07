@@ -128,8 +128,9 @@ const SUPPORTED_MIN_MINOR: u32 = 28;
 /// .prikk is a symbolic link …"* where 0.64 said *"i/o error: Not a directory (os error 20)"* —
 /// which is a fact about where the repository is, and so an environment fault at both versions
 /// (RFC 083 decision 5). Its release notes also **withdrew a sentence of prikk's own** that
-/// stikk had repeated since 0.18.0: that adopting a key cannot move a branch. prikk's behaviour
-/// never matched it, measured by prikk on 0.64.0 and by this handoff at both ceilings.
+/// stikk had repeated since 0.18.0, denying that an adopted key could change a branch. prikk's
+/// behaviour never matched that denial, measured by prikk on 0.64.0 and by this handoff at both
+/// ceilings.
 ///
 /// The band before it: **64 meant prikk 0.64.0** (RFC 081). **0.64 counts a file's mode as part of it**: after a
 /// `chmod +x` of a tracked file, `worktree-status-report-v1` says `clean: false` and `changes[]`

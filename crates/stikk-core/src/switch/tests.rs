@@ -545,3 +545,49 @@ fn rfc078_a_switch_over_a_stopped_run_says_the_stopped_run() {
     let already = blocked_reason(switch_preview(&ready(), repo(), "heads/main").expect("reads"));
     assert_eq!(already, ALREADY_THE_CURRENT_BRANCH);
 }
+
+// ============================================================ RFC 083 decision 3
+
+#[test]
+fn a_switch_to_a_closed_branch_is_blocked_in_core() {
+    // **The sentence the program has said since RFC 045, now core's too** (RFC 083 decision 3):
+    // the program answers `s` from the picker's list, and a caller reaching the preview by
+    // another route gets the same answer from a list core reads itself.
+    let backend = ready().with_refs(vec![
+        stikk_prikk::RefEntry {
+            name: "heads/main".to_string(),
+            id: "0".repeat(64),
+            closed: false,
+            received: false,
+        },
+        stikk_prikk::RefEntry {
+            name: "heads/side".to_string(),
+            id: "1".repeat(64),
+            closed: true,
+            received: false,
+        },
+    ]);
+    match switch_preview(&backend, std::path::Path::new("/repo"), "heads/side").expect("reads") {
+        SwitchPreview::Blocked(reason) => assert_eq!(reason, CLOSED_IS_NOT_SWITCHED_TO),
+        other => panic!("a closed branch blocks the switch, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_switch_to_an_open_branch_is_not_blocked_by_the_closed_guard() {
+    let backend = ready().with_refs(vec![stikk_prikk::RefEntry {
+        name: "heads/side".to_string(),
+        id: "1".repeat(64),
+        closed: false,
+        received: false,
+    }]);
+    match switch_preview(&backend, std::path::Path::new("/repo"), "heads/side").expect("reads") {
+        SwitchPreview::Blocked(reason) => {
+            assert_ne!(
+                reason, CLOSED_IS_NOT_SWITCHED_TO,
+                "an open branch: {reason}"
+            );
+        }
+        _ => {}
+    }
+}

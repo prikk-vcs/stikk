@@ -1384,3 +1384,53 @@ fn rfc079_what_was_changed_before_the_stop_is_a_claim_core_names() {
         ChangedBeforeTheStop::Nothing => panic!("two paths were changed"),
     }
 }
+
+// ============================================================ RFC 083 decision 3
+
+#[test]
+fn an_undo_onto_a_closed_branch_is_blocked_at_both_bands() {
+    // **An undo ends in a commit onto the current branch**, so a closed one stops it before the
+    // lineage, the worktree and prikk's two comparisons are read at all (RFC 083 decision 3).
+    for (minor, expect_reopen) in [(64_u32, false), (65, true)] {
+        let backend = backend()
+            .with_version(0, minor, 0)
+            .with_refs(vec![stikk_prikk::RefEntry {
+                name: "heads/main".to_string(),
+                id: "0".repeat(64),
+                closed: true,
+                received: false,
+            }]);
+        match undo_preview(&backend, std::path::Path::new("/repo"), BLOCK, "undo it")
+            .expect("reads")
+        {
+            UndoPreviewOutcome::Blocked(reason) => {
+                assert!(
+                    reason.contains("heads/main is closed"),
+                    "0.{minor}: {reason}"
+                );
+                assert_eq!(
+                    reason.contains("prikk branch reopen heads/main"),
+                    expect_reopen,
+                    "0.{minor}: {reason}"
+                );
+            }
+            other => panic!("0.{minor}: a closed branch blocks the undo, got {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn an_undo_on_an_open_branch_is_still_offered() {
+    let backend = backend()
+        .with_version(0, 65, 0)
+        .with_refs(vec![stikk_prikk::RefEntry {
+            name: "heads/main".to_string(),
+            id: "0".repeat(64),
+            closed: false,
+            received: false,
+        }]);
+    match undo_preview(&backend, std::path::Path::new("/repo"), BLOCK, "undo it").expect("reads") {
+        UndoPreviewOutcome::Ready { .. } => {}
+        other => panic!("an open branch undoes, got {other:?}"),
+    }
+}

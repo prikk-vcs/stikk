@@ -17244,29 +17244,36 @@ fn rfc081_verify_counts_a_stale_commit_index_entry_it_does_not_draw() {
     let backend = CliBackend::with_program(&bin.path);
 
     std::fs::write(repo.join("a.txt"), "alpha\n").expect("write a.txt");
-    // **Backdate it before the commit**, as prikk's own test does (`support::backdate_mtime`).
-    // prikk does not record a commit-index entry for a file whose modification time it cannot
-    // tell apart from the commit's own -- the racy-index rule every such cache has. Without this
-    // the entry is simply absent, and the leg passed alone and failed inside the full suite,
-    // where the timings differ (measured, 2026-12-08).
-    let an_hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
-    let handle = std::fs::File::options()
-        .write(true)
-        .open(repo.join("a.txt"))
-        .expect("open a.txt to backdate it");
-    handle
-        .set_times(
-            std::fs::FileTimes::new()
-                .set_accessed(an_hour_ago)
-                .set_modified(an_hour_ago),
-        )
-        .expect("backdate a.txt");
-    drop(handle);
     fixture.set_author_env();
     backend
         .commit(&repo, "heads/main", "a")
         .unwrap_or_else(|e| panic!("0.{}: commit a.txt: {e}", bin.minor));
     Fixture::clear_env();
+
+    // **The entry is built with prikk's own command, not left to the commit.**
+    //
+    // This leg needs one thing to exist before it can corrupt it: an entry for `a.txt` in the
+    // commit index. **`commit` does not reliably make one.** Measured at 0.65 in a bare scratch
+    // repository, over twenty runs each: after `commit --from-worktree` the entry was present
+    // **0 times**, with the file's modification time backdated an hour **0 times**, and after
+    // `doctor --rebuild-caches` **20 times**. Inside the suite the entry happened to be there on
+    // about five runs in six, which is what makes this worth a comment: the leg was not flaky
+    // because of timing but because it depended on a side effect prikk never promised.
+    //
+    // **An earlier commit of this leg said the cause was the racy-index rule** -- a file whose
+    // modification time prikk cannot tell apart from the commit's own -- and backdated the file
+    // to defeat it. That explanation was wrong, and the backdating fixed nothing; it is recorded
+    // here because the measurement above is what replaced it.
+    //
+    // `doctor --rebuild-caches` is the command prikk's own 0.64 coverage uses to put a commit
+    // index in a known state before rewriting an entry, and it is a read-only repair of a cache,
+    // so nothing about the history under test changes.
+    let (rebuilt, said) = prikk_run(&bin, &repo, &["doctor", "--rebuild-caches"]);
+    assert!(
+        rebuilt,
+        "0.{}: prikk's own cache rebuild, which is what puts an entry in the index: {said}",
+        bin.minor
+    );
 
     // The entry's recorded content hash, replaced by one that matches nothing. prikk's own test
     // rewrites the line's last tab-separated field, and so does this.
@@ -17316,5 +17323,94 @@ fn rfc081_verify_counts_a_stale_commit_index_entry_it_does_not_draw() {
          screen=Verify  verdict.ok={}  failed_conditions={:?}  other_warnings={other:?}  \
          class=(no refusal)  exit=0  refusal-v1=(none)",
         bin.minor, checked.ok, checked.conditions
+    );
+}
+
+// ============================================================ RFC 083: the 0.65 re-baseline
+
+/// **RFC 083 §2, measured before the sentence ships: what adopting a key really allows.**
+///
+/// stikk has denied since 0.18.0 that an adopted key could change a branch of yours, on prikk's
+/// own note (RFC 016 §3). prikk 0.65's notes **withdrew that wording, not a behaviour**: from adoption on, a repository accepts what that key signs, *"its seals, branch
+/// changes and closures included"*, and prikk says the behaviour is unchanged, measured on 0.64.0.
+///
+/// **So the new sentence is a claim about prikk, and this leg is what entitles stikk to make it.**
+/// A second maintainer key, belonging to another repository, is adopted here through stikk's own
+/// adopt; then, signing with **that** key and nothing else, it seals onto a branch and closes a
+/// branch. The handoff's instruction is explicit: **if prikk refuses either, stop and report** --
+/// the sentence would claim more than prikk does. An assertion is therefore the right shape here,
+/// not a tolerated outcome.
+///
+/// **Both ceilings**, because the sentence ships at every version: 0.65 is where prikk corrected
+/// its words, and 0.64 is where prikk says it measured the unchanged behaviour.
+#[test]
+#[ignore = "real binary"]
+fn rfc083_an_adopted_key_seals_onto_and_closes_this_repositorys_branches() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    let backend = CliBackend::with_program(&bin.path);
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+
+    // A real second key pair: another fixture's maintainer key, adopted here under its own id.
+    // Nothing of this repository's own key signs anything below.
+    let other = Fixture::build(&bin);
+    let others_public = rfc056_list(&backend, other.repo(), bin.minor)
+        .first()
+        .map(|row| row.public_key.clone())
+        .unwrap_or_else(|| panic!("0.{}: `setup` adopts its own key", bin.minor));
+    let others_id = other.maintainer_key_id().to_string();
+    rfc056_adopt(&backend, &repo, bin.minor, &others_id, &others_public);
+
+    std::fs::write(repo.join("a.txt"), "alpha\n").expect("write a.txt");
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "a")
+        .unwrap_or_else(|e| panic!("0.{}: commit: {e}", bin.minor));
+    Fixture::clear_env();
+
+    // **The seal, signed by the adopted key alone.**
+    other.set_maintainer_env();
+    let (sealed, seal_said) = prikk_run(
+        &bin,
+        &repo,
+        &["seal", "--ref", "heads/main", "--allow-no-audit"],
+    );
+    // **The closure, signed by the same key**: a branch of its own, so nothing depends on which
+    // branch is current.
+    let (made, make_said) = prikk_run(
+        &bin,
+        &repo,
+        &["branch", "create", "heads/side", "--from", "heads/main"],
+    );
+    let (closed, close_said) = prikk_run(&bin, &repo, &["branch", "close", "heads/side"]);
+    Fixture::clear_env();
+
+    eprintln!(
+        "RFC 083 §2 RECORD  state=a second maintainer key, adopted here  version=0.{}\n  \
+         seal --ref heads/main: exit={}  said={seal_said:?}\n  \
+         branch create heads/side: exit={}\n  \
+         branch close heads/side: exit={}  said={close_said:?}",
+        bin.minor,
+        u8::from(!sealed),
+        u8::from(!made),
+        u8::from(!closed),
+    );
+
+    assert!(
+        sealed,
+        "0.{}: an adopted key must be able to seal here, or stikk's new adopt sentence claims \
+         more than prikk does (RFC 083 §2: stop and report): {seal_said}",
+        bin.minor
+    );
+    assert!(made, "0.{}: branch create: {make_said}", bin.minor);
+    assert!(
+        closed,
+        "0.{}: an adopted key must be able to close a branch here, or stikk's new adopt sentence \
+         claims more than prikk does (RFC 083 §2: stop and report): {close_said}",
+        bin.minor
     );
 }

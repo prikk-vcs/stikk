@@ -124,6 +124,22 @@ fn compute(
     // stale (RFC 030) rather than wrong.
     let orientation = prikk.orientation(repo)?;
 
+    // **RFC 083 decision 3: no seal onto a closed branch, at every prikk version.**
+    //
+    // **This is the writer the rule exists for.** Up to 0.64 a seal onto a closed branch
+    // published and reopened it without a word -- measured in the suite at 0.64 -- so a branch
+    // the reader closed came back open with new history on it. From 0.65 prikk refuses, after
+    // the reader has confirmed; stikk refuses before, at both.
+    if crate::refs::is_a_closed_branch(&prikk.refs(repo)?.refs, reff) {
+        return Ok((
+            SealReadView::Blocked(crate::refs::no_write_onto_a_closed_branch(
+                reff,
+                prikk_minor,
+            )),
+            placeholder_summary(),
+        ));
+    }
+
     // RFC 016 decision 4/F4: prevent an empty-queue seal before arming anything.
     if queued_patches == 0 {
         return Ok((

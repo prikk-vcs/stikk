@@ -279,9 +279,10 @@ static CODE_ENTRIES: &[GlossaryEntry] = &[
     GlossaryEntry {
         code: TRUST_REFUSAL_CODE,
         title: "The maintainer key is not adopted",
-        explanation: "This is object trust, not ref authority: prikk accepts an adopted key's \
-                      signatures on objects, but adopting a key never lets it move a ref (RFC 016 §3, \
-                      amended on prikk's reply). The key named above must be adopted in this \
+        explanation: "Adopting a key means this repository accepts what that key signs — its \
+                      seals, and its changes to branches, closing them included (prikk 0.65's \
+                      notes, which withdrew prikk's earlier wording as never having been true; \
+                      measured here at 0.64 and 0.65). The key named above must be adopted in this \
                       repository's trust policy, which is done outside stikk (`prikk trust maintainer \
                       add`) — stikk never generates, reads, or adopts key material itself (`C-I1e`). \
                       stikk cannot verify adoption afterwards on any supported prikk (RFC 016 F3): the \

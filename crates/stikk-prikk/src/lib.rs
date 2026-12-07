@@ -25,12 +25,13 @@ pub mod version;
 pub use cli_backend::CliBackend;
 pub use null_backend::NullBackend;
 pub use version::{
-    ALREADY_SEALED_FROM_MINOR, BUNDLE_VERIFY_JSON_FROM_MINOR, CURRENT_BRANCH_FROM_MINOR,
-    DIFF_FROM_MINOR, EXCHANGE_FROM_MINOR, FILES_FROM_MINOR, IMPORT_REFUSALS_FROM_MINOR,
-    JSON_REPORTS_FROM_MINOR, KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR, MERGE_INTO_CURRENT_FROM_MINOR,
-    MERGE_PLAN_JSON_FROM_MINOR, ORIENTATION_JSON_FROM_MINOR, PATCH_PATH_AT_PATCH_FROM_MINOR,
-    SEAL_OUTCOMES_FROM_MINOR, TREE_FROM_MINOR, TRUST_ADD_JSON_FROM_MINOR,
-    UNPUBLISHED_BRANCH_FROM_MINOR, Version, WARNING_COUNTS_FROM_MINOR, validated_ceiling_display,
+    ALREADY_SEALED_FROM_MINOR, BRANCH_REOPEN_FROM_MINOR, BUNDLE_VERIFY_JSON_FROM_MINOR,
+    CURRENT_BRANCH_FROM_MINOR, DIFF_FROM_MINOR, EXCHANGE_FROM_MINOR, FILES_FROM_MINOR,
+    IMPORT_REFUSALS_FROM_MINOR, JSON_REPORTS_FROM_MINOR, KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR,
+    MERGE_INTO_CURRENT_FROM_MINOR, MERGE_PLAN_JSON_FROM_MINOR, ORIENTATION_JSON_FROM_MINOR,
+    PATCH_PATH_AT_PATCH_FROM_MINOR, SEAL_OUTCOMES_FROM_MINOR, TREE_FROM_MINOR,
+    TRUST_ADD_JSON_FROM_MINOR, UNPUBLISHED_BRANCH_FROM_MINOR, Version, WARNING_COUNTS_FROM_MINOR,
+    validated_ceiling_display,
 };
 
 use std::path::Path;
@@ -1248,9 +1249,11 @@ pub enum Extracted {
 /// and they are all stikk ever holds: no seed, no seed path, nothing `key status` reports under
 /// `path` (`NFR-S03`, `C-I1`).
 ///
-/// **What adopting one means, and does not.** prikk accepts this key's signatures on the objects
-/// it signed. It does **not** let the key move a ref. prikk says so in its prose listing and not
-/// in the JSON (RFC 054 F1), which is why the sentence beside this in a view is stikk's own.
+/// **What adopting one means.** From adoption on, the repository accepts what this key signs: the
+/// objects it sealed, **and its changes to branches, closing them included**. prikk says so in its
+/// prose listing and not in the JSON (RFC 054 F1), which is why the sentence beside this in a view
+/// is stikk's own. **The doc here claimed the reverse until RFC 083** — that adoption does not let
+/// a key move a ref — which was prikk's own earlier wording, withdrawn in 0.65 as never true.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrustedKey {
     /// prikk's own id for the key — `ed25519-<16 hex>` in every measured case.

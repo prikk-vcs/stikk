@@ -558,3 +558,55 @@ fn at_0_58_an_ordinary_seal_says_nothing_extra() {
         .with_queue(listed(58, "heads/main"));
     assert!(ready_summary(&backend).notices.is_empty());
 }
+
+// ============================================================ RFC 083 decision 3
+
+/// A closed `heads/main`, at the minor given. **The writer the rule exists for**: up to 0.64 a
+/// seal onto a closed branch published and reopened it without a word.
+fn sealing_onto_a_closed_main(minor: u32) -> NullBackend {
+    ready_backend()
+        .with_version(0, minor, 0)
+        .with_refs(vec![stikk_prikk::RefEntry {
+            name: "heads/main".to_string(),
+            id: "0".repeat(64),
+            closed: true,
+            received: false,
+        }])
+}
+
+#[test]
+fn a_seal_onto_a_closed_branch_is_blocked_at_both_bands() {
+    for (minor, expect_reopen) in [(64_u32, false), (65, true)] {
+        let backend = sealing_onto_a_closed_main(minor);
+        match seal_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads") {
+            SealPreviewOutcome::Blocked(reason) => {
+                assert!(
+                    reason.contains("heads/main is closed"),
+                    "0.{minor}: {reason}"
+                );
+                assert_eq!(
+                    reason.contains("prikk branch reopen heads/main"),
+                    expect_reopen,
+                    "0.{minor}: {reason}"
+                );
+            }
+            other => panic!("0.{minor}: a closed branch blocks the seal, got {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_seal_onto_an_open_branch_is_still_offered() {
+    let backend = ready_backend()
+        .with_version(0, 65, 0)
+        .with_refs(vec![stikk_prikk::RefEntry {
+            name: "heads/main".to_string(),
+            id: "0".repeat(64),
+            closed: false,
+            received: false,
+        }]);
+    match seal_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads") {
+        SealPreviewOutcome::Ready { .. } => {}
+        other => panic!("an open branch seals, got {other:?}"),
+    }
+}

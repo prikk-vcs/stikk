@@ -94,7 +94,11 @@ fn the_full_queue_code_resolves_and_links_from_a_real_refusal() {
 fn the_trust_refusal_code_resolves_and_links_from_both_captured_wordings() {
     // RFC 016 §9/v2 — captured live against real prikk 0.28.0 and 0.33.0 binaries on the seal path.
     let entry = lookup(TRUST_REFUSAL_CODE).expect("seeded code");
-    assert!(entry.explanation.contains("object trust"));
+    // **RFC 083 decision 2**: this asserted *object trust* -- the half of the sentence prikk
+    // withdrew in 0.65 as never having been true. The entry now says what adoption grants, and
+    // the assertion follows the correction rather than pinning the error.
+    assert!(entry.explanation.contains("changes to branches"));
+    assert!(!entry.explanation.contains("object trust"));
     assert!(
         !entry
             .explanation

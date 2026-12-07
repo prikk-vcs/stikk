@@ -1193,3 +1193,92 @@ fn an_unnamed_current_branch_keeps_the_notice_rather_than_blocking() {
         "below 0.42 the commit is offered"
     );
 }
+
+// ============================================================ RFC 083 decision 3
+
+/// `heads/main` closed, at the minor given.
+fn on_a_closed_main(minor: u32) -> NullBackend {
+    ready_backend()
+        .with_version(0, minor, 0)
+        .with_refs(vec![stikk_prikk::RefEntry {
+            name: "heads/main".to_string(),
+            id: "0".repeat(64),
+            closed: true,
+            received: false,
+        }])
+}
+
+#[test]
+fn a_commit_onto_a_closed_branch_is_blocked_at_both_bands() {
+    for (minor, expect_reopen) in [(64_u32, false), (65, true)] {
+        let backend = on_a_closed_main(minor);
+        match commit_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads")
+        {
+            CommitPreviewOutcome::Blocked(reason) => {
+                assert!(
+                    reason.contains("heads/main is closed"),
+                    "0.{minor}: {reason}"
+                );
+                assert!(
+                    reason.contains("b, then the branch, then s"),
+                    "0.{minor}: the way out is stikk's own Switch: {reason}"
+                );
+                assert_eq!(
+                    reason.contains("prikk branch reopen heads/main"),
+                    expect_reopen,
+                    "0.{minor}: {reason}"
+                );
+            }
+            other => panic!("0.{minor}: a closed branch blocks the commit, got {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn the_closed_branch_is_the_reason_given_over_a_clean_worktree() {
+    // **RFC 083 decision 3's ordering, and the point of it.** With the worktree clean *and* the
+    // branch closed, the old guard order would have said *nothing to commit* -- true, and the
+    // one thing not to act on, because an edit would not make this commit possible either.
+    let backend = on_a_closed_main(65).with_worktree_status(WorktreeStatus {
+        refused_declarations: None,
+        reff: "heads/main".to_string(),
+        clean: true,
+        tracked: 1,
+        unchanged: 1,
+        missing: 0,
+        modified: 0,
+        untracked: 0,
+        unsupported: 0,
+        refused: None,
+        entries: Vec::new(),
+        queued_elsewhere: None,
+        declarations: Vec::new(),
+    });
+    match commit_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads") {
+        CommitPreviewOutcome::Blocked(reason) => {
+            assert!(reason.contains("is closed"), "{reason}");
+            assert!(
+                !reason.contains("there is nothing to commit"),
+                "the closed branch is the reason, not the empty worktree: {reason}"
+            );
+        }
+        other => panic!("a closed branch blocks the commit, got {other:?}"),
+    }
+}
+
+#[test]
+fn an_open_branch_still_commits() {
+    // The run that would pass a guard blocking everything.
+    let backend = ready_backend()
+        .with_version(0, 65, 0)
+        .with_refs(vec![stikk_prikk::RefEntry {
+            name: "heads/main".to_string(),
+            id: "0".repeat(64),
+            closed: false,
+            received: false,
+        }]);
+    match commit_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads") {
+        CommitPreviewOutcome::Ready { .. } => {}
+        other => panic!("an open branch commits, got {other:?}"),
+    }
+}

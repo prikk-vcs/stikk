@@ -2138,8 +2138,11 @@ impl App {
 
     /// **stikk's own words for `s` on a closed branch**, from the list's own flag — prikk refuses
     /// it too, and being told by the list you are looking at beats being told by a spawn.
-    const CLOSED_CANNOT_BE_SWITCHED_TO: &'static str =
-        "this branch is closed; switch to an open one.";
+    ///
+    /// **Core's constant since RFC 083 decision 3**, which put every closed-branch decision in
+    /// one place: [`stikk_core::switch_preview`] asks the same question of a list it reads
+    /// itself, so the sentence cannot drift between the key and the preview.
+    const CLOSED_CANNOT_BE_SWITCHED_TO: &'static str = stikk_core::CLOSED_IS_NOT_SWITCHED_TO;
 
     /// Begin switching to the selected branch (the `s` key in the ref picker; RFC 045 decision 7).
     ///

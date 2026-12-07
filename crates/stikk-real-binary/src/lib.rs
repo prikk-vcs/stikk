@@ -41,7 +41,10 @@
 //! `prikk key public --seed-env`, and `prikk setup` are invoked directly with [`std::process::Command`]
 //! in [`support`], never through [`stikk_prikk::CliBackend`] — the product's command surface never
 //! learns those subcommands, so `stikk-prikk`'s own
-//! `cli_backend::tests::the_command_surface_never_names_key_or_setup` keeps passing **unchanged**.
+//! `cli_backend::tests::the_command_surface_never_names_key_setup_or_init` keeps passing
+//! **unchanged**. **`init` joined that test's forbidden words at RFC 081** (prikk's letter 041 §5),
+//! and this suite's fixtures run `init` in [`support`] the same way and for the same reason: they
+//! build the repositories the suite reads, which is test support and not the seam.
 //! Seed values are read into memory only long enough to set a child process's environment or write a
 //! `0600` file inside a temp directory this suite deletes on drop; they are never printed, matched into
 //! a panic message, or included in a [`std::process::Command`]'s echoed output.

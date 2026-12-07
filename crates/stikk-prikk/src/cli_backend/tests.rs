@@ -473,8 +473,9 @@ fn any_other_failure_is_returned_on_the_first_start() {
     assert_eq!(starts.get(), 1);
 }
 
-/// The `prikk key` / `prikk setup` boundary (threat model C-I1e, RFC 017 §7): stikk never invokes
-/// `prikk key generate` or `prikk key public --seed-env`, and never wraps `prikk setup`. `run` and
+/// The `prikk key` / `prikk setup` / `prikk init` boundary (threat model C-I1e, RFC 017 §7; RFC 081
+/// decision 2): stikk never invokes `prikk key generate` or `prikk key public --seed-env`, never
+/// wraps `prikk setup`, and **never makes a repository** -- it opens one prikk made. `run` and
 /// `run_capturing` are private methods on `CliBackend` defined in `cli_backend.rs`, but Rust's privacy
 /// rules let any **descendant** module reach a private ancestor item — so a future file added anywhere
 /// under `cli_backend/` (a `seal.rs` for RFC 016's seam method, say) could add a new spawn call this
@@ -484,7 +485,7 @@ fn any_other_failure_is_returned_on_the_first_start() {
 /// future — rather than a fixed list of `include_str!` paths, so a new file is covered without anyone
 /// remembering to add it here.
 #[test]
-fn the_command_surface_never_names_key_or_setup() {
+fn the_command_surface_never_names_key_setup_or_init() {
     let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut files = vec![manifest_dir.join("src/cli_backend.rs")];
     collect_rs_files(&manifest_dir.join("src/cli_backend"), &mut files);
@@ -509,6 +510,24 @@ fn the_command_surface_never_names_key_or_setup() {
                  material and deriving from a seed are prikk's job, not a history browser's (C-I1e)"
             );
         }
+        // **`init` is forbidden for a different reason, so it gets its own sentence** (RFC 081
+        // decision 2, answering prikk's letter 041 §5). prikk asked whether stikk ever runs `init`
+        // in a directory that already holds a repository with history: from 0.56 to 0.63 that
+        // wrote a worktree record saying `heads/main` had nothing, and a switch after it left
+        // `main`'s files to be committed on the other branch. The answer is no, and this is what
+        // keeps the answer true after today -- the seam named neither `init` nor `setup`, but only
+        // `setup` was held by a test.
+        //
+        // **The suite's fixtures do run `init`** (`stikk-real-binary`'s `support.rs`), and must:
+        // they build the repositories the suite reads. That is test support, not the seam, and
+        // this scan walks the seam's module tree alone.
+        assert!(
+            !code.contains("\"init\""),
+            "{path:?} must never invoke `prikk init` — stikk opens a repository prikk made, and \
+             never makes one. prikk's letter 041 §5 asks for exactly this guarantee, because an \
+             `init` over existing history wrote a worktree record that cost a branch's work \
+             (prikk 0.56 to 0.63). Making a repository is the reader's own step, taken in prikk"
+        );
         // **`prikk key` is not forbidden wholesale any more — `key status` is allowed, and only it**
         // (RFC 026 §2). The rule's reason was never the word `key`: `C-I1e` forbids *creating* key
         // material and *reading a seed*, and `key status` does neither — prikk's own `--help` calls it

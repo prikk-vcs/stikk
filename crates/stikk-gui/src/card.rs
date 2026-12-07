@@ -123,9 +123,14 @@ pub fn view<'a>(
         .viewport()
         .laid_out
         .map_or(f32::INFINITY, |size| size.height - 2.0 * tokens.spacing.lg);
+    // **The same question the drawing asks** (`draws_a_way_out`), not a second one that happens to
+    // agree. `card_chrome`'s own parameter is named `has_a_way_out`, and this asked
+    // `entry_of(..).is_some()` instead -- identical until the trust conflict's entry became its
+    // text, after which the card drew a Close and reserved no room for it. The matrix found it as
+    // a `Close` laid out 9.5 px high at 150 %, and 0 px at 800 x 600.
     let scrolling = iced::widget::container(scrolling)
         .height(Length::Shrink)
-        .max_height((room - design::card_chrome(tokens, entry_of(overlay).is_some())).max(0.0));
+        .max_height((room - design::card_chrome(tokens, draws_a_way_out(overlay))).max(0.0));
     let hint = if overlay.is_a_list() || stikk.app().at_end() {
         Say::CardWayOut
     } else {
@@ -1804,7 +1809,6 @@ fn undo_plan<'a>(plan: &'a stikk_core::UndoPlan, tokens: &Tokens) -> Element<'a,
 fn draws_a_way_out(overlay: &Overlay) -> bool {
     matches!(overlay, Overlay::TrustConflict { .. }) || entry_of(overlay).is_some()
 }
-
 
 /// **The widget id a card's focus settles on** (rule 6, Handoff D §3.1), or `None` for a card
 /// that draws no control.

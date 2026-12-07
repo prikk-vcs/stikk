@@ -146,8 +146,12 @@ pub fn render<'a, Message: Clone + 'a>(
 /// **0 px high** — measured, on the Glossary. The card gives its scrolling area this much less
 /// than the room it has, and then a short card is short and a long one still ends at the window.
 ///
-/// **Every term is a token**, and `a_cards_chrome_is_what_the_card_says_it_is` measures the
-/// drawn card against this number rather than trusting it.
+/// **Every term is a token**, and two tests measure the drawn card against this number rather
+/// than trusting it: `a_card_reserves_room_for_the_way_out_it_draws`, over the tightest cell, and
+/// `the_tree_rules_over_one_survey_of_each_cell`, over all 768. Until 2026-12-07 this line named
+/// `a_cards_chrome_is_what_the_card_says_it_is`, **which was nowhere in the tree** -- so the only
+/// check on this arithmetic was the seventeen-minute one, and it caught the same class of defect
+/// twice.
 #[must_use]
 pub fn card_chrome(tokens: &Tokens, has_a_way_out: bool) -> f32 {
     // The frame's own padding, above the list and below the last row.

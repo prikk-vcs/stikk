@@ -176,6 +176,68 @@ impl std::fmt::Display for Cell {
     }
 }
 
+/// **A card reserves room for the way out it draws** — the check `card_chrome`'s own
+/// documentation said existed, under the name `a_cards_chrome_is_what_the_card_says_it_is`, and
+/// which was nowhere in the tree (2026-12-07).
+///
+/// **What it is for.** `card_chrome(tokens, has_a_way_out)` tells the card how much of its height
+/// is not its text, and the card gives its scrolling area that much less than the room it has. If
+/// the card draws a way out that the number did not reserve, the way out is laid out squeezed or
+/// 0 px high — a reader at 800 × 600 at 150 % is shown half a Close, or none.
+///
+/// **This has now happened twice.** Once when `card_chrome` forgot the frame's own padding
+/// (*"Close was laid out 10 high"*, recorded at `a_long_card_fills_the_room_it_has`), and once
+/// when the trust conflict's entry became its text, so the drawing asked `draws_a_way_out` while
+/// the arithmetic still asked `entry_of(..).is_some()` (*"Close was laid out 9.500025 high"*).
+/// Both were caught by `the_tree_rules_over_one_survey_of_each_cell`, which takes about
+/// seventeen minutes. **This one takes about a second**, because it surveys the cell the findings
+/// were in rather than all 768: the tightest of them, where a card has least room to give.
+#[test]
+fn a_card_reserves_room_for_the_way_out_it_draws() {
+    // The cell both findings were in: the smallest window, the largest text.
+    let window = iced::Size::new(800.0, 600.0);
+    let zoom = 1.5;
+    let mut findings: Vec<String> = Vec::new();
+    let mut measured = 0;
+    let mut ways_out = 0;
+    for (name, fixture, open) in scenes() {
+        for preset in [Preset::LightAaa, Preset::DarkAaa] {
+            let at = Cell {
+                name,
+                preset,
+                zoom,
+                window,
+            };
+            let screen = scene(fixture, open, preset, zoom, window);
+            let survey = screen.survey();
+            // The way out is drawn as text, so a squeezed one is a text at no role's height.
+            measured += role_sizes(&at, &survey, &mut findings);
+            ways_out += survey
+                .texts
+                .iter()
+                .filter(|text| {
+                    // "Close" is a literal at its call site, not a `Say` -- noted in the
+                    // request, left as it is.
+                    text.content == "Close"
+                        || text.content == crate::words::Say::ConfirmConfirm.template()
+                })
+                .count();
+        }
+    }
+    assert!(
+        findings.is_empty(),
+        "{} text(s) laid out at no role's height, in the tightest cell:\n{}",
+        findings.len(),
+        findings.join("\n")
+    );
+    // **The test has to have seen a way out**, or it would pass on a tree that drew none.
+    assert!(
+        ways_out > 0,
+        "no card in the tightest cell drew a way out, so nothing was measured"
+    );
+    assert!(measured > 50, "the tightest cell measured {measured} texts");
+}
+
 /// **Four rules, one survey per cell** (Handoff C §1).
 ///
 /// Rule 2's sizes, rule 4's label fit, rule 5's targets and C2's key line all ask about **the

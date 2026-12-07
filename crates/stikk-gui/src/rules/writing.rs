@@ -2094,7 +2094,10 @@ fn a_declined_attempt_is_drawn_under_the_field_by_its_own_name() {
         let sentence = survey
             .texts
             .iter()
-            .find(|text| text.content.contains("was not confirmed as this tier requires"))
+            .find(|text| {
+                text.content
+                    .contains("was not confirmed as this tier requires")
+            })
             .unwrap_or_else(|| {
                 panic!(
                     "{at}: the card was read, so it says why; it draws:\n{:#?}",

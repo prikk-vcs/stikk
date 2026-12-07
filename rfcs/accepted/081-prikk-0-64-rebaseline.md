@@ -3,6 +3,10 @@
 **Status.** **Accepted by the project owner 2026-12-07,** with **Q1 answered A: after RFC 079's Handoff C**, which was
 approved the same day (*"Both your recommendations are accepted."*; the recommendation was the architect's).
 [Handoff A](../handoffs/081-prikk-0-64-rebaseline/a-the-0-64-rebaseline-handoff-v1.md).
+**Handoff A approved 2026-12-08: RFC 081 is complete for 0.24.0,** and moves to `done/` with it. Decision 3 needed no
+code change. Its lock case stopped where this RFC allowed: no way prikk supports holds the lock from outside, and
+`checkout --patch-plan` takes none (read at the `0.64.0` tag, not measured). F1's Switch row is prikk's refusal
+after Confirm, as RFC 045 decision 6 leaves a worktree with changes to prikk.
 **Proposed 2026-12-06** by the architect, after prikk 0.64.0's release (published 2026-12-06; the owner
 installed it the same day) and prikk's letter 041 (`.git-exclude/upstream/prikk/receive/041-0-64-0-is-out-what-your-json-shows-now.md`).
 RFC 080 is reserved for the desktop app's start (`ROADMAP.md`).

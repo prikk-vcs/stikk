@@ -672,8 +672,9 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   Wayland is settled. The aarch64 Linux build waits for it;
 - **the multilingual RFC is written during 0.24.0** (Japanese first, right-to-left later), so its unknowns are
   measured before 0.25.0 is scoped;
-- **the prikk 0.64 re-baseline,** [RFC 081](rfcs/accepted/081-prikk-0-64-rebaseline.md) (accepted 2026-12-07, taken
-  after the writing cards): the ceiling to 0.64, and 0.64's changes measured. No change to what stikk shows is expected;
+- **the prikk 0.64 re-baseline,** [RFC 081](rfcs/accepted/081-prikk-0-64-rebaseline.md): **done on `main` 2026-12-08,
+  ships in 0.24.0.** The validated range is through `0.64.0` on `main`; a file whose mode changed is a change, and
+  stikk never runs `prikk init`, held by a test. The suite drives 130 cases at 0.28.0 and 0.64.0;
 - **the prikk 0.65 re-baseline,** [RFC 083](rfcs/accepted/083-prikk-0-65-rebaseline.md) (accepted 2026-12-07,
   taken after RFC 081): the ceiling to 0.65; the adopt-key card stops saying an adopted key can't move a branch,
   which was never true; and stikk offers no write onto a closed branch, at every prikk version;

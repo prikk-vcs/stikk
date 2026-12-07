@@ -3,6 +3,10 @@
 **Status.** **Accepted by the project owner 2026-12-07,** with **Q1 answered A: after RFC 081's Handoff A is
 approved** (*"Your recommendation is accepted."*; the recommendation was the architect's). Its handoff is issued
 then, from 081-A's ceiling; RFC 082's follows it.
+[Handoff A](../handoffs/083-prikk-0-65-rebaseline/a-the-0-65-rebaseline-handoff-v1.md), issued 2026-12-08.
+**Amended 2026-12-08** by the architect, from RFC 081 Handoff A's evidence: F2's Switch row was wrong. **Switch
+already refuses a closed branch**, in the program (`stikk-app/src/app.rs:2141`, RFC 045 decision 6). Decision 3 now
+moves that guard into core beside the new ones, and decision 6 no longer measures it.
 **Amended 2026-12-07** by the architect, after prikk's letter 043
 (`.git-exclude/upstream/prikk/receive/043-a-correction-to-042-extract-keeps-its-id.md`): `extract` answers a
 symbolic-link `.prikk` with its own id, `not-a-repository`, at 0.64 and 0.65, and stikk reads that document without
@@ -87,7 +91,7 @@ the command line does. Commit, Undo and Seal act on the current branch.
 | Seal | offered | refuses at the write, after confirming | **published, and reopened the branch without a word** |
 | Merge into, or from, a closed branch | refused by stikk (`merge.rs:566`) | refuses *into*; allows *from* | published |
 | Branch create over a closed name | offered; prikk's refusal verbatim | *"… is closed; `prikk branch reopen …` opens it again"* | *"already exists"* |
-| Switch to a closed branch | offered (`switch.rs` has no check) | **to measure** | to measure |
+| Switch to a closed branch | refused by stikk, in the program (`app.rs:2141`, RFC 045 decision 6) | not asked: stikk refuses first | not asked |
 | Branch close's card | *"… and the branch is recoverable."* | prikk's result names `branch reopen` | no `reopen` exists |
 
 **Not measured yet: what stikk shows over a closed current branch at all.** Orientation and Changes read with or
@@ -150,8 +154,9 @@ environment (`classify.rs:162`).
   - **over a closed name:** a closed branch already has this name, with the same reopen clause at 0.65 and above.
   - **Names reach the card as repository text,** never inside a consequence (`refs.rs`' rule).
 - **Merge stays as it is** (RFC 047 decision 5: stikk merges open branches only).
-- **Switch to a closed branch is measured first** (decision 5). If prikk refuses it, Switch gets the same guard
-  here. If prikk allows it, Switch doesn't, and the request says what the reader then sees.
+- **Switch's guard moves into core** beside these (amended 2026-12-08). It refuses a closed branch today, from the
+  list's flag, but in the program (`app.rs:2141`). Its sentence stays: *"this branch is closed; switch to an open
+  one."* Every closed-branch decision is then made in one place.
 
 ### 4. Branch close's card names the way back, at 0.65 and above
 
@@ -180,7 +185,6 @@ environment (`classify.rs:162`).
 
 **At 0.65, in the suite:**
 - **what stikk shows over a closed current branch:** Orientation, Changes, History, and each of decision 3's guards;
-- **Switch to a closed branch** (decision 3);
 - **Merge from a closed branch:** still refused by stikk.
 
 **A finding is anything stikk shows that misleads,** reported for the architect, not fixed in the handoff.

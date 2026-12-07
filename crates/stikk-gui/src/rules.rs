@@ -5328,3 +5328,93 @@ fn requests_on(channel: &std::sync::mpsc::Receiver<stikk_app::Request>) -> Vec<S
 // by `writing::the_gate_holds_until_the_card_is_read`, both halves, on the cards that have one;
 // the nine prompts have no gate to hold, because a prompt confirms nothing — `writing`'s rule 6
 // runs measure what each of them does with `Enter`, `Escape` and a letter instead.
+
+// ============================================================ RFC 083 decisions 2 and 3
+
+/// **RFC 083's two new sentences, drawn whole in the window, at every preset and two sizes.**
+///
+/// The adopt card's corrected consequence (decision 2) and a closed branch's refusal
+/// (decision 3). **Both are text a reader has to act on**: one is the grant they are agreeing
+/// to, the other the reason an action is unavailable and the way out of it.
+///
+/// **Why a rule of its own.** The adopt card is not in `harness::writing_cards`, because the
+/// rules over that list each ask a card a question the adopt card does not answer -- a result
+/// card's verbatim lines, a prompt's text field, an entry that returns focus. Adding it there
+/// made five of those rules fail on a card they were never about. A blocked preview, likewise,
+/// is a **banner** and not a card at all.
+///
+/// **What this measures:** every word of each sentence is somewhere in the drawing, and no text
+/// of it is laid out at no role's height -- `role_sizes`, the same check the rest of the matrix
+/// uses, which is what catches a sentence squeezed to nothing rather than merely absent.
+#[test]
+fn rfc083s_sentences_are_drawn_whole_in_the_window() {
+    let sentences: [(&str, fn() -> App, String); 2] = [
+        (
+            "the adopt card",
+            harness::on_the_adopt_card,
+            stikk_core::ADOPT_CONSEQUENCE.to_string(),
+        ),
+        (
+            "a closed branch's refusal",
+            harness::on_a_closed_branch_block,
+            stikk_core::no_write_onto_a_closed_branch(
+                "heads/main",
+                stikk_prikk::BRANCH_REOPEN_FROM_MINOR,
+            ),
+        ),
+    ];
+    let mut findings: Vec<String> = Vec::new();
+    let mut checked = 0;
+    for (name, fixture, sentence) in sentences {
+        let words: Vec<String> = sentence
+            .split_whitespace()
+            .map(|word| {
+                word.trim_matches(|c: char| !c.is_alphanumeric() && c != '`' && c != '/')
+                    .to_string()
+            })
+            .filter(|word| word.len() >= 4)
+            .collect();
+        assert!(words.len() > 8, "{name}: a sentence, not a word");
+        for preset in Preset::every() {
+            // **The window as it opens, and the tightest cell the matrix uses**: a sentence that
+            // fits one and not the other is the defect this is for.
+            for (zoom, window) in [
+                (1.0_f32, harness::WINDOW),
+                (1.5, iced::Size::new(800.0, 600.0)),
+            ] {
+                let at = Cell {
+                    name,
+                    preset,
+                    zoom,
+                    window,
+                };
+                let screen = scene(fixture, None, preset, zoom, window);
+                let survey = screen.survey();
+                role_sizes(&at, &survey, &mut findings);
+                let drawn: String = survey
+                    .texts
+                    .iter()
+                    .map(|text| text.content.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                for word in &words {
+                    if !drawn.contains(word.as_str()) {
+                        findings.push(format!(
+                            "{name}, {preset:?} at {}x{} zoom {zoom}: {word:?} of the sentence is \
+                             nowhere in the drawing",
+                            window.width, window.height
+                        ));
+                    }
+                }
+                checked += 1;
+            }
+        }
+    }
+    assert!(
+        findings.is_empty(),
+        "{} finding(s):\n{}",
+        findings.len(),
+        findings.join("\n")
+    );
+    println!("RFC 083: both sentences drawn whole in {checked} cells");
+}

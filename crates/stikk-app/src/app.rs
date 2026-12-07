@@ -6688,6 +6688,17 @@ impl App {
         self.push_overlay(overlay);
     }
 
+    /// **Put a sentence in the banner directly** — test fixtures only (RFC 083 decision 3).
+    ///
+    /// Every `Blocked` arm of a preview's response does exactly this, so a rule that measures
+    /// whether a blocked preview's sentence is *drawn whole* needs the same state without a
+    /// round trip through a worker. The sentence a caller passes is core's; nothing here writes
+    /// words of its own.
+    #[cfg(any(test, feature = "test-fixtures"))]
+    pub fn set_banner_for_test(&mut self, sentence: String) {
+        self.banner = Some(sentence);
+    }
+
     /// Focus a ref directly — for tests about how the status bar fits a long one (RFC 060
     /// decision 5).
     #[cfg(any(test, feature = "test-fixtures"))]

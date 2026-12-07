@@ -1585,3 +1585,105 @@ fn every_frame_is_what_it_was() {
         missing.len(),
     );
 }
+
+// ============================================================ RFC 083 decision 2
+
+/// The adopt card's own summary: **the consequence RFC 083 corrected**, with the key id and the
+/// public key as rows, as `stikk_core::adopt_preview` composes them (RFC 044 C1).
+fn adopt_summary() -> ConfirmationSummary {
+    ConfirmationSummary {
+        operation: "Adopt a maintainer key".to_string(),
+        preamble: None,
+        target_ids: vec![
+            stikk_core::TargetId::bare("maintainer-1"),
+            stikk_core::TargetId::bare(id('7')),
+        ],
+        counts: Vec::new(),
+        capability: Some(Capability::Maintainer),
+        consequence: stikk_core::ADOPT_CONSEQUENCE.to_string(),
+        // The key id is what the reader types, as the adopt flow asks.
+        target_name: Some("maintainer-1".to_string()),
+        signing_key_id: Some("maintainer-1".to_string()),
+        signing_key_claim: stikk_core::KeyClaim::None,
+        signing_key_is_published_example: false,
+        branch_notice: None,
+        freezes: None,
+        history_notice: None,
+        rename_note: None,
+        declaration_notices: Vec::new(),
+        notices: Vec::new(),
+        message_note: None,
+        materializes: None,
+        undo_plan: None,
+        merge_plan: None,
+        asides: Vec::new(),
+    }
+}
+
+/// **The adopt card's consequence is drawn whole, at every palette and every size**
+/// (RFC 083 decision 2's test row: *the adopt card at the theme × size matrix, with the new
+/// sentence whole*).
+///
+/// **Why this is not left to the golden frames.** The confirmation scene draws a *commit* card,
+/// so no frame in the matrix carries [`stikk_core::ADOPT_CONSEQUENCE`] at all -- the sentence
+/// could have been truncated at 60 x 15 in every palette and every frame would still have
+/// matched. This renders the adopt card itself and reads the words back.
+///
+/// **A card that must be scrolled is not a card with a missing sentence**, so the text is read
+/// after the overlay has been taken to its end, the way [`every_frame_is_what_it_was`]'s
+/// *scrolled* state does: what must never happen is a sentence a reader cannot reach.
+#[test]
+fn the_adopt_cards_consequence_is_drawn_whole_in_every_palette_and_size() {
+    let sentence = stikk_core::ADOPT_CONSEQUENCE;
+    // The sentence's own words, as a reader meets them: wrapping may put a newline at any space,
+    // so the frame is compared on words rather than on one run of characters.
+    let words: Vec<&str> = sentence.split_whitespace().collect();
+    assert!(words.len() > 10, "the sentence is a sentence");
+
+    for (name, palette) in palettes() {
+        for (width, height) in SIZES {
+            let mut staged = over(
+                palette.clone(),
+                Overlay::Confirmation {
+                    summary: Box::new(adopt_summary()),
+                    // **Tier Three Typed**, which is what the adopt card is: the reader types the
+                    // key id, so the card must be readable to its end before they can answer.
+                    tier: Tier::ThreeTyped,
+                    typed: String::new(),
+                    error: None,
+                },
+            );
+            let mut viewports = Viewports::default();
+            // **Every scroll position, not only the last.** At 60 x 15 the card shows nine of
+            // its fifteen lines, so no single frame holds the whole sentence -- and a sentence
+            // split across frames a reader can scroll between is drawn whole. What this must
+            // catch is a word no frame ever shows. The card is re-drawn between presses because
+            // that is what gives the viewport its size: pressing without drawing scrolls nothing,
+            // which is how this test first ran over a card it had not moved.
+            let mut seen = String::new();
+            let mut frame = draw_into(&mut staged.app, &staged.look, &mut viewports, width, height);
+            for _ in 0..64 {
+                seen.push(' ');
+                seen.push_str(&crate::test_util::buffer_text(&frame).replace('\n', " "));
+                press_down(&mut staged.app, &mut viewports);
+                let next = draw_into(&mut staged.app, &staged.look, &mut viewports, width, height);
+                if next == frame {
+                    break;
+                }
+                frame = next;
+            }
+            let flat: String = seen.split_whitespace().collect::<Vec<_>>().join(" ");
+            for word in &words {
+                let bare = word.trim_matches(|c: char| !c.is_alphanumeric());
+                if bare.len() < 4 {
+                    continue;
+                }
+                assert!(
+                    flat.contains(bare),
+                    "{name} {width}x{height}: the adopt card must draw {bare:?} of its \
+                     consequence; drawn: {flat}"
+                );
+            }
+        }
+    }
+}

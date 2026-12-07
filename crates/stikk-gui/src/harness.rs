@@ -3743,6 +3743,39 @@ fn a_writing_card(name: &str) -> App {
     app
 }
 
+/// **The program on the adopt card** (RFC 083 decision 2), as a reader reaches it: the card whose
+/// consequence now says what adopting a key grants.
+///
+/// Not in [`writing_cards`]: the rules over that list each expect a card of a particular shape --
+/// a result card's lines, a prompt's field, an entry that returns focus -- and the adopt card
+/// answers none of those questions. It gets its own rule instead.
+#[must_use]
+pub fn on_the_adopt_card() -> App {
+    let mut app = on_orientation();
+    app.push_overlay_for_test(stikk_app::Overlay::Confirmation {
+        summary: Box::new(an_adopt_summary()),
+        tier: stikk_model::Tier::ThreeTyped,
+        typed: String::new(),
+        error: None,
+    });
+    app
+}
+
+/// **The program with a closed branch's refusal in its banner** (RFC 083 decision 3).
+///
+/// **A blocked preview is a banner, not a card** (`app.rs`: every `Blocked` arm removes the
+/// loading card and sets the banner), so this is where the sentence is drawn and where a rule
+/// must look for it. The sentence itself is core's, taken from core rather than retyped.
+#[must_use]
+pub fn on_a_closed_branch_block() -> App {
+    let mut app = on_orientation();
+    app.set_banner_for_test(stikk_core::no_write_onto_a_closed_branch(
+        "heads/main",
+        stikk_prikk::BRANCH_REOPEN_FROM_MINOR,
+    ));
+    app
+}
+
 /// The program on **the confirmation for a switch**, as a reader reaches it.
 #[must_use]
 pub fn on_the_switch_confirmation() -> App {
@@ -4087,6 +4120,38 @@ pub fn writing_cards() -> Vec<(&'static str, stikk_app::Overlay)> {
             },
         ),
     ]
+}
+
+/// **The adopt card's own summary, from `adopt_preview`** (RFC 083 decision 2).
+///
+/// Built by the preview, like [`a_confirmation_summary`]: the consequence a reader weighs must be
+/// the one core composes, not a copy of the constant that could drift from it.
+#[must_use]
+pub fn an_adopt_summary() -> stikk_core::ConfirmationSummary {
+    let preview = reads(
+        "adopt preview",
+        stikk_core::adopt_preview(
+            // **The trust list has to be answerable** for an adopt to arm: without it the seam
+            // says the list is unavailable, and core reports that as the band's own sentence.
+            &writing_backend().with_trusted_keys(vec![stikk_prikk::TrustedKey {
+                key_id: "maintainer-0".to_string(),
+                public_key: "0".repeat(64),
+                defect: None,
+                defect_message: None,
+            }]),
+            writing_repo(),
+            stikk_model::Readiness {
+                read_only: false,
+                ..stikk_model::Readiness::none()
+            },
+            "maintainer-1",
+            &"7".repeat(64),
+        ),
+    );
+    let stikk_core::AdoptPreview::Ready { token } = preview else {
+        panic!("the fixture arms the adopt card, got {preview:?}");
+    };
+    token.summary().clone()
 }
 
 /// One real [`stikk_core::ConfirmationSummary`], from the preview that mints one.

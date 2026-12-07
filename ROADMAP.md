@@ -684,6 +684,17 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
 
 ## After 0.24.0 — 0.25.0 publishes the desktop app
 
+- **first, the Snora upgrade,** in an RFC of its own (decided by the owner 2026-12-07, as the architect recommended):
+  from the pinned `=0.65.0` to the current Snora, **0.70 or later**, in one step, so the delivery work below measures
+  the Snora that ships. Snora 0.69.0's letter
+  (`.git-exclude/upstream/snora/receive/0.69.0/snora-0.69.0-to-app-teams-release-news-2026-12-07.md`) sets the scope:
+  - **no compile break up to 0.69 for stikk.** At 0.70 the nine `design::button` calls need `.into()`;
+  - **re-measured in the window:** the focus ring's 2 px offset, Snora's own font for its tick, chevron and ×, and
+    no shadow under the high-contrast presets;
+  - **0.69's focus scrolling beside stikk's own** (`stikk-gui/src/cursor.rs`), which keeps a list's cursor in view.
+    The two must agree;
+  - **whether to offer 0.69's soft presets** and its light/dark and contrast choice, beside the four system-following
+    presets stikk draws today;
 - **RFC 071's build and delivery,** as [RFC 071](rfcs/accepted/071-delivering-the-desktop-app.md) designs and
   measured, **with the Japanese interface**;
 - **then the stores** (Flathub, the Microsoft Store) in RFC 075;

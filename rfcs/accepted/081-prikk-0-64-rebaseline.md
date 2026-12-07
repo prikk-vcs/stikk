@@ -1,6 +1,9 @@
 # RFC 081 — The prikk 0.64.0 re-baseline
 
-**Status.** **Proposed 2026-12-06** by the architect, after prikk 0.64.0's release (published 2026-12-06; the owner
+**Status.** **Accepted by the project owner 2026-12-07,** with **Q1 answered A: after RFC 079's Handoff C**, which was
+approved the same day (*"Both your recommendations are accepted."*; the recommendation was the architect's).
+[Handoff A](../handoffs/081-prikk-0-64-rebaseline/a-the-0-64-rebaseline-handoff-v1.md).
+**Proposed 2026-12-06** by the architect, after prikk 0.64.0's release (published 2026-12-06; the owner
 installed it the same day) and prikk's letter 041 (`.git-exclude/upstream/prikk/receive/041-0-64-0-is-out-what-your-json-shows-now.md`).
 RFC 080 is reserved for the desktop app's start (`ROADMAP.md`).
 **Read** against letter 041, which prikk measured on the published binary, and stikk's code on `main` at `afa9cb7`.

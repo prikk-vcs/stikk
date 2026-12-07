@@ -24,13 +24,14 @@ _Open for review; an implementer should not start until an RFC moves to `accepte
 |----|-------|-----------|
 | 004 | [stikk-export report schema](./proposed/004-stikk-export-schema.md) | the versioned shape of stikk-authored report exports |
 | 005 | [Linked-library prikk backend](./proposed/005-linked-library-prikk-backend.md) | a second seam backend, for when prikk's crates stabilize |
-| 081 | [The prikk 0.64.0 re-baseline](./proposed/081-prikk-0-64-rebaseline.md) | the ceiling to 0.64; the seam never runs `init`; 0.64's changes measured; **0.24.0** |
+| 082 | [What a commit records, on its confirmation](./proposed/082-what-a-commit-records.md) | a commit's card names every file it records and shows its message; the token owns the message; **0.24.0** |
 
 ## Accepted
 _Design settled; implementer may start; work has not yet shipped._
 
 | ID | Title | Addresses | Handoff |
 |----|-------|-----------|---------|
+| 081 | [The prikk 0.64.0 re-baseline](./accepted/081-prikk-0-64-rebaseline.md) | the ceiling to 0.64; the seam never runs `init`; 0.64's changes measured; **0.24.0** | [A](./handoffs/081-prikk-0-64-rebaseline/a-the-0-64-rebaseline-handoff-v1.md) |
 | 079 | [The desktop app writes](./accepted/079-the-desktop-app-writes.md) | every writing card drawn in the desktop app; a card not drawn is never read; Merge refuses over a stopped run; **0.24.0** | [A: measure, survey, and Merge](./handoffs/079-the-desktop-app-writes/a-measure-survey-and-merge-handoff-v1.md) · [B: the confirmation, the consent, and the results](./handoffs/079-the-desktop-app-writes/b-confirm-consent-and-results-handoff-v1.md) · [C: the text prompts](./handoffs/079-the-desktop-app-writes/c-the-text-prompts-handoff-v1.md) |
 | 078 | [The prikk 0.63.0 re-baseline](./accepted/078-prikk-0-63-rebaseline.md) | the ceiling to 0.63; the lead-in over one route; a switch over a stopped run; Verify's unsaid warnings; **0.24.0** | [A](./handoffs/078-prikk-0-63-rebaseline/a-the-0-63-rebaseline-handoff-v1.md) |
 | 071 | [Delivering the desktop app](./accepted/071-delivering-the-desktop-app.md) | a glibc build at a measured, pinned floor; library checks; a GUI-subsystem `.exe` with a Start menu entry; an ad-hoc-signed `.app` bundle; a Linux menu entry and icons under one app ID; `stikk-desktop`; no paid signing; the stores in RFC 075; design only, built in the publishing release | [A: the delivery measurements](./handoffs/071-delivering-the-desktop-app/a-the-delivery-measurements-handoff-v1.md) |

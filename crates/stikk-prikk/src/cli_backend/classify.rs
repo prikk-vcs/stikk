@@ -160,6 +160,14 @@ fn is_environment(lowered: &str) -> bool {
         || lowered.contains("permission denied")
         || (lowered.contains("uses format") && lowered.contains("no longer supports"))
         || lowered.contains("no prikk repository at")
+        // **A `.prikk` that is a symbolic link** (RFC 083 decision 5), beside *no prikk
+        // repository at*: both are facts about **where the repository is**, not about the
+        // operation that asked. prikk 0.65 says *"precondition not met: .prikk is a symbolic
+        // link (to …); prikk does not follow one for its repository directory: use the directory
+        // itself"*; 0.64 said *"i/o error: Not a directory (os error 20)"*, which matches no
+        // clause and fell to the default, a refusal. **prikk's words stay whole** either way --
+        // this decides the class, never the text.
+        || lowered.contains(".prikk is a symbolic link")
         || lowered.contains("unsupported format version")
 }
 

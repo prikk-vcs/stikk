@@ -4188,3 +4188,73 @@ fn a_verify_report_without_warning_counts_is_refused_from_prikk_0_60() {
         crate::VerifyReport::Unreported => panic!("0.59 reads JSON"),
     }
 }
+
+// ============================================================ RFC 083 decision 5
+
+/// **An `extract` document whose id is `not-a-repository` is an environment fault, with prikk's
+/// message whole** (RFC 083 decision 5, after prikk's letter 043).
+///
+/// **Both versions' words, one class.** prikk answers this id for a repository it cannot open at
+/// 0.64 and 0.65 alike -- only the message differs -- so the route is keyed on the id and not on
+/// either wording. Before this, every `refusal-v1` here became a refusal, and a symbolic-link
+/// `.prikk` was an environment fault to every other read of the same folder and a refusal to
+/// `extract` alone.
+#[cfg(unix)]
+#[test]
+fn an_extract_not_a_repository_document_is_an_environment_fault_at_both_versions() {
+    for (version, message) in [
+        ("0.64.0", "i/o error: Not a directory (os error 20)"),
+        (
+            "0.65.0",
+            "precondition not met: .prikk is a symbolic link (to ../repo/.prikk); prikk does not \
+             follow one for its repository directory: use the directory itself (run prikk where \
+             it is, or move it here)",
+        ),
+    ] {
+        let refusal = format!(
+            r#"{{"schema_version": "refusal-v1", "command": "extract", "refusal": "not-a-repository", "reason": null, "message": "{}"}}"#,
+            message.replace('"', "\\\"")
+        );
+        let (script, _argv) = fake_files_prikk("notarepo", version, &refusal, 1);
+        let backend = CliBackend::with_program(&script);
+        let dir = std::env::temp_dir().join(format!("stikk-notarepo-{version}"));
+        let err = retrying_transient_exec_busy(|| {
+            backend.extract(std::path::Path::new("."), FAKE_BLOCK, &dir)
+        })
+        .expect_err("prikk exited 1 with a refusal document");
+        assert_eq!(
+            err.class(),
+            "environment",
+            "{version}: where the repository is, not what the operation did"
+        );
+        // prikk's message, whole: this decides the class and rewrites nothing.
+        assert!(
+            err.to_string().contains(message),
+            "{version}: prikk's words whole, got {err}"
+        );
+    }
+}
+
+/// **Every other `extract` refusal id keeps the refusal path** (RFC 083 decision 5's own limit).
+///
+/// Without this, a route that made *every* document an environment fault would pass the test
+/// above and quietly reclassify `destination-exists`, which is a refusal of what the reader
+/// asked for and names its own way out.
+#[cfg(unix)]
+#[test]
+fn another_extract_refusal_id_is_still_a_refusal() {
+    let refusal = concat!(
+        r#"{"schema_version": "refusal-v1", "command": "extract", "#,
+        r#""refusal": "destination-exists", "reason": null, "message": "#,
+        r#""precondition not met: refusing to extract into an existing path: /tmp/out9 "#,
+        r#"(nothing was written)"}"#,
+    );
+    let (script, _argv) = fake_files_prikk("stillrefusal", "0.65.0", refusal, 1);
+    let backend = CliBackend::with_program(&script);
+    let dir = std::env::temp_dir().join("stikk-still-refusal-dest");
+    let err = retrying_transient_exec_busy(|| {
+        backend.extract(std::path::Path::new("."), FAKE_BLOCK, &dir)
+    })
+    .expect_err("prikk exited 1 with a refusal document");
+    assert_eq!(err.class(), "refusal");
+}

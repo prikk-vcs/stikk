@@ -714,3 +714,34 @@ fn rfc078_the_lock_sentence_for_a_running_holder_is_a_lock_conflict() {
          for: {e:?}"
     );
 }
+
+// ============================================================ RFC 083 decision 5
+
+#[test]
+fn a_symbolic_link_prikk_is_environment_at_0_65() {
+    // **RFC 083 decision 5 / F3**, prikk 0.65's own words, from the RFC's measurement on the
+    // binary. A fact about **where the repository is**, like *no prikk repository at*, so the
+    // class is environment and not a refusal of the operation that happened to ask.
+    let (out, err) = on_stderr(
+        "error: precondition not met: .prikk is a symbolic link (to ../repo/.prikk); prikk does \
+         not follow one for its repository directory: use the directory itself (run prikk where \
+         it is, or move it here)",
+    );
+    let e = classify(out, err, RequestCategory::ReadHistory);
+    assert_eq!(e.class(), "environment");
+    // prikk's words, whole: the clause decides the class and changes no text.
+    assert!(e.to_string().contains("use the directory itself"));
+}
+
+#[test]
+fn prikk_0_64s_words_for_the_same_link_are_still_a_refusal() {
+    // **The band this decision does not cross.** At 0.64 prikk said only *i/o error: Not a
+    // directory (os error 20)*, which names nothing about a repository and matches no clause.
+    // stikk invents no class from it: the default stands, and 0.65's clause is what gives the
+    // same fact its right class. Asserted so that a future widening of `is_environment` -- to
+    // *not a directory*, say, which any i/o error could carry -- is a deliberate change with a
+    // test to argue with, not a quiet one.
+    let (out, err) = on_stderr("error: i/o error: Not a directory (os error 20)");
+    let e = classify(out, err, RequestCategory::ReadHistory);
+    assert_eq!(e.class(), "refusal");
+}

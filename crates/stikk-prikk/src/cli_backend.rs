@@ -83,6 +83,17 @@ const USAGE_ERROR_EXIT: i32 = 2;
 /// long as stikk supports a prikk in the 0.45–0.46 band.
 const ABSENT_REF_CLAUSE: &str = "does not exist in this repository";
 
+/// prikk's own `refusal-v1` id for **a repository it cannot open** (RFC 083 decision 5, from
+/// prikk's letter 043).
+///
+/// **`extract` and `cat` answer this id for every such folder**, at 0.64 and 0.65 alike -- prikk
+/// measured both and said so when correcting its letter 042. A symbolic-link `.prikk`, a missing
+/// `.prikk`, a `.prikk` that is a file: one id, and a fact about **where the repository is**
+/// rather than about the operation. So [`CliBackend::extract_report`] routes this id to an
+/// environment fault, with prikk's message whole, and every other id keeps the refusal path it
+/// has had since RFC 053.
+const NOT_A_REPOSITORY_REFUSAL: &str = "not-a-repository";
+
 /// Whether prikk's output carries [`ABSENT_REF_CLAUSE`]. prikk writes this refusal to stderr with an
 /// empty stdout (measured at 0.45.0 and 0.46.0); both streams are read so the match does not depend on
 /// which one a future prikk picks.
@@ -217,6 +228,20 @@ impl CliBackend {
     fn extract_report(&self, repo: &Path, args: Vec<OsString>) -> Result<crate::ExtractReport> {
         let (stdout, stderr, ok) = self.run_capturing(Some(repo), args)?;
         if !ok {
+            // **One fact, one class** (RFC 083 decision 5, after prikk's letter 043). `extract`
+            // and `cat` answer **`not-a-repository`** for every repository they cannot open --
+            // at 0.64 and 0.65 alike, measured by prikk -- and this reader turned every
+            // `refusal-v1` document into a refusal, so a symbolic-link `.prikk` was an
+            // environment fault to every other read of the same folder and a refusal to this
+            // one. The id decides; **prikk's message stays whole** either way.
+            //
+            // The id is read with `refusal_id_and_message`, which `trust_write` already uses,
+            // rather than a second parser for the same document.
+            if let Some((id, message)) = parse_json::refusal_id_and_message(&stdout)?
+                && id == NOT_A_REPOSITORY_REFUSAL
+            {
+                return Err(StikkError::environment_msg(message));
+            }
             if let Some(message) = parse_json::refusal_message(&stdout)? {
                 return Err(StikkError::Refusal { message });
             }

@@ -17414,3 +17414,415 @@ fn rfc083_an_adopted_key_seals_onto_and_closes_this_repositorys_branches() {
         bin.minor
     );
 }
+
+/// Close the current branch with prikk's own command, signed by the repository's maintainer key.
+///
+/// **stikk never closes the current branch** (RFC 044 decision 7), so this is how a reader
+/// reaches the state at all: `prikk branch close` on the command line. The fixture does what they
+/// would do.
+fn rfc083_close_the_current_branch(
+    bin: &PrikkBin,
+    fixture: &Fixture,
+    repo: &std::path::Path,
+    name: &str,
+) {
+    fixture.set_maintainer_env();
+    let (closed, said) = prikk_run(bin, repo, &["branch", "close", name]);
+    Fixture::clear_env();
+    assert!(closed, "0.{}: prikk's own branch close: {said}", bin.minor);
+}
+
+/// **RFC 083 §3, in the suite: no write onto a closed branch, at both ceilings.**
+///
+/// Commit, Seal and Undo act on the current branch; `prikk branch close` can close it from the
+/// command line. Each must be **blocked before prikk is asked** -- no token, nothing spawned --
+/// and the reopen clause must appear at 0.65 and not at 0.64.
+///
+/// **What this prevents at 0.64, measured below.** A seal onto a closed branch there publishes
+/// and **reopens the branch without a word**: the leg runs prikk's own seal after stikk has
+/// refused, and records the branch's state afterwards. That is the evidence for *at every
+/// version* -- not an argument, a measurement.
+#[test]
+#[ignore = "real binary"]
+fn rfc083_no_write_onto_a_closed_branch_at_either_ceiling() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    let backend = CliBackend::with_program(&bin.path);
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+    let reopen_expected = bin.minor >= stikk_prikk::BRANCH_REOPEN_FROM_MINOR;
+
+    // A block to undo, and a second branch to leave the worktree on something open later.
+    std::fs::write(repo.join("a.txt"), "alpha\n").expect("write a.txt");
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "the block an undo would reach")
+        .unwrap_or_else(|e| panic!("0.{}: commit: {e}", bin.minor));
+    Fixture::clear_env();
+    fixture.set_maintainer_env();
+    let (sealed, said) = prikk_run(
+        &bin,
+        &repo,
+        &["seal", "--ref", "heads/main", "--allow-no-audit"],
+    );
+    Fixture::clear_env();
+    assert!(sealed, "0.{}: the first seal: {said}", bin.minor);
+    let block = backend
+        .history(&repo, "heads/main", 10)
+        .unwrap_or_else(|e| panic!("0.{}: history: {e}", bin.minor))
+        .blocks
+        .last()
+        .map(|b| b.block_id.clone())
+        .unwrap_or_else(|| panic!("0.{}: a block to undo", bin.minor));
+
+    // Something for a commit to find, then the closure.
+    std::fs::write(repo.join("b.txt"), "beta\n").expect("write b.txt");
+    rfc083_close_the_current_branch(&bin, &fixture, &repo, "heads/main");
+
+    // **prikk's own list says closed** -- the fact every guard reads.
+    let refs = backend
+        .refs(&repo)
+        .unwrap_or_else(|e| panic!("0.{}: refs: {e}", bin.minor))
+        .refs;
+    let closed_in_the_list = stikk_core::is_a_closed_branch(&refs, "heads/main");
+
+    fixture.set_author_env();
+    let commit = stikk_core::commit_preview(&backend, &repo, "heads/main")
+        .unwrap_or_else(|e| panic!("0.{}: commit_preview: {e}", bin.minor));
+    let undo = stikk_core::undo_preview(&backend, &repo, &block, "undo it")
+        .unwrap_or_else(|e| panic!("0.{}: undo_preview: {e}", bin.minor));
+    Fixture::clear_env();
+    fixture.set_maintainer_env();
+    let seal = stikk_core::seal_preview(&backend, &repo, "heads/main")
+        .unwrap_or_else(|e| panic!("0.{}: seal_preview: {e}", bin.minor));
+    let create = stikk_core::create_branch_preview(&backend, &repo, "heads/main", "heads/main")
+        .unwrap_or_else(|e| panic!("0.{}: create_branch_preview: {e}", bin.minor));
+    Fixture::clear_env();
+
+    let commit_said = match &commit {
+        stikk_core::CommitPreviewOutcome::Blocked(reason) => reason.clone(),
+        other => panic!("0.{}: Commit must be blocked, got {other:?}", bin.minor),
+    };
+    let seal_said = match &seal {
+        stikk_core::SealPreviewOutcome::Blocked(reason) => reason.clone(),
+        other => panic!("0.{}: Seal must be blocked, got {other:?}", bin.minor),
+    };
+    let undo_said = match &undo {
+        stikk_core::UndoPreviewOutcome::Blocked(reason) => reason.clone(),
+        other => panic!("0.{}: Undo must be blocked, got {other:?}", bin.minor),
+    };
+    let create_said = match &create {
+        stikk_core::RefWritePreview::Blocked(reason) => reason.clone(),
+        other => panic!(
+            "0.{}: Branch create must be blocked, got {other:?}",
+            bin.minor
+        ),
+    };
+
+    // **What stikk shows of the state at all** (RFC 083 §5), recorded here because it decides
+    // which of Undo's guards speaks first: an undo needs prikk to name the branch.
+    let orientation_said = stikk_core::orient(&backend, &repo)
+        .map(|view| format!("{:?}", view.current_branch))
+        .unwrap_or_else(|e| format!("(orient refused: {e})"));
+
+    // **What 0.64 does if stikk asks anyway**: prikk's own commit and seal, run after stikk
+    // refused. The commit is prikk's own because stikk's is blocked -- which is the point.
+    std::fs::write(repo.join("c.txt"), "gamma\n").expect("write c.txt");
+    fixture.set_author_env();
+    let (prikk_committed, commit_prikk_said) = prikk_run(
+        &bin,
+        &repo,
+        &[
+            "commit",
+            "--from-worktree",
+            "--ref",
+            "heads/main",
+            "-m",
+            "onto a closed branch",
+        ],
+    );
+    Fixture::clear_env();
+    fixture.set_maintainer_env();
+    let (prikk_sealed, prikk_said) = prikk_run(
+        &bin,
+        &repo,
+        &["seal", "--ref", "heads/main", "--allow-no-audit"],
+    );
+    Fixture::clear_env();
+    let after = backend
+        .refs(&repo)
+        .unwrap_or_else(|e| panic!("0.{}: refs after: {e}", bin.minor))
+        .refs;
+    let still_closed = stikk_core::is_a_closed_branch(&after, "heads/main");
+
+    eprintln!(
+        "RFC 083 §3 RECORD  state=the current branch closed with `prikk branch close`  version=0.{}\n  \
+         prikk's list says closed={closed_in_the_list}\n  \
+         Commit: blocked before prikk is asked  said={commit_said:?}\n  \
+         Seal: blocked before prikk is asked  said={seal_said:?}\n  \
+         Undo: blocked before prikk is asked  said={undo_said:?}\n  \
+         Branch create over the closed name: blocked  said={create_said:?}\n  \
+         the reopen clause is shown={}  (expected at 0.{} and above)\n  \
+         what stikk's own Orientation says the current branch is: {orientation_said}\n  \
+         prikk's own commit, run anyway: exit={}  said={commit_prikk_said:?}\n  \
+         prikk's own seal, run anyway: exit={}  said={prikk_said:?}\n  \
+         the branch is still closed afterwards={still_closed}  \
+         <- 0.64 and below reopen it without a word",
+        bin.minor,
+        commit_said.contains("prikk branch reopen"),
+        stikk_prikk::BRANCH_REOPEN_FROM_MINOR,
+        u8::from(!prikk_committed),
+        u8::from(!prikk_sealed),
+    );
+
+    assert!(
+        closed_in_the_list,
+        "0.{}: prikk's list marks it closed",
+        bin.minor
+    );
+    // **Undo is judged apart from the other two, on what was measured.** Over a closed current
+    // branch an undo is blocked -- which is what decision 3 asks for -- but the sentence a reader
+    // meets may be `NOT_THE_CURRENT_BRANCH` rather than the closure's, depending on whether prikk
+    // still names the branch in this state. The record above says which it was; this leg asserts
+    // the part that matters, that nothing is offered.
+    assert!(
+        !undo_said.is_empty(),
+        "0.{}: Undo gives a reason",
+        bin.minor
+    );
+    for (what, said) in [("Commit", &commit_said), ("Seal", &seal_said)] {
+        assert!(
+            said.contains("heads/main is closed"),
+            "0.{}: {what} names the closure: {said}",
+            bin.minor
+        );
+        assert_eq!(
+            said.contains("prikk branch reopen heads/main"),
+            reopen_expected,
+            "0.{}: {what}'s reopen clause is banded: {said}",
+            bin.minor
+        );
+    }
+    assert!(
+        create_said.contains("a closed branch already has this name"),
+        "0.{}: Branch create's own sentence: {create_said}",
+        bin.minor
+    );
+    assert_eq!(
+        create_said.contains("prikk branch reopen heads/main"),
+        reopen_expected,
+        "0.{}: Branch create's reopen clause is banded: {create_said}",
+        bin.minor
+    );
+}
+
+/// **RFC 083 §5, in the suite: what stikk shows over a closed current branch, at 0.65.**
+///
+/// Decision 6 expects no change and asks for the measurement anyway: *a finding is anything stikk
+/// shows that misleads*. Orientation, Changes and History are each recorded with the words a
+/// reader would see, together with **prikk's own raw answer**, so a finding can be told from a
+/// mapping of stikk's.
+///
+/// **And Merge from a closed branch**, which stikk refuses itself (RFC 047 decision 5) and must
+/// keep refusing.
+#[test]
+#[ignore = "real binary"]
+fn rfc083_what_stikk_shows_over_a_closed_current_branch() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    let backend = CliBackend::with_program(&bin.path);
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+
+    std::fs::write(repo.join("a.txt"), "alpha\n").expect("write a.txt");
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "a")
+        .unwrap_or_else(|e| panic!("0.{}: commit: {e}", bin.minor));
+    Fixture::clear_env();
+    fixture.set_maintainer_env();
+    let (sealed, said) = prikk_run(
+        &bin,
+        &repo,
+        &["seal", "--ref", "heads/main", "--allow-no-audit"],
+    );
+    assert!(sealed, "0.{}: the seal: {said}", bin.minor);
+    // A second branch, so the Merge case has an open ref to merge into.
+    let (made, make_said) = prikk_run(
+        &bin,
+        &repo,
+        &["branch", "create", "heads/side", "--from", "heads/main"],
+    );
+    assert!(made, "0.{}: branch create: {make_said}", bin.minor);
+    Fixture::clear_env();
+
+    rfc083_close_the_current_branch(&bin, &fixture, &repo, "heads/main");
+
+    // **prikk's own words for the state**, so a finding can be told from stikk's mapping of it.
+    let (_, prikks_status) = prikk_run(&bin, &repo, &["status", "--format", "json"]);
+    let prikks_current: String = prikks_status
+        .lines()
+        .find(|line| line.contains("current_branch"))
+        .map(|line| line.trim().to_string())
+        .unwrap_or_else(|| "(no current_branch field)".to_string());
+    // **A read with no `--ref`**, which 0.65 refuses over a closed current branch (RFC 083 F2).
+    let (bare_ok, bare_said) = prikk_run(&bin, &repo, &["worktree-status", "--format", "json"]);
+
+    let orientation = stikk_core::orient(&backend, &repo)
+        .map(|view| format!("{:?}", view.current_branch))
+        .unwrap_or_else(|e| format!("(refused: {e})"));
+    let changes = stikk_core::changes_view(&backend, &repo, "heads/main")
+        .map(|read| {
+            format!(
+                "entries={} clean={}",
+                read.view.entries.len(),
+                read.view.clean
+            )
+        })
+        .unwrap_or_else(|e| format!("(refused: {e})"));
+    let history = stikk_core::history_view(&backend, &repo, "heads/main", 10)
+        .map(|view| format!("blocks={}", view.blocks.len()))
+        .unwrap_or_else(|e| format!("(refused: {e})"));
+
+    // **Merge from the closed branch into the open one.** stikk's own refusal (RFC 047 decision
+    // 5), which must still arrive.
+    let merge = stikk_core::merge_preview(&backend, &repo, "heads/side", "heads/main", "", 10)
+        .map(|preview| format!("{preview:?}"))
+        .unwrap_or_else(|e| format!("(error: {e})"));
+
+    eprintln!(
+        "RFC 083 §5 RECORD  state=the current branch closed  version=0.{}\n  \
+         prikk's own status: {prikks_current}\n  \
+         prikk's `worktree-status` with no --ref: exit={}  said={bare_said:?}\n  \
+         stikk's Orientation, current branch: {orientation}\n  \
+         stikk's Changes (passes --ref heads/main): {changes}\n  \
+         stikk's History (passes --ref heads/main): {history}\n  \
+         stikk's Merge from the closed branch: {merge}",
+        bin.minor,
+        u8::from(!bare_ok),
+    );
+
+    // **Every read stikk makes of a named ref passes `--ref`**, so none of them meets the refusal
+    // prikk gives a bare read. That is the property this leg pins: a closed current branch must
+    // not take the reads away.
+    assert!(
+        !changes.starts_with("(refused"),
+        "0.{}: Changes reads a named ref: {changes}",
+        bin.minor
+    );
+    assert!(
+        !history.starts_with("(refused"),
+        "0.{}: History reads a named ref: {history}",
+        bin.minor
+    );
+    assert!(
+        merge.contains("Blocked"),
+        "0.{}: stikk refuses a merge from a closed branch: {merge}",
+        bin.minor
+    );
+}
+
+/// **RFC 083 §6, in the suite: a `.prikk` that is a symbolic link, at 0.65.**
+///
+/// **Unix only**, as the RFC says: a symbolic link on Windows needs a privilege the runner may
+/// not have, and prikk records none there.
+///
+/// The repository is opened **beside** a real one, with its `.prikk` a link to the other's. Every
+/// read of that folder must call it an **environment** fault -- a fact about where the repository
+/// is -- and `extract`, which reads a `refusal-v1` document without the classifier, must agree.
+#[cfg(unix)]
+#[test]
+#[ignore = "real binary"]
+fn rfc083_a_symbolic_link_prikk_is_an_environment_fault_everywhere() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    let backend = CliBackend::with_program(&bin.path);
+    let fixture = Fixture::build(&bin);
+    let real = fixture.repo().to_path_buf();
+
+    std::fs::write(real.join("a.txt"), "alpha\n").expect("write a.txt");
+    fixture.set_author_env();
+    backend
+        .commit(&real, "heads/main", "a")
+        .unwrap_or_else(|e| panic!("0.{}: commit: {e}", bin.minor));
+    Fixture::clear_env();
+
+    // A second folder whose `.prikk` is a link to the first's.
+    let linked = real
+        .parent()
+        .expect("the fixture's root")
+        .join("linked-repo");
+    std::fs::create_dir_all(&linked).expect("the linked folder");
+    std::os::unix::fs::symlink(real.join(".prikk"), linked.join(".prikk"))
+        .expect("the symbolic link");
+
+    let class_of = |e: &stikk_model::StikkError| e.class().to_string();
+    let orientation = stikk_core::orient(&backend, &linked)
+        .map(|_| "(a view, which would be the finding)".to_string())
+        .unwrap_or_else(|e| class_of(&e));
+    let changes = stikk_core::changes_view(&backend, &linked, "heads/main")
+        .map(|_| "(a view, which would be the finding)".to_string())
+        .unwrap_or_else(|e| class_of(&e));
+    let history = stikk_core::history_view(&backend, &linked, "heads/main", 10)
+        .map(|_| "(a view, which would be the finding)".to_string())
+        .unwrap_or_else(|e| class_of(&e));
+    let prikks_words = stikk_core::orient(&backend, &linked)
+        .map(|_| String::new())
+        .unwrap_or_else(|e| e.to_string());
+    // **`extract`'s own path**, the one letter 043 is about: a `refusal-v1` document read without
+    // the classifier, whose id decides the class.
+    let out = linked.join("extracted");
+    let extract = backend
+        .extract(&linked, "0".repeat(64).as_str(), &out)
+        .map(|_| "(a report, which would be the finding)".to_string())
+        .unwrap_or_else(|e| class_of(&e));
+
+    // **The prose reads are banded; `extract` is not.** At 0.65 prikk names the link in words
+    // the classifier keys on, so every read calls it an environment fault. At 0.64 prikk says
+    // only *i/o error: Not a directory (os error 20)* -- which names nothing about a repository
+    // -- so the prose reads stay refusals, and stikk invents no class from it (RFC 083 F3).
+    // **`extract` answers `not-a-repository` at both**, so its route holds at both.
+    let clause_at = bin.minor >= 65;
+    eprintln!(
+        "RFC 083 §6 RECORD  state=`.prikk` is a symbolic link  version=0.{}\n  \
+         prikk's words: {prikks_words:?}\n  \
+         Orientation: class={orientation}\n  \
+         Changes: class={changes}\n  \
+         History: class={history}\n  \
+         extract (reads the document itself, by its id): class={extract}\n  \
+         prikk names the link in words a classifier can read={clause_at}",
+        bin.minor
+    );
+
+    let prose_expected = if clause_at { "environment" } else { "refusal" };
+    for (what, said) in [
+        ("Orientation", &orientation),
+        ("Changes", &changes),
+        ("History", &history),
+    ] {
+        assert_eq!(
+            said, prose_expected,
+            "0.{}: {what} over a symbolic-link `.prikk`",
+            bin.minor
+        );
+    }
+    assert_eq!(
+        extract, "environment",
+        "0.{}: `extract` reads prikk's own id, which is `not-a-repository` at both versions",
+        bin.minor
+    );
+    assert!(
+        prikks_words.contains(".prikk") || !clause_at,
+        "0.{}: prikk's message is whole: {prikks_words}",
+        bin.minor
+    );
+}

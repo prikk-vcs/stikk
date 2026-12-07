@@ -1,143 +1,222 @@
 # RFC 082 — What a commit records, on its confirmation
 
-**Status.** **Proposed 2026-12-07** by the architect. RFC 079's Handoff C review (v2 §3) found that the commit
-confirmation names neither the files it records nor the message. The owner agreed to an RFC for 0.24.0 (*"Both your
-recommendations are accepted."*, 2026-12-07; the recommendation was the architect's). **This RFC still needs the
-owner's acceptance.**
-**Read** against stikk's code on `main` at `ba8601f`.
-**Checked on the binary, in a fresh scratch repository only** (prikk 0.64.0, its own `HOME`; nothing of a real
-repository touched). Over a committed baseline: one file edited, one deleted, one file's mode changed, and one new
-file.
-- **`worktree-status --format json`:**
-  - `modified keep.txt`;
-  - `modified mode.txt` (*"tracked file mode differs from the baseline (no longer executable)"*);
-  - `missing new.txt`;
-  - `untracked another.txt`.
+**Status.** **Proposed, and revised 2026-12-07** by the architect, after the owner's reading (*"Almost accepted. Consider carefully
+on it again with my fundamental philosophy."*). The first draft is in this file's history (`c11d11a`). What changed
+was the vocabulary, a declared rename, the count line, clipping, and where the message's rule lives:
+- **The rows said each file's state, not what the commit records.** *"untracked"* and *"missing"* under *"Records
+  these changes"* contradict the heading, so the card now uses stikk's words for what is recorded (decision 1).
+- **A declared rename would have been two rows** where prikk records one (measured below; decision 2).
+- **The count line stayed beside the list,** in other words than the list, and it counts a rename three times. It
+  goes (decision 4).
+- **The terminal would have clipped the list** the RFC exists to show, while the window made the reader scroll to
+  its end. The two front ends now treat it alike: drawn whole (decision 5).
+- **The message's rule was the program's** while core held the message. It's now a type core owns (decision 7).
 
-  Every entry is `authoring: authored`.
-- **`commit -m third`** recorded each of them: `edit-text keep.txt`, `change-perm mode.txt`, `delete-file new.txt`,
-  `create-file another.txt`. **The worktree was clean afterwards.** An earlier round recorded a new file inside a new
-  folder the same way (`create-file sub/inner.txt`).
+**Proposed 2026-12-07** by the architect. RFC 079's Handoff C review (v2 §3) found that the commit confirmation
+names neither the files it records nor the message. The owner agreed to an RFC for 0.24.0 (*"Both your
+recommendations are accepted."*, 2026-12-07; the recommendation was the architect's).
+**Read** against stikk's code on `main` at `c11d11a`.
+**Checked on the binary, in fresh scratch repositories only** (prikk 0.64.0, their own `HOME`; nothing of a real
+repository touched):
+- **Over a committed baseline,** one file edited, one deleted, one file's mode changed, and one new file:
+  - `worktree-status --format json` lists `modified keep.txt`, `modified mode.txt` (*"tracked file mode differs
+    from the baseline (no longer executable)"*), `missing new.txt` and `untracked another.txt`, every entry
+    `authoring: authored`;
+  - **`commit` recorded each one:** `edit-text keep.txt`, `change-perm mode.txt`, `delete-file new.txt`,
+    `create-file another.txt`. The worktree was clean afterwards. A new file in a new folder is recorded the same
+    way (`create-file sub/inner.txt`).
+- **After `prikk mv old.txt new.txt`:**
+  - `worktree-status` lists **two** entries, `untracked new.txt` and `missing old.txt`, beside one declaration
+    (`resolution: "rename"`, `content_changed: false`, `mode_changed: false`);
+  - **`commit` recorded one operation:** `rename-path old.txt -> new.txt`.
 
 **Tracks.**
 - `FL-05` step 5 (*"Confirmation summarizes the whole-worktree capture (file counts)"*), which this amends;
-- `FR-056`'s rule, *"the commit view must make 'commits are whole-worktree' explicit"*;
+- `FR-056`'s rule: *"the commit view must make 'commits are whole-worktree' explicit"*;
+- RFC 058 decision 5 (an undo's card says what will happen, file by file, in stikk's verbs);
 - RFC 044 decision 6 (a tag's message restated on its card, `message_note`);
-- RFC 045 decision 5 (a switch's files on its card, and how the list gives up height);
+- RFC 034 §3 and §4 (what prikk does with a declaration, and what else a rename carries);
 - RFC 030 decision 3 (the token owns what was previewed);
-- RFC 069's rules for the window's cards, rule 8's reading gate among them.
+- RFC 050 review v1 C1 (a different fact gets its own label, not a place among other rows);
+- the reading gate both front ends share (`stikk_app::Reading`; RFC 069 rule 8 in the window).
 
 **Touches.**
-- `stikk-core`: the commit's summary and its token;
+- `stikk-core`: the commit's summary, its token, its message, and `CountKind`;
 - `stikk-app`: the commit flow;
-- `stikk-tui` and `stikk-gui`: drawing the two new parts;
+- `stikk-tui` and `stikk-gui`: drawing the list and the message;
 - `stikk-real-binary`, `docs/src/reference/external-design.md` (`FL-05`), and `CHANGELOG.md`.
 
 ## Summary
 
-**A commit's confirmation shows counts only:** *"1 modified, 0 missing, 1 untracked"*. It doesn't say which files,
-and it doesn't show the message just typed. **A commit records the whole worktree**, untracked files included
-(above). So a reader who confirms is agreeing to a list they never see, under a message they can't check.
-**This RFC puts both on the card:**
-- **the files, by name,** each with the word the Changes view already uses for it;
-- **the message,** as a tag's card already shows its message.
+**A commit's confirmation shows only counts, in prikk's words:** *"1 modified, 0 missing, 1 untracked"*. It doesn't
+say which files, it doesn't show the message just typed, and *untracked* reads as "not part of this" when it means a
+file the commit adds. **This RFC makes the card say what confirming does:**
+- **every change the commit records, file by file, in stikk's plain words:** *new*, *changed*, *deleted*,
+  *renamed*. A declared rename is one row, as prikk records it;
+- **apart, under their own labels, anything the commit won't record or stikk hasn't measured,** so nothing
+  under *"Records"* is a guess;
+- **the message,** as a tag's card already shows it.
 
-**The token carries the message,** so the message on the card is the one prikk records.
+**What's on the card is what is recorded:**
+- the list is drawn whole and must be read to its end, in both front ends;
+- the token carries the message, and core alone decides what a message is.
 
 ## Findings
 
 ### F1 — the card lists no file (`commit.rs:397`, `app.rs:5541`)
 
-**Core builds the card's facts from the counts alone.** The preview's own list (`CommitPreview::changes`) reaches
-the program, which drops it: `CommitPreviewOutcome::Ready { preview: _, token }`.
-- **Commit is offered from every screen** (`op.commit`, `c`). It's also one of the Changes view's own actions, but
-  from History or Queue no list of files is on screen at all.
-- **The Changes view can hide untracked files** (`u`, display only), and the view says a commit still takes them
-  (`COMMITS_ARE_WHOLE_WORKTREE`, `HiddenUntracked`, `changes.rs:310` and `:370`). **The card doesn't**: a reader who
-  hid them, then pressed `c`, sees *"1 untracked"* and nothing else.
-- **"untracked" alone reads as "not part of this".** Measured above, it means a file the commit creates.
+**Core builds the card's facts from counts alone.** The preview's own list (`CommitPreview::changes`) reaches the
+program, which drops it: `CommitPreviewOutcome::Ready { preview: _, token }`.
+- **Commit is offered from every screen** (`op.commit`, `c`). It's one of the Changes view's own actions too, but
+  from History or Queue no list of files is on screen.
+- **The Changes view can hide untracked files** (`u`, display only), and says a commit still takes them
+  (`COMMITS_ARE_WHOLE_WORKTREE`, `HiddenUntracked`, `changes.rs:310` and `:370`). **The card doesn't.**
 
-### F2 — the card doesn't show the message (`app.rs:1812`)
+### F2 — the counts are in prikk's words for the folder, not for the commit (`confirm.rs:94`)
 
-**The message is asked before the preview** (`FL-05`'s order, rightly: a confirmation restates a finished
-intent). The program then keeps it beside the token (`PendingCommit::Confirming { token, message }`), and the card
-never shows it.
-- **A tag's card already shows its message** (`message_note`, RFC 044 decision 6), and both front ends draw it
-  through `inert` (`overlay.rs:1474`, `card.rs:1517`). Commit sets it to `None`.
+**`modified`, `missing` and `untracked` describe the folder against the baseline.** They are `worktree-status`'s
+words, and right on the Changes view, which shows exactly that. **On a confirmation they answer the wrong question:**
+the reader is deciding what to record.
+- *"untracked"* is a file the commit adds, and *"missing"* a file it records as deleted (measured above).
+- **A declared rename is counted three times:** once as a rename, and again as one missing and one untracked path
+  (`RENAMES_ALSO_COUNTED`, a sentence that exists only to explain that). prikk records one rename.
+- **The counts include zeros:** *"0 missing"*.
 
-### F3 — nothing ties the confirmed message to the recorded one (`commit.rs:532`)
+### F3 — the card doesn't show the message (`app.rs:1812`)
+
+**The message is asked before the preview** (`FL-05`'s order, rightly: a confirmation restates a finished intent).
+The program then keeps it beside the token (`PendingCommit::Confirming { token, message }`), and the card never
+shows it. A tag's card already shows its message (`message_note`), drawn through `inert` by both front ends
+(`overlay.rs:1474`, `card.rs:1517`). Commit sets it to `None`.
+
+### F4 — nothing ties the confirmed message to the recorded one (`commit.rs:532`)
 
 **`commit_confirm_and_execute` takes the message as a parameter.** The token fixes the ref and the previewed view
-(RFC 030 decision 3), but any message may be passed beside it. The program passes the right one today. **The type
-doesn't hold it**, and once the card shows a message, the card and the record could differ.
+(RFC 030 decision 3), but any message may be passed beside it. **The rule that a message isn't blank is the
+program's** (`app.rs:1814`), while core, which would hold the message, doesn't know it.
+
+### F5 — the front ends treat a confirmation's long list differently
+
+**Both front ends' cards scroll, and both hold the confirm until the last row has been on screen.** But the
+terminal still clips three lists to fit (seal's frozen patches, a switch's files and a merge's plan, `overlay.rs:1561`
+to `:1594`), with a line saying how many it left out. The window draws all three whole (`card.rs:1454`). **An
+undo's plan is drawn whole in both** (RFC 058 §4.3), because it's the card's whole content.
 
 ## Decisions
 
-### 1. The card names every file the commit records
+### 1. The card says what the commit records, file by file, in stikk's words
 
-- **A new part of the commit's `ConfirmationSummary`:** every entry of the previewed view, in prikk's order, each
-  as its `ChangeKind` and its path. **`None` for every other operation.** The field's name is the dev team's.
-- **Labelled *"Records these changes:"***, so every row reads as part of this commit, whatever its word.
-- **Each row is the kind's word, then the path.** The word comes from **the same function each front end's Changes
-  view already uses** (`stikk-tui/src/view/changes.rs:368`, `stikk-gui/src/view/changes.rs:239`), so the card and the
-  view can't call one file two things. No `_` arm. `ChangeKind::Other` keeps prikk's word verbatim, as the view
-  does.
-- **Every path is repository text:** drawn through `inert` (`C-T2a`).
-- **Placed after the counts,** where a switch's file list sits. The counts stay: they're the facts every tier-2 card
-  carries.
-- **Declared renames keep their own notices** (RFC 034). A rename's two entries also appear in the list, as the
-  counts already say (`RENAMES_ALSO_COUNTED`).
+- **Core turns each entry into what the commit records,** a typed kind with four cases: **new**, **changed**,
+  **deleted**, and **renamed** (from a path). The mapping is core's, from the measurement above:
+  - `untracked` → new;
+  - `modified` → changed (bytes, mode or both: each is recorded, and the Changes view shows prikk's detail);
+  - `missing` → deleted.
+- **Each front end words the kind** through its own words (`Say` in the window), with no `_` arm. Each row is
+  the word, then the path. A rename reads `old → new`.
+- **Labelled with the total:** *"Records 4 changes:"*. The plural is each front end's, as *"1 patch"* is
+  (`CountKind`).
+- **Every path is repository text,** drawn through `inert` (`C-T2a`).
+- **Why not the Changes view's words:** that view describes the folder, in the words `prikk worktree-status` uses,
+  and it stays as it is. A confirmation describes what confirming does, as an undo's card does (*put back*,
+  *remove*, RFC 058 decision 5).
 
-### 2. How the list gives up height: the switch's rule in each front end
+### 2. A declared rename is one row
 
-- **The terminal:** the list gives up rows, never the counts, the consequence, the message or the affordances (RFC
-  045 §3c's rule, `overlay.rs:1571`). **What it gives up, it says:** a line from core, like `unshown_paths_line`,
-  that names how many aren't shown and where they're all listed: **the Changes view** (`w`).
-- **The window:** the list is drawn whole, and the card scrolls. **Rule 8's reading gate** already makes reading to
-  the end the condition of confirming (`card.rs:1454`'s rule for every list).
+- **A declaration prikk will author as a rename** is one `renamed` row. Its two entries aren't listed again. Its
+  RFC 034 §4 sentence (*the content also changes*, *the mode also changes*) stays beside it.
+- **A declaration prikk won't author as a rename** keeps prikk's notice (RFC 034 §3). Its entries are rows by
+  decision 1.
+- **The handoff measures each `resolution` prikk 0.64 reports, and what `commit` records for it.** If any
+  disagrees with this decision, it stops and reports.
 
-### 3. The card shows the message
+### 3. Nothing under *"Records"* is a guess
+
+- **`unsupported`:** `CountKind`'s own doc says prikk won't take such a path. **The handoff measures it at 0.64
+  first.**
+  - If it isn't recorded, it's listed under its own label, ***"Not recorded:"***, with prikk's detail through
+    `inert`.
+  - If it is recorded, it takes the word for what is recorded.
+- **A kind stikk hasn't measured** (`ChangeKind::Other`, which appears only past the validated ceiling) is listed
+  under its own label: ***"stikk hasn't measured what a commit records for these:"***, with prikk's word verbatim and
+  the path.
+  - **It doesn't block the commit.** Whether prikk refuses is prikk's verdict (RFC 027 Q1 (b)).
+- **Each label is a separate list,** never rows among the recorded ones (RFC 050 C1's rule).
+
+### 4. The count line leaves the commit's card
+
+- **The list's label carries the total,** so the counts would say the same thing twice, in other words.
+- **`CountKind`'s five commit-only kinds go:** `Renames`, `Modified`, `Missing`, `Untracked` and `Unsupported`.
+  Commit was their only user.
+- **`ConfirmationSummary::rename_note` goes too:** commit is the only operation that sets it, and it exists only to
+  explain the triple count. `RENAMES_ALSO_COUNTED` stays if the Changes view still uses it; the handoff names what
+  it finds.
+- **Whether that's Breaking against 0.23.0 is read from `cargo public-api diff`,** since `CountKind` itself is new
+  in 0.24.0.
+
+### 5. The list is drawn whole, in both front ends
+
+- **No row is clipped.** The card scrolls. **The reading gate both front ends already share holds the confirm until
+  the last row has been on screen.** A list cut short on this card would be F1 again.
+- **Robust at scale:** a worktree of **10,000 changes**, for example a build folder `.prikkignore` doesn't cover,
+  is measured in both front ends:
+  - the time to draw the card;
+  - that the end is reachable by the keys each card already offers.
+
+  **The label's total says it first:** *"Records 10000 changes:"*.
+- **F5's other three lists aren't changed here.** That difference is recorded for a later RFC.
+
+### 6. The card shows the message
 
 - **Core sets `message_note` to the commit's message,** so both front ends draw it as they draw a tag's: labelled
   *Message:*, under the consequence, through `inert`.
-- **The message is what's recorded:** the text after the program's trim, never what was typed before it.
+- **`message_note`'s doc** says it serves commit as well as tag.
 
-### 4. The token owns the message
+### 7. The message is a type core owns, and the token carries it
 
-- **`commit_preview` takes the message,** and `CommitToken` keeps it private, beside the ref and the view.
-- **`commit_confirm_and_execute` no longer takes a message,** and records the token's.
-- **`PendingCommit::Confirming` no longer holds one.**
-- **This is Breaking** for `stikk-core`'s public API: two signatures change. RFC 011 allows it before 1.0, and the
-  changelog names it. **Name the rows from `cargo public-api diff`.**
+- **A commit message type in core,** whose name is the dev team's:
+  - built only from text that isn't blank after trimming;
+  - **holding the trimmed text,** which is what the card shows and prikk records.
+- **`commit_preview` takes one; `CommitToken` keeps it private,** beside the ref and the view.
+- **`commit_confirm_and_execute` takes no message,** and records the token's.
+- **The program builds one from the prompt.** On a blank message `Enter` does nothing, as today, under the prompt's
+  line that says a message is required. `PendingCommit::Confirming` no longer holds one.
+- **Breaking:** two signatures change. RFC 011 allows it before 1.0, and the changelog names the rows from
+  `cargo public-api diff`.
 
-### 5. `FL-05` step 5 is amended
+### 8. `FL-05` step 5 is amended
 
-*"Confirmation summarizes the whole-worktree capture: the counts, every file it records with the Changes view's
-word for it, the message, and the AUTHOR key id to be used (FR-121 tier 2)."* `FR-056`'s rule is met by the list.
+*"Confirmation shows what the commit records: every change, file by file, in stikk's words (new, changed, deleted,
+renamed), apart from anything it won't record or stikk hasn't measured; the message; and the AUTHOR key id to be
+used (FR-121 tier 2)."* `FR-056`'s rule is met by the list.
 
 ## What this RFC does not do
 
 - **No selection of files.** A commit still records the whole worktree (`UD-06`, `OS-3`).
-- **No new words for a kind.** If *untracked* is the wrong word for users, that's a change to the Changes view and
-  the card together, in its own RFC.
+- **No change to the Changes view's words.** They're prikk's, for the folder. Whether stikk words them more plainly
+  is a question for the multilingual RFC, which words every label anyway.
 - **No change to the result card,** which already lists prikk's recorded operations verbatim.
-- **No change at any prikk version's behaviour.** The list is the view the preview already reads.
+- **No change to how seal, switch and merge clip in the terminal** (F5).
 
 ## Evidence plan
 
-**One handoff, after RFC 081's Handoff A is approved**: one handoff open at a time.
-- **(unit, core)** the summary lists every entry, kind and path, and sets the message; the token's message is the
-  one recorded. **The run that fails it:** today's summary, with counts only and `message_note: None`.
-- **(H, window)** the commit card across the theme × size matrix, with **one file, many files and a long
-  message**, and the reading gate over a list taller than the card.
-- **(golden frames, terminal)** the same three, and the clipped list with its unshown line at 60 × 15.
-- **(suite, at 0.64)** a commit over modified, missing, untracked and a mode change: the card lists all four, and
-  each is in prikk's result. **The run that fails it:** today's card.
-- **Measured once at 0.64:** what a commit records for an `unsupported` entry prikk marks `authored`. **If it isn't
-  recorded, stop and report:** the heading would then be wrong for that row.
+**One handoff, after RFC 081's Handoff A is approved:** one handoff open at a time.
+- **Measured first, at 0.64:** decision 2's resolutions, and decision 3's `unsupported`, each with what `commit`
+  records.
+- **(unit, core)**
+  - every mapping, a rename as one row, and both labelled lists;
+  - the message type: blank, spaces only, trimmed;
+  - the token's message is the one recorded;
+  - **the run that fails it:** today's summary, with counts and `message_note: None`.
+- **(H, window)** across the theme × size matrix: one change, many, a rename, a long message, and 10,000 changes.
+  The gate over a list taller than the card.
+- **(golden frames, terminal)** the same.
+- **(suite, at 0.64)** a commit over an edit, a deletion, a mode change, a new file and a declared rename:
+  - the card's rows match prikk's result, operation for operation;
+  - **the run that fails it:** today's card.
 - **`cargo public-api diff`** against 0.23.0 for every published crate, Breaking rows from the diff.
 
 ## Changelog
 
-**For 0.24.0:** a commit's confirmation names every file it records and shows its message. **Breaking:**
-`commit_preview` takes the message, and `commit_confirm_and_execute` no longer does.
+**For 0.24.0:** a commit's confirmation says what it records, file by file (new, changed, deleted, renamed), and
+shows its message. **Breaking:** `commit_preview` takes a commit message, and `commit_confirm_and_execute` no longer
+does; `CountKind` loses the kinds only a commit used (named from the diff).

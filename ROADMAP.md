@@ -675,8 +675,8 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
 - **the prikk 0.64 re-baseline,** [RFC 081](rfcs/accepted/081-prikk-0-64-rebaseline.md) (accepted 2026-12-07, taken
   after the writing cards): the ceiling to 0.64, and 0.64's changes measured. No change to what stikk shows is expected;
 - **a commit's confirmation names its files and its message,** [RFC 082](rfcs/proposed/082-what-a-commit-records.md)
-  (proposed 2026-12-07): the card lists every file the commit records, and shows the message it records under. Taken
-  after RFC 081's handoff;
+  (proposed 2026-12-07, revised the same day): the card says what the commit records, file by file (*new*,
+  *changed*, *deleted*, *renamed*), and shows its message. Taken after RFC 081's handoff;
 - **a new prikk release** gets its own re-baseline RFC first, as always.
 
 ## After 0.24.0 — 0.25.0 publishes the desktop app

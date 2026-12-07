@@ -24,7 +24,7 @@ _Open for review; an implementer should not start until an RFC moves to `accepte
 |----|-------|-----------|
 | 004 | [stikk-export report schema](./proposed/004-stikk-export-schema.md) | the versioned shape of stikk-authored report exports |
 | 005 | [Linked-library prikk backend](./proposed/005-linked-library-prikk-backend.md) | a second seam backend, for when prikk's crates stabilize |
-| 082 | [What a commit records, on its confirmation](./proposed/082-what-a-commit-records.md) | a commit's card names every file it records and shows its message; the token owns the message; **0.24.0** |
+| 082 | [What a commit records, on its confirmation](./proposed/082-what-a-commit-records.md) | a commit's card says what it records, file by file in plain words, drawn whole, and its message; core owns the message; **0.24.0** |
 
 ## Accepted
 _Design settled; implementer may start; work has not yet shipped._

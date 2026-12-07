@@ -4,14 +4,14 @@ All notable changes to stikk are recorded here. Dates are ISO-8601.
 
 ## Unreleased
 
-**The desktop app writes — and stikk now works with prikk 0.63, and says what 0.63 says: a
-checkout or switch that stopped part-way names the one command that finishes it, and Verify says
-how many of prikk's warnings stikk doesn't show.** In the window, every operation that needs no
-text typed into it now runs: a branch switch, a merge, a seal, closing a branch and removing a
-trusted key, each behind the same confirmation the terminal draws and none of them confirmable
-until the card has been read. The version stikk has checked its output against is 0.63 — the one
-anybody installing prikk today gets. A newer prikk still runs, and stikk says its output shapes
-have not been checked against it.
+**The desktop app writes — and stikk now works with prikk 0.64, and says what 0.64 says: a
+checkout or switch that stopped part-way names the one command that finishes it, a file whose
+mode you changed is a change, and Verify says how many of prikk's warnings stikk doesn't show.**
+In the window, every operation that needs no text typed into it now runs: a branch switch, a
+merge, a seal, closing a branch and removing a trusted key, each behind the same confirmation the
+terminal draws and none of them confirmable until the card has been read. The version stikk has
+checked its output against is 0.64 — the one anybody installing prikk today gets. A newer prikk
+still runs, and stikk says its output shapes have not been checked against it.
 
 ### Breaking
 
@@ -80,6 +80,18 @@ have not been checked against it.
   prikk's own way out for every target.
 - **Merge refuses while a checkout or branch switch has stopped part-way, as Commit, Undo and
   Switch do, and names prikk's command that finishes it.**
+- **The validated prikk range is now 0.28 through 0.64**, checked against the released 0.64.0
+  binary rather than its changelog. Three of 0.64's changes reach what you see, and stikk needed
+  no new screen or sentence for any of them. **A file whose mode you changed is a change**: make
+  a committed file executable and the Changes view lists it, with prikk's own words for why —
+  *"tracked file mode differs from the baseline (now executable)"* — and Commit records it. prikk
+  0.63 called that worktree clean and a branch switch quietly reset the file. **A declared rename
+  of a file you have made private no longer claims its mode changed**, because prikk now reports
+  what its commit would actually record. And **a checkout that stopped part-way names the exact
+  command that finishes it**, including the `--patch-materialize-delete` form, which is the only
+  one that works there now. A stale entry in prikk's commit index that `commit` would read again
+  is a warning rather than a failed verdict, and it is counted among the warnings Verify says
+  prikk printed without stikk drawing them.
 - **`q` closes the card that says a file was saved**, as it closes every other result card. It
   stayed open because the card was carried in beside the prompt that asks where to save, and the
   program still treated it as one taking typed text: `q`, `?`, `:`, `j` and `k` all did nothing on

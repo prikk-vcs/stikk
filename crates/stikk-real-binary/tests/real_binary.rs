@@ -16776,3 +16776,527 @@ fn rfc079_a_japanese_commit_message_reaches_prikk_whole_and_comes_back_whole() {
         println!("0.{}: prikk's history reads {back}", bin.minor);
     }
 }
+
+// =================================================================================================
+// RFC 081 §3 — measured at prikk 0.64, no change to stikk expected
+// =================================================================================================
+
+/// The first prikk minor that **counts a file's mode as part of the file**: prikk 0.64 (letter 041
+/// §2, measured here). Below it a `chmod +x` of a tracked file leaves `worktree-status` calling
+/// the tree clean, and a switch resets the file without a word.
+const MODE_IS_A_CHANGE_FROM_MINOR: u32 = 64;
+
+/// **RFC 081 §3.1: a mode-only change reaches the reader, in prikk's own words.**
+///
+/// 0.64 counts a `chmod +x` of a committed file as a change. Nothing in stikk is written for it:
+/// the entry arrives as a `modified` one whose `note` is prikk's own detail, which the Changes
+/// view already draws, and Commit records it. **This leg exists to prove that**, because "no
+/// change expected" is a claim about a program and not an opinion.
+///
+/// **Unix only**: Windows has no mode bit for this, and prikk records none there.
+#[cfg(unix)]
+#[test]
+#[ignore = "requires a real prikk binary; see this file's module doc"]
+fn rfc081_a_mode_only_change_is_a_change_stikk_already_draws() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+    let backend = CliBackend::with_program(&bin.path);
+
+    // A committed, sealed file, so nothing but its mode can differ afterwards.
+    let script = repo.join("run.sh");
+    std::fs::write(&script, "#!/bin/sh\necho hello\n").expect("write run.sh");
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "a script")
+        .unwrap_or_else(|e| panic!("0.{}: commit run.sh: {e}", bin.minor));
+    fixture.set_maintainer_env();
+    backend
+        .seal(&repo, "heads/main")
+        .unwrap_or_else(|e| panic!("0.{}: seal: {e}", bin.minor));
+    // A branch to switch to later, made while the maintainer's key is the one in the environment
+    // -- `branch create` is a publication, and prikk checks the signer against its policy.
+    prikk_ok(
+        &bin,
+        &repo,
+        &["branch", "create", "heads/other", "--from", "heads/main"],
+    );
+    Fixture::clear_env();
+
+    let before = backend
+        .worktree_status(&repo, "heads/main")
+        .unwrap_or_else(|e| panic!("0.{}: worktree_status before: {e}", bin.minor));
+    assert!(
+        before.clean,
+        "0.{}: the tree is clean before the mode changes: {before:?}",
+        bin.minor
+    );
+
+    // The whole of the change: one bit.
+    let mut mode = std::fs::metadata(&script)
+        .expect("stat run.sh")
+        .permissions();
+    mode.set_mode(0o755);
+    std::fs::set_permissions(&script, mode).expect("chmod +x run.sh");
+
+    let after = backend
+        .worktree_status(&repo, "heads/main")
+        .unwrap_or_else(|e| panic!("0.{}: worktree_status after: {e}", bin.minor));
+
+    if bin.minor < MODE_IS_A_CHANGE_FROM_MINOR {
+        assert!(
+            after.clean,
+            "0.{}: below 0.{}, a mode change is not one: {after:?}",
+            bin.minor, MODE_IS_A_CHANGE_FROM_MINOR
+        );
+        eprintln!(
+            "RFC 081 §3.1 RECORD  state=chmod +x of a committed file  version=0.{}  \
+             screen=Changes  entry=(none: prikk calls the tree clean)  class=(no change)  \
+             refusal-v1=(none)",
+            bin.minor
+        );
+        return;
+    }
+
+    assert!(
+        !after.clean,
+        "0.{}: a mode change makes the tree unclean: {after:?}",
+        bin.minor
+    );
+    let entry = after
+        .entries
+        .iter()
+        .find(|e| e.path == "run.sh")
+        .unwrap_or_else(|| panic!("0.{}: run.sh is listed: {after:?}", bin.minor));
+    assert_eq!(
+        entry.kind, "modified",
+        "0.{}: the kind is one stikk already draws: {entry:?}",
+        bin.minor
+    );
+    // **prikk's own sentence, carried verbatim** (NFR-I03). The leg asserts the part prikk's
+    // letter 041 quotes and prints the whole of it, rather than pinning a string prikk may word
+    // differently for the other direction.
+    assert!(
+        entry.note.contains("mode"),
+        "0.{}: the note is prikk's own detail about the mode: {entry:?}",
+        bin.minor
+    );
+    assert_eq!(
+        entry.authoring,
+        stikk_prikk::Authoring::Authored,
+        "0.{}: prikk would author it, so Commit offers it: {entry:?}",
+        bin.minor
+    );
+    eprintln!(
+        "RFC 081 §3.1 RECORD  state=chmod +x of a committed file  version=0.{}  screen=Changes  \
+         entry={} {}  note={:?}  authoring={:?}  class=(no refusal)  refusal-v1=(none)",
+        bin.minor, entry.kind, entry.path, entry.note, entry.authoring
+    );
+
+    // **Switch's preview over it** (RFC 081 F1: *"Switch refuses over it, in stikk's words or
+    // prikk's"*). A branch to switch to, made from the current one so the switch is otherwise
+    // unremarkable, and the preview read with the mode change still in the worktree.
+    //
+    // **Measured, and it is not what RFC 081 F1 expected.** The card says *Ready*: `switch_preview`
+    // reads orientation and the stopped-run marker, and **never reads `worktree-status`** -- so it
+    // is Ready over any dirty worktree, at every prikk version, and a mode change at 0.64 is
+    // simply another dirty worktree. prikk's refusal arrives when the reader confirms, and stikk
+    // shows it in prikk's own words. Nothing here is new at 0.64 and nothing is broken; the RFC's
+    // *"Switch refuses over it"* names the right outcome in the wrong place, which the report
+    // says plainly.
+    let switch = stikk_core::switch_preview(&backend, &repo, "heads/other");
+    let ready = matches!(switch, Ok(stikk_core::SwitchPreview::Ready { .. }));
+    eprintln!(
+        "RFC 081 §3.1 RECORD  screen=Switch's preview  version=0.{}  target=heads/other  \
+         outcome={}  (the card does not read the worktree)",
+        bin.minor,
+        if ready { "Ready" } else { "not Ready" }
+    );
+
+    // And what the reader meets on confirming it: prikk's own refusal, carried verbatim.
+    let ran = backend.switch_branch(&repo, "heads/other");
+    eprintln!(
+        "RFC 081 §3.1 RECORD  screen=Switch, after Confirm  version=0.{}  class={}  \
+         said={}",
+        bin.minor,
+        match &ran {
+            Err(stikk_model::StikkError::Refusal { .. }) => "refusal",
+            Err(other) => other.class(),
+            Ok(_) => "(allowed)",
+        },
+        match &ran {
+            Err(error) => format!("{error}"),
+            Ok(result) => format!("{result:?}"),
+        }
+    );
+
+    // **Commit's preview over it**, which is the card the reader confirms.
+    fixture.set_author_env();
+    let preview = stikk_core::commit_preview(&backend, &repo, "heads/main");
+    Fixture::clear_env();
+    match preview {
+        Ok(stikk_core::CommitPreviewOutcome::Ready { preview, .. }) => {
+            let listed: Vec<String> = preview
+                .changes
+                .entries
+                .iter()
+                .map(|e| format!("{:?} {} ({})", e.kind, e.path, e.note))
+                .collect();
+            assert!(
+                listed.iter().any(|line| line.contains("run.sh")),
+                "0.{}: the card's own changes list the mode change: {listed:?}",
+                bin.minor
+            );
+            eprintln!(
+                "RFC 081 §3.1 RECORD  screen=Commit's confirmation  version=0.{}  \
+                 outcome=Ready  changes={listed:?}",
+                bin.minor
+            );
+        }
+        other => panic!(
+            "0.{}: a mode change is committable, so the preview is Ready: {other:?}",
+            bin.minor
+        ),
+    }
+
+    // **And Commit records it**: prikk's own `change-perm`, and the tree is clean afterwards.
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "the mode")
+        .unwrap_or_else(|e| panic!("0.{}: commit the mode change: {e}", bin.minor));
+    Fixture::clear_env();
+    let recorded = backend
+        .worktree_status(&repo, "heads/main")
+        .unwrap_or_else(|e| panic!("0.{}: worktree_status after commit: {e}", bin.minor));
+    assert!(
+        recorded.clean,
+        "0.{}: the commit recorded the mode, so the tree is clean: {recorded:?}",
+        bin.minor
+    );
+    eprintln!(
+        "RFC 081 §3.1 RECORD  screen=Commit's result  version=0.{}  class=(allowed)  \
+         result=recorded, worktree clean  refusal-v1=(none)",
+        bin.minor
+    );
+}
+
+/// The first prikk minor whose **`declarations[].mode_changed` follows what `commit` records**:
+/// prikk 0.64 (letter 041 §2). Below it a declared rename of a file set `0600` reported `true`,
+/// and the card said *(its mode changed too)* over a commit that recorded no mode change. A
+/// rename of a file made executable reports `true` at both, which
+/// `rfc034_stikk_says_what_prikks_resolution_says_at_both_ends` already holds.
+const DECLARED_RENAME_MODE_FOLLOWS_COMMIT_FROM_MINOR: u32 = 64;
+
+/// **RFC 081 §3.2: a declared rename of a private file says nothing about its mode.**
+///
+/// `0600` is the mode of a file the reader has made private, and prikk's `commit` records no mode
+/// change for it — only the executable bit is recorded. 0.63 set `mode_changed: true` anyway, so
+/// stikk's card said *"its mode changed too"* about something the commit would not record. 0.64
+/// makes the field follow the commit, and **stikk says nothing**, which is what it should have
+/// said all along: the sentence is built from prikk's field (`changes.rs`'s `content_sentence`),
+/// so no line of stikk changes.
+///
+/// **Unix only**, like §3.1: Windows has no mode bit for this.
+#[cfg(unix)]
+#[test]
+#[ignore = "requires a real prikk binary; see this file's module doc"]
+fn rfc081_a_declared_rename_of_a_private_file_says_nothing_about_its_mode() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    let (_fixture, backend, repo) = rfc032_sealed_base(&bin);
+
+    rfc032_mv(&bin, &repo, "a.txt", "b.txt");
+    let mut perms = std::fs::metadata(repo.join("b.txt"))
+        .expect("stat b.txt")
+        .permissions();
+    perms.set_mode(0o600);
+    std::fs::set_permissions(repo.join("b.txt"), perms).expect("chmod 0600 b.txt");
+
+    let read = stikk_core::changes_view(&backend, &repo, "heads/main")
+        .unwrap_or_else(|e| panic!("0.{}: changes_view: {e}", bin.minor));
+    let declaration = read
+        .view
+        .declared_renames
+        .first()
+        .unwrap_or_else(|| panic!("0.{}: no declaration: {:?}", bin.minor, read.view));
+    let said = declaration
+        .notice()
+        .or_else(|| declaration.content_sentence());
+
+    eprintln!(
+        "RFC 081 §3.2 RECORD  state=declared rename of a file set 0600  version=0.{}  \
+         screen=the declarations card  mode_changed={:?}  said={:?}  class=(no refusal)  \
+         refusal-v1=(none)",
+        bin.minor, declaration.mode_changed, said
+    );
+
+    if bin.minor >= DECLARED_RENAME_MODE_FOLLOWS_COMMIT_FROM_MINOR {
+        assert_eq!(
+            declaration.mode_changed,
+            Some(false),
+            "0.{}: prikk's field follows what `commit` records",
+            bin.minor
+        );
+        assert_eq!(
+            said, None,
+            "0.{}: so the card says nothing about the mode",
+            bin.minor
+        );
+    } else {
+        assert_eq!(
+            declaration.mode_changed,
+            Some(true),
+            "0.{}: below 0.{} prikk reported the mode changed",
+            bin.minor,
+            DECLARED_RENAME_MODE_FOLLOWS_COMMIT_FROM_MINOR
+        );
+        assert_eq!(
+            said.as_deref(),
+            Some("declared rename a.txt → b.txt: its mode changed too"),
+            "0.{}: and stikk said so, from prikk's field",
+            bin.minor
+        );
+    }
+}
+
+/// The first prikk minor whose marker names the **`-delete`** form of a stopped checkout: prikk
+/// 0.64 (letter 041 §2). A `--patch-materialize-delete` run writes `target checkout <ref>` and
+/// **then** `target checkout-delete <ref>`, and the last complete line wins — so 0.63 reads the
+/// first and names the form without `-delete`, which refuses there now.
+const CHECKOUT_DELETE_ROUTE_FROM_MINOR: u32 = 64;
+
+/// The marker a stopped `checkout --patch-materialize-delete` leaves, **written exactly as prikk
+/// 0.64 writes it** (`prikk-store/src/worktree_marker.rs`'s `mark_worktree_dirty`, read at the
+/// `0.64.0` tag and kept in this report's `sources/`): the sentinel, then both target lines in
+/// that order, in one record.
+///
+/// **No kill is needed, and none is used.** prikk's own coverage of this state kills the binary
+/// under `ptrace` (`tools/test-support/src/ptrace_sweep.rs`); this writes the file prikk's writer
+/// writes, which is how the suite's other stopped-run fixtures are built and what RFC 081 Handoff
+/// A asks for.
+fn rfc081_mark_stopped_delete(repo: &std::path::Path, reff: &str) {
+    std::fs::write(
+        repo.join(".prikk/worktree.marker"),
+        format!("PRIKK-WORKTREE-DIRTY\ntarget checkout {reff}\ntarget checkout-delete {reff}\n"),
+    )
+    .expect("write the -delete marker");
+}
+
+/// **RFC 081 §3.3: a stopped `-delete` checkout names the `-delete` command, everywhere.**
+///
+/// prikk's route is the one command that finishes the run, and at 0.64 that is the `-delete`
+/// form: the form without it refuses there now. stikk shows prikk's route verbatim, so the only
+/// question a measurement can answer is whether it really reaches **Orientation and each of the
+/// four writers' blocks** (RFC 079 decision 9) unaltered. Nothing in stikk is written for it.
+#[test]
+#[ignore = "requires a real prikk binary; see this file's module doc"]
+fn rfc081_a_stopped_delete_checkout_names_the_delete_route_everywhere() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if bin.minor < ONE_ROUTE_FROM_MINOR {
+        eprintln!(
+            "RFC 081 §3.3 SKIPPED at 0.{}: one route over a stopped run is prikk 0.{}'s.",
+            bin.minor, ONE_ROUTE_FROM_MINOR
+        );
+        return;
+    }
+    let fixture = Fixture::build(&bin);
+    let repo = rfc078_two_branches(&bin, &fixture);
+    let backend = CliBackend::with_program(&bin.path);
+    rfc081_mark_stopped_delete(&repo, "heads/topic");
+
+    // 1. **prikk's own route**, as it reports it over this marker.
+    let orientation = Prikk::orientation(&backend, &repo)
+        .unwrap_or_else(|e| panic!("0.{}: orientation over the stopped run: {e}", bin.minor));
+    let routes = orientation
+        .interrupted_materialization
+        .clone()
+        .unwrap_or_else(|| panic!("0.{}: prikk reports the stopped run", bin.minor));
+    let expected = if bin.minor >= CHECKOUT_DELETE_ROUTE_FROM_MINOR {
+        "prikk checkout --patch-materialize-delete --ref heads/topic"
+    } else {
+        "prikk checkout --patch-materialize --ref heads/topic"
+    };
+    assert_eq!(
+        routes,
+        vec![expected.to_string()],
+        "0.{}: the route is the command that finishes this run",
+        bin.minor
+    );
+
+    // 2. **Orientation's own sentence**, which is what the screen draws.
+    let sentence = stikk_core::interrupted_sentence(&routes);
+    assert!(
+        sentence.contains(expected),
+        "0.{}: Orientation carries prikk's route verbatim: {sentence}",
+        bin.minor
+    );
+    eprintln!(
+        "RFC 081 §3.3 RECORD  state=stopped `checkout --patch-materialize-delete heads/topic`  \
+         version=0.{}  screen=Orientation  routes={routes:?}  said={sentence:?}",
+        bin.minor
+    );
+
+    // 3. **Each of the four writers that record or write the worktree** (RFC 079 decision 9).
+    //    Each is blocked before prikk is asked, and each block names prikk's own route.
+    let tip = rfc079_tip(&bin, &backend, &repo, "heads/main");
+    fixture.set_author_env();
+    let commit = stikk_core::commit_preview(&backend, &repo, "heads/main");
+    let undo = stikk_core::undo_preview(&backend, &repo, &tip, "Undo: over a stopped -delete run");
+    let switch = stikk_core::switch_preview(&backend, &repo, "heads/topic");
+    let merge =
+        stikk_core::merge_preview(&backend, &repo, "heads/main", "heads/topic", "whatever", 50);
+    Fixture::clear_env();
+
+    let blocks: [(&str, String); 4] = [
+        (
+            "Commit",
+            match &commit {
+                Ok(stikk_core::CommitPreviewOutcome::Blocked(reason)) => reason.clone(),
+                other => panic!("0.{}: Commit is blocked, got {other:?}", bin.minor),
+            },
+        ),
+        (
+            "Undo",
+            match &undo {
+                Ok(stikk_core::UndoPreviewOutcome::Blocked(reason)) => reason.clone(),
+                other => panic!("0.{}: Undo is blocked, got {other:?}", bin.minor),
+            },
+        ),
+        (
+            "Switch",
+            match &switch {
+                Ok(stikk_core::SwitchPreview::Blocked(reason)) => reason.clone(),
+                other => panic!("0.{}: Switch is blocked, got {other:?}", bin.minor),
+            },
+        ),
+        (
+            "Merge",
+            match &merge {
+                Ok(stikk_core::MergePreview::Blocked(reason)) => reason.clone(),
+                other => panic!("0.{}: Merge is blocked, got {other:?}", bin.minor),
+            },
+        ),
+    ];
+    for (screen, reason) in &blocks {
+        assert!(
+            reason.contains(expected),
+            "0.{}: {screen}'s block names prikk's own route: {reason}",
+            bin.minor
+        );
+        eprintln!(
+            "RFC 081 §3.3 RECORD  version=0.{}  screen={screen}  class=blocked before prikk is \
+             asked  said={reason:?}  refusal-v1=(none: nothing was run)",
+            bin.minor
+        );
+    }
+}
+
+/// The first prikk minor that **counts a stale commit-index entry `commit` does not rely on as a
+/// warning** instead of failing the verdict: prikk 0.64, `warning_counts.commit_index_stale_entries`
+/// (letter 041 §2). Through 0.63 such an entry failed `verify` with `commit-index-divergence`.
+const STALE_COMMIT_INDEX_IS_A_WARNING_FROM_MINOR: u32 = 64;
+
+/// **RFC 081 §3.4: Verify over a stale commit-index entry `commit` would read again.**
+///
+/// 0.64 narrows `commit-index-divergence` to an entry `commit` would *trust*. Any other
+/// disagreeing entry leaves the verdict sound and is counted in a new kind — and the kinds are
+/// open, which is exactly why RFC 078 decision 4 made stikk count what prikk sent rather than
+/// name the kinds it knows. **This leg is that decision meeting a kind it has never seen**: the
+/// verdict stays sound, and Verify says one more warning prikk printed that stikk does not draw.
+///
+/// **Built the way prikk's own 0.64 test builds it**, read from its source at the `0.64.0` tag
+/// and kept in this report's `sources/` (`v064_c2_verify_and_doctor_judge_the_cache_alike.rs`):
+/// commit a file, then write a hash into its commit-index entry that matches nothing. No kill and
+/// no race -- `commit` re-reads the file, so this is the entry it does not rely on.
+#[test]
+#[ignore = "requires a real prikk binary; see this file's module doc"]
+fn rfc081_verify_counts_a_stale_commit_index_entry_it_does_not_draw() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if bin.minor < STALE_COMMIT_INDEX_IS_A_WARNING_FROM_MINOR {
+        eprintln!(
+            "RFC 081 §3.4 SKIPPED at 0.{}: a stale entry `commit` reads again is prikk 0.{}'s \
+             warning; below it such an entry failed the verdict.",
+            bin.minor, STALE_COMMIT_INDEX_IS_A_WARNING_FROM_MINOR
+        );
+        return;
+    }
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+    let backend = CliBackend::with_program(&bin.path);
+
+    std::fs::write(repo.join("a.txt"), "alpha\n").expect("write a.txt");
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "a")
+        .unwrap_or_else(|e| panic!("0.{}: commit a.txt: {e}", bin.minor));
+    Fixture::clear_env();
+
+    // The entry's recorded content hash, replaced by one that matches nothing. prikk's own test
+    // rewrites the line's last tab-separated field, and so does this.
+    let index = repo.join(".prikk/cache/commit-index.v2");
+    let text = std::fs::read_to_string(&index)
+        .unwrap_or_else(|e| panic!("0.{}: read the commit index: {e}", bin.minor));
+    let line = text
+        .lines()
+        .find(|line| line.starts_with("a.txt\t"))
+        .unwrap_or_else(|| panic!("0.{}: a.txt has an entry: {text}", bin.minor))
+        .to_string();
+    let kept = line
+        .rsplit_once('\t')
+        .unwrap_or_else(|| panic!("0.{}: the entry is tab-separated: {line}", bin.minor))
+        .0;
+    std::fs::write(
+        &index,
+        text.replace(&line, &format!("{kept}\t{}", "0".repeat(64))),
+    )
+    .unwrap_or_else(|e| panic!("0.{}: rewrite the entry: {e}", bin.minor));
+
+    let view = stikk_core::verify(&backend, &repo)
+        .unwrap_or_else(|e| panic!("0.{}: verify: {e}", bin.minor));
+    let stikk_core::VerifyView::Checked(checked) = view else {
+        panic!("0.{}: prikk 0.64 reports a verdict: {view:?}", bin.minor);
+    };
+
+    assert!(
+        checked.ok,
+        "0.{}: the verdict stays sound over an entry `commit` reads again",
+        bin.minor
+    );
+    assert!(
+        checked.conditions.is_empty(),
+        "0.{}: and it fails no condition: {:?}",
+        bin.minor,
+        checked.conditions
+    );
+    let other = checked.other_warnings();
+    assert!(
+        matches!(other, stikk_core::OtherWarnings::Printed(n) if n >= 1),
+        "0.{}: Verify says prikk printed a warning it does not draw, got {other:?}",
+        bin.minor
+    );
+    eprintln!(
+        "RFC 081 §3.4 RECORD  state=a commit-index entry `commit` reads again  version=0.{}  \
+         screen=Verify  verdict.ok={}  failed_conditions={:?}  other_warnings={other:?}  \
+         class=(no refusal)  exit=0  refusal-v1=(none)",
+        bin.minor, checked.ok, checked.conditions
+    );
+}

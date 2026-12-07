@@ -426,6 +426,16 @@ trust-key-id 80x24 high-contrast-dark base 759e9a4862ae1e6b
 trust-key-id 80x24 high-contrast-light base 4b80b5380578329f
 trust-key-id 80x24 light base 5b5685004000c2e5
 trust-key-id 80x24 plain base 9e005b8d09f76e63
+trust-key-id-declined 120x40 dark base dfb0ab8cd96db66b
+trust-key-id-declined 200x60 dark base 05036fa03d962dda
+trust-key-id-declined 60x15 dark base b3fec2964991c6b6
+trust-key-id-declined 60x15 dark scrolled 4a54ca2f0a0c187c
+trust-key-id-declined 80x24 dark base bf46473aabc4a908
+trust-key-id-declined 80x24 dark scrolled bf46473aabc4a908
+trust-key-id-declined 80x24 high-contrast-dark base f5793062a720c76a
+trust-key-id-declined 80x24 high-contrast-light base 4a502106928b89a6
+trust-key-id-declined 80x24 light base 8f2d69014eae12d7
+trust-key-id-declined 80x24 plain base bf4a9211be7a19de
 trust-public-key 120x40 dark base c0449fd862c9332c
 trust-public-key 200x60 dark base c5188e05899214cb
 trust-public-key 60x15 dark base 768e7d4b15cfa1b9

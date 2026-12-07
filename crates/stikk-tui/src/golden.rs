@@ -1212,6 +1212,27 @@ fn scene_trust_key_id(palette: Palette) -> Staged {
         },
     )
 }
+/// **The key-id prompt after a declined attempt** (RFC 079 Handoff C review, finding 3).
+///
+/// The scene above carries `error: None`, so no frame in the matrix held how this card draws the
+/// program's judgement of the reader's last attempt — and the sentence moved out from among the
+/// card's own notes to directly under the field, under its own word, with nothing to catch it if
+/// it moved back. This is that frame.
+///
+/// **core's sentence, not one written here** (rule 11): a front end must never invent the words
+/// it reports a decline in. `KEY_ID_SHAPE` is what `App::submit_key_id` puts in this field's
+/// error, and the typed value is one that earns it — an id with a space in it — so the card is a
+/// state a reader can actually reach rather than a sentence pinned to an unrelated value.
+fn scene_trust_key_id_declined(palette: Palette) -> Staged {
+    over(
+        palette,
+        Overlay::TrustKeyId {
+            public_key: id('3'),
+            typed: "maintainer 3".to_string(),
+            error: Some(stikk_core::KEY_ID_SHAPE.to_string()),
+        },
+    )
+}
 fn scene_trust_conflict(palette: Palette) -> Staged {
     over(
         palette,
@@ -1343,6 +1364,7 @@ const SCENES: &[(&str, Build)] = &[
     ("save-result", scene_save_result),
     ("trust-public-key", scene_trust_public_key),
     ("trust-key-id", scene_trust_key_id),
+    ("trust-key-id-declined", scene_trust_key_id_declined),
     ("trust-conflict", scene_trust_conflict),
     ("trust-result", scene_trust_result),
     ("bundle-path", scene_bundle_path),

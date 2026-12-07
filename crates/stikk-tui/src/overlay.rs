@@ -1541,8 +1541,18 @@ fn render_confirmation(
 
     // An inline error belongs with the affordances, not above them: it is the reason the user is being
     // asked again, and it is useless if it is the row that falls off.
+    //
+    // **Under its own word** (RFC 079 Handoff C review, finding 3), and the same word the window
+    // draws: `warn` alone is the class the card's own cautions about the operation are in, and on
+    // the adoption's card two of those sit a few rows above this one.
     if let Some(error) = error {
-        actions.prose(Style::default().fg(palette.warn), "  ", error);
+        actions.hanging(
+            Style::default().fg(palette.warn),
+            Style::default().fg(palette.warn),
+            "  declined  ",
+            "            ",
+            error,
+        );
     }
 
     // **The list is the one part of this card that gives up height** (RFC 028 Handoff B §4). Exact, not
@@ -2586,7 +2596,6 @@ fn render_trust_public_key(
         prose.prose(Style::default().fg(palette.dim), "  ", sentence);
     }
     prose.blank();
-    prose.extend(trust_prompt_error(error, palette));
     // **Hard-split, as the Trust view splits a public key**: it is one value, and a word wrap
     // would break it on nothing.
     let mut actions = Body::new();
@@ -2597,6 +2606,8 @@ fn render_trust_public_key(
         "    ",
         inert(typed),
     );
+    // Directly after the field it judges (finding 3), not above it among the card's own notes.
+    actions.extend(trust_prompt_error(error, palette));
     actions.blank();
     actions.row(Line::from(Span::styled(
         "  Enter to continue \u{b7} Esc to cancel",
@@ -2649,13 +2660,14 @@ fn render_trust_key_id(
     };
     prose.prose(Style::default().fg(palette.dim), "  ", &notice);
     prose.blank();
-    prose.extend(trust_prompt_error(error, palette));
 
     let mut actions = Body::new();
     actions.row(Line::from(vec![
         Span::styled("  \u{203a} ", Style::default().fg(palette.accent)),
         Span::styled(inert(typed), Style::default().fg(palette.fg)),
     ]));
+    // Directly after the field it judges (finding 3), not above it among the card's own notes.
+    actions.extend(trust_prompt_error(error, palette));
     actions.blank();
     actions.row(Line::from(Span::styled(
         "  Enter to continue \u{b7} Esc to cancel",
@@ -2675,12 +2687,25 @@ fn render_trust_key_id(
     .render(frame, area);
 }
 
-/// stikk's sentence from the last attempt, where there was one.
+/// **stikk's judgement of the reader's last attempt, where there was one** — drawn directly
+/// after the field it judges, under its own word (RFC 079 Handoff C review, finding 3).
+///
+/// It was drawn in `prose`, above the field, in `warn` and with no word of its own: the same
+/// class as prikk's own cautions about the operation. A reader scanning the card had nothing to
+/// tell them which line was about what **they** had typed. The word is `declined`, and it is the
+/// same word the window draws (`stikk_gui::words::Label::Declined`, rule 11): it is the
+/// program's own vocabulary already (`StikkError::Declined`), and deliberately not *refused*,
+/// which is prikk's — prikk refuses an operation, stikk declines an attempt.
 fn trust_prompt_error<'a>(error: Option<&str>, palette: &Palette) -> Body<'a> {
     let mut lines = Body::new();
     if let Some(error) = error {
-        lines.prose(Style::default().fg(palette.warn), "  ", error);
-        lines.blank();
+        lines.hanging(
+            Style::default().fg(palette.warn),
+            Style::default().fg(palette.warn),
+            "  declined  ",
+            "            ",
+            error,
+        );
     }
     lines
 }

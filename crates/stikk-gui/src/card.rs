@@ -146,7 +146,7 @@ pub fn view<'a>(
     // list, pressed `Enter`, and the card closed (2026-11-28). So a card this handoff does not
     // draw gets its sentence and no control, the catalog's keys keep reaching the program, and
     // Handoff C gives each card the entry it actually has.
-    if entry_of(overlay).is_some() {
+    if draws_a_way_out(overlay) {
         inside = inside.push(design::button_primary(
             tokens,
             stikk.overrides(),
@@ -1531,10 +1531,18 @@ fn confirmation<'a>(
     }
     // **A declined attempt's sentence, in the card** (decision 4) — never a second card: the
     // reader is still mid-confirmation, and this is the reason they are being asked again.
+    //
+    // **Under its own label** (Handoff C review, finding 3), directly after the field it judges.
+    // It was drawn under `Warning` until then, which is the class the card's own cautions about
+    // the operation are in — two of them, a few rows above it on the adoption's card. *"Adopt key
+    // was not confirmed as this tier requires"* is not a property of the operation; it is the
+    // program telling the reader that what **they** typed was wrong and the card is waiting for
+    // them. In the same class a reader scanning the card has no cue which of the lines is
+    // addressed to them, which is what the real-window capture showed.
     if let Some(error) = error {
         rows = rows.push(crate::view::row(
             tokens,
-            Label::Warning.word(),
+            Label::Declined.word(),
             design::body(
                 tokens,
                 Say::ConfirmDeclined.fill(&[("reason", &inert(error))]),
@@ -1618,11 +1626,6 @@ fn prompt<'a>(tokens: &Tokens, parts: Prompt<'a>) -> Element<'a, Message> {
     for sentence in says {
         rows = rows.push(design::meta(tokens, sentence));
     }
-    // **A declined attempt, above the field it was typed into**, so the reason to type again is
-    // read before the thing being typed again.
-    if let Some(sentence) = declined {
-        rows = rows.push(design::body(tokens, sentence.to_string()));
-    }
     // **The prefix is beside the field, and is not in it** (§1), as the terminal draws it: it is
     // part of the name prikk will see and no part of what the reader may edit.
     rows = rows.push(match prefix {
@@ -1639,6 +1642,18 @@ fn prompt<'a>(tokens: &Tokens, parts: Prompt<'a>) -> Element<'a, Message> {
             .into(),
         None => field(tokens, None, typed),
     });
+    // **A declined attempt, directly after the field it judges, under its own label** (Handoff C
+    // review, finding 3). It was drawn above the field, unlabelled, so that the reason to type
+    // again was read before the thing being typed again — which put the program's judgement of
+    // the reader's last attempt among the sentences saying what typing here does, with nothing to
+    // tell them apart. It belongs to the field, so it is drawn with it.
+    if let Some(sentence) = declined {
+        rows = rows.push(crate::view::row(
+            tokens,
+            Label::Declined.word(),
+            design::body(tokens, sentence.to_string()).into(),
+        ));
+    }
     rows.push(design::meta(tokens, Say::PromptEnterOrEsc.template()))
         .into()
 }
@@ -1777,6 +1792,20 @@ fn undo_plan<'a>(plan: &'a stikk_core::UndoPlan, tokens: &Tokens) -> Element<'a,
     crate::view::row(tokens, Label::Operations.word(), rows.into())
 }
 
+/// **Whether a card draws a Close, which is not the same question as where its focus settles.**
+///
+/// The two coincided until Handoff C's review, so one test served for both: a card with an entry
+/// drew a Close, and a card without one (a confirmation's Back and Confirm, the consent's
+/// checkbox) drew none. **The trust conflict is the card that separates them** (finding 1). Its
+/// entry is its text, so nothing is focused when it opens and `Enter` reaches the program — and
+/// it still has a way out, because the ruling moved its Close behind a deliberate act (Tab, then
+/// the key) rather than taking it away. Asking `entry_of(..).is_some()` here would have deleted
+/// the only control on the security event.
+fn draws_a_way_out(overlay: &Overlay) -> bool {
+    matches!(overlay, Overlay::TrustConflict { .. }) || entry_of(overlay).is_some()
+}
+
+
 /// **The widget id a card's focus settles on** (rule 6, Handoff D §3.1), or `None` for a card
 /// that draws no control.
 ///
@@ -1811,15 +1840,15 @@ pub fn entry_of(overlay: &Overlay) -> Option<&'static str> {
         | Overlay::Operations { .. }
         | Overlay::CommitWouldRefuse { .. }
         | Overlay::CommitWouldRefuseDeclarations { .. }
-        // **The result cards are read** (decision 8), and so is the trust conflict, whose way
-        // out is its only control (decision 6): there is nothing on it to approve.
+        // **The result cards are read** (decision 8): there is nothing on them to approve, and
+        // closing one does nothing to the repository, so `Enter` on their focused Close is the
+        // reader getting on with it.
         | Overlay::CommitResult { .. }
         | Overlay::UndoRecorded { .. }
         | Overlay::UndoStopped { .. }
         | Overlay::SealResult { .. }
         | Overlay::SaveResult { .. }
         | Overlay::TrustResult { .. }
-        | Overlay::TrustConflict { .. }
         | Overlay::ExportResult { .. }
         | Overlay::ImportResult { .. }
         | Overlay::MergeResult { .. }
@@ -1847,6 +1876,23 @@ pub fn entry_of(overlay: &Overlay) -> Option<&'static str> {
         // **And the consent's is its text too** (decision 5): the checkbox is a control reached by
         // Tab, and a focused checkbox would take `Enter` for itself.
         Overlay::SealConsent { .. } => None,
+        // **The trust conflict's entry is its text** (RFC 079 Handoff C review, finding 1), and it
+        // used to be its Close.
+        //
+        // The program decided once, for both front ends, that this card takes no `Enter`: it is
+        // the security event of two keys under one id (RFC 056 decision 4), and it offers nothing
+        // to approve. The terminal keeps that — `screen.key` answers nothing for `Enter` here —
+        // but the window gave Close the focus as the card opened, and Snora's `Control` takes
+        // `Enter` while focused. So the window closed the card on the one key the program had
+        // decided it would not take, and Handoff B's test went on passing because it never
+        // reached a focused control. **The window is what a reader gets**, so the window is what
+        // was wrong.
+        //
+        // Nothing is focused when it opens now. `Enter` reaches the program, which does nothing;
+        // Escape is the way out; **Close is still a control, reached by Tab**, and pressing it
+        // there is as deliberate an act as Escape. This decides nothing for the result cards
+        // above, whose entry stays their Close.
+        Overlay::TrustConflict { .. } => None,
         // **A text prompt's entry is its field** (decision 7, Handoff C §1): typing is the whole
         // of what the reader is here to do, so focus settles in the field when the card opens and
         // `Enter` submits through the program.

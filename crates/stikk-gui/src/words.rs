@@ -1316,6 +1316,10 @@ pub enum Label {
     Effects,
 
     // ----- the writing cards (RFC 079 Handoff B) -----
+    /// **What the program made of the reader's last attempt** (RFC 079 Handoff C review, finding
+    /// 3) — never `Warning`, which is the class prikk's own cautions about the operation are
+    /// drawn in.
+    Declined,
     /// The patch a commit recorded.
     PatchId,
     /// The block a seal wrote.
@@ -1327,6 +1331,11 @@ impl Label {
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {
+            // **One word, and the same word in the terminal** (rule 11). *declined* is the
+            // program's own vocabulary for this already — `StikkError::Declined`,
+            // `Say::ConfirmDeclined` — and it is deliberately not *refused*, which belongs to
+            // prikk: prikk refuses an operation, and this is stikk declining an attempt.
+            Self::Declined => "declined",
             Self::Prikk => "prikk",
             Self::Capability => "capability",
             Self::Signing => "signing",

@@ -552,14 +552,26 @@ fn acknowledged(screen: &Screen) -> bool {
 /// reader needs is to see that the two keys differ, and a key cut off in the middle takes exactly
 /// that comparison away.
 ///
-/// **The handoff asked for *`Enter` closes it and sends nothing*, and what the program does is
-/// stronger: this card takes no `Enter` at all.** `App::select` names it among the cards that
-/// answer no `Enter` — *"the security event takes no `Enter`: there is nothing on it to approve,
-/// and `Esc` is the only way out"* — so the key leaves the card standing. A reader holding `Enter`
-/// through a write cannot dismiss the one card telling them two keys claim one id, which is the
-/// property worth having; **closing it on `Enter` would be a change to `stikk-app`, which this
-/// handoff does not sanction.** Both halves are measured: `Enter` sends nothing and the card
-/// stays, and `Esc` is the way out.
+/// **This measures the program's answer, not the window's focus** — which is the distinction it
+/// was missing, and the reason it passed while the window did the opposite (Handoff C review,
+/// finding 1).
+///
+/// `screen.key` is the key as it arrives with **nothing focused**: it reaches `keys::dispatch`
+/// and then the program. `App::select` names this card among those that answer no `Enter` —
+/// *"the security event takes no `Enter`: there is nothing on it to approve, and `Esc` is the
+/// only way out"* — so the key leaves the card standing. A reader holding `Enter` through a write
+/// cannot dismiss the one card telling them two keys claim one id, which is the property worth
+/// having.
+///
+/// **What it does not measure is a focused control**, and that is where the window diverged: the
+/// card's entry used to be its Close, so Close had focus the moment it opened and Snora's
+/// `Control` answered `Enter` by closing it. This test never reached that path, so it went on
+/// passing. The entry is the card's text now, and
+/// [`the_trust_conflict_takes_no_enter_until_its_close_is_reached`] measures the focused path
+/// beside this one.
+///
+/// Both halves here: `Enter` with nothing focused sends nothing and the card stays, and `Esc` is
+/// the way out.
 #[test]
 fn enter_on_the_trust_conflict_sends_nothing_and_escape_is_the_way_out() {
     let (app, channel) = harness::loaded_for_test();
@@ -591,8 +603,8 @@ fn enter_on_the_trust_conflict_sends_nothing_and_escape_is_the_way_out() {
             .app()
             .top_card()
             .and_then(|(overlay, _)| crate::card::entry_of(overlay)),
-        Some(crate::CARD_EXIT),
-        "its way out is its entry"
+        None,
+        "its entry is its text, so nothing is focused and Enter reaches the program"
     );
     screen.key(harness::named(iced::keyboard::key::Named::Enter));
     assert!(
@@ -627,6 +639,106 @@ fn enter_on_the_trust_conflict_sends_nothing_and_escape_is_the_way_out() {
     );
 }
 
+/// **The trust conflict takes no `Enter` until its Close is reached** (Handoff C review, finding
+/// 1), measured through the runtime's own focus path as §0.3's rig does.
+///
+/// **Why a second test for one card.** The program decided once, for both front ends, that this
+/// card answers no `Enter`. The terminal kept that. The window did not: the card's entry was its
+/// Close, so Close held focus the moment the card opened, and Snora's `Control` answers `Enter`
+/// while focused by publishing what a click publishes. The window closed the security event on
+/// the one key the program had decided it would not take — and
+/// [`enter_on_the_trust_conflict_sends_nothing_and_escape_is_the_way_out`] went on passing,
+/// because `screen.key` never reaches a focused control.
+///
+/// **So the entry is the card's text now, and this measures the two halves of that.**
+///
+/// 1. nothing is focused when it opens, and `Enter` leaves the card standing;
+/// 2. **Close is still a control**, and reaching it deliberately — which is what Tab is for, and
+///    what `key_on_focused` stands in for here, since Tab's move is a `Task` this harness drops
+///    (§0.2) — and pressing `Enter` there does close the card.
+///
+/// The second half is the point of the ruling rather than an afterthought: the way out is not
+/// taken away, it is moved behind a deliberate act, exactly as Escape is.
+///
+/// **The run that fails this**: put the card's entry back to `CARD_EXIT` in `card::entry_of` and
+/// the first half fails at once — the assertion on the entry, and then `Enter` closing the card.
+#[test]
+fn the_trust_conflict_takes_no_enter_until_its_close_is_reached() {
+    let conflict = stikk_core::TwoKeysOneId {
+        key_id: "ed25519-9c0a44b1d2e3f501".to_string(),
+        adopted: harness::long_id('a'),
+        given: harness::long_id('b'),
+    };
+    let open = |screen: &mut Screen| {
+        screen
+            .stikk_mut()
+            .push_card_for_test(stikk_app::Overlay::TrustConflict {
+                warning: Box::new(stikk_core::two_keys_warning(&conflict)),
+            });
+        screen.draw();
+    };
+
+    // ----- 1. nothing focused, and `Enter` leaves it standing -----
+    let (app, channel) = harness::loaded_for_test();
+    let mut screen = drawn(app, TALL);
+    open(&mut screen);
+    let entry = screen
+        .stikk()
+        .app()
+        .top_card()
+        .and_then(|(overlay, _)| crate::card::entry_of(overlay));
+    assert_eq!(
+        entry, None,
+        "the conflict's entry is its text, so nothing is focused when it opens"
+    );
+    assert!(
+        screen.survey().named(crate::CARD_EXIT).is_some(),
+        "and Close is still drawn, as a control to be reached"
+    );
+    screen.key(harness::named(iced::keyboard::key::Named::Enter));
+    assert!(
+        matches!(
+            screen.stikk().app().top_card(),
+            Some((stikk_app::Overlay::TrustConflict { .. }, _))
+        ),
+        "with nothing focused, Enter reaches the program, which does nothing: the card stands"
+    );
+    assert!(
+        super::requests_on(&channel).is_empty(),
+        "and nothing was sent"
+    );
+
+    // ----- 2. Close reached deliberately, and `Enter` there closes it -----
+    let (app, channel) = harness::loaded_for_test();
+    let mut screen = drawn(app, TALL);
+    open(&mut screen);
+    let run = screen.key_on_focused(
+        crate::CARD_EXIT,
+        harness::named(iced::keyboard::key::Named::Enter),
+    );
+    assert!(
+        run.captured,
+        "a focused control captures the key rather than letting it fall through"
+    );
+    let said: Vec<String> = run.published.iter().map(|m| format!("{m:?}")).collect();
+    for message in run.published {
+        drop(screen.stikk_mut().update(message));
+    }
+    screen.draw();
+    assert!(
+        screen.stikk().app().top_card().is_none(),
+        "Enter on the focused Close closes it, as pressing Close does"
+    );
+    assert!(
+        super::requests_on(&channel).is_empty(),
+        "and closing the security event sends nothing either"
+    );
+    println!(
+        "§finding 1 RECORD — the trust conflict: entry {entry:?}; Enter with nothing focused left \
+         the card standing and sent nothing; Enter on the focused Close said {said:?} and closed it"
+    );
+}
+
 // ---------------------------------------------------------------------------------------------
 // §5 — the eleven result cards
 // ---------------------------------------------------------------------------------------------
@@ -646,7 +758,10 @@ fn every_result_cards_entry_is_its_way_out() {
             stikk_app::Overlay::Confirmation { .. } | stikk_app::Overlay::SealConsent { .. } => {
                 continue;
             }
-            // The trust conflict is read, as a result card is, and §4 holds it on its own.
+            // **The trust conflict is not a result card** (Handoff C review, finding 1): it is
+            // the security event, it takes no `Enter`, and its entry is its text so that `Enter`
+            // reaches the program rather than its focused Close. `§4` holds it on its own.
+            stikk_app::Overlay::TrustConflict { .. } => None,
             _ => Some(crate::CARD_EXIT),
         };
         assert_eq!(entry, expected, "{name}'s entry");
@@ -888,6 +1003,11 @@ fn every_writing_cards_entry_and_focus_return() {
                 _ => None,
             },
             stikk_app::Overlay::SealConsent { .. } => None,
+            // **The trust conflict's entry is its text too** (Handoff C review, finding 1), and
+            // unlike the two above it **still draws a Close** — reached by Tab, not by opening.
+            // That is the case `draws_a_way_out` exists for, and the `None` branch below asserts
+            // the half that matters here: focus lands nowhere, whatever the card draws.
+            stikk_app::Overlay::TrustConflict { .. } => None,
             _ => Some(crate::CARD_EXIT),
         };
         let (app, _channel) = harness::loaded_for_test();
@@ -1902,6 +2022,149 @@ fn a_seal_card_with_one_queued_patch_says_one_patch_in_the_window() {
 /// **In the window, over the matrix: a wrong name keeps the card, and says why where it can**
 /// (§0.4).
 ///
+/// **A declined attempt is drawn under the field it judges, by its own name** (Handoff C review,
+/// finding 3), in every cell of the matrix that reaches a decline at all.
+///
+/// **Why this is a rule and not a preference.** The sentence was drawn under `Label::Warning` —
+/// the class the card's own cautions about the operation are in, and on the adoption's card two
+/// of those stand a few rows above it. *"Adopt key was not confirmed as this tier requires"* is
+/// not a property of the operation; it is the program telling the reader that what **they** typed
+/// was wrong and the card is waiting for them. Drawn in the same class there is no cue which of
+/// the lines is addressed to them, and the real-window capture is what showed it.
+///
+/// **Two things are measured, and both can regress on their own:**
+///
+/// 1. **the order** — the sentence is below the field, because it belongs to the field;
+/// 2. **the label** — the word beside it is `Label::Declined`'s, and the row it is on carries no
+///    `Label::Warning`.
+///
+/// **Over the matrix**, because both facts are facts about a layout: a card that fits at
+/// 1280 × 720 and reflows at 800 × 600 or 150 % could put them in either order, and the label is
+/// drawn text subject to every rule drawn text is under.
+///
+/// **The run that fails it**: put `Label::Warning.word()` back in `card::confirmation`'s declined
+/// row, and the label half fails in every cell that reaches the decline; move that row back above
+/// the field and the order half fails.
+#[test]
+fn a_declined_attempt_is_drawn_under_the_field_by_its_own_name() {
+    let declined = crate::words::Label::Declined.word();
+    let warning = crate::words::Label::Warning.word();
+    assert_ne!(
+        declined, warning,
+        "the whole point is that these are two different classes"
+    );
+    let mut measured = Vec::new();
+    let mut gated = 0;
+    for (preset, zoom, window) in harness::matrix() {
+        let (app, channel) = harness::on_a_remove_key_confirmation();
+        let mut screen = harness::Screen::opened_knowing(
+            app,
+            &harness::drawing(preset),
+            harness::logical(window, zoom),
+            if preset.is_dark() {
+                iced::theme::Mode::Dark
+            } else {
+                iced::theme::Mode::Light
+            },
+        );
+        screen.draw();
+        let at = format!(
+            "{} at {zoom}x {}x{}",
+            preset.name(),
+            window.width,
+            window.height
+        );
+        let right = typed_name(&screen);
+        screen.filter(&format!("{right}-not"));
+        let read = screen.stikk().app().seen_whole_card();
+        screen.key(harness::named(iced::keyboard::key::Named::Enter));
+        screen.draw();
+        assert!(
+            super::requests_on(&channel).is_empty(),
+            "{at}: nothing reaches the worker"
+        );
+        if !read {
+            // The reading gate held `Enter`, so no submit ran and there is no decline to place.
+            // §0.4's own test asserts that split; this one only skips those cells.
+            gated += 1;
+            continue;
+        }
+
+        let survey = screen.survey();
+        let sentence = survey
+            .texts
+            .iter()
+            .find(|text| text.content.contains("was not confirmed as this tier requires"))
+            .unwrap_or_else(|| {
+                panic!(
+                    "{at}: the card was read, so it says why; it draws:\n{:#?}",
+                    survey
+                        .texts
+                        .iter()
+                        .map(|text| text.content.as_str())
+                        .collect::<Vec<_>>()
+                )
+            });
+        let field = survey
+            .named(crate::CARD_FILTER)
+            .unwrap_or_else(|| panic!("{at}: the typed tier draws a field"));
+
+        // ----- 1. the order -----
+        assert!(
+            sentence.bounds.y > field.bounds.y,
+            "{at}: the sentence belongs to the field, so it is drawn below it \
+             (sentence at y {}, field at y {})",
+            sentence.bounds.y,
+            field.bounds.y
+        );
+
+        // ----- 2. the label, which this design draws directly above its value -----
+        //
+        // `view::row` is a label over its value, not beside it — the Orientation screen's
+        // *prikk* / *prikk 0.63.0* shape. So the label is the nearest text above the sentence,
+        // and naming it that way is what makes the assertion say something: a test that looked
+        // for the word anywhere on the card would pass while the word sat on another row.
+        let label = survey
+            .texts
+            .iter()
+            .filter(|text| text.bounds.y < sentence.bounds.y)
+            .max_by(|a, b| {
+                a.bounds
+                    .y
+                    .partial_cmp(&b.bounds.y)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .map(|text| text.content.as_str())
+            .unwrap_or("nothing at all");
+        assert_eq!(
+            label, declined,
+            "{at}: the sentence's own label is the text directly above it, and it is {declined:?}"
+        );
+        assert_ne!(
+            label, warning,
+            "{at}: never {warning:?}, which is the class the operation's own cautions are in"
+        );
+        measured.push(at);
+    }
+    assert_eq!(
+        measured.len() + gated,
+        16,
+        "four presets x two zooms x two windows"
+    );
+    assert!(
+        !measured.is_empty(),
+        "at least one cell reached a decline; otherwise this asserts nothing"
+    );
+    println!(
+        "§finding 3 RECORD — the declined sentence, under the field and labelled {declined:?}, \
+         in {} of 16 cells ({gated} gated unread):",
+        measured.len()
+    );
+    for at in &measured {
+        println!("| {at} | below the field | labelled {declined} |");
+    }
+}
+
 /// **Every cell**, because the sentence is drawn text and so subject to every rule that holds for
 /// drawn text: it must fit the card at 800 × 600 and at 150 %, and be legible in each preset.
 /// Rules 2, 3, 4 and 5 are measured over the whole matrix by `rules.rs`; what this adds is that

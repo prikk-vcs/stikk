@@ -4,14 +4,16 @@ All notable changes to stikk are recorded here. Dates are ISO-8601.
 
 ## Unreleased
 
-**The desktop app writes — and stikk now works with prikk 0.64, and says what 0.64 says: a
-checkout or switch that stopped part-way names the one command that finishes it, a file whose
-mode you changed is a change, and Verify says how many of prikk's warnings stikk doesn't show.**
+**The desktop app writes, a closed branch stays closed, and stikk now works with prikk 0.65.**
 In the window, every operation that needs no text typed into it now runs: a branch switch, a
 merge, a seal, closing a branch and removing a trusted key, each behind the same confirmation the
-terminal draws and none of them confirmable until the card has been read. The version stikk has
-checked its output against is 0.64 — the one anybody installing prikk today gets. A newer prikk
-still runs, and stikk says its output shapes have not been checked against it.
+terminal draws and none of them confirmable until the card has been read. **Commit, Seal, Undo
+and Branch create are no longer offered over a branch you have closed** — on any prikk stikk
+runs, not only the newest, because up to 0.64 a seal onto a closed branch published and reopened
+it without a word. And **the adopt-key card now says what adopting a key really allows**: a
+sentence stikk had shown since 0.18.0 said the opposite, and it was never true. The version
+stikk has checked its output against is 0.65; a newer prikk still runs, and stikk says its
+output shapes have not been checked against it.
 
 ### Breaking
 
@@ -80,16 +82,43 @@ still runs, and stikk says its output shapes have not been checked against it.
   prikk's own way out for every target.
 - **Merge refuses while a checkout or branch switch has stopped part-way, as Commit, Undo and
   Switch do, and names prikk's command that finishes it.**
-- **The validated prikk range is now 0.28 through 0.64**, checked against the released 0.64.0
-  binary rather than its changelog. Three of 0.64's changes reach what you see, and stikk needed
+- **Adopting a maintainer key lets its holder seal onto, and close, this repository's branches —
+  and the card now says so.** Since 0.18.0 stikk's adopt card ended *"It cannot move one of your
+  branches."*, and the glossary, the guide and the key-trust gloss said the same in their own
+  words. **That was never true.** The sentence came from prikk's own earlier note; prikk withdrew
+  it in 0.65 as a wording that never matched what prikk did, and measured the behaviour on 0.64 to
+  show nothing had changed. stikk measured it too, against both 0.64 and 0.65, before writing the
+  new sentence: a second maintainer key, adopted in a test repository, sealed onto a branch and
+  closed one. The card now reads *"From now on this repository accepts what this key signs: its
+  seals, and its changes to branches, closing them included. Adopt only a key whose holder you
+  trust with that."* If you adopted a key on an earlier stikk believing the old sentence, the key
+  could always do this; nothing about your repository changed, only what stikk tells you.
+- **Commit, Seal, Undo and Branch create are not offered over a closed branch, on any prikk.**
+  stikk never closes the branch you are on, but `prikk branch close` can — and then stikk used to
+  offer every writer anyway and show prikk's refusal after you had confirmed. Worse, **up to prikk
+  0.64 the seal was not refused**: it published, and reopened the branch, with nothing said. So a
+  branch you closed could come back open carrying new work. stikk now says why the action is
+  unavailable before anything is armed, and names the way out — switch to an open branch, and from
+  prikk 0.65 `prikk branch reopen <name>`, which stikk does not run for you. Creating a branch over
+  a closed one's name says which it is, instead of prikk's *already exists*. A switch to a closed
+  branch was already refused, and that decision now lives beside these.
+- **Closing a branch says how to open it again**, on prikk 0.65 and above: the card ends
+  *"`prikk branch reopen` opens it again"* where it used to say the branch is *recoverable*. Below
+  0.65 it says what it said, because there is no command to name there.
+- **A `.prikk` that is a symbolic link is reported as what it is**: where the repository is, not a
+  refusal of what you asked for. prikk 0.65 says so in words stikk can read — *".prikk is a
+  symbolic link … use the directory itself"* — and `extract`, which reads prikk's refusal
+  documents directly, now agrees with every other screen about the same folder at 0.64 too.
+- **The validated prikk range is now 0.28 through 0.65**, checked against the released binaries
+  rather than their changelogs. Of 0.65's changes, the ones that reach what you see are above.
+  From 0.64: Three of 0.64's changes reach what you see, and stikk needed
   no new screen or sentence for any of them. **A file whose mode you changed is a change**: make
   a committed file executable and the Changes view lists it, with prikk's own words for why —
   *"tracked file mode differs from the baseline (now executable)"* — and Commit records it. prikk
-  0.63 called that worktree clean and a branch switch quietly reset the file. **A declared rename
-  of a file you have made private no longer claims its mode changed**, because prikk now reports
-  what its commit would actually record. And **a checkout that stopped part-way names the exact
-  command that finishes it**, including the `--patch-materialize-delete` form, which is the only
-  one that works there now. A stale entry in prikk's commit index that `commit` would read again
+  0.63 called that same worktree clean. **A declared rename of a file you have made private no
+  longer claims its mode changed**, because prikk now reports what its commit would actually
+  record. And **a checkout that stopped part-way names the exact command that finishes it**, the
+  `--patch-materialize-delete` form included, which stikk shows exactly as prikk writes it. A stale entry in prikk's commit index that `commit` would read again
   is a warning rather than a failed verdict, and it is counted among the warnings Verify says
   prikk printed without stikk drawing them.
 - **`q` closes the card that says a file was saved**, as it closes every other result card. It

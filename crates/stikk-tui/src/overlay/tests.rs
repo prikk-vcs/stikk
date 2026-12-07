@@ -366,7 +366,12 @@ fn trust_refusal_gloss_is_reachable_at_80_columns() {
     // The key sentence RFC 016 §9 exists to deliver — reachable, in fragments a wrap point cannot
     // plausibly split (each is a single word or a short, tightly-bound phrase).
     assert!(text.contains("adopted"));
-    assert!(text.contains("object trust"));
+    // **RFC 083 decision 2.** This read `contains("object trust")` until prikk 0.65 withdrew the
+    // wording the phrase belonged to: adopting a maintainer key is not confined to objects, and
+    // the gloss now says so in the same place. The withdrawn phrase is refused as well, so a
+    // revert cannot pass here.
+    assert!(text.contains("changes to branches"));
+    assert!(!text.contains("object trust"));
     assert!(text.contains("cannot verify"));
     assert!(text.contains("adoption"));
     assert!(text.contains("unknown"));

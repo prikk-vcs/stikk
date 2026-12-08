@@ -43,6 +43,10 @@ output shapes have not been checked against it.
   the one the card showed, so what prikk records cannot differ from what the reader confirmed. A
   `CommitMessage` is built with `CommitMessage::new(&str)`, which answers `None` for text that is
   blank once trimmed.
+- **`stikk_app::RequestKind` carries the message on the preview, not on the execute.**
+  `RequestKind::CommitPreview` gained `message: stikk_core::CommitMessage` and
+  `RequestKind::CommitConfirmExecute` lost `message: String`, following the seam above: the
+  sentence is typed once, shown on the card, and carried to prikk by the token.
 - **`stikk_core::ConfirmationSummary::records` replaces a commit's counts.** `CountKind` loses
   `Renames`, `Modified`, `Missing`, `Untracked` and `Unsupported`; `ConfirmationSummary::rename_note`
   and `stikk_core::RENAMES_ALSO_COUNTED` are gone. A commit's card now carries

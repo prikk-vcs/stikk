@@ -904,18 +904,26 @@ fn what_is_not_recorded_and_what_stikk_has_not_measured_each_get_their_own_list(
         )],
         "only what is recorded is under Records: {records:?}"
     );
-    assert_eq!(records.not_recorded.len(), 1, "{records:?}");
-    assert_eq!(records.not_recorded[0].path, "back\\slash.txt");
+    // **Each list whole, as pairs**: the kind is prikk's own word, verbatim and not stikk's
+    // shortening of it, and the path is the one prikk reported.
     assert_eq!(
-        records.not_recorded[0].kind, "unsupported-path",
-        "prikk's own word, verbatim and not stikk's shortening of it"
+        records
+            .not_recorded
+            .iter()
+            .map(|held| (held.kind.as_str(), held.path.as_str()))
+            .collect::<Vec<_>>(),
+        vec![("unsupported-path", "back\\slash.txt")],
+        "{records:?}"
     );
-    assert_eq!(records.unmeasured.len(), 1, "{records:?}");
     assert_eq!(
-        records.unmeasured[0].kind, "typechange",
-        "prikk's word verbatim, for a kind stikk has not measured"
+        records
+            .unmeasured
+            .iter()
+            .map(|held| (held.kind.as_str(), held.path.as_str()))
+            .collect::<Vec<_>>(),
+        vec![("typechange", "odd.txt")],
+        "{records:?}"
     );
-    assert_eq!(records.unmeasured[0].path, "odd.txt");
 }
 
 #[test]

@@ -18194,6 +18194,10 @@ fn rfc082_the_cards_rows_against_prikks_recorded_operations() {
         setup: Rfc032Setup,
         operations: &'static [&'static str],
         rows: &'static [&'static str],
+        /// Words a declaration notice on the same card must contain, at prikk >= 0.44 where
+        /// prikk reports what else a rename carries (RFC 034 §4) -- the sentence that closes the
+        /// difference between a one-row rename and the two operations prikk records for it.
+        notice: &'static str,
     }
     let cases: [Case; 7] = [
         Case {
@@ -18201,30 +18205,35 @@ fn rfc082_the_cards_rows_against_prikks_recorded_operations() {
             setup: |_bin, repo| rfc032_write(repo, "a.txt", "alpha\nmore\n"),
             operations: &["edit-text a.txt"],
             rows: &["changed a.txt"],
+            notice: "",
         },
         Case {
             name: "a deletion",
             setup: |_bin, repo| std::fs::remove_file(repo.join("a.txt")).unwrap(),
             operations: &["delete-file a.txt"],
             rows: &["deleted a.txt"],
+            notice: "",
         },
         Case {
             name: "a mode change",
             setup: |_bin, repo| rfc082_chmod_x(repo, "a.txt"),
             operations: &["change-perm a.txt"],
             rows: &["changed a.txt"],
+            notice: "",
         },
         Case {
             name: "a new file",
             setup: |_bin, repo| rfc032_write(repo, "added.txt", "added\n"),
             operations: &["create-file added.txt"],
             rows: &["new added.txt"],
+            notice: "",
         },
         Case {
             name: "a declared rename",
             setup: |bin, repo| rfc032_mv(bin, repo, "a.txt", "b.txt"),
             operations: &["rename-path a.txt -> b.txt"],
             rows: &["renamed a.txt → b.txt"],
+            notice: "",
         },
         Case {
             // **Two operations, one row** -- the difference this leg exists to record.
@@ -18235,6 +18244,11 @@ fn rfc082_the_cards_rows_against_prikks_recorded_operations() {
             },
             operations: &["rename-path a.txt -> b.txt", "edit-text b.txt"],
             rows: &["renamed a.txt → b.txt"],
+            // **And the card does say the bytes moved** -- not in the row, in the notice beside
+            // it, which core builds from prikk's own `content_changed` (RFC 034 §4). Measured
+            // here, because a one-row rename beside a two-operation commit would otherwise be a
+            // card that left something out.
+            notice: "its content changed too",
         },
         Case {
             name: "all of them at once",
@@ -18253,6 +18267,7 @@ fn rfc082_the_cards_rows_against_prikks_recorded_operations() {
             // (measured: create-file, edit-text, rename-path). The card follows the report the
             // preview actually read.
             rows: &["renamed a.txt → b.txt", "new added.txt", "changed keep.txt"],
+            notice: "",
         },
     ];
 
@@ -18330,6 +18345,30 @@ fn rfc082_the_cards_rows_against_prikks_recorded_operations() {
                 records.not_recorded.is_empty() && records.unmeasured.is_empty(),
                 "{ctx}: nothing is held back in these states: {records:?}"
             );
+
+            // **The notice beside the rows**, which is where a rename says what else it carries
+            // (RFC 034 §4). prikk reports content and mode per declaration only from 0.44, so
+            // below that the sentence does not exist to be drawn and the record says so.
+            let notices = &token.summary().declaration_notices;
+            for notice in notices {
+                eprintln!("  the card's notice: {notice}");
+            }
+            if !case.notice.is_empty() {
+                if bin.minor >= 44 {
+                    assert!(
+                        notices.iter().any(|notice| notice.contains(case.notice)),
+                        "{ctx}: a notice says {:?}: {notices:?}",
+                        case.notice
+                    );
+                } else {
+                    assert!(
+                        notices.iter().all(|notice| !notice.contains(case.notice)),
+                        "0.{} does not report what else a rename carries, so the card cannot \
+                         say it: {notices:?}",
+                        bin.minor
+                    );
+                }
+            }
         }
     }
 }

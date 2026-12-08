@@ -1286,7 +1286,7 @@ fn records_rows(lines: &mut Body, palette: &Palette, records: &RecordedChanges) 
         if paths.is_empty() {
             continue;
         }
-        lines.prose(Style::default().fg(palette.warn), "  ", label.to_string());
+        lines.prose(Style::default().fg(palette.warn), "  ", label);
         for path in paths {
             let detail = if path.detail.is_empty() {
                 String::new()

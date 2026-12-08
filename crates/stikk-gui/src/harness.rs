@@ -4438,7 +4438,8 @@ pub fn on_a_commit_confirmation() -> (App, mpsc::Receiver<Request>) {
     // **The preview is armed with the message that was just typed** (RFC 082 decision 6), not with
     // a stand-in: the card restates `message_note` now, so a fixture that previewed some other
     // sentence would draw a card showing a message the reader never wrote.
-    let typed = stikk_core::CommitMessage::new("a first note").expect("not blank");
+    let typed = stikk_core::CommitMessage::new("a first note")
+        .unwrap_or_else(|| panic!("a typed sentence is a message"));
     let outcome = reads(
         "commit preview",
         stikk_core::commit_preview(
@@ -4837,7 +4838,8 @@ fn importing_backend(read: &stikk_core::BundleView) -> stikk_prikk::NullBackend 
 /// **A commit message for these tests** (RFC 082 decision 7): core's own type, so a test cannot
 /// preview a commit with a message core would refuse.
 fn a_message() -> stikk_core::CommitMessage {
-    stikk_core::CommitMessage::new("a patch").expect("not blank")
+    stikk_core::CommitMessage::new("a patch")
+        .unwrap_or_else(|| panic!("a typed sentence is a message"))
 }
 
 /// **A backend whose worktree report holds exactly these entries** (RFC 082 §7), each as prikk

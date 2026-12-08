@@ -684,7 +684,9 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
 - **a commit's confirmation says what it records,** [RFC 082](rfcs/accepted/082-what-a-commit-records.md) (accepted
   2026-12-07, taken after RFC 083): every change, file by file (*new*, *changed*, *deleted*, *renamed*), and the
   message;
-- **a new prikk release** gets its own re-baseline RFC first, as always.
+- **a new prikk release** gets its own re-baseline RFC first, as always. **For 0.66.0,** prikk's letter 044 says
+  `current_branch` will name a closed current branch where it's `null` today: its re-baseline makes Orientation say
+  *you are on heads/main, which is closed*, from the `branch list --all` row stikk's writers already read.
 
 ## After 0.24.0 — 0.25.0 publishes the desktop app
 

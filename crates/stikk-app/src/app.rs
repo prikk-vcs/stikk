@@ -2914,12 +2914,25 @@ impl App {
         // **Decision 3**: the undo is offered on the branch the repository is on, and the ref this
         // History is showing need not be that one. prikk's own `current branch`, from the
         // Orientation this session already read — never `.prikk/current-branch` (`CON-1`).
+        let current = self.current_branch();
         if stikk_model::RefName::parse(&reff)
             .ok()
             .map(stikk_model::CurrentBranch::Branch)
-            != Some(self.current_branch())
+            != Some(current.clone())
         {
-            self.banner = Some(stikk_core::NOT_THE_CURRENT_BRANCH.to_string());
+            // **Which of the two sentences** (RFC 082 Handoff A §0.1). This check is reached
+            // before `undo_preview`, so core's own sentence for an unnamed current branch cannot
+            // be the one a reader meets unless this says it too: a reader on a closed branch --
+            // which prikk reports as no branch at all -- was told to switch to a branch nobody
+            // can name.
+            self.banner = Some(
+                if matches!(current, stikk_model::CurrentBranch::Branch(_)) {
+                    stikk_core::NOT_THE_CURRENT_BRANCH
+                } else {
+                    stikk_core::CURRENT_BRANCH_NOT_NAMED
+                }
+                .to_string(),
+            );
             return;
         }
         self.push_overlay(Overlay::UndoMessage {

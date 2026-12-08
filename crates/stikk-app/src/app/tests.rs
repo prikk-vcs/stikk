@@ -5327,6 +5327,42 @@ fn a_stopped_undo_names_what_it_changed_and_carries_prikks_words() {
     assert!(matches!(next_request(&rx).kind, RequestKind::Orient));
 }
 
+/// **And when prikk names no current branch, the program says the other sentence** (RFC 082
+/// Handoff A §0.1).
+///
+/// **Why this is here and not only in core.** This check runs before `undo_preview` is ever
+/// spawned, so core's sentence for an unnamed current branch is unreachable from History unless
+/// the program makes the same distinction. RFC 083's review found the circle on the real binary;
+/// fixing core alone would have left the reader seeing *"Switch to it first"* exactly as before.
+#[test]
+fn an_unnamed_current_branch_is_not_told_to_switch_to_itself() {
+    for current in [
+        stikk_model::CurrentBranch::NotReported,
+        stikk_model::CurrentBranch::Unresolved("unresolved".to_string()),
+    ] {
+        let (mut app, rx) = from_state(
+            "/repo",
+            loaded(stikk_core::OrientationView {
+                current_branch: current.clone(),
+                ..undo_orientation()
+            }),
+        );
+        app.push_screen(Screen::History {
+            view: undo_history(),
+            cursor: 0,
+            refreshing: None,
+        });
+        app.begin_undo_block();
+        assert_eq!(
+            app.banner(),
+            Some(stikk_core::CURRENT_BRANCH_NOT_NAMED),
+            "{current:?}"
+        );
+        assert!(!app.has_overlay(), "{current:?}: nothing was armed");
+        assert!(rx.try_recv().is_err(), "{current:?}: nothing was spawned");
+    }
+}
+
 /// **Decision 3**: the undo is offered on the branch the repository is on. A History showing any
 /// other ref says so, and spawns nothing.
 #[test]

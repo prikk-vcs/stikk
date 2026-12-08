@@ -69,7 +69,24 @@ pub fn undo_unavailable(minor: u32) -> String {
 }
 
 /// **Why an undo is offered on the current branch only** (decision 3).
+///
+/// **For the two cases that really are another branch's**: a block that is not in this branch's
+/// history. When prikk names no current branch at all, [`CURRENT_BRANCH_NOT_NAMED`] is the
+/// sentence -- *"switch to it"* would be a circle there, as RFC 083's review found.
 pub const NOT_THE_CURRENT_BRANCH: &str = "Undo works on the branch you are on. Switch to it first.";
+
+/// **When prikk names no current branch** (RFC 082 Handoff A §0.1, from RFC 083's review).
+///
+/// **The reader is already on the branch, and cannot be told to switch to it.** prikk reports
+/// `current_branch: null` over a branch that has been closed -- a state a reader makes on purpose
+/// with `prikk branch close` -- and `NOT_THE_CURRENT_BRANCH` then sent them to switch to a branch
+/// neither they nor stikk can name. This sentence says what is true instead: the rule, and that
+/// the one fact it needs is missing.
+///
+/// **stikk does not name the branch itself.** It reads nothing inside `.prikk` (`CON-1`), so if
+/// prikk does not say which branch the repository is on, stikk does not know.
+pub const CURRENT_BRANCH_NOT_NAMED: &str =
+    "Undo works on the branch you are on, and prikk doesn't say which branch that is.";
 
 /// **Guard 1** (decision 4, as the review of Handoff A v1 corrected it): the worktree is not
 /// clean.
@@ -978,7 +995,10 @@ fn compute(
     // never `.prikk/current-branch` read by stikk (`CON-1`).
     let orientation = prikk.orientation(repo)?;
     let stikk_model::CurrentBranch::Branch(current) = &orientation.current_branch else {
-        return Ok(blocked(NOT_THE_CURRENT_BRANCH.to_string()));
+        // **Not "switch to it first"** (§0.1): there is no branch named to switch to. The other
+        // two uses of that sentence below are about a block belonging to another branch, which is
+        // a different fact and keeps its own words.
+        return Ok(blocked(CURRENT_BRANCH_NOT_NAMED.to_string()));
     };
 
     // **RFC 083 decision 3: no undo onto a closed branch, at every prikk version.**

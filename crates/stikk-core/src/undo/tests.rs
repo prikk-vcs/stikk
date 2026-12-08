@@ -313,26 +313,58 @@ fn below_the_band_the_undo_is_unavailable_with_its_reason() {
 }
 
 /// **Decision 3: the current branch, or nothing.** A block that is not in this branch's history is
-/// not this operation's block, whatever ref it belongs to — and prikk reporting no current branch
-/// at all is the same answer.
+/// not this operation's block, whatever ref it belongs to.
+///
+/// **Two of them, not three** (RFC 082 Handoff A §0.1): prikk naming no current branch at all is a
+/// different fact and has its own sentence, pinned by the test below.
 #[test]
 fn a_block_that_is_not_on_the_current_branch_is_not_offered() {
+    // Case two of three: the block is in no lineage this branch has.
     let elsewhere = backend().with_history(lineage(vec![row(TIP, "Normal", 1, &["another"])]));
     assert_eq!(
         blocked_reason(preview_of(&elsewhere, repo())),
         NOT_THE_CURRENT_BRANCH
     );
     wrote_nothing(&elsewhere);
+}
 
-    let unreported = backend().with_orientation(Orientation {
-        current_branch: CurrentBranch::NotReported,
-        ..orientation(0)
-    });
-    assert_eq!(
-        blocked_reason(preview_of(&unreported, repo())),
-        NOT_THE_CURRENT_BRANCH
-    );
-    wrote_nothing(&unreported);
+/// **When prikk names no current branch, the sentence does not say "switch to it"** (§0.1).
+///
+/// **The circle this closes.** prikk reports `current_branch: null` over a branch that has been
+/// closed, which a reader makes on purpose with `prikk branch close`. They are *on* that branch;
+/// being told to switch to the branch they are on, which neither they nor stikk can name, is no
+/// instruction at all. RFC 083's review confirmed it against the binary: `prikk doctor` then
+/// reports the repository healthy and says nothing about the branch.
+///
+/// **The run that fails it** is `fails-without.sh`'s §0.1 case: `CURRENT_BRANCH_NOT_NAMED` put
+/// back to `NOT_THE_CURRENT_BRANCH`, where this test reads the old words again.
+#[test]
+fn an_unnamed_current_branch_is_not_told_to_switch_to_itself() {
+    // **Both ways prikk can fail to name it**, since neither names a branch: no report at all,
+    // and a report stikk could not resolve (which is what a closed current branch becomes).
+    for current in [
+        CurrentBranch::NotReported,
+        CurrentBranch::Unresolved("unresolved — `prikk doctor` can say why".to_string()),
+    ] {
+        let backend = backend().with_orientation(Orientation {
+            current_branch: current.clone(),
+            ..orientation(0)
+        });
+        let reason = blocked_reason(preview_of(&backend, repo()));
+        assert_eq!(
+            reason, CURRENT_BRANCH_NOT_NAMED,
+            "{current:?}: its own sentence"
+        );
+        assert!(
+            !reason.contains("Switch to it"),
+            "{current:?}: nothing to switch to: {reason}"
+        );
+        assert!(
+            reason.contains("prikk doesn't say which branch"),
+            "{current:?}: and it says why: {reason}"
+        );
+        wrote_nothing(&backend);
+    }
 }
 
 /// **The commit's own precondition.** prikk's `commit` refuses while a materialization is

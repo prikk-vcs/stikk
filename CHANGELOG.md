@@ -109,18 +109,17 @@ output shapes have not been checked against it.
   refusal of what you asked for. prikk 0.65 says so in words stikk can read — *".prikk is a
   symbolic link … use the directory itself"* — and `extract`, which reads prikk's refusal
   documents directly, now agrees with every other screen about the same folder at 0.64 too.
-- **The validated prikk range is now 0.28 through 0.65**, checked against the released binaries
-  rather than their changelogs. Of 0.65's changes, the ones that reach what you see are above.
-  From 0.64: Three of 0.64's changes reach what you see, and stikk needed
-  no new screen or sentence for any of them. **A file whose mode you changed is a change**: make
-  a committed file executable and the Changes view lists it, with prikk's own words for why —
-  *"tracked file mode differs from the baseline (now executable)"* — and Commit records it. prikk
-  0.63 called that same worktree clean. **A declared rename of a file you have made private no
-  longer claims its mode changed**, because prikk now reports what its commit would actually
-  record. And **a checkout that stopped part-way names the exact command that finishes it**, the
-  `--patch-materialize-delete` form included, which stikk shows exactly as prikk writes it. A stale entry in prikk's commit index that `commit` would read again
-  is a warning rather than a failed verdict, and it is counted among the warnings Verify says
-  prikk printed without stikk drawing them.
+- **The validated prikk range is now 0.28 through 0.65**, checked against the released binaries rather than
+  their changelogs. Of 0.65's changes, the ones that reach what you see are above; **three of 0.64's reach it
+  too, and stikk needed no new screen or sentence for any of them.** **A file whose mode you changed is a
+  change**: make a committed file executable and the Changes view lists it, with prikk's own words for why —
+  *"tracked file mode differs from the baseline (now executable)"* — and Commit records it. prikk 0.63 called
+  that same worktree clean. **A declared rename of a file you have made private no longer claims its mode
+  changed**, because prikk now reports what its commit would actually record. And **a checkout that stopped
+  part-way names the exact command that finishes it**, the `--patch-materialize-delete` form included, which
+  stikk shows exactly as prikk writes it. A stale entry in prikk's commit index that `commit` would read again
+  is a warning rather than a failed verdict, and it is counted among the warnings Verify says prikk printed
+  without stikk drawing them.
 - **`q` closes the card that says a file was saved**, as it closes every other result card. It
   stayed open because the card was carried in beside the prompt that asks where to save, and the
   program still treated it as one taking typed text: `q`, `?`, `:`, `j` and `k` all did nothing on

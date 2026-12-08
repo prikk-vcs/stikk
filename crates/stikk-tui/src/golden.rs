@@ -1643,7 +1643,7 @@ fn the_adopt_cards_consequence_is_drawn_whole_in_every_palette_and_size() {
     for (name, palette) in palettes() {
         for (width, height) in SIZES {
             let mut staged = over(
-                palette.clone(),
+                palette,
                 Overlay::Confirmation {
                     summary: Box::new(adopt_summary()),
                     // **Tier Three Typed**, which is what the adopt card is: the reader types the

@@ -5346,26 +5346,41 @@ fn requests_on(channel: &std::sync::mpsc::Receiver<stikk_app::Request>) -> Vec<S
 /// **What this measures:** every word of each sentence is somewhere in the drawing, and no text
 /// of it is laid out at no role's height -- `role_sizes`, the same check the rest of the matrix
 /// uses, which is what catches a sentence squeezed to nothing rather than merely absent.
+/// One sentence of RFC 083's two, with the fixture that opens the screen it is drawn on.
+struct Sentence {
+    /// How a finding names it.
+    name: &'static str,
+    /// The program with that screen open.
+    fixture: fn() -> App,
+    /// The words, taken from core rather than retyped here.
+    words: String,
+}
+
 #[test]
 fn rfc083s_sentences_are_drawn_whole_in_the_window() {
-    let sentences: [(&str, fn() -> App, String); 2] = [
-        (
-            "the adopt card",
-            harness::on_the_adopt_card,
-            stikk_core::ADOPT_CONSEQUENCE.to_string(),
-        ),
-        (
-            "a closed branch's refusal",
-            harness::on_a_closed_branch_block,
-            stikk_core::no_write_onto_a_closed_branch(
+    let sentences = [
+        Sentence {
+            name: "the adopt card",
+            fixture: harness::on_the_adopt_card,
+            words: stikk_core::ADOPT_CONSEQUENCE.to_string(),
+        },
+        Sentence {
+            name: "a closed branch's refusal",
+            fixture: harness::on_a_closed_branch_block,
+            words: stikk_core::no_write_onto_a_closed_branch(
                 "heads/main",
                 stikk_prikk::BRANCH_REOPEN_FROM_MINOR,
             ),
-        ),
+        },
     ];
     let mut findings: Vec<String> = Vec::new();
     let mut checked = 0;
-    for (name, fixture, sentence) in sentences {
+    for Sentence {
+        name,
+        fixture,
+        words: sentence,
+    } in sentences
+    {
         let words: Vec<String> = sentence
             .split_whitespace()
             .map(|word| {

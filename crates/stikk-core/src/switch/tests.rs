@@ -581,13 +581,12 @@ fn a_switch_to_an_open_branch_is_not_blocked_by_the_closed_guard() {
         closed: false,
         received: false,
     }]);
-    match switch_preview(&backend, std::path::Path::new("/repo"), "heads/side").expect("reads") {
-        SwitchPreview::Blocked(reason) => {
-            assert_ne!(
-                reason, CLOSED_IS_NOT_SWITCHED_TO,
-                "an open branch: {reason}"
-            );
-        }
-        _ => {}
+    if let SwitchPreview::Blocked(reason) =
+        switch_preview(&backend, std::path::Path::new("/repo"), "heads/side").expect("reads")
+    {
+        assert_ne!(
+            reason, CLOSED_IS_NOT_SWITCHED_TO,
+            "an open branch: {reason}"
+        );
     }
 }

@@ -586,10 +586,6 @@ fn every_rename_sentence_is_byte_exact() {
         RENAME_CONTENT_NOTE,
         "a declared rename is authored as a rename; prikk does not report whether its content also changed"
     );
-    assert_eq!(
-        RENAMES_ALSO_COUNTED,
-        "each rename is also counted above as one missing and one untracked path"
-    );
     let notice = |state| {
         DeclaredRename {
             resolution: None,

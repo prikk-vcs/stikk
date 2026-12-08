@@ -608,7 +608,6 @@ pub fn import_preview(
                 branch_notice: None,
                 freezes: None,
                 history_notice: None,
-                rename_note: None,
                 declaration_notices: Vec::new(),
                 notices: Vec::new(),
                 message_note: None,
@@ -620,6 +619,7 @@ pub fn import_preview(
                 // operation does not touch, and prikk's continuity note is about the ids it
                 // sits with -- each gets a label saying which, so neither is read as a row in
                 // the list of things the import acts on.
+                records: None,
                 asides: vec![
                     Aside {
                         before: COMPARED_WITH_BEFORE,
@@ -816,7 +816,6 @@ fn blocked(reason: &str) -> (ReadView, ConfirmationSummary) {
             branch_notice: None,
             freezes: None,
             history_notice: None,
-            rename_note: None,
             declaration_notices: Vec::new(),
             notices: Vec::new(),
             message_note: None,
@@ -824,6 +823,7 @@ fn blocked(reason: &str) -> (ReadView, ConfirmationSummary) {
             merge_plan: None,
             preamble: None,
             undo_plan: None,
+            records: None,
             asides: Vec::new(),
         },
     )
@@ -980,7 +980,6 @@ pub fn export_preview(
                 branch_notice: None,
                 freezes: None,
                 history_notice: None,
-                rename_note: None,
                 declaration_notices: Vec::new(),
                 notices: Vec::new(),
                 message_note: None,
@@ -988,6 +987,7 @@ pub fn export_preview(
                 merge_plan: None,
                 preamble: None,
                 undo_plan: None,
+                records: None,
                 asides: Vec::new(),
             },
         ))

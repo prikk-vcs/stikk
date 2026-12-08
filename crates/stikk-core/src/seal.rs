@@ -193,7 +193,6 @@ fn compute(
         branch_notice: crate::confirm::branch_notice(reff, &orientation.current_branch),
         freezes: Some(frozen_patches(&queue, prikk_minor)),
         history_notice: None,
-        rename_note: None,
         declaration_notices: Vec::new(),
         // **An interrupted seal, said once on the card** (RFC 063 decision 9): read from the same
         // queue read the count and the frozen list come from, so the card and the token describe
@@ -213,6 +212,7 @@ fn compute(
         merge_plan: None,
         preamble: None,
         undo_plan: None,
+        records: None,
         asides: Vec::new(),
     };
     Ok((SealReadView::Ready, summary))
@@ -269,7 +269,6 @@ fn placeholder_summary() -> ConfirmationSummary {
         branch_notice: None,
         freezes: None,
         history_notice: None,
-        rename_note: None,
         declaration_notices: Vec::new(),
         notices: Vec::new(),
         message_note: None,
@@ -277,6 +276,7 @@ fn placeholder_summary() -> ConfirmationSummary {
         merge_plan: None,
         preamble: None,
         undo_plan: None,
+        records: None,
         asides: Vec::new(),
     }
 }

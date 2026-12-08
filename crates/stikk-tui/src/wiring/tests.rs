@@ -1236,8 +1236,13 @@ fn commit_awaiting_confirmation() -> (App, std::sync::mpsc::Receiver<Request>) {
     app.select(); // the message step -> a preview request
     let preview = next_request(&rx);
     let backend = commit_backend();
-    let outcome = commit_preview(&backend, std::path::Path::new("/repo"), "heads/main")
-        .expect("preview succeeds");
+    let outcome = commit_preview(
+        &backend,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("preview succeeds");
     app.apply(Response {
         seq: preview.seq,
         kind: ResponseKind::CommitPreview(Ok(outcome)),
@@ -1316,7 +1321,7 @@ fn long_confirmation() -> stikk_core::ConfirmationSummary {
         operation: "Commit worktree changes".to_string(),
         preamble: Some("What a commit will author:".to_string()),
         target_ids: Vec::new(),
-        counts: vec![(stikk_core::CountKind::Modified, 9)],
+        counts: Vec::new(),
         capability: Some(Capability::Author),
         consequence: (1..=14)
             .map(|n| format!("Consequence line {n}: what this will do, said once and in full."))
@@ -1329,13 +1334,13 @@ fn long_confirmation() -> stikk_core::ConfirmationSummary {
         branch_notice: None,
         freezes: None,
         history_notice: None,
-        rename_note: None,
         declaration_notices: Vec::new(),
         notices: Vec::new(),
         message_note: None,
         materializes: None,
         undo_plan: None,
         merge_plan: None,
+        records: None,
         asides: Vec::new(),
     }
 }
@@ -2245,4 +2250,10 @@ fn rfc079b_q_closes_the_saved_card_as_it_closes_every_result_card() {
             );
         }
     }
+}
+
+/// **A commit message for these tests** (RFC 082 decision 7): core's own type, so a test cannot
+/// preview a commit with a message core would refuse.
+fn a_message() -> stikk_core::CommitMessage {
+    stikk_core::CommitMessage::new("a patch").expect("not blank")
 }

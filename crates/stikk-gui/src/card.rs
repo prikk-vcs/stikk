@@ -1440,16 +1440,23 @@ fn confirmation<'a>(
             );
         }
         rows = rows.push(counted.wrap());
-        if let Some(note) = &summary.rename_note {
-            rows = rows.push(design::meta(tokens, note.clone()));
+    }
+    // **RFC 082: what the commit records, where the counts used to be.** `None` for every other
+    // operation, so no other card moves.
+    if let Some(records) = &summary.records {
+        for row in records_rows(records, tokens) {
+            rows = rows.push(row);
         }
-        for notice in &summary.declaration_notices {
-            rows = rows.push(crate::view::row(
-                tokens,
-                Label::Warning.word(),
-                prikks_line(tokens, notice),
-            ));
-        }
+    }
+    // **RFC 034 §3 and §4, out from under the counts** (RFC 082): a commit fills `counts` no
+    // longer, and these were drawn inside that block -- so the card that needs them most would
+    // have drawn none of them.
+    for notice in &summary.declaration_notices {
+        rows = rows.push(crate::view::row(
+            tokens,
+            Label::Warning.word(),
+            prikks_line(tokens, notice),
+        ));
     }
     // **What the seal freezes, what a switch will write, what an undo will put back, and prikk's
     // own merge plan** — each a list this card carries whole. **Nothing is clipped here**: the
@@ -1783,6 +1790,79 @@ fn file_plan<'a>(plan: &'a stikk_core::FilePlan, tokens: &Tokens) -> Element<'a,
 
 /// **What an undo will put back** (RFC 058 decision 5), whole: a path dropped from this list is a
 /// file the reader would not know was going back.
+/// **What a commit records** (RFC 082 decisions 1, 3 and 5), as rows of this card.
+///
+/// **The label carries the total** and its plural is this front end's, from the number -- the
+/// same rule `Say::count_word` follows, and the reason `CountKind` exists at all.
+///
+/// **Nothing is clipped** (decision 5): the card scrolls, and rule 8's gate makes reading to the
+/// end the condition of confirming. Every path is repository text and goes through the same
+/// treatment as a switch's files.
+fn records_rows<'a>(
+    records: &'a stikk_core::RecordedChanges,
+    tokens: &Tokens,
+) -> Vec<Element<'a, Message>> {
+    let mut out: Vec<Element<'a, Message>> = Vec::new();
+    if !records.changes.is_empty() {
+        let total = records.changes.len();
+        let label = if total == 1 {
+            Say::RecordsOneChange.template().to_string()
+        } else {
+            Say::RecordsChanges.fill(&[("count", &total.to_string())])
+        };
+        let mut list = Column::new().spacing(tokens.spacing.xs);
+        for change in &records.changes {
+            let path = match change {
+                stikk_core::RecordedChange::New(path)
+                | stikk_core::RecordedChange::Changed(path)
+                | stikk_core::RecordedChange::Deleted(path) => crate::text::name(path),
+                stikk_core::RecordedChange::Renamed { from, to } => {
+                    Say::RecordRenamedPaths.fill(&[
+                        ("from", &crate::text::name(from)),
+                        ("to", &crate::text::name(to)),
+                    ])
+                }
+            };
+            list = list.push(design::body(
+                tokens,
+                Say::ResultCommitChange.fill(&[
+                    ("operation", Say::record_word(change).template()),
+                    ("path", &path),
+                ]),
+            ));
+        }
+        out.push(crate::view::row_owned(tokens, label, list.into()));
+    }
+    // **Each under its own label** (decision 3): never a row among the recorded changes.
+    for (label, paths) in [
+        (Say::RecordsNotRecorded, &records.not_recorded),
+        (Say::RecordsUnmeasured, &records.unmeasured),
+    ] {
+        if paths.is_empty() {
+            continue;
+        }
+        let mut list = Column::new().spacing(tokens.spacing.xs);
+        for path in paths {
+            list = list.push(design::body(
+                tokens,
+                Say::ResultCommitChange.fill(&[
+                    ("operation", &crate::text::name(&path.kind)),
+                    ("path", &crate::text::name(&path.path)),
+                ]),
+            ));
+            if !path.detail.is_empty() {
+                list = list.push(prikks_line(tokens, &path.detail));
+            }
+        }
+        out.push(crate::view::row_owned(
+            tokens,
+            label.template().to_string(),
+            list.into(),
+        ));
+    }
+    out
+}
+
 fn undo_plan<'a>(plan: &'a stikk_core::UndoPlan, tokens: &Tokens) -> Element<'a, Message> {
     let mut rows = Column::new().spacing(tokens.spacing.xs);
     for step in &plan.steps {

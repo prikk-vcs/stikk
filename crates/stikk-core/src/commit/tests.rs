@@ -76,7 +76,14 @@ fn a_clean_worktree_blocks_before_arming_anything() {
         queued_elsewhere: None,
         declarations: Vec::new(),
     });
-    match commit_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads") {
+    match commit_preview(
+        &backend,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("reads")
+    {
         CommitPreviewOutcome::Blocked(reason) => {
             assert!(reason.contains("nothing to commit"));
         }
@@ -91,7 +98,14 @@ fn a_clean_worktree_blocks_before_arming_anything() {
 #[test]
 fn a_cross_ref_queue_blocks_before_arming_anything() {
     let backend = ready_backend().with_orientation(orientation(2, Some("heads/other")));
-    match commit_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads") {
+    match commit_preview(
+        &backend,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("reads")
+    {
         CommitPreviewOutcome::Blocked(reason) => {
             assert!(reason.contains("heads/other"));
             assert!(reason.contains("heads/main"));
@@ -107,7 +121,14 @@ fn a_cross_ref_queue_blocks_before_arming_anything() {
 #[test]
 fn a_ready_preview_carries_the_worktree_counts_and_a_token() {
     let backend = ready_backend();
-    match commit_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads") {
+    match commit_preview(
+        &backend,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("reads")
+    {
         CommitPreviewOutcome::Ready { preview, token } => {
             assert_eq!(preview.changes.modified, 1);
             assert_eq!(token.tier(), stikk_model::Tier::Two);
@@ -132,7 +153,14 @@ fn prikks_own_active_patch_warning_is_carried_verbatim_into_the_preview_and_cons
             ..orientation(800, None)
         },
     );
-    match commit_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads") {
+    match commit_preview(
+        &backend,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("reads")
+    {
         CommitPreviewOutcome::Ready { preview, token } => {
             assert!(
                 preview
@@ -169,7 +197,7 @@ fn confirm_and_execute_carries_the_commit_result_through() {
     });
     let repo = std::path::Path::new("/repo");
     let CommitPreviewOutcome::Ready { token, .. } =
-        commit_preview(&backend, repo, "heads/main").expect("reads")
+        commit_preview(&backend, repo, "heads/main", &a_message()).expect("reads")
     else {
         panic!("expected Ready");
     };
@@ -179,7 +207,6 @@ fn confirm_and_execute_carries_the_commit_result_through() {
         *token,
         author_readiness(),
         crate::confirm::Evidence::ExplicitYes(Seen::WholeCard),
-        "a message",
     )
     .expect("confirm+execute succeeds");
     assert_eq!(outcome.operation, COMMIT_OPERATION);
@@ -191,7 +218,7 @@ fn execute_refuses_when_the_change_token_moved_between_preview_and_confirm() {
     let backend = ready_backend();
     let repo = std::path::Path::new("/repo");
     let CommitPreviewOutcome::Ready { token, .. } =
-        commit_preview(&backend, repo, "heads/main").expect("reads")
+        commit_preview(&backend, repo, "heads/main", &a_message()).expect("reads")
     else {
         panic!("expected Ready");
     };
@@ -207,7 +234,6 @@ fn execute_refuses_when_the_change_token_moved_between_preview_and_confirm() {
         *token,
         author_readiness(),
         crate::confirm::Evidence::ExplicitYes(Seen::WholeCard),
-        "a message",
     )
     .expect_err("must refuse");
     assert_eq!(err.class(), "stale");
@@ -220,7 +246,7 @@ fn a_cross_ref_race_reaching_the_seam_propagates_as_cross_ref_not_lock_conflict(
     );
     let repo = std::path::Path::new("/repo");
     let CommitPreviewOutcome::Ready { token, .. } =
-        commit_preview(&backend, repo, "heads/main").expect("reads")
+        commit_preview(&backend, repo, "heads/main", &a_message()).expect("reads")
     else {
         panic!("expected Ready");
     };
@@ -230,7 +256,6 @@ fn a_cross_ref_race_reaching_the_seam_propagates_as_cross_ref_not_lock_conflict(
         *token,
         author_readiness(),
         crate::confirm::Evidence::ExplicitYes(Seen::WholeCard),
-        "a message",
     )
     .expect_err("must refuse");
     assert_eq!(err.class(), "cross-ref");
@@ -241,7 +266,7 @@ fn read_only_refuses_even_with_author_keys_present() {
     let backend = ready_backend();
     let repo = std::path::Path::new("/repo");
     let CommitPreviewOutcome::Ready { token, .. } =
-        commit_preview(&backend, repo, "heads/main").expect("reads")
+        commit_preview(&backend, repo, "heads/main", &a_message()).expect("reads")
     else {
         panic!("expected Ready");
     };
@@ -256,7 +281,6 @@ fn read_only_refuses_even_with_author_keys_present() {
         *token,
         read_only,
         crate::confirm::Evidence::ExplicitYes(Seen::WholeCard),
-        "a message",
     )
     .expect_err("must refuse");
     assert_eq!(err.class(), "not-ready");
@@ -267,7 +291,7 @@ fn viewer_capability_refuses() {
     let backend = ready_backend();
     let repo = std::path::Path::new("/repo");
     let CommitPreviewOutcome::Ready { token, .. } =
-        commit_preview(&backend, repo, "heads/main").expect("reads")
+        commit_preview(&backend, repo, "heads/main", &a_message()).expect("reads")
     else {
         panic!("expected Ready");
     };
@@ -277,7 +301,6 @@ fn viewer_capability_refuses() {
         *token,
         stikk_model::Readiness::none(),
         crate::confirm::Evidence::ExplicitYes(Seen::WholeCard),
-        "a message",
     )
     .expect_err("must refuse");
     assert_eq!(err.class(), "not-ready");
@@ -289,7 +312,7 @@ fn declined_evidence_refuses_without_touching_the_seam() {
     let backend = ready_backend().with_commit_refusal("should never be reached");
     let repo = std::path::Path::new("/repo");
     let CommitPreviewOutcome::Ready { token, .. } =
-        commit_preview(&backend, repo, "heads/main").expect("reads")
+        commit_preview(&backend, repo, "heads/main", &a_message()).expect("reads")
     else {
         panic!("expected Ready");
     };
@@ -299,7 +322,6 @@ fn declined_evidence_refuses_without_touching_the_seam() {
         *token,
         author_readiness(),
         crate::confirm::Evidence::TypedName("heads/main".to_string(), Seen::WholeCard),
-        "a message",
     )
     .expect_err("must refuse");
     assert_eq!(err.class(), "declined");
@@ -343,7 +365,14 @@ fn a_refused_entry_makes_commit_unavailable_and_carries_the_entry() {
     let backend = ready_backend()
         .with_version(0, 41, 0)
         .with_worktree_status(refused_symlink_worktree());
-    match commit_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads") {
+    match commit_preview(
+        &backend,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("reads")
+    {
         CommitPreviewOutcome::WouldRefuse(paths) => {
             assert_eq!(
                 paths,
@@ -369,7 +398,13 @@ fn the_cross_ref_and_clean_checks_still_come_first() {
         .with_worktree_status(refused_symlink_worktree())
         .with_orientation(orientation(2, Some("heads/other")));
     assert!(matches!(
-        commit_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads"),
+        commit_preview(
+            &backend,
+            std::path::Path::new("/repo"),
+            "heads/main",
+            &a_message()
+        )
+        .expect("reads"),
         CommitPreviewOutcome::Blocked(_)
     ));
 }
@@ -388,7 +423,13 @@ fn an_unreported_verdict_offers_commit_exactly_as_before() {
         .with_version(0, 28, 1)
         .with_worktree_status(status);
     assert!(matches!(
-        commit_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads"),
+        commit_preview(
+            &backend,
+            std::path::Path::new("/repo"),
+            "heads/main",
+            &a_message()
+        )
+        .expect("reads"),
         CommitPreviewOutcome::Ready { .. }
     ));
 }
@@ -410,7 +451,13 @@ fn at_0_41_an_unsupported_path_prikk_marks_authored_does_not_block() {
         .with_version(0, 41, 0)
         .with_worktree_status(status);
     assert!(matches!(
-        commit_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads"),
+        commit_preview(
+            &backend,
+            std::path::Path::new("/repo"),
+            "heads/main",
+            &a_message()
+        )
+        .expect("reads"),
         CommitPreviewOutcome::Ready { .. }
     ));
 }
@@ -433,7 +480,14 @@ fn at_0_42_a_refused_unsupported_path_makes_commit_unavailable() {
     let backend = ready_backend()
         .with_version(0, 42, 0)
         .with_worktree_status(status);
-    match commit_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads") {
+    match commit_preview(
+        &backend,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("reads")
+    {
         CommitPreviewOutcome::WouldRefuse(paths) => assert_eq!(
             paths,
             vec![RefusedPath {
@@ -508,7 +562,7 @@ fn previewed_worktree() -> WorktreeStatus {
 fn preview_then_confirm(backend: &NullBackend) -> Result<Outcome<CommitResult>> {
     let repo = std::path::Path::new("/repo");
     let CommitPreviewOutcome::Ready { token, .. } =
-        commit_preview(backend, repo, "heads/main").expect("reads")
+        commit_preview(backend, repo, "heads/main", &a_message()).expect("reads")
     else {
         panic!("expected Ready");
     };
@@ -518,7 +572,6 @@ fn preview_then_confirm(backend: &NullBackend) -> Result<Outcome<CommitResult>> 
         *token,
         author_readiness(),
         crate::confirm::Evidence::ExplicitYes(Seen::WholeCard),
-        "a message",
     )
 }
 
@@ -639,7 +692,7 @@ fn a_current_branch_moved_alone_is_stale_repository_before_any_re_read() {
         .with_change_token(token_on("heads/main"));
     let repo = std::path::Path::new("/repo");
     let CommitPreviewOutcome::Ready { token, .. } =
-        commit_preview(&backend, repo, "heads/main").expect("reads")
+        commit_preview(&backend, repo, "heads/main", &a_message()).expect("reads")
     else {
         panic!("expected Ready");
     };
@@ -650,7 +703,6 @@ fn a_current_branch_moved_alone_is_stale_repository_before_any_re_read() {
         *token,
         author_readiness(),
         crate::confirm::Evidence::ExplicitYes(Seen::WholeCard),
-        "a message",
     );
     assert!(is_stale(&result, StaleCause::Repository), "{result:?}");
     assert_eq!(switched.commit_calls(), 0, "commit must not run");
@@ -692,7 +744,13 @@ fn commits_branch_notice_follows_each_row_of_safeguard_three_exactly() {
             current_branch: current.clone(),
             ..orientation(0, None)
         });
-        match commit_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads")
+        match commit_preview(
+            &backend,
+            std::path::Path::new("/repo"),
+            "heads/main",
+            &a_message(),
+        )
+        .expect("reads")
         {
             CommitPreviewOutcome::Ready { token, .. } => {
                 assert_eq!(
@@ -746,42 +804,118 @@ fn row(
 }
 
 fn ready_summary(backend: &NullBackend) -> ConfirmationSummary {
-    match commit_preview(backend, std::path::Path::new("/repo"), "heads/main").expect("reads") {
+    match commit_preview(
+        backend,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("reads")
+    {
         CommitPreviewOutcome::Ready { token, .. } => token.summary().clone(),
         other => panic!("expected Ready, got {other:?}"),
     }
 }
 
+/// **RFC 082 decisions 2 and 4: a paired rename is one recorded change, and nothing is counted.**
+///
+/// **This test used to assert the opposite**, and that is the defect RFC 082 names: the card
+/// counted the rename three times -- once as a rename, once as a missing path and once as an
+/// untracked one -- and carried a sentence whose only job was to explain the arithmetic. prikk
+/// records **one** `rename-path` (measured at 0.65 by the suite's `rfc082_*` legs), and the card
+/// now says that and only that.
 #[test]
-fn a_paired_rename_is_counted_with_its_line_and_no_notice() {
+fn a_paired_rename_is_one_recorded_change_and_nothing_is_counted() {
     let backend = ready_backend().with_worktree_status(row(
         &[("missing", "a.txt"), ("untracked", "b.txt")],
         vec![declared("a.txt", "b.txt")],
     ));
     let summary = ready_summary(&backend);
-    assert!(
-        summary
-            .counts
-            .contains(&(crate::confirm::CountKind::Renames, 1)),
-        "{:?}",
-        summary.counts
-    );
-    assert!(
-        summary
-            .counts
-            .contains(&(crate::confirm::CountKind::Missing, 1))
-    );
-    assert!(
-        summary
-            .counts
-            .contains(&(crate::confirm::CountKind::Untracked, 1))
-    );
+    let records = summary.records.as_ref().expect("a commit records");
     assert_eq!(
-        summary.rename_note.as_deref(),
-        Some("each rename is also counted above as one missing and one untracked path")
+        records.changes,
+        [crate::confirm::RecordedChange::Renamed {
+            from: "a.txt".to_string(),
+            to: "b.txt".to_string(),
+        }],
+        "one row, and neither half listed again"
+    );
+    assert!(
+        records.not_recorded.is_empty() && records.unmeasured.is_empty(),
+        "nothing is held back: {records:?}"
+    );
+    assert!(
+        summary.counts.is_empty(),
+        "decision 4: the counts leave this card: {:?}",
+        summary.counts
     );
     assert!(summary.declaration_notices.is_empty());
     assert_eq!(summary.history_notice, None, "heads/main is published");
+}
+
+/// **Every mapping decision 1 makes, in one card** (RFC 082 decision 1), in prikk's own order.
+#[test]
+fn each_entry_becomes_the_word_for_what_the_commit_records() {
+    let backend = ready_backend().with_worktree_status(row(
+        &[
+            ("untracked", "added.txt"),
+            ("modified", "edited.txt"),
+            ("missing", "gone.txt"),
+        ],
+        Vec::new(),
+    ));
+    let records = ready_summary(&backend).records.expect("a commit records");
+    assert_eq!(
+        records.changes,
+        [
+            crate::confirm::RecordedChange::New("added.txt".to_string()),
+            crate::confirm::RecordedChange::Changed("edited.txt".to_string()),
+            crate::confirm::RecordedChange::Deleted("gone.txt".to_string()),
+        ],
+        "prikk's words for the folder become stikk's for what is recorded, in prikk's order"
+    );
+}
+
+/// **The two labelled lists, and nothing of them among the rows** (RFC 082 decision 3).
+///
+/// **`unsupported` is here on measured grounds**: prikk marks such an entry `Refused` from 0.39
+/// and stikk already blocks the commit before any card (`compute`), so the only prikk that
+/// reaches a card with one is below 0.39, where prikk states no verdict -- which is what
+/// `Unreported` is here. §1.2 of the handoff measured both.
+#[test]
+fn what_is_not_recorded_and_what_stikk_has_not_measured_each_get_their_own_list() {
+    let backend = ready_backend().with_worktree_status(stikk_prikk::WorktreeStatus {
+        entries: vec![
+            entry("modified", "edited.txt", stikk_prikk::Authoring::Authored),
+            entry(
+                "unsupported-path",
+                "back\\slash.txt",
+                stikk_prikk::Authoring::Unreported,
+            ),
+            entry("typechange", "odd.txt", stikk_prikk::Authoring::Unreported),
+        ],
+        ..dirty_worktree()
+    });
+    let records = ready_summary(&backend).records.expect("a commit records");
+    assert_eq!(
+        records.changes,
+        [crate::confirm::RecordedChange::Changed(
+            "edited.txt".to_string()
+        )],
+        "only what is recorded is under Records: {records:?}"
+    );
+    assert_eq!(records.not_recorded.len(), 1, "{records:?}");
+    assert_eq!(records.not_recorded[0].path, "back\\slash.txt");
+    assert_eq!(
+        records.not_recorded[0].kind, "unsupported-path",
+        "prikk's own word, verbatim and not stikk's shortening of it"
+    );
+    assert_eq!(records.unmeasured.len(), 1, "{records:?}");
+    assert_eq!(
+        records.unmeasured[0].kind, "typechange",
+        "prikk's word verbatim, for a kind stikk has not measured"
+    );
+    assert_eq!(records.unmeasured[0].path, "odd.txt");
 }
 
 #[test]
@@ -791,13 +925,14 @@ fn rows_1_and_2_are_named_on_the_card_and_never_counted_as_renames() {
         vec![declared("a.txt", "b.txt")],
     ));
     let summary = ready_summary(&row_1);
-    assert!(
-        summary
-            .counts
-            .iter()
-            .all(|(kind, _)| *kind != crate::confirm::CountKind::Renames)
+    // **Not a rename row** (RFC 082 decision 2): prikk will not author this declaration as one,
+    // so its one listed entry is a row by decision 1's mapping and the notice says why.
+    let records = summary.records.as_ref().expect("a commit records");
+    assert_eq!(
+        records.changes,
+        [crate::confirm::RecordedChange::Deleted("a.txt".to_string())],
+        "{records:?}"
     );
-    assert_eq!(summary.rename_note, None);
     assert_eq!(
         summary.declaration_notices,
         [
@@ -820,7 +955,14 @@ fn rows_1_and_2_are_named_on_the_card_and_never_counted_as_renames() {
 #[test]
 fn row_5_is_blocked_as_clean_with_the_source_present_notice_and_its_way_out() {
     let backend = ready_backend().with_worktree_status(row(&[], vec![declared("a.txt", "b.txt")]));
-    match commit_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads") {
+    match commit_preview(
+        &backend,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("reads")
+    {
         CommitPreviewOutcome::Blocked(reason) => assert_eq!(
             reason,
             "the worktree matches this ref's replay baseline — there is nothing to commit; declared rename a.txt → b.txt: a.txt is present again, and prikk refuses to commit until the declaration is resolved; in a terminal, prikk mv b.txt a.txt drops it"
@@ -829,7 +971,14 @@ fn row_5_is_blocked_as_clean_with_the_source_present_notice_and_its_way_out() {
     }
     // A clean worktree with no declaration keeps the reason it always had.
     let plain = ready_backend().with_worktree_status(row(&[], Vec::new()));
-    match commit_preview(&plain, std::path::Path::new("/repo"), "heads/main").expect("reads") {
+    match commit_preview(
+        &plain,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("reads")
+    {
         CommitPreviewOutcome::Blocked(reason) => assert_eq!(
             reason,
             "the worktree matches this ref's replay baseline — there is nothing to commit"
@@ -880,9 +1029,13 @@ fn the_card_names_a_ref_with_no_published_history_from_refs_and_the_queue() {
     );
     // The preview's view carries nothing from `refs()` (trap 1).
     let backend = unpublished(0, None);
-    let CommitPreviewOutcome::Ready { preview, .. } =
-        commit_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads")
-    else {
+    let CommitPreviewOutcome::Ready { preview, .. } = commit_preview(
+        &backend,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("reads") else {
         panic!("expected Ready");
     };
     assert_eq!(
@@ -894,7 +1047,15 @@ fn the_card_names_a_ref_with_no_published_history_from_refs_and_the_queue() {
 #[test]
 fn a_failed_refs_read_fails_the_preview() {
     let backend = ready_backend().with_refs_refusal("branch list failed");
-    assert!(commit_preview(&backend, std::path::Path::new("/repo"), "heads/main").is_err());
+    assert!(
+        commit_preview(
+            &backend,
+            std::path::Path::new("/repo"),
+            "heads/main",
+            &a_message()
+        )
+        .is_err()
+    );
 }
 
 /// **Trap 1, in core** (handoff §8 test 5): preview a commit on an unpublished ref, re-read an equal worktree,
@@ -947,7 +1108,14 @@ fn a_refused_declaration_prevents_the_commit_before_the_clean_check() {
     status.refused = Some(0);
     status.refused_declarations = Some(1);
     let backend = ready_backend().with_worktree_status(status);
-    match commit_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads") {
+    match commit_preview(
+        &backend,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("reads")
+    {
         CommitPreviewOutcome::WouldRefuseDeclarations(declarations) => {
             let [refused] = declarations.as_slice() else {
                 panic!("expected exactly one refused declaration: {declarations:?}");
@@ -985,7 +1153,14 @@ fn a_refused_path_and_a_refused_declaration_are_different_preventions() {
         );
     }
     let backend = ready_backend().with_worktree_status(symlink);
-    match commit_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads") {
+    match commit_preview(
+        &backend,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("reads")
+    {
         CommitPreviewOutcome::WouldRefuse(paths) => {
             let [refused] = paths.as_slice() else {
                 panic!("expected exactly one refused path: {paths:?}");
@@ -1010,7 +1185,14 @@ fn an_interrupted_materialization_makes_the_preview_unavailable_with_prikks_rout
     orientation.interrupted_materialization =
         Some(ROUTES.iter().map(ToString::to_string).collect());
     let backend = ready_backend().with_orientation(orientation);
-    match commit_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads") {
+    match commit_preview(
+        &backend,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("reads")
+    {
         CommitPreviewOutcome::Blocked(reason) => {
             assert!(
                 reason.starts_with("A checkout or branch switch stopped part-way."),
@@ -1068,21 +1250,18 @@ fn the_card_carries_prikks_content_words_for_a_resolved_rename() {
     );
     let backend = ready_backend().with_worktree_status(status);
     let summary = ready_summary(&backend);
-    assert!(
-        summary
-            .counts
-            .contains(&(crate::confirm::CountKind::Renames, 1)),
-        "{:?}",
-        summary.counts
+    assert_eq!(
+        summary.records.as_ref().expect("a commit records").changes,
+        [crate::confirm::RecordedChange::Renamed {
+            from: "a.txt".to_string(),
+            to: "b.txt".to_string(),
+        }],
+        "still one row, whatever else the rename carries"
     );
     assert_eq!(
         summary.declaration_notices,
         ["declared rename a.txt → b.txt: its content changed too"],
-        "what prikk says the rename also does"
-    );
-    assert_eq!(
-        summary.rename_note.as_deref(),
-        Some(crate::changes::RENAMES_ALSO_COUNTED)
+        "what prikk says the rename also does -- beside the row, not inside it"
     );
 }
 
@@ -1108,7 +1287,13 @@ fn a_commit_to_another_branch_is_blocked_from_0_42_and_reads_no_worktree() {
                 current_branch: CurrentBranch::Branch(RefName::parse("heads/dev").unwrap()),
                 ..orientation(0, None)
             });
-        match commit_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads")
+        match commit_preview(
+            &backend,
+            std::path::Path::new("/repo"),
+            "heads/main",
+            &a_message(),
+        )
+        .expect("reads")
         {
             CommitPreviewOutcome::Blocked(reason) => {
                 assert_eq!(
@@ -1141,7 +1326,13 @@ fn a_commit_to_the_current_branch_is_offered() {
                 current_branch: CurrentBranch::Branch(RefName::parse("heads/main").unwrap()),
                 ..orientation(0, None)
             });
-        match commit_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads")
+        match commit_preview(
+            &backend,
+            std::path::Path::new("/repo"),
+            "heads/main",
+            &a_message(),
+        )
+        .expect("reads")
         {
             CommitPreviewOutcome::Ready { token, .. } => assert_eq!(
                 token.summary().branch_notice,
@@ -1167,7 +1358,14 @@ fn an_unnamed_current_branch_keeps_the_notice_rather_than_blocking() {
             ),
             ..orientation(0, None)
         });
-    match commit_preview(&unresolved, std::path::Path::new("/repo"), "heads/main").expect("reads") {
+    match commit_preview(
+        &unresolved,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("reads")
+    {
         CommitPreviewOutcome::Ready { token, .. } => assert_eq!(
             token.summary().branch_notice.as_deref(),
             Some(
@@ -1187,7 +1385,13 @@ fn an_unnamed_current_branch_keeps_the_notice_rather_than_blocking() {
         });
     assert!(
         matches!(
-            commit_preview(&old, std::path::Path::new("/repo"), "heads/main").expect("reads"),
+            commit_preview(
+                &old,
+                std::path::Path::new("/repo"),
+                "heads/main",
+                &a_message()
+            )
+            .expect("reads"),
             CommitPreviewOutcome::Ready { .. }
         ),
         "below 0.42 the commit is offered"
@@ -1212,7 +1416,13 @@ fn on_a_closed_main(minor: u32) -> NullBackend {
 fn a_commit_onto_a_closed_branch_is_blocked_at_both_bands() {
     for (minor, expect_reopen) in [(64_u32, false), (65, true)] {
         let backend = on_a_closed_main(minor);
-        match commit_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads")
+        match commit_preview(
+            &backend,
+            std::path::Path::new("/repo"),
+            "heads/main",
+            &a_message(),
+        )
+        .expect("reads")
         {
             CommitPreviewOutcome::Blocked(reason) => {
                 assert!(
@@ -1254,7 +1464,14 @@ fn the_closed_branch_is_the_reason_given_over_a_clean_worktree() {
         queued_elsewhere: None,
         declarations: Vec::new(),
     });
-    match commit_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads") {
+    match commit_preview(
+        &backend,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("reads")
+    {
         CommitPreviewOutcome::Blocked(reason) => {
             assert!(reason.contains("is closed"), "{reason}");
             assert!(
@@ -1277,8 +1494,21 @@ fn an_open_branch_still_commits() {
             closed: false,
             received: false,
         }]);
-    match commit_preview(&backend, std::path::Path::new("/repo"), "heads/main").expect("reads") {
+    match commit_preview(
+        &backend,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("reads")
+    {
         CommitPreviewOutcome::Ready { .. } => {}
         other => panic!("an open branch commits, got {other:?}"),
     }
+}
+
+/// **A commit message for these tests** (RFC 082 decision 7): core's own type, so a test cannot
+/// preview a commit with a message core would refuse.
+fn a_message() -> crate::CommitMessage {
+    crate::CommitMessage::new("a patch").expect("not blank")
 }

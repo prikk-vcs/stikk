@@ -658,7 +658,6 @@ fn summary(target_ids: Vec<&str>, target_name: Option<&str>) -> ConfirmationSumm
         branch_notice: None,
         freezes: None,
         history_notice: None,
-        rename_note: None,
         declaration_notices: Vec::new(),
         notices: Vec::new(),
         message_note: None,
@@ -666,6 +665,7 @@ fn summary(target_ids: Vec<&str>, target_name: Option<&str>) -> ConfirmationSumm
         merge_plan: None,
         preamble: None,
         undo_plan: None,
+        records: None,
         asides: Vec::new(),
     }
 }
@@ -1199,7 +1199,6 @@ fn summary_with_key_id(
         branch_notice: None,
         freezes: None,
         history_notice: None,
-        rename_note: None,
         declaration_notices: Vec::new(),
         notices: Vec::new(),
         message_note: None,
@@ -1207,6 +1206,7 @@ fn summary_with_key_id(
         merge_plan: None,
         preamble: None,
         undo_plan: None,
+        records: None,
         asides: Vec::new(),
     }
 }
@@ -1530,7 +1530,6 @@ fn gate_summary(consequence: &str) -> ConfirmationSummary {
         branch_notice: None,
         freezes: None,
         history_notice: None,
-        rename_note: None,
         declaration_notices: Vec::new(),
         notices: Vec::new(),
         message_note: None,
@@ -1538,6 +1537,7 @@ fn gate_summary(consequence: &str) -> ConfirmationSummary {
         merge_plan: None,
         preamble: None,
         undo_plan: None,
+        records: None,
         asides: Vec::new(),
     }
 }
@@ -2346,7 +2346,7 @@ fn summary_with_claim(claim: stikk_core::KeyClaim, id: Option<&str>) -> Confirma
     ConfirmationSummary {
         operation: "Commit worktree changes".to_string(),
         target_ids: vec![stikk_core::TargetId::bare("heads/main")],
-        counts: vec![(stikk_core::CountKind::Modified, 1)],
+        counts: Vec::new(),
         capability: Some(Capability::Author),
         consequence: "Queues this worktree capture as a new patch in the active WAL; nothing is \
                       sealed until you run Seal."
@@ -2358,7 +2358,6 @@ fn summary_with_claim(claim: stikk_core::KeyClaim, id: Option<&str>) -> Confirma
         branch_notice: None,
         freezes: None,
         history_notice: None,
-        rename_note: None,
         declaration_notices: Vec::new(),
         notices: Vec::new(),
         message_note: None,
@@ -2366,6 +2365,7 @@ fn summary_with_claim(claim: stikk_core::KeyClaim, id: Option<&str>) -> Confirma
         merge_plan: None,
         preamble: None,
         undo_plan: None,
+        records: None,
         asides: Vec::new(),
     }
 }
@@ -3164,38 +3164,59 @@ fn wide_character_rows_are_measured_in_cells_and_the_remainder_count_stays_exact
 // published history, with the consequence and footer whole.
 // ---------------------------------------------------------------------------------------------
 
+/// **RFC 082 at 80×24: the commit card says what it records, and counts nothing.**
+///
+/// **This test used to assert the card RFC 082 removed.** It read
+/// *"0 modified, 2 missing, 1 untracked, 0 unsupported, 1 rename"* -- prikk's words for the
+/// folder, with a zero in them, counting one declared rename three times -- and a sentence whose
+/// only job was to explain that arithmetic. What it kept checking correctly is the **order** of
+/// the card's parts, so that is what it still checks, around the list that replaced the counts.
 #[test]
-fn rfc032_the_commit_card_counts_renames_and_names_what_it_will_not_author_at_80x24() {
+fn rfc082_the_commit_card_says_what_it_records_at_80x24() {
     const CONSEQUENCE: &str = "Queues this worktree capture as a new patch in the active WAL; nothing is sealed until you run Seal.";
     const HISTORY: &str = "heads/main has no published history: this would be its first commit";
     const ABSENT: &str = "declared rename c.txt → d.txt: prikk's report does not list d.txt, so prikk will not author it as a rename";
     let mut card = summary(vec!["heads/main"], None);
-    card.counts = vec![
-        (stikk_core::CountKind::Modified, 0),
-        (stikk_core::CountKind::Missing, 2),
-        (stikk_core::CountKind::Untracked, 1),
-        (stikk_core::CountKind::Unsupported, 0),
-        (stikk_core::CountKind::Renames, 1),
-    ];
+    card.counts = Vec::new();
+    card.records = Some(stikk_core::RecordedChanges {
+        changes: vec![
+            stikk_core::RecordedChange::Renamed {
+                from: "a.txt".to_string(),
+                to: "b.txt".to_string(),
+            },
+            stikk_core::RecordedChange::Changed("keep.txt".to_string()),
+            stikk_core::RecordedChange::New("added.txt".to_string()),
+            stikk_core::RecordedChange::Deleted("gone.txt".to_string()),
+        ],
+        not_recorded: Vec::new(),
+        unmeasured: Vec::new(),
+    });
     card.consequence = CONSEQUENCE.to_string();
     card.history_notice = Some(HISTORY.to_string());
-    card.rename_note = Some(stikk_core::RENAMES_ALSO_COUNTED.to_string());
     card.declaration_notices = vec![ABSENT.to_string()];
     let text = confirmation_at_80x24(card, Tier::Two);
-    println!("--- RFC 032: commit card, 80×24\n{text}");
+    println!("--- RFC 082: commit card, 80×24\n{text}");
     let flat = joined(&text);
-    for needle in [
-        HISTORY,
-        ABSENT,
-        stikk_core::RENAMES_ALSO_COUNTED,
-        CONSEQUENCE,
-    ] {
+    for needle in [HISTORY, ABSENT, CONSEQUENCE] {
         assert!(flat.contains(needle), "{needle:?} whole:\n{text}");
     }
-    assert!(
-        flat.contains("0 modified, 2 missing, 1 untracked, 0 unsupported, 1 rename"),
-        "{text}"
-    );
+    // **The total is in the label, and every row is drawn** (decisions 1 and 5).
+    assert!(flat.contains("Records 4 changes:"), "{text}");
+    for row in [
+        "renamed a.txt → b.txt",
+        "changed keep.txt",
+        "new added.txt",
+        "deleted gone.txt",
+    ] {
+        assert!(flat.contains(row), "{row:?} is drawn:\n{text}");
+    }
+    // **And prikk's words for the folder are not on this card** (decision 4).
+    for gone in ["modified", "untracked", "unsupported", "0 "] {
+        assert!(
+            !flat.contains(gone),
+            "{gone:?} is the Changes view's vocabulary, not this card's:\n{text}"
+        );
+    }
     assert!(text.contains("Enter to confirm · Esc to cancel"), "{text}");
     let row = |needle: &str| {
         text.lines()
@@ -3206,15 +3227,68 @@ fn rfc032_the_commit_card_counts_renames_and_names_what_it_will_not_author_at_80
         row("    heads/main") < row("no published history"),
         "{text}"
     );
-    assert!(row("no published history") < row("1 rename"), "{text}");
-    assert!(row("1 rename") < row("each rename is also"), "{text}");
     assert!(
-        row("each rename is also") < row("declared rename c.txt"),
+        row("no published history") < row("Records 4 changes"),
+        "{text}"
+    );
+    assert!(row("Records 4 changes") < row("renamed a.txt"), "{text}");
+    assert!(
+        row("renamed a.txt") < row("declared rename c.txt"),
         "{text}"
     );
     assert!(
         row("declared rename c.txt") < row("Queues this worktree"),
         "{text}"
+    );
+}
+
+/// **The two labelled lists, at 80×24** (RFC 082 decision 3): apart from the recorded rows, each
+/// under its own label, with prikk's own detail.
+#[test]
+fn rfc082_what_is_not_recorded_is_drawn_apart_from_what_is_at_80x24() {
+    let mut card = summary(vec!["heads/main"], None);
+    card.counts = Vec::new();
+    card.records = Some(stikk_core::RecordedChanges {
+        changes: vec![stikk_core::RecordedChange::Changed("keep.txt".to_string())],
+        not_recorded: vec![stikk_core::UnrecordedPath {
+            kind: "unsupported".to_string(),
+            path: "back\\slash.txt".to_string(),
+            detail: "worktree path is not representable as a safe Prikk path".to_string(),
+        }],
+        unmeasured: vec![stikk_core::UnrecordedPath {
+            kind: "typechange".to_string(),
+            path: "odd.txt".to_string(),
+            detail: String::new(),
+        }],
+    });
+    let text = confirmation_at_80x24(card, Tier::Two);
+    println!("--- RFC 082: the two labelled lists, 80×24\n{text}");
+    let flat = joined(&text);
+    assert!(flat.contains("Records 1 change:"), "the singular: {text}");
+    assert!(flat.contains("Not recorded:"), "{text}");
+    assert!(
+        flat.contains("stikk hasn't measured what a commit records for these:"),
+        "{text}"
+    );
+    assert!(flat.contains("back\\slash.txt"), "{text}");
+    assert!(flat.contains("typechange odd.txt"), "{text}");
+    assert!(
+        flat.contains("worktree path is not representable"),
+        "prikk's own detail: {text}"
+    );
+    let row = |needle: &str| {
+        text.lines()
+            .position(|line| line.contains(needle))
+            .unwrap_or_else(|| panic!("{needle:?} not on screen:\n{text}"))
+    };
+    assert!(
+        row("Records 1 change") < row("Not recorded"),
+        "what is recorded comes first: {text}"
+    );
+    assert!(row("Not recorded") < row("hasn't measured"), "{text}");
+    assert!(
+        row("keep.txt") < row("Not recorded"),
+        "no row of another list sits among the recorded ones: {text}"
     );
 }
 
@@ -5087,9 +5161,13 @@ fn capture_rfc057_commit_card_at_80_columns() {
         ),
     ] {
         let backend = backend(orientation(Some(warning), None));
-        let outcome =
-            stikk_core::commit_preview(&backend, std::path::Path::new("/repo"), "heads/main")
-                .expect("reads");
+        let outcome = stikk_core::commit_preview(
+            &backend,
+            std::path::Path::new("/repo"),
+            "heads/main",
+            &a_message(),
+        )
+        .expect("reads");
         let stikk_core::CommitPreviewOutcome::Ready { token, .. } = outcome else {
             panic!("{label}: expected Ready, got {outcome:?}");
         };
@@ -5116,8 +5194,13 @@ fn capture_rfc057_commit_card_at_80_columns() {
             "prikk branch switch heads/main".to_string(),
         ]),
     ));
-    match stikk_core::commit_preview(&backend, std::path::Path::new("/repo"), "heads/main")
-        .expect("reads")
+    match stikk_core::commit_preview(
+        &backend,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("reads")
     {
         stikk_core::CommitPreviewOutcome::Blocked(reason) => {
             println!(
@@ -5831,24 +5914,19 @@ fn rfc079_the_key_id_prompt_says_when_the_id_is_the_keys_own() {
 
 /// **Every kind, at one and at two** (§0.5): the word the terminal writes for each.
 ///
-/// **The two that pluralise are the two that were wrong.** `patches` and `renames` are nouns, and
-/// the card drew core's label whatever the number was, so a seal with one queued patch said
-/// *"1 patches"*. The other six are participles — *modified*, *missing*, *untracked*,
-/// *unsupported*, *written*, *deleted* — which read the same at any number, and the table says so
-/// rather than leaving it to be assumed.
+/// **The one that pluralises is the one that was wrong.** `patches` is a noun, and the card drew
+/// core's label whatever the number was, so a seal with one queued patch said *"1 patches"*. The
+/// other two are participles — *written*, *deleted* — which read the same at any number, and the
+/// table says so rather than leaving it to be assumed.
+///
+/// **Five kinds left the enum with RFC 082 decision 4**, with the counts they served: *renames*,
+/// *modified*, *missing*, *untracked* and *unsupported* were a commit's, and a commit's card now
+/// lists what it records instead. `rfc082_the_commit_card_says_what_it_records_at_80x24` holds
+/// what replaced them, and its own words are checked at one and at many there.
 #[test]
 fn every_count_kind_has_its_word_at_one_and_at_two() {
     let table = [
         (stikk_core::CountKind::Patches, "patch", "patches"),
-        (stikk_core::CountKind::Renames, "rename", "renames"),
-        (stikk_core::CountKind::Modified, "modified", "modified"),
-        (stikk_core::CountKind::Missing, "missing", "missing"),
-        (stikk_core::CountKind::Untracked, "untracked", "untracked"),
-        (
-            stikk_core::CountKind::Unsupported,
-            "unsupported",
-            "unsupported",
-        ),
         (stikk_core::CountKind::Written, "written", "written"),
         (stikk_core::CountKind::Deleted, "deleted", "deleted"),
     ];
@@ -5861,7 +5939,7 @@ fn every_count_kind_has_its_word_at_one_and_at_two() {
     }
     // Every kind is in the table, so a kind core adds is a failure here as well as a compile
     // error in `count_word` itself.
-    assert_eq!(table.len(), 8, "every kind core hands out");
+    assert_eq!(table.len(), 3, "every kind core hands out");
 }
 
 /// **The card itself says *1 patch***, drawn (§0.5) — not the helper, the card.
@@ -5891,4 +5969,10 @@ fn a_seal_card_with_one_queued_patch_says_one_patch() {
             "and never {wrong:?}; it says:\n{text}"
         );
     }
+}
+
+/// **A commit message for these tests** (RFC 082 decision 7): core's own type, so a test cannot
+/// preview a commit with a message core would refuse.
+fn a_message() -> stikk_core::CommitMessage {
+    stikk_core::CommitMessage::new("a patch").expect("not blank")
 }

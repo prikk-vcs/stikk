@@ -871,10 +871,8 @@ fn summary() -> ConfirmationSummary {
         operation: "Commit worktree changes".to_string(),
         preamble: Some("What a commit will author:".to_string()),
         target_ids: vec![stikk_core::TargetId::bare(id('4'))],
-        counts: vec![
-            (stikk_core::CountKind::Modified, 9),
-            (stikk_core::CountKind::Renames, 0),
-        ],
+        // **RFC 082 decision 4**: a commit's card counts nothing; its list carries the total.
+        counts: Vec::new(),
         capability: Some(Capability::Author),
         consequence: long_consequence(),
         target_name: Some(MAIN.to_string()),
@@ -884,13 +882,36 @@ fn summary() -> ConfirmationSummary {
         branch_notice: None,
         freezes: None,
         history_notice: None,
-        rename_note: None,
         declaration_notices: Vec::new(),
         notices: Vec::new(),
         message_note: None,
         materializes: None,
         undo_plan: None,
         merge_plan: None,
+        // **RFC 082 decisions 1 to 3, in the scene the frames are hashed from**: one of each
+        // word, a rename among them, and both labelled lists -- so a frame changes if any of
+        // them stops being drawn.
+        records: Some(stikk_core::RecordedChanges {
+            changes: vec![
+                stikk_core::RecordedChange::New("added.txt".to_string()),
+                stikk_core::RecordedChange::Changed("keep.txt".to_string()),
+                stikk_core::RecordedChange::Deleted("gone.txt".to_string()),
+                stikk_core::RecordedChange::Renamed {
+                    from: "old/name.txt".to_string(),
+                    to: "new/name.txt".to_string(),
+                },
+            ],
+            not_recorded: vec![stikk_core::UnrecordedPath {
+                kind: "unsupported".to_string(),
+                path: "back\\slash.txt".to_string(),
+                detail: "worktree path is not representable as a safe Prikk path".to_string(),
+            }],
+            unmeasured: vec![stikk_core::UnrecordedPath {
+                kind: "typechange".to_string(),
+                path: "odd.txt".to_string(),
+                detail: String::new(),
+            }],
+        }),
         asides: Vec::new(),
     }
 }
@@ -1609,13 +1630,13 @@ fn adopt_summary() -> ConfirmationSummary {
         branch_notice: None,
         freezes: None,
         history_notice: None,
-        rename_note: None,
         declaration_notices: Vec::new(),
         notices: Vec::new(),
         message_note: None,
         materializes: None,
         undo_plan: None,
         merge_plan: None,
+        records: None,
         asides: Vec::new(),
     }
 }

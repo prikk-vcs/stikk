@@ -24,8 +24,8 @@ use ratatui::widgets::{Block, Borders, Clear, Paragraph};
 
 use stikk_app::{Operation, OperationStatus, Overlay, RefNameKind, RefWriteKind, SavePathKind};
 use stikk_core::{
-    ConfirmationSummary, CountKind, Key, KeyClaim, NextStep, RefusalCard, RefusalRecord,
-    RefusedPath, actions, glossary,
+    ConfirmationSummary, CountKind, Key, KeyClaim, NextStep, RecordedChange, RecordedChanges,
+    RefusalCard, RefusalRecord, RefusedPath, actions, glossary,
 };
 use stikk_model::{Capability, Tier};
 
@@ -1227,14 +1227,79 @@ fn count_word(kind: CountKind, count: u64) -> &'static str {
     match kind {
         CountKind::Patches if one => "patch",
         CountKind::Patches => "patches",
-        CountKind::Renames if one => "rename",
-        CountKind::Renames => "renames",
-        CountKind::Modified => "modified",
-        CountKind::Missing => "missing",
-        CountKind::Untracked => "untracked",
-        CountKind::Unsupported => "unsupported",
         CountKind::Written => "written",
         CountKind::Deleted => "deleted",
+    }
+}
+
+/// **One recorded change, in stikk's own word for what the commit does to that path** (RFC 082
+/// decision 1).
+///
+/// **No `_` arm**, as `count_word` has none: a case added to [`RecordedChange`] is a compile error
+/// here until someone words it. The window's words are held to these by its own rule.
+fn record_row(change: &RecordedChange) -> String {
+    match change {
+        // **One space, not a column.** These rows are prose rows, which wrap -- and wrapping
+        // collapses runs of spaces, so padding here would survive in some rows and vanish in
+        // others. The window words the same row as `{operation} {path}`, and this matches it.
+        RecordedChange::New(path) => format!("new {}", inert(path)),
+        RecordedChange::Changed(path) => format!("changed {}", inert(path)),
+        RecordedChange::Deleted(path) => format!("deleted {}", inert(path)),
+        // **The arrow a reader can follow**, and both paths inert: prikk records one operation
+        // here, and the card says so in one row.
+        RecordedChange::Renamed { from, to } => {
+            format!("renamed {} → {}", inert(from), inert(to))
+        }
+    }
+}
+
+/// **The commit's own list** (RFC 082 decisions 1, 3 and 5): the total in the label, every row
+/// drawn, and the two other lists under labels of their own.
+///
+/// **Nothing here is clipped** (decision 5). The card scrolls and the reading gate holds Confirm
+/// until the last row has been on screen, which is what makes drawing the whole list safe: a list
+/// cut short on this card would be the defect the RFC exists to fix, in a new form.
+fn records_rows(lines: &mut Body, palette: &Palette, records: &RecordedChanges) {
+    if !records.changes.is_empty() {
+        let total = records.changes.len();
+        // The plural is this front end's, from the number, as `count_word` does for a count.
+        let label = if total == 1 {
+            "Records 1 change:".to_string()
+        } else {
+            format!("Records {total} changes:")
+        };
+        lines.prose(Style::default().fg(palette.fg), "  ", label);
+        for change in &records.changes {
+            lines.prose(Style::default().fg(palette.fg), "    ", record_row(change));
+        }
+        lines.blank();
+    }
+    // **Apart, each under its own label** (decision 3; RFC 050 review v1 C1): a fact of another
+    // kind never sits among the rows above. Empty for almost every commit.
+    for (label, paths) in [
+        ("Not recorded:", &records.not_recorded),
+        (
+            "stikk hasn't measured what a commit records for these:",
+            &records.unmeasured,
+        ),
+    ] {
+        if paths.is_empty() {
+            continue;
+        }
+        lines.prose(Style::default().fg(palette.warn), "  ", label.to_string());
+        for path in paths {
+            let detail = if path.detail.is_empty() {
+                String::new()
+            } else {
+                format!(" — {}", inert(&path.detail))
+            };
+            lines.prose(
+                Style::default().fg(palette.warn),
+                "    ",
+                format!("{} {}{detail}", inert(&path.kind), inert(&path.path)),
+            );
+        }
+        lines.blank();
     }
 }
 
@@ -1377,14 +1442,6 @@ fn render_confirmation(
             .collect::<Vec<_>>()
             .join(", ");
         lines.prose(Style::default().fg(palette.fg), "  ", counts_line);
-        // RFC 032 decision 4: what the `renames` count means, then each declaration prikk will not author
-        // as a rename, in warn. Prose rows like the rest, so they never displace the consequence or footer.
-        if let Some(note) = &summary.rename_note {
-            lines.prose(Style::default().fg(palette.dim), "  ", note.clone());
-        }
-        for notice in &summary.declaration_notices {
-            lines.prose(Style::default().fg(palette.warn), "  ", inert(notice));
-        }
         lines.blank();
     }
     // RFC 028 decision 4: what the seal freezes goes directly under the counts line. It is spliced in last,
@@ -1394,6 +1451,23 @@ fn render_confirmation(
     } else {
         lines.len() - 1
     };
+
+    // **RFC 082: what the commit records, where the counts used to be.** `None` for every other
+    // operation, so nothing above or below this moves for them.
+    if let Some(records) = &summary.records {
+        records_rows(&mut lines, palette, records);
+    }
+    // **RFC 034 §3 and §4, out from under the counts** (RFC 082): these say what prikk will do
+    // with a declaration it will not author as a rename, and what else a rename carries. They
+    // used to be drawn inside the `counts` block, which a commit no longer fills -- so a card
+    // that needs them most would have drawn none of them. In warn, and prose rows like the rest,
+    // so they never displace the consequence or the footer.
+    if !summary.declaration_notices.is_empty() {
+        for notice in &summary.declaration_notices {
+            lines.prose(Style::default().fg(palette.warn), "  ", inert(notice));
+        }
+        lines.blank();
+    }
 
     // **An operation that consumes no capability says so** (RFC 045 §3c). A branch switch signs
     // nothing, and prikk needs no key for it — an absent row would read as an omission, and a

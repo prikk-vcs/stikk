@@ -62,14 +62,14 @@ pub use change_token::{change_token, staleness_notice};
 pub use changes::{
     Authoring, COMMITS_ARE_WHOLE_WORKTREE, ChangeEntry, ChangeKind, ChangesRead, ChangesView,
     DeclarationResolution, DeclarationState, DeclaredRename, Headline, HiddenUntracked,
-    NothingListed, QueuedElsewhere, RENAME_CONTENT_NOTE, RENAMES_ALSO_COUNTED, RENAMES_FROM_MINOR,
-    RefHistory, RefusedCount, RenameDeclaration, RenameHalf, RenamesClaim, UnpublishedQueue,
-    WarningVoice, changes_view, queued_elsewhere_clauses, warning_voice,
+    NothingListed, QueuedElsewhere, RENAME_CONTENT_NOTE, RENAMES_FROM_MINOR, RefHistory,
+    RefusedCount, RenameDeclaration, RenameHalf, RenamesClaim, UnpublishedQueue, WarningVoice,
+    changes_view, queued_elsewhere_clauses, warning_voice, what_a_commit_records,
 };
 pub use commit::{
-    COMMIT_OPERATION, CommitPreview, CommitPreviewOutcome, CommitToken, RefusedDeclaration,
-    RefusedPath, commit_confirm_and_execute, commit_preview, commits_to_the_current_branch,
-    would_refuse_next_steps,
+    COMMIT_OPERATION, CommitMessage, CommitPreview, CommitPreviewOutcome, CommitToken,
+    RefusedDeclaration, RefusedPath, commit_confirm_and_execute, commit_preview,
+    commits_to_the_current_branch, would_refuse_next_steps,
 };
 pub use compare::{
     COMPARE_FROM_MINOR, COMPARE_SHOWS, CompareView, Compared, ComparedEntry, ComparedHeading,
@@ -78,9 +78,10 @@ pub use compare::{
 pub use confirm::{
     Aside, ConfirmationSummary, ConfirmedToken, CountKind, Evidence, FilePlan, FrozenPatches,
     Intent, KeyClaim, MAKE_THE_WINDOW_BIGGER, Outcome, PlanKind, PreviewToken,
-    READ_TO_THE_END_TO_CONFIRM, SHORT_ID_CHARS, Seen, TargetId, branch_notice, capability_gate,
-    confirm, execute, judge_evidence, preview, signing_key_claim, unshown_declarations_line,
-    unshown_patches_line, unshown_paths_line, unshown_plan_lines_line,
+    READ_TO_THE_END_TO_CONFIRM, RecordedChange, RecordedChanges, SHORT_ID_CHARS, Seen, TargetId,
+    UnrecordedPath, branch_notice, capability_gate, confirm, execute, judge_evidence, preview,
+    signing_key_claim, unshown_declarations_line, unshown_patches_line, unshown_paths_line,
+    unshown_plan_lines_line,
 };
 pub use files::{
     BlockCursorRow, COPY_CONSEQUENCE, DESTINATION_EXISTS as FILES_DESTINATION_EXISTS,

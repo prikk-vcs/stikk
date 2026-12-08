@@ -94,16 +94,6 @@ impl TargetId {
 pub enum CountKind {
     /// Patches queued on the ref, waiting to be sealed into a block.
     Patches,
-    /// Declared renames prikk will author as renames (RFC 032 decision 4).
-    Renames,
-    /// Tracked paths whose content differs from the baseline.
-    Modified,
-    /// Tracked paths that are gone from the worktree.
-    Missing,
-    /// Paths in the worktree that the baseline does not track.
-    Untracked,
-    /// Paths prikk will not take, of a kind it does not support.
-    Unsupported,
     /// Files a materialization will write.
     Written,
     /// Files a materialization will delete.
@@ -204,9 +194,6 @@ pub struct ConfirmationSummary {
     /// prikk's `refs()` and queue facts. `None` for a published ref, and for seal. Names a ref: render
     /// it inert.
     pub history_notice: Option<String>,
-    /// RFC 032 decision 4: [`crate::RENAMES_ALSO_COUNTED`] when the counts include paired renames, else
-    /// `None`.
-    pub rename_note: Option<String>,
     /// RFC 032 decision 2: one sentence per declaration prikk will not author as a rename, from
     /// [`crate::DeclaredRename::notice`]. Carries paths: render each inert.
     pub declaration_notices: Vec<String>,
@@ -256,6 +243,16 @@ pub struct ConfirmationSummary {
     /// [`unshown_plan_lines_line`]'s words. Every line is prikk's text: render each inert
     /// (`C-T2a`).
     pub merge_plan: Option<Vec<String>>,
+    /// **RFC 082 decisions 1 to 3: what the commit records, change by change.** `None` for every
+    /// other operation.
+    ///
+    /// **What the card is for.** A commit's confirmation used to show counts in prikk's words for
+    /// the folder -- *"1 modified, 0 missing, 1 untracked"* -- which answer a question the reader
+    /// is not asking. They are deciding what to record, and *untracked* reads as "not part of
+    /// this" when it means a file the commit adds. This field is what confirming does.
+    ///
+    /// Every path is repository text: render each inert (`C-T2a`).
+    pub records: Option<RecordedChanges>,
     /// RFC 050 review v1 C1: labelled asides — facts the card must state that are **not targets
     /// and not consequences of confirming**.
     ///
@@ -291,6 +288,79 @@ pub struct Aside {
 /// **stikk classifies prikk's entries; it computes no part of the comparison** (RFC 038 §7 trap
 /// 1). The mapping is measured, not assumed: at 0.52.0 a `diff` listing one `modified`, one
 /// `deleted` and one `added` was followed by a switch reporting **written 2, deleted 1**, with
+/// **What a commit records** (RFC 082 decisions 1 to 3): the changes it will record, and apart
+/// from them anything it will not record or stikk has not measured.
+///
+/// **Three lists, never one.** A fact of a different kind gets its own label rather than a place
+/// among the rows (RFC 050 review v1 C1): a row under *"Records"* is a change this commit makes,
+/// and nothing else may sit there. The two other lists are empty for almost every commit.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RecordedChanges {
+    /// Each change the commit records, in prikk's own order.
+    ///
+    /// **The total is this list's length**, and each front end words the label with it (*"Records
+    /// 4 changes:"*, *"Records 1 change:"*) as it words a count from [`CountKind`]. Core does not
+    /// write the number into a string, for the reason that enum exists.
+    pub changes: Vec<RecordedChange>,
+    /// **Paths the commit will not record**, each with prikk's own detail (RFC 082 decision 3).
+    ///
+    /// **Measured, not assumed** (`§1.2` of this RFC's handoff): prikk marks an `unsupported-path`
+    /// entry `Refused` from 0.39 and refuses the whole commit, which stikk already prevents
+    /// before any card is built (`commit::compute`). So the only prikk that reaches a card with
+    /// one of these is below 0.39, where prikk states no verdict at all -- and there stikk says
+    /// what it does know: this path is of a kind prikk does not represent, so the commit will not
+    /// record it.
+    pub not_recorded: Vec<UnrecordedPath>,
+    /// **A kind stikk has not measured** (`ChangeKind::Other`), which appears only past the
+    /// validated ceiling. prikk's word, verbatim, and the path.
+    ///
+    /// **It does not block the commit** (RFC 027 Q1, ruled (b)): whether prikk refuses is
+    /// prikk's verdict to state, and stikk infers none prikk has not.
+    pub unmeasured: Vec<UnrecordedPath>,
+}
+
+/// One change a commit records, in stikk's words rather than prikk's words for the folder
+/// (RFC 082 decision 1).
+///
+/// **Four cases, and no fifth.** Each front end words them itself, with no `_` arm, so a kind
+/// added here cannot reach a screen as a blank.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RecordedChange {
+    /// A file the commit adds (prikk's `untracked`).
+    New(String),
+    /// A tracked file whose bytes, mode or both differ from the baseline (prikk's `modified`).
+    ///
+    /// **One case for all three**, which is what prikk records: measured at 0.65, a file both
+    /// edited and `chmod`'ed is one `modified` entry recording two operations, and a mode-only
+    /// change is `modified` too. The Changes view shows prikk's own detail for which it was.
+    Changed(String),
+    /// A tracked file the commit records as deleted (prikk's `missing`).
+    Deleted(String),
+    /// A declared rename prikk will author as one (`DeclarationResolution::Rename`).
+    ///
+    /// **One row, not two** (RFC 082 decision 2, measured): prikk lists the two halves as
+    /// `missing` and `untracked` and records a single `rename-path`. Those two entries are not
+    /// rows of their own.
+    Renamed {
+        /// The path the file had.
+        from: String,
+        /// The path it has now.
+        to: String,
+    },
+}
+
+/// A path under one of the two labelled lists apart from the recorded changes: prikk's word for
+/// it, the path, and prikk's own detail.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnrecordedPath {
+    /// prikk's own word for the kind, verbatim (`ChangeKind::label`).
+    pub kind: String,
+    /// The repo-relative path.
+    pub path: String,
+    /// prikk's one-line detail for why the path is listed, verbatim. Empty when prikk gave none.
+    pub detail: String,
+}
+
 /// the worktree then holding exactly the target's files (RFC 045 F4).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct FilePlan {

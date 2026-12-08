@@ -4421,7 +4421,12 @@ pub fn on_a_commit_confirmation() -> (App, mpsc::Receiver<Request>) {
     let _ = app.select();
     let outcome = reads(
         "commit preview",
-        stikk_core::commit_preview(&writing_backend_with_work(), writing_repo(), "heads/main"),
+        stikk_core::commit_preview(
+            &writing_backend_with_work(),
+            writing_repo(),
+            "heads/main",
+            &a_message(),
+        ),
     );
     assert!(
         matches!(outcome, stikk_core::CommitPreviewOutcome::Ready { .. }),
@@ -4807,4 +4812,10 @@ fn importing_backend(read: &stikk_core::BundleView) -> stikk_prikk::NullBackend 
     writing_backend()
         .with_bundle_verify(read.verified.clone())
         .with_bundle_preview(read.preview.clone())
+}
+
+/// **A commit message for these tests** (RFC 082 decision 7): core's own type, so a test cannot
+/// preview a commit with a message core would refuse.
+fn a_message() -> stikk_core::CommitMessage {
+    stikk_core::CommitMessage::new("a patch").expect("not blank")
 }

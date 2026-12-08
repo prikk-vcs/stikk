@@ -774,7 +774,6 @@ impl UndoPreview {
             branch_notice: None,
             freezes: None,
             history_notice: None,
-            rename_note: None,
             declaration_notices: Vec::new(),
             notices: Vec::new(),
             // **The message is not restated here** (decision 5's list, and commit's own card):
@@ -788,6 +787,7 @@ impl UndoPreview {
             // The block's messages, under the id they belong to and apart from the targets: a row
             // under `Targets:` reads as something the operation acts on, and a patch message is
             // not that (RFC 050 review v1 C1).
+            records: None,
             asides: if self.messages.is_empty() {
                 Vec::new()
             } else {
@@ -966,13 +966,13 @@ fn blocked(reason: String) -> (ReadView, ConfirmationSummary) {
         branch_notice: None,
         freezes: None,
         history_notice: None,
-        rename_note: None,
         declaration_notices: Vec::new(),
         notices: Vec::new(),
         message_note: None,
         materializes: None,
         merge_plan: None,
         undo_plan: None,
+        records: None,
         asides: Vec::new(),
     };
     (ReadView::Blocked(reason), summary)

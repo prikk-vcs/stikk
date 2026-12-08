@@ -69,8 +69,13 @@ fn with_commit_confirmation(stamp: ChangeToken) -> (App, mpsc::Receiver<Request>
     app.input_char('x');
     app.select();
     let preview_req = next_request(&rx);
-    let outcome = commit_preview(&commit_backend(), Path::new("/repo"), "heads/main")
-        .expect("a scripted backend's preview always succeeds");
+    let outcome = commit_preview(
+        &commit_backend(),
+        Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("a scripted backend's preview always succeeds");
     app.apply(Response {
         seq: preview_req.seq,
         kind: ResponseKind::CommitPreview(Ok(outcome)),
@@ -234,7 +239,13 @@ fn no_check_is_sent_while_a_request_runs_or_orientation_is_pending() {
     assert!(rx.try_recv().is_err(), "no check while a preview runs");
 
     // A confirm-and-execute running is test 9's.
-    let outcome = commit_preview(&commit_backend(), Path::new("/repo"), "heads/main").unwrap();
+    let outcome = commit_preview(
+        &commit_backend(),
+        Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .unwrap();
     app.apply(Response {
         seq: preview_req.seq,
         kind: ResponseKind::CommitPreview(Ok(outcome)),

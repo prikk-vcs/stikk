@@ -240,18 +240,25 @@ pub enum Say {
     CountPatch,
     /// A confirmation's count: patches.
     CountPatches,
-    /// A confirmation's count: rename.
-    CountRename,
-    /// A confirmation's count: renames.
-    CountRenames,
-    /// A confirmation's count: modified.
-    CountModified,
-    /// A confirmation's count: missing.
-    CountMissing,
-    /// A confirmation's count: untracked.
-    CountUntracked,
-    /// A confirmation's count: unsupported.
-    CountUnsupported,
+    /// A commit's list of what it records, with the total (RFC 082 decision 1).
+    RecordsChanges,
+    /// The same, when there is exactly one.
+    RecordsOneChange,
+    /// What a commit records for a path it adds.
+    RecordNew,
+    /// What a commit records for a path whose bytes, mode or both changed.
+    RecordChanged,
+    /// What a commit records for a path it records as deleted.
+    RecordDeleted,
+    /// What a commit records for a declared rename it will author as one.
+    RecordRenamed,
+    /// **The two paths of that one row**, which is one operation prikk records and so one row
+    /// here (RFC 082 decision 2).
+    RecordRenamedPaths,
+    /// The label over paths a commit will not record (RFC 082 decision 3).
+    RecordsNotRecorded,
+    /// The label over paths of a kind stikk has not measured (RFC 082 decision 3).
+    RecordsUnmeasured,
     /// A confirmation's count: written.
     CountWritten,
     /// A confirmation's count: deleted.
@@ -526,14 +533,24 @@ impl Say {
         match kind {
             CountKind::Patches if one => Self::CountPatch,
             CountKind::Patches => Self::CountPatches,
-            CountKind::Renames if one => Self::CountRename,
-            CountKind::Renames => Self::CountRenames,
-            CountKind::Modified => Self::CountModified,
-            CountKind::Missing => Self::CountMissing,
-            CountKind::Untracked => Self::CountUntracked,
-            CountKind::Unsupported => Self::CountUnsupported,
             CountKind::Written => Self::CountWritten,
             CountKind::Deleted => Self::CountDeleted,
+        }
+    }
+
+    /// **The window's word for one recorded change** (RFC 082 decision 1).
+    ///
+    /// **No catch-all**: a case added to [`stikk_core::RecordedChange`] is a compile error here
+    /// until someone words it. Each word is the terminal's own (`stikk_tui::overlay::record_row`),
+    /// and rule 11's guard reads them out of that source.
+    #[must_use]
+    pub fn record_word(change: &stikk_core::RecordedChange) -> Self {
+        use stikk_core::RecordedChange;
+        match change {
+            RecordedChange::New(_) => Self::RecordNew,
+            RecordedChange::Changed(_) => Self::RecordChanged,
+            RecordedChange::Deleted(_) => Self::RecordDeleted,
+            RecordedChange::Renamed { .. } => Self::RecordRenamed,
         }
     }
 
@@ -709,12 +726,15 @@ impl Say {
             Self::ConfirmCount => "{count} {what}",
             Self::CountPatch => "patch",
             Self::CountPatches => "patches",
-            Self::CountRename => "rename",
-            Self::CountRenames => "renames",
-            Self::CountModified => "modified",
-            Self::CountMissing => "missing",
-            Self::CountUntracked => "untracked",
-            Self::CountUnsupported => "unsupported",
+            Self::RecordsChanges => "Records {count} changes:",
+            Self::RecordsOneChange => "Records 1 change:",
+            Self::RecordNew => "new",
+            Self::RecordChanged => "changed",
+            Self::RecordDeleted => "deleted",
+            Self::RecordRenamed => "renamed",
+            Self::RecordRenamedPaths => "{from} → {to}",
+            Self::RecordsNotRecorded => "Not recorded:",
+            Self::RecordsUnmeasured => "stikk hasn't measured what a commit records for these:",
             Self::CountWritten => "written",
             Self::CountDeleted => "deleted",
             Self::PromptEnterOrEsc => "Enter to continue · Esc to cancel",
@@ -1095,12 +1115,15 @@ impl Say {
             Self::ConfirmCount,
             Self::CountPatch,
             Self::CountPatches,
-            Self::CountRename,
-            Self::CountRenames,
-            Self::CountModified,
-            Self::CountMissing,
-            Self::CountUntracked,
-            Self::CountUnsupported,
+            Self::RecordsChanges,
+            Self::RecordsOneChange,
+            Self::RecordNew,
+            Self::RecordChanged,
+            Self::RecordDeleted,
+            Self::RecordRenamed,
+            Self::RecordRenamedPaths,
+            Self::RecordsNotRecorded,
+            Self::RecordsUnmeasured,
             Self::CountWritten,
             Self::CountDeleted,
             Self::PromptEnterOrEsc,

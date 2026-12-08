@@ -715,10 +715,14 @@ pub struct App {
 enum PendingCommit {
     /// The message step finished; a [`RequestKind::CommitPreview`] is in flight for `reff`.
     AwaitingPreview {
-        /// The message the user typed (`FL-05` step 2), carried through to execution. The ref travels in
-        /// the preview request, and from there inside the [`stikk_core::CommitToken`] (RFC 030 decision
-        /// 3), so it is not kept here a second time.
-        message: String,
+        /// The message the reader typed (`FL-05` step 2), as core's own type (RFC 082 decision
+        /// 7). The ref travels in the preview request, and from there inside the
+        /// [`stikk_core::CommitToken`] (RFC 030 decision 3), so it is not kept here a second
+        /// time.
+        ///
+        /// **Held only until the preview answers**: from then on the token owns it, which is why
+        /// `Confirming` below carries none.
+        message: stikk_core::CommitMessage,
     },
     /// The preview succeeded; `token` is armed and `Overlay::Confirmation` is on the stack awaiting
     /// evidence.
@@ -728,8 +732,6 @@ enum PendingCommit {
         /// because it carries the whole previewed `ChangesView`, and `clippy::large_enum_variant` is right
         /// that this variant would otherwise dwarf `AwaitingPreview`.
         token: Box<stikk_core::CommitToken>,
-        /// The message the user typed.
-        message: String,
     },
 }
 
@@ -1808,14 +1810,21 @@ impl App {
 
     /// `FL-05` step 2 → 3: the message step finished (`Enter` on [`Overlay::CommitMessage`]) — dispatch
     /// the preview, which does the fresh reads and the cross-ref/clean-worktree prevention (RFC 014
-    /// §3). A blank message is refused here rather than sent (`UD-01`: required non-empty).
+    /// §3).
+    ///
+    /// **A blank message is still nothing happening**, and `Enter` does nothing, as before
+    /// (`UD-01`: required non-empty) — but **what counts as blank is core's** now (RFC 082
+    /// decision 7): [`stikk_core::CommitMessage::new`] trims and refuses, so the one rule lives
+    /// where the message is recorded rather than in whichever screen typed it.
     fn submit_commit_message(&mut self, reff: String, typed: &str) {
-        let message = typed.trim().to_string();
-        if message.is_empty() {
+        let Some(message) = stikk_core::CommitMessage::new(typed) else {
             return;
-        }
+        };
         self.pop_overlay();
-        let seq = self.dispatch(RequestKind::CommitPreview { reff });
+        let seq = self.dispatch(RequestKind::CommitPreview {
+            reff,
+            message: message.clone(),
+        });
         self.push_overlay(Overlay::Loading {
             what: "commit preview",
             seq,
@@ -1828,7 +1837,10 @@ impl App {
     /// whichever tier-3-typed operation lands next, matching this overlay's general contract (RFC 013
     /// §6) even though nothing at tier 3-typed drives it through `App` yet.
     fn submit_commit_confirmation(&mut self, tier: Tier, typed: &str) {
-        let Some(PendingCommit::Confirming { token, message }) = self.pending_commit.take() else {
+        // **The message is not here** (RFC 082 decision 7): the token carries what was
+        // confirmed, so there is nothing for this step to pass beside it and nothing to get
+        // wrong.
+        let Some(PendingCommit::Confirming { token }) = self.pending_commit.take() else {
             return; // no commit is actually pending — a stray Enter on a Confirmation this app did not open
         };
         let evidence = match tier {
@@ -1839,7 +1851,7 @@ impl App {
         // typed name used to be found in the worker, with the card already popped and nowhere to
         // say so; now the card stays, keeps what was typed, and shows core's own sentence.
         if !self.evidence_is_enough(token.judge_evidence(&evidence), OperationContext::Other) {
-            self.pending_commit = Some(PendingCommit::Confirming { token, message });
+            self.pending_commit = Some(PendingCommit::Confirming { token });
             return;
         }
         self.pop_overlay();
@@ -1848,7 +1860,6 @@ impl App {
             token,
             readiness,
             evidence,
-            message,
         });
         self.push_overlay(Overlay::Loading {
             what: "commit",
@@ -5555,7 +5566,10 @@ impl App {
                 );
             }
             Ok(CommitPreviewOutcome::Ready { preview: _, token }) => {
-                let Some(PendingCommit::AwaitingPreview { message }) = pending else {
+                // **The message is inside the token now** (RFC 082 decision 7), which is why
+                // nothing is taken out of the pending state here: this step only checks that a
+                // commit really was pending before putting a confirmation on the stack.
+                let Some(PendingCommit::AwaitingPreview { .. }) = pending else {
                     self.cards.remove(index);
                     return; // defensive: should not happen, but nothing to confirm without this
                 };
@@ -5568,7 +5582,7 @@ impl App {
                         error: None,
                     },
                 );
-                self.pending_commit = Some(PendingCommit::Confirming { token, message });
+                self.pending_commit = Some(PendingCommit::Confirming { token });
             }
             Err(error) => {
                 self.cards.remove(index);

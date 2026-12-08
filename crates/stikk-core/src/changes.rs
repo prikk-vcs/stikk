@@ -271,10 +271,6 @@ impl DeclaredRename {
 /// decision 1; F3; amendment A7). Emitted through [`ChangesView::content_note`], never directly.
 pub const RENAME_CONTENT_NOTE: &str = "a declared rename is authored as a rename; prikk does not report whether its content also changed";
 
-/// Said once under a confirmation's counts when any declared rename is paired (RFC 032 decision 4).
-pub const RENAMES_ALSO_COUNTED: &str =
-    "each rename is also counted above as one missing and one untracked path";
-
 /// **The headline of a Changes screen** (Handoff C §3, A4).
 ///
 /// Core already decided the first of the three — a ref with no published history has no baseline
@@ -867,3 +863,83 @@ pub fn queued_elsewhere_clauses(queued_ref: &str, focused_ref: &str) -> [Vec<Pie
 
 #[cfg(test)]
 mod tests;
+
+/// **What a commit records, from the previewed worktree report** (RFC 082 decisions 1 to 3).
+///
+/// **In prikk's order**, so a reader comparing the card against the Changes view finds the rows
+/// where they expect them. Three lists come out, and nothing moves between them:
+/// - **the recorded changes**, one per entry, mapped as decision 1 says and as this RFC's §1
+///   measured: `untracked` is *new*, `modified` is *changed* (bytes, mode or both -- prikk
+///   records both and the Changes view shows which), `missing` is *deleted*;
+/// - **a declaration prikk will author as a rename is one row** (decision 2, measured: prikk
+///   lists two entries and records a single `rename-path`). Its two halves are already marked by
+///   [`classify`], and this folds them into that row rather than listing them again. The row goes
+///   where the **source** was, which is where a reader of the Changes view saw the rename start;
+/// - **`unsupported` paths**, which the commit does not record, and **kinds stikk has not
+///   measured**, each under its own label (decision 3) and never among the rows above.
+///
+/// **This reads the view and nothing else.** It asks prikk nothing, so it cannot disagree with
+/// the view the token owns -- which is the trap RFC 032's handoff §4 recorded: a second read at
+/// confirm time would build a different card from the one that was confirmed.
+#[must_use]
+pub fn what_a_commit_records(view: &ChangesView) -> crate::confirm::RecordedChanges {
+    use crate::confirm::{RecordedChange, UnrecordedPath};
+
+    let mut records = crate::confirm::RecordedChanges::default();
+    for entry in &view.entries {
+        match (&entry.kind, &entry.rename) {
+            // **The source half of a rename becomes the rename's one row.**
+            (_, Some(RenameHalf::Source { new_path })) => {
+                records.changes.push(RecordedChange::Renamed {
+                    from: entry.path.clone(),
+                    to: new_path.clone(),
+                });
+            }
+            // **And the destination half is not a row at all** -- the rename above is it. Where
+            // prikk listed only the destination (RFC 034 §3: the source half may be absent), the
+            // rename is still one row, and this is where it goes.
+            (_, Some(RenameHalf::Destination { old_path })) => {
+                if !records.changes.iter().any(|change| {
+                    matches!(change, RecordedChange::Renamed { from, to }
+                        if from == old_path && *to == entry.path)
+                }) {
+                    records.changes.push(RecordedChange::Renamed {
+                        from: old_path.clone(),
+                        to: entry.path.clone(),
+                    });
+                }
+            }
+            (ChangeKind::Untracked, None) => {
+                records
+                    .changes
+                    .push(RecordedChange::New(entry.path.clone()));
+            }
+            (ChangeKind::Modified, None) => {
+                records
+                    .changes
+                    .push(RecordedChange::Changed(entry.path.clone()));
+            }
+            (ChangeKind::Missing, None) => {
+                records
+                    .changes
+                    .push(RecordedChange::Deleted(entry.path.clone()));
+            }
+            // **Not a recorded change, and not a guess either** (decision 3).
+            (ChangeKind::Unsupported, None) => {
+                records.not_recorded.push(UnrecordedPath {
+                    kind: entry.kind.label().to_string(),
+                    path: entry.path.clone(),
+                    detail: entry.note.clone(),
+                });
+            }
+            (ChangeKind::Other(word), None) => {
+                records.unmeasured.push(UnrecordedPath {
+                    kind: word.clone(),
+                    path: entry.path.clone(),
+                    detail: entry.note.clone(),
+                });
+            }
+        }
+    }
+    records
+}

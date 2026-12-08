@@ -505,7 +505,6 @@ fn preview(
                     branch_notice: None,
                     freezes: None,
                     history_notice: None,
-                    rename_note: None,
                     declaration_notices: Vec::new(),
                     notices: Vec::new(),
                     message_note: summary.message,
@@ -513,6 +512,7 @@ fn preview(
                     merge_plan: None,
                     preamble: None,
                     undo_plan: None,
+                    records: None,
                     asides: Vec::new(),
                 },
             ),
@@ -550,7 +550,6 @@ fn blocked_summary(reason: String) -> ConfirmationSummary {
         branch_notice: None,
         freezes: None,
         history_notice: None,
-        rename_note: None,
         declaration_notices: Vec::new(),
         notices: Vec::new(),
         message_note: None,
@@ -558,6 +557,7 @@ fn blocked_summary(reason: String) -> ConfirmationSummary {
         merge_plan: None,
         preamble: None,
         undo_plan: None,
+        records: None,
         asides: Vec::new(),
     }
 }

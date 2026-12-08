@@ -1940,24 +1940,21 @@ fn every_count_word_is_the_terminals_arm_for_arm() {
             };
         }
     }
+    // **Three kinds, not eight** (RFC 082 decision 4): the five a commit produced are gone from
+    // the enum, with the count line they served.
     assert_eq!(
         more.len(),
-        8,
+        3,
         "the terminal's own arms were read; found {more:?}"
     );
     assert_eq!(
         one.len(),
-        2,
-        "two kinds take a different word at one; found {one:?}"
+        1,
+        "one kind takes a different word at one; found {one:?}"
     );
 
     let kinds = [
         ("Patches", stikk_core::CountKind::Patches),
-        ("Renames", stikk_core::CountKind::Renames),
-        ("Modified", stikk_core::CountKind::Modified),
-        ("Missing", stikk_core::CountKind::Missing),
-        ("Untracked", stikk_core::CountKind::Untracked),
-        ("Unsupported", stikk_core::CountKind::Unsupported),
         ("Written", stikk_core::CountKind::Written),
         ("Deleted", stikk_core::CountKind::Deleted),
     ];

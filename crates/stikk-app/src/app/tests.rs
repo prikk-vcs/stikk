@@ -858,7 +858,6 @@ fn confirmation_summary(target_name: Option<&str>) -> ConfirmationSummary {
         branch_notice: None,
         freezes: None,
         history_notice: None,
-        rename_note: None,
         declaration_notices: Vec::new(),
         notices: Vec::new(),
         message_note: None,
@@ -866,6 +865,7 @@ fn confirmation_summary(target_name: Option<&str>) -> ConfirmationSummary {
         merge_plan: None,
         preamble: None,
         undo_plan: None,
+        records: None,
         asides: Vec::new(),
     }
 }
@@ -1048,7 +1048,7 @@ fn submitting_a_commit_message_dispatches_a_preview_request_and_shows_loading() 
     app.input_char('i');
     app.select();
     let req = next_request(&rx);
-    assert!(matches!(req.kind, RequestKind::CommitPreview { reff } if reff == "heads/main"));
+    assert!(matches!(req.kind, RequestKind::CommitPreview { reff, .. } if reff == "heads/main"));
     assert!(matches!(
         app.top_overlay(),
         Some(Overlay::Loading {
@@ -1087,8 +1087,13 @@ fn a_ready_commit_preview_opens_the_confirmation_overlay_with_the_restated_summa
     app.select();
     let req = next_request(&rx);
     let backend = commit_backend();
-    let outcome = commit_preview(&backend, std::path::Path::new("/repo"), "heads/main")
-        .expect("a scripted backend's preview always succeeds");
+    let outcome = commit_preview(
+        &backend,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("a scripted backend's preview always succeeds");
     app.apply(Response {
         seq: req.seq,
         kind: ResponseKind::CommitPreview(Ok(outcome)),
@@ -1111,8 +1116,13 @@ fn confirming_a_commit_dispatches_confirm_execute_and_a_success_shows_the_result
     app.select(); // message step -> preview request
     let preview_req = next_request(&rx);
     let backend = commit_backend();
-    let outcome = commit_preview(&backend, std::path::Path::new("/repo"), "heads/main")
-        .expect("preview succeeds");
+    let outcome = commit_preview(
+        &backend,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("preview succeeds");
     app.apply(Response {
         seq: preview_req.seq,
         kind: ResponseKind::CommitPreview(Ok(outcome)),
@@ -1166,8 +1176,13 @@ fn a_failed_commit_confirm_execute_surfaces_through_present_not_silently() {
     app.select();
     let preview_req = next_request(&rx);
     let backend = commit_backend();
-    let outcome = commit_preview(&backend, std::path::Path::new("/repo"), "heads/main")
-        .expect("preview succeeds");
+    let outcome = commit_preview(
+        &backend,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("preview succeeds");
     app.apply(Response {
         seq: preview_req.seq,
         kind: ResponseKind::CommitPreview(Ok(outcome)),
@@ -5611,8 +5626,13 @@ fn commit_awaiting_confirmation() -> (App, std::sync::mpsc::Receiver<Request>) {
     app.select(); // the message step -> a preview request
     let preview = next_request(&rx);
     let backend = commit_backend();
-    let outcome = commit_preview(&backend, std::path::Path::new("/repo"), "heads/main")
-        .expect("preview succeeds");
+    let outcome = commit_preview(
+        &backend,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("preview succeeds");
     app.apply(Response {
         seq: preview.seq,
         kind: ResponseKind::CommitPreview(Ok(outcome)),
@@ -6037,8 +6057,13 @@ fn a_commit_confirmation_does_not_inherit_the_loading_cards_reading() {
     app.select();
     let req = next_request(&rx);
     let backend = commit_backend();
-    let outcome = commit_preview(&backend, std::path::Path::new("/repo"), "heads/main")
-        .expect("a scripted backend's preview always succeeds");
+    let outcome = commit_preview(
+        &backend,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("a scripted backend's preview always succeeds");
     the_gate_holds_across_the_swap(&mut app, |app| {
         app.apply(Response {
             seq: req.seq,
@@ -6335,8 +6360,13 @@ fn an_answer_that_lands_below_the_top_leaves_the_tops_reading_alone() {
     assert!(app.seen_whole_card());
 
     let backend = commit_backend();
-    let outcome = commit_preview(&backend, std::path::Path::new("/repo"), "heads/main")
-        .expect("a scripted backend's preview always succeeds");
+    let outcome = commit_preview(
+        &backend,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("a scripted backend's preview always succeeds");
     app.apply(Response {
         seq: req.seq,
         kind: ResponseKind::CommitPreview(Ok(outcome)),
@@ -6648,4 +6678,10 @@ fn a_wrong_typed_name_keeps_the_card_and_says_why() {
         ),
         other => panic!("expected the remove to be dispatched, got {other:?}"),
     }
+}
+
+/// **A commit message for these tests** (RFC 082 decision 7): core's own type, so a test cannot
+/// preview a commit with a message core would refuse.
+fn a_message() -> stikk_core::CommitMessage {
+    stikk_core::CommitMessage::new("a patch").expect("not blank")
 }

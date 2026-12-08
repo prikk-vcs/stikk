@@ -985,7 +985,7 @@ fn a_refused_symlink_is_reported_prevented_and_matches_commits_own_refusal() {
         // prikk's own commit on this very tree — the string every verdict is compared against.
         fixture.set_author_env();
         let attempt = backend.commit(&repo, "heads/main", "would be refused");
-        let preview = stikk_core::commit_preview(&backend, &repo, "heads/main");
+        let preview = stikk_core::commit_preview(&backend, &repo, "heads/main", &a_message());
         Fixture::clear_env();
         let message = match attempt {
             Err(StikkError::Refusal { message }) => message,
@@ -1036,7 +1036,7 @@ fn a_refused_symlink_is_reported_prevented_and_matches_commits_own_refusal() {
             // Remove the one refused path, and commit is available again.
             std::fs::remove_file(&link).unwrap_or_else(|e| panic!("0.{}: rm: {e}", bin.minor));
             fixture.set_author_env();
-            let after = stikk_core::commit_preview(&backend, &repo, "heads/main");
+            let after = stikk_core::commit_preview(&backend, &repo, "heads/main", &a_message());
             Fixture::clear_env();
             assert!(
                 matches!(after, Ok(stikk_core::CommitPreviewOutcome::Ready { .. })),
@@ -1823,7 +1823,7 @@ fn rfc030_a_branch_switch_between_preview_and_confirmation_is_stale_and_commits_
         std::fs::write(repo.join("note.txt"), "a note\n")
             .unwrap_or_else(|e| panic!("0.{}: write: {e}", bin.minor));
         fixture.set_author_env();
-        let outcome = stikk_core::commit_preview(&backend, &repo, "heads/main")
+        let outcome = stikk_core::commit_preview(&backend, &repo, "heads/main", &a_message())
             .unwrap_or_else(|e| panic!("0.{}: commit_preview: {e}", bin.minor));
         let readiness = backend
             .readiness(&repo)
@@ -1868,7 +1868,6 @@ fn rfc030_a_branch_switch_between_preview_and_confirmation_is_stale_and_commits_
             *token,
             readiness,
             stikk_core::Evidence::ExplicitYes(stikk_core::Seen::WholeCard),
-            "confirmed after a branch switch",
         );
         Fixture::clear_env();
         let queued = backend
@@ -1923,7 +1922,7 @@ fn rfc030_a_file_added_between_preview_and_confirmation_is_stale_then_a_fresh_pr
 
         // The fixture's own readme.txt is the one untracked change.
         fixture.set_author_env();
-        let outcome = stikk_core::commit_preview(&backend, &repo, "heads/main")
+        let outcome = stikk_core::commit_preview(&backend, &repo, "heads/main", &a_message())
             .unwrap_or_else(|e| panic!("0.{}: commit_preview: {e}", bin.minor));
         let readiness = backend
             .readiness(&repo)
@@ -1945,7 +1944,6 @@ fn rfc030_a_file_added_between_preview_and_confirmation_is_stale_then_a_fresh_pr
             *token,
             readiness,
             stikk_core::Evidence::ExplicitYes(stikk_core::Seen::WholeCard),
-            "confirmed after a file was added",
         );
         Fixture::clear_env();
         let queued = backend
@@ -1973,7 +1971,7 @@ fn rfc030_a_file_added_between_preview_and_confirmation_is_stale_then_a_fresh_pr
 
         // The positive control: a fresh preview, confirmed at once, commits — both files.
         fixture.set_author_env();
-        let fresh = stikk_core::commit_preview(&backend, &repo, "heads/main")
+        let fresh = stikk_core::commit_preview(&backend, &repo, "heads/main", &a_message())
             .unwrap_or_else(|e| panic!("0.{}: fresh commit_preview: {e}", bin.minor));
         Fixture::clear_env();
         let stikk_core::CommitPreviewOutcome::Ready { preview, token } = fresh else {
@@ -1995,7 +1993,6 @@ fn rfc030_a_file_added_between_preview_and_confirmation_is_stale_then_a_fresh_pr
             *token,
             readiness,
             stikk_core::Evidence::ExplicitYes(stikk_core::Seen::WholeCard),
-            "confirmed at once",
         )
         .unwrap_or_else(|e| panic!("0.{}: a fresh confirmation must commit: {e}", bin.minor));
         Fixture::clear_env();
@@ -2094,7 +2091,7 @@ fn rfc030_a_rename_declared_between_preview_and_confirmation_is_stale_then_a_fre
         std::fs::rename(repo.join("a.txt"), repo.join("b.txt"))
             .unwrap_or_else(|e| panic!("0.{}: shell mv: {e}", bin.minor));
         fixture.set_author_env();
-        let outcome = stikk_core::commit_preview(&backend, &repo, "heads/main")
+        let outcome = stikk_core::commit_preview(&backend, &repo, "heads/main", &a_message())
             .unwrap_or_else(|e| panic!("0.{}: commit_preview: {e}", bin.minor));
         let readiness = backend
             .readiness(&repo)
@@ -2179,7 +2176,6 @@ fn rfc030_a_rename_declared_between_preview_and_confirmation_is_stale_then_a_fre
             *token,
             readiness,
             stikk_core::Evidence::ExplicitYes(stikk_core::Seen::WholeCard),
-            "confirmed after a rename was declared",
         );
         Fixture::clear_env();
         let queued = backend
@@ -2207,7 +2203,7 @@ fn rfc030_a_rename_declared_between_preview_and_confirmation_is_stale_then_a_fre
 
         // The positive control: preview again, confirm at once, and the rename is recorded.
         fixture.set_author_env();
-        let fresh = stikk_core::commit_preview(&backend, &repo, "heads/main")
+        let fresh = stikk_core::commit_preview(&backend, &repo, "heads/main", &a_message())
             .unwrap_or_else(|e| panic!("0.{}: fresh commit_preview: {e}", bin.minor));
         Fixture::clear_env();
         let stikk_core::CommitPreviewOutcome::Ready { token, .. } = fresh else {
@@ -2223,7 +2219,6 @@ fn rfc030_a_rename_declared_between_preview_and_confirmation_is_stale_then_a_fre
             *token,
             readiness,
             stikk_core::Evidence::ExplicitYes(stikk_core::Seen::WholeCard),
-            "rename confirmed at once",
         )
         .unwrap_or_else(|e| panic!("0.{}: a fresh confirmation must commit: {e}", bin.minor));
         Fixture::clear_env();
@@ -2338,7 +2333,7 @@ fn rfc029b_prikks_current_branch_is_reported_and_named_on_both_confirmations() {
             // files are `heads/dev`'s, and a commit to `heads/main` is not offered at all.
             let before = status_text();
             fixture.set_author_env();
-            let outcome = stikk_core::commit_preview(&backend, &repo, "heads/main")
+            let outcome = stikk_core::commit_preview(&backend, &repo, "heads/main", &a_message())
                 .unwrap_or_else(|e| panic!("0.{}: commit_preview: {e}", bin.minor));
             Fixture::clear_env();
             match &outcome {
@@ -2371,7 +2366,7 @@ fn rfc029b_prikks_current_branch_is_reported_and_named_on_both_confirmations() {
             // **Below 0.42 prikk names no current branch**, so the guard cannot apply and the
             // commit is offered with no notice at all.
             fixture.set_author_env();
-            let outcome = stikk_core::commit_preview(&backend, &repo, "heads/main")
+            let outcome = stikk_core::commit_preview(&backend, &repo, "heads/main", &a_message())
                 .unwrap_or_else(|e| panic!("0.{}: commit_preview: {e}", bin.minor));
             let readiness = backend
                 .readiness(&repo)
@@ -2395,7 +2390,6 @@ fn rfc029b_prikks_current_branch_is_reported_and_named_on_both_confirmations() {
                 *token,
                 readiness,
                 stikk_core::Evidence::ExplicitYes(stikk_core::Seen::WholeCard),
-                "committed to heads/main, where prikk names no current branch",
             )
             .unwrap_or_else(|e| panic!("0.{}: the confirmed commit: {e}", bin.minor));
             Fixture::clear_env();
@@ -3020,7 +3014,7 @@ fn rfc032_preview(
     repo: &std::path::Path,
 ) -> stikk_core::CommitPreviewOutcome {
     fixture.set_author_env();
-    let outcome = stikk_core::commit_preview(backend, repo, "heads/main")
+    let outcome = stikk_core::commit_preview(backend, repo, "heads/main", &a_message())
         .unwrap_or_else(|e| panic!("0.{}: commit_preview: {e}", bin.minor));
     Fixture::clear_env();
     outcome
@@ -3178,17 +3172,35 @@ fn rfc032_a_paired_declared_rename_is_marked_counted_and_authored_as_a_rename() 
                 panic!("{ctx}: expected a Ready preview");
             };
             let summary = token.summary();
+            // **RFC 082 decisions 2 and 4, against the real binary**: each paired rename is one
+            // recorded row, neither half listed again, and the card counts nothing. This read
+            // `counts.contains(&(CountKind::Renames, renames))` and a sentence explaining that
+            // the same rename was also counted twice more.
+            let records = summary
+                .records
+                .as_ref()
+                .unwrap_or_else(|| panic!("{ctx}: a commit records"));
+            let renamed_rows = records
+                .changes
+                .iter()
+                .filter(|change| matches!(change, stikk_core::RecordedChange::Renamed { .. }))
+                .count() as u64;
+            assert_eq!(
+                renamed_rows, renames,
+                "{ctx}: one row per rename prikk will author: {records:?}"
+            );
             assert!(
-                summary
-                    .counts
-                    .contains(&(stikk_core::CountKind::Renames, renames)),
-                "{ctx}: {:?}",
+                summary.counts.is_empty(),
+                "{ctx}: a commit's card counts nothing: {:?}",
                 summary.counts
             );
+            // **And the two halves are not rows of their own** (decision 2): prikk lists them,
+            // and prikk records one operation, which the suite's `rfc082_*` legs measured.
             assert_eq!(
-                summary.rename_note.as_deref(),
-                Some(stikk_core::RENAMES_ALSO_COUNTED),
-                "{ctx}"
+                records.changes.len() as u64,
+                read.view.entries.len() as u64 - renames,
+                "{ctx}: two entries folded into each rename's one row: {records:?} from {:?}",
+                read.view.entries
             );
             // RFC 034 §4: inside the band the card carries what prikk says the rename **also** does, so
             // the expectation comes from prikk's report rather than from this file's idea of the row.
@@ -3327,14 +3339,20 @@ fn rfc032_a_declaration_without_its_destination_is_named_and_commit_authors_a_de
                 panic!("{ctx}: expected a Ready preview");
             };
             let summary = token.summary();
+            // **RFC 082 decision 2: no rename row for a declaration prikk will not author as
+            // one.** Its listed entries are rows by decision 1's mapping, and the notice beside
+            // them says why -- which is what the real `prikk commit` prints below.
             assert!(
                 summary
-                    .counts
+                    .records
+                    .as_ref()
+                    .unwrap_or_else(|| panic!("{ctx}: a commit records"))
+                    .changes
                     .iter()
-                    .all(|(kind, _)| *kind != stikk_core::CountKind::Renames),
-                "{ctx}"
+                    .all(|change| !matches!(change, stikk_core::RecordedChange::Renamed { .. })),
+                "{ctx}: {:?}",
+                summary.records
             );
-            assert_eq!(summary.rename_note, None, "{ctx}");
             assert_eq!(summary.declaration_notices, [sentence], "{ctx}");
 
             let (committed, printed) = rfc032_raw_commit(&bin, &fixture, &repo);
@@ -3615,7 +3633,6 @@ fn rfc032_a_ref_with_no_published_history_is_named_and_its_first_commit_is_not_s
             *token,
             readiness,
             stikk_core::Evidence::ExplicitYes(stikk_core::Seen::WholeCard),
-            "first",
         );
         Fixture::clear_env();
         assert!(
@@ -3797,7 +3814,7 @@ fn rfc032_a_paired_rename_whose_destination_prikk_refuses_promises_nothing() {
         // prikk's own commit on this very tree, and stikk's prevention, agree with that verdict.
         fixture.set_author_env();
         let attempt = backend.commit(&repo, "heads/main", "would be refused");
-        let preview = stikk_core::commit_preview(&backend, &repo, "heads/main");
+        let preview = stikk_core::commit_preview(&backend, &repo, "heads/main", &a_message());
         Fixture::clear_env();
         let message = match attempt {
             Err(StikkError::Refusal { message }) => message,
@@ -3935,7 +3952,7 @@ fn rfc034_a_first_commit_on_a_fresh_repository_reads_previews_and_commits_at_bot
 
         // Commit previews, confirms and queues.
         fixture.set_author_env();
-        let outcome = stikk_core::commit_preview(&backend, &repo, "heads/main")
+        let outcome = stikk_core::commit_preview(&backend, &repo, "heads/main", &a_message())
             .unwrap_or_else(|e| panic!("{ctx}: commit_preview on a fresh repository: {e}"));
         let readiness = backend
             .readiness(&repo)
@@ -3955,7 +3972,6 @@ fn rfc034_a_first_commit_on_a_fresh_repository_reads_previews_and_commits_at_bot
             *token,
             readiness,
             stikk_core::Evidence::ExplicitYes(stikk_core::Seen::WholeCard),
-            "first",
         );
         Fixture::clear_env();
         assert!(
@@ -4309,7 +4325,7 @@ fn rfc034_an_interrupted_materialization_is_shown_and_blocks_only_commit() {
     // sentence with each command in backticks, because a card's text wraps on whitespace and
     // two bare commands would run together.
     fixture.set_author_env();
-    let preview = stikk_core::commit_preview(&ceiling_backend, &repo, "heads/main");
+    let preview = stikk_core::commit_preview(&ceiling_backend, &repo, "heads/main", &a_message());
     Fixture::clear_env();
     match preview {
         Ok(stikk_core::CommitPreviewOutcome::Blocked(reason)) => {
@@ -15839,7 +15855,7 @@ fn rfc079_one_command(
                 "-m".to_string(),
                 "over a stopped run".to_string(),
             ];
-            match stikk_core::commit_preview(backend, repo, "heads/main") {
+            match stikk_core::commit_preview(backend, repo, "heads/main", &a_message()) {
                 Err(e) => (Rfc079Shown::Failed(format!("{e:?}")), None),
                 Ok(stikk_core::CommitPreviewOutcome::Ready { token, .. }) => (
                     rfc079_shown(stikk_core::commit_confirm_and_execute(
@@ -15848,7 +15864,6 @@ fn rfc079_one_command(
                         *token,
                         readiness,
                         yes(),
-                        "over a stopped run",
                     )),
                     Some(argv),
                 ),
@@ -16665,8 +16680,19 @@ fn rfc079_a_japanese_commit_message_reaches_prikk_whole_and_comes_back_whole() {
             .unwrap_or_else(|e| panic!("0.{}: write: {e}", bin.minor));
         // **Through stikk's own commit path**, not a hand-run command: the message travels the
         // way the window sends it.
-        let preview = stikk_core::commit_preview(&backend, &repo, "heads/main")
+        // **The message under test, through core's own type** (RFC 082 decision 7): the preview
+        // takes it, and the token carries it from there to prikk -- so this leg now measures the
+        // whole path a message travels, which is one step longer than it was.
+        let typed = stikk_core::CommitMessage::new(message)
+            .unwrap_or_else(|| panic!("0.{}: the sentence is a message", bin.minor));
+        let preview = stikk_core::commit_preview(&backend, &repo, "heads/main", &typed)
             .unwrap_or_else(|e| panic!("0.{}: commit_preview: {e}", bin.minor));
+        assert_eq!(
+            token_message_on_the_card(&preview),
+            Some(message.to_string()),
+            "0.{}: and the card restates it whole before anything is confirmed (decision 6)",
+            bin.minor
+        );
         let stikk_core::CommitPreviewOutcome::Ready { token, .. } = preview else {
             panic!("0.{}: expected Ready, got {preview:?}", bin.minor);
         };
@@ -16680,7 +16706,6 @@ fn rfc079_a_japanese_commit_message_reaches_prikk_whole_and_comes_back_whole() {
             *token,
             readiness,
             stikk_core::Evidence::ExplicitYes(stikk_core::Seen::WholeCard),
-            message,
         )
         .unwrap_or_else(|e| panic!("0.{}: the commit must go through: {e}", bin.minor));
         Fixture::clear_env();
@@ -16938,7 +16963,7 @@ fn rfc081_a_mode_only_change_is_a_change_stikk_already_draws() {
 
     // **Commit's preview over it**, which is the card the reader confirms.
     fixture.set_author_env();
-    let preview = stikk_core::commit_preview(&backend, &repo, "heads/main");
+    let preview = stikk_core::commit_preview(&backend, &repo, "heads/main", &a_message());
     Fixture::clear_env();
     match preview {
         Ok(stikk_core::CommitPreviewOutcome::Ready { preview, .. }) => {
@@ -17155,7 +17180,7 @@ fn rfc081_a_stopped_delete_checkout_names_the_delete_route_everywhere() {
     //    Each is blocked before prikk is asked, and each block names prikk's own route.
     let tip = rfc079_tip(&bin, &backend, &repo, "heads/main");
     fixture.set_author_env();
-    let commit = stikk_core::commit_preview(&backend, &repo, "heads/main");
+    let commit = stikk_core::commit_preview(&backend, &repo, "heads/main", &a_message());
     let undo = stikk_core::undo_preview(&backend, &repo, &tip, "Undo: over a stopped -delete run");
     let switch = stikk_core::switch_preview(&backend, &repo, "heads/topic");
     let merge =
@@ -17490,7 +17515,7 @@ fn rfc083_no_write_onto_a_closed_branch_at_either_ceiling() {
     let closed_in_the_list = stikk_core::is_a_closed_branch(&refs, "heads/main");
 
     fixture.set_author_env();
-    let commit = stikk_core::commit_preview(&backend, &repo, "heads/main")
+    let commit = stikk_core::commit_preview(&backend, &repo, "heads/main", &a_message())
         .unwrap_or_else(|e| panic!("0.{}: commit_preview: {e}", bin.minor));
     let undo = stikk_core::undo_preview(&backend, &repo, &block, "undo it")
         .unwrap_or_else(|e| panic!("0.{}: undo_preview: {e}", bin.minor));
@@ -18119,5 +18144,22 @@ fn rfc082_what_a_commit_records_for_an_unsupported_path() {
              thing: recorded={recorded}, after={:?}",
             bin.minor, after.entries
         );
+    }
+}
+
+/// **A commit message for these tests** (RFC 082 decision 7): core's own type, so a test cannot
+/// preview a commit with a message core would refuse.
+fn a_message() -> stikk_core::CommitMessage {
+    stikk_core::CommitMessage::new("a patch").expect("not blank")
+}
+
+/// **What a commit's card says its message is** (RFC 082 decision 6), or `None` if the preview is
+/// not armed. Used by the legs that follow a message along its whole path.
+fn token_message_on_the_card(preview: &stikk_core::CommitPreviewOutcome) -> Option<String> {
+    match preview {
+        stikk_core::CommitPreviewOutcome::Ready { token, .. } => {
+            token.summary().message_note.clone()
+        }
+        _ => None,
     }
 }

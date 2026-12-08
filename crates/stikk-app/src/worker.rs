@@ -105,6 +105,10 @@ pub enum RequestKind {
     CommitPreview {
         /// The ref to commit to.
         reff: String,
+        /// **The message, already a message** (RFC 082 decision 7): core decides what a commit
+        /// message is, and the preview needs it because the card restates it and the token
+        /// carries it from there.
+        message: stikk_core::CommitMessage,
     },
     /// Confirm and execute a commit in one round trip (RFC 014 §3 step 4) — there is no user action
     /// between confirmation succeeding and execution starting, so this is one worker request, not two.
@@ -117,8 +121,6 @@ pub enum RequestKind {
         readiness: Readiness,
         /// The user's confirmation evidence (an explicit yes, at commit's tier 2).
         evidence: Evidence,
-        /// The commit message, typed in the message step before this request was ever built.
-        message: String,
     },
     /// Build the seal preview for a ref (design `FL-06`; RFC 016 §5/§6).
     SealPreview {
@@ -566,16 +568,15 @@ pub fn run(
             RequestKind::Changes { reff } => {
                 ResponseKind::Changes(changes_view(prikk, repo, &reff))
             }
-            RequestKind::CommitPreview { reff } => {
-                ResponseKind::CommitPreview(commit_preview(prikk, repo, &reff))
+            RequestKind::CommitPreview { reff, message } => {
+                ResponseKind::CommitPreview(commit_preview(prikk, repo, &reff, &message))
             }
             RequestKind::CommitConfirmExecute {
                 token,
                 readiness,
                 evidence,
-                message,
             } => ResponseKind::CommitConfirmExecute(commit_confirm_and_execute(
-                prikk, repo, *token, readiness, evidence, &message,
+                prikk, repo, *token, readiness, evidence,
             )),
             RequestKind::SealPreview { reff } => {
                 ResponseKind::SealPreview(seal_preview(prikk, repo, &reff))

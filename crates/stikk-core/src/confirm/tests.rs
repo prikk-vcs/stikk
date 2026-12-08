@@ -44,7 +44,6 @@ fn summary(target_name: Option<&str>) -> ConfirmationSummary {
         branch_notice: None,
         freezes: None,
         history_notice: None,
-        rename_note: None,
         declaration_notices: Vec::new(),
         notices: Vec::new(),
         message_note: None,
@@ -52,6 +51,7 @@ fn summary(target_name: Option<&str>) -> ConfirmationSummary {
         merge_plan: None,
         preamble: None,
         undo_plan: None,
+        records: None,
         asides: Vec::new(),
     }
 }
@@ -452,11 +452,10 @@ fn rfc079_a_plan_row_says_which_half_it_is_in() {
 fn every_count_kind_belongs_to_exactly_one_operation() {
     let map = [
         (crate::confirm::CountKind::Patches, "seal.rs"),
-        (crate::confirm::CountKind::Renames, "commit.rs"),
-        (crate::confirm::CountKind::Modified, "commit.rs"),
-        (crate::confirm::CountKind::Missing, "commit.rs"),
-        (crate::confirm::CountKind::Untracked, "commit.rs"),
-        (crate::confirm::CountKind::Unsupported, "commit.rs"),
+        // **Commit hands out none** (RFC 082 decision 4): its card's own list carries the total,
+        // and the five kinds it used to produce are gone from the enum. `commit.rs` stays among
+        // the producers below, because *"commit names no `CountKind` at all"* is exactly what
+        // this test should fail on if a count ever comes back to that card.
         (crate::confirm::CountKind::Written, "switch.rs"),
         (crate::confirm::CountKind::Deleted, "switch.rs"),
     ];
@@ -486,6 +485,14 @@ fn every_count_kind_belongs_to_exactly_one_operation() {
         .iter()
         .map(|(_, source)| source.matches("CountKind::").count())
         .sum();
+    assert_eq!(
+        sources
+            .iter()
+            .find(|(name, _)| *name == "commit.rs")
+            .map(|(_, source)| source.matches("CountKind::").count()),
+        Some(0),
+        "RFC 082 decision 4: a commit's card counts nothing"
+    );
     assert_eq!(
         in_source,
         map.len(),

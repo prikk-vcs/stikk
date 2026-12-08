@@ -118,14 +118,20 @@ pub enum CommitPreviewOutcome {
 /// # Errors
 /// [`stikk_model::StikkError::NotReady`] below prikk 0.28 (`worktree-status` is unreliable, UD-03). Otherwise
 /// propagates any [`stikk_model::StikkError`] the seam raises.
-pub fn commit_preview(prikk: &impl Prikk, repo: &Path, reff: &str) -> Result<CommitPreviewOutcome> {
+pub fn commit_preview(
+    prikk: &impl Prikk,
+    repo: &Path,
+    reff: &str,
+    message: &CommitMessage,
+) -> Result<CommitPreviewOutcome> {
     let intent = Intent {
         category: RequestCategory::QueueMutation,
         operation: COMMIT_OPERATION,
     };
     let reff_owned = reff.to_string();
-    let (view, token) =
-        confirm::preview(prikk, repo, intent, || compute(prikk, repo, &reff_owned))?;
+    let (view, token) = confirm::preview(prikk, repo, intent, || {
+        compute(prikk, repo, &reff_owned, message)
+    })?;
     Ok(match view {
         CommitReadView::Blocked(reason) => CommitPreviewOutcome::Blocked(reason),
         CommitReadView::WouldRefuse(paths) => CommitPreviewOutcome::WouldRefuse(paths),
@@ -140,6 +146,7 @@ pub fn commit_preview(prikk: &impl Prikk, repo: &Path, reff: &str) -> Result<Com
                     preview: token,
                     reff: reff.to_string(),
                     previewed,
+                    message: message.clone(),
                 }),
             }
         }
@@ -152,12 +159,45 @@ pub fn commit_preview(prikk: &impl Prikk, repo: &Path, reff: &str) -> Result<Com
 /// **Private because a substitute has no correct meaning.** A caller that could name a different ref would
 /// commit somewhere the preview never looked; one that could hand in a different view would make the
 /// confirmation's re-read compare against something the user never saw. The only way to get one is
+/// **A commit message, as core defines one** (RFC 082 decision 7).
+///
+/// **The rule was the program's** while core held the message and recorded it: `app.rs` checked
+/// that the typed text was not blank, and core, which would pass it to prikk, did not know the
+/// rule at all. A second front end could have passed anything, including a message of spaces --
+/// and a commit's message is part of the repository's record, not a detail of a screen.
+///
+/// **Built only from text that is not blank after trimming, and it holds the trimmed text**,
+/// which is what the card shows and what prikk records. There is no other way to make one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommitMessage(String);
+
+impl CommitMessage {
+    /// **The only constructor.** `None` when the text is blank, or nothing but whitespace.
+    ///
+    /// **Trimmed, not rejected, for surrounding space**: a reader who typed a trailing newline
+    /// meant the words, and prikk records what this holds.
+    #[must_use]
+    pub fn new(text: &str) -> Option<Self> {
+        let trimmed = text.trim();
+        (!trimmed.is_empty()).then(|| Self(trimmed.to_string()))
+    }
+
+    /// The trimmed text: what the card shows, and what prikk records.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 /// [`commit_preview`], and the only thing that consumes it is [`commit_confirm_and_execute`].
 #[derive(Debug)]
 pub struct CommitToken {
     preview: PreviewToken,
     reff: String,
     previewed: ChangesView,
+    /// **The message that was confirmed** (RFC 082 decision 7), beside the ref and the view and
+    /// as private as they are: what is recorded is what the card showed.
+    message: CommitMessage,
 }
 
 impl CommitToken {
@@ -259,6 +299,7 @@ fn compute(
     prikk: &impl Prikk,
     repo: &Path,
     reff: &str,
+    message: &CommitMessage,
 ) -> Result<(CommitReadView, ConfirmationSummary)> {
     let handshake = prikk.handshake()?;
     changes::ensure_worktree_status_supported(&handshake)?;
@@ -411,19 +452,15 @@ fn compute(
     // `.refs` alone: membership in the list is the published test, unchanged by RFC 037.
     let refs = prikk.refs(repo)?.refs;
     let history = changes::history_from(reff, &refs, &orientation);
-    let mut counts = vec![
-        (CountKind::Modified, view.modified),
-        (CountKind::Missing, view.missing),
-        (CountKind::Untracked, view.untracked),
-        (CountKind::Unsupported, view.unsupported),
-    ];
-    if view.renames > 0 {
-        counts.push((CountKind::Renames, view.renames));
-    }
+    // **RFC 082 decision 4: the counts leave this card.** The list's own label carries the total,
+    // so counts beside it would say the same thing twice, in prikk's words for the folder rather
+    // than stikk's for what is recorded -- and they counted a declared rename three times.
+    let records = changes::what_a_commit_records(&view);
     let summary = ConfirmationSummary {
         operation: "Commit worktree changes".to_string(),
         target_ids: vec![crate::confirm::TargetId::bare(reff)],
-        counts,
+        counts: Vec::new(),
+        records: Some(records),
         capability: Some(Capability::Author),
         consequence: consequence(
             orientation
@@ -446,7 +483,8 @@ fn compute(
         branch_notice: crate::confirm::branch_notice(reff, &orientation.current_branch),
         freezes: None,
         history_notice: history.card_line(reff),
-        rename_note: (view.renames > 0).then(|| crate::changes::RENAMES_ALSO_COUNTED.to_string()),
+        // **RFC 082 decision 4:** `rename_note` existed only to explain the triple count, and
+        // the count is gone.
         // RFC 034 §3 and §4: what prikk will do with each declaration it will not author as a rename,
         // and — for the ones it will — what else that rename carries. Both are prikk's own report; the
         // content words appear only at ≥ 0.44, where prikk reports them.
@@ -460,7 +498,9 @@ fn compute(
             })
             .collect(),
         notices: Vec::new(),
-        message_note: None,
+        // **RFC 082 decision 6: the message the reader just typed, restated** -- the same field
+        // a tag's card uses, drawn in the same place by both front ends.
+        message_note: Some(message.as_str().to_string()),
         materializes: None,
         merge_plan: None,
         preamble: None,
@@ -495,7 +535,6 @@ fn placeholder_summary() -> ConfirmationSummary {
         branch_notice: None,
         freezes: None,
         history_notice: None,
-        rename_note: None,
         declaration_notices: Vec::new(),
         notices: Vec::new(),
         message_note: None,
@@ -503,6 +542,7 @@ fn placeholder_summary() -> ConfirmationSummary {
         merge_plan: None,
         preamble: None,
         undo_plan: None,
+        records: None,
         asides: Vec::new(),
     }
 }
@@ -552,12 +592,15 @@ pub fn commit_confirm_and_execute(
     token: CommitToken,
     readiness: stikk_model::Readiness,
     evidence: Evidence,
-    message: &str,
 ) -> Result<Outcome<CommitResult>> {
+    // **No message parameter** (RFC 082 decision 7): the token fixed the ref and the previewed
+    // view already, and the message is the third thing a confirmation promised. Passing one here
+    // let a caller record a message the card never showed.
     let CommitToken {
         preview,
         reff,
         previewed,
+        message,
     } = token;
     let confirmed = confirm::confirm(prikk, repo, preview, readiness, evidence)?;
     confirm::execute(prikk, repo, confirmed, || {
@@ -568,7 +611,7 @@ pub fn commit_confirm_and_execute(
                 cause: StaleCause::Worktree,
             });
         }
-        prikk.commit(repo, &reff, message)
+        prikk.commit(repo, &reff, message.as_str())
     })
 }
 

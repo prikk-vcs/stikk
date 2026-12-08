@@ -251,7 +251,6 @@ pub fn switch_preview(prikk: &impl Prikk, repo: &Path, target: &str) -> Result<S
                 branch_notice: None,
                 freezes: None,
                 history_notice: None,
-                rename_note: None,
                 declaration_notices: Vec::new(),
                 notices: Vec::new(),
                 message_note: None,
@@ -259,6 +258,7 @@ pub fn switch_preview(prikk: &impl Prikk, repo: &Path, target: &str) -> Result<S
                 merge_plan: None,
                 preamble: None,
                 undo_plan: None,
+                records: None,
                 asides: Vec::new(),
             },
         ))
@@ -336,7 +336,6 @@ fn blocked(reason: &str) -> (ReadView, ConfirmationSummary) {
             branch_notice: None,
             freezes: None,
             history_notice: None,
-            rename_note: None,
             declaration_notices: Vec::new(),
             notices: Vec::new(),
             message_note: None,
@@ -344,6 +343,7 @@ fn blocked(reason: &str) -> (ReadView, ConfirmationSummary) {
             merge_plan: None,
             preamble: None,
             undo_plan: None,
+            records: None,
             asides: Vec::new(),
         },
     )

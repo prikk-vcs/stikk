@@ -17826,3 +17826,298 @@ fn rfc083_a_symbolic_link_prikk_is_an_environment_fault_everywhere() {
         bin.minor
     );
 }
+
+// =============================================================== RFC 082 Handoff A §1
+
+/// **RFC 082 §1: what `worktree-status` lists against what `commit` actually records.**
+///
+/// **This leg exists before anything is drawn**, and the handoff says so: RFC 082's heading is
+/// *"Records N changes:"*, so a row that claims a recording prikk does not make would be a lie on
+/// the card. Decisions 1 to 3 are a mapping from prikk's entries to stikk's four words, and this
+/// measures both ends of that mapping against the binary -- prikk's own listing, and prikk's own
+/// printed operations for the same worktree.
+///
+/// **What it prints** is the handoff's table: state, what `worktree-status` listed (kind, path and
+/// whether prikk would author it), and what `commit` printed. Nothing here asserts stikk's words;
+/// the unit tests do that. **This asserts prikk's behaviour**, which is what the words must match.
+///
+/// **Every resolution prikk reports**, as `DeclarationResolution` names them, plus the two states
+/// decision 3 turns on: an `unsupported-path` prikk marks `authored`, and a mode-only change.
+#[test]
+#[ignore = "needs two real prikk binaries; see this file's module doc"]
+fn rfc082_what_a_commit_records_for_every_state() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+
+    /// A state to build on the sealed base, and what the handoff expects `commit` to record for
+    /// it -- `None` where §1 is the measurement that decides, rather than a check of a known
+    /// answer.
+    type Row = (&'static str, Rfc032Setup, Option<&'static str>);
+    let rows: [Row; 10] = [
+        // §1.1: every declaration resolution. The expected operation is prikk's own, already
+        // pinned by `rfc034_stikk_says_what_prikks_resolution_says_at_both_ends`; what is new
+        // here is the entries listed beside it, which is what decision 2 maps.
+        (
+            "rename",
+            |bin, repo| rfc032_mv(bin, repo, "a.txt", "b.txt"),
+            Some("rename-path a.txt -> b.txt"),
+        ),
+        (
+            "rename, content changed",
+            |bin, repo| {
+                rfc032_mv(bin, repo, "a.txt", "b.txt");
+                rfc032_write(repo, "b.txt", "alpha\nmore\n");
+            },
+            Some("edit-text b.txt"),
+        ),
+        (
+            "deletion, destination gone",
+            |bin, repo| {
+                rfc032_mv(bin, repo, "a.txt", "b.txt");
+                std::fs::remove_file(repo.join("b.txt")).unwrap();
+            },
+            Some("delete-file a.txt"),
+        ),
+        (
+            "deletion-ignored",
+            |bin, repo| {
+                rfc032_mv(bin, repo, "a.txt", "b.txt");
+                rfc032_write(repo, ".prikkignore", "b.txt\n");
+            },
+            None,
+        ),
+        (
+            "never-tracked",
+            |bin, repo| {
+                rfc032_write(repo, "new.txt", "new\n");
+                rfc032_mv(bin, repo, "new.txt", "new2.txt");
+            },
+            None,
+        ),
+        // §1.3: a mode-only change, and a file both edited and chmod'ed. Both are `modified`;
+        // decision 1 maps both to one word, *changed*.
+        (
+            "mode only",
+            |_bin, repo| rfc082_chmod_x(repo, "a.txt"),
+            Some("change-perm a.txt"),
+        ),
+        (
+            "edited and mode changed",
+            |_bin, repo| {
+                rfc032_write(repo, "a.txt", "alpha\nmore\n");
+                rfc082_chmod_x(repo, "a.txt");
+            },
+            None,
+        ),
+        // The three plain states decision 1 maps, measured in the same run so the table is whole.
+        (
+            "edited",
+            |_bin, repo| rfc032_write(repo, "a.txt", "alpha\nmore\n"),
+            Some("edit-text a.txt"),
+        ),
+        (
+            "deleted",
+            |_bin, repo| std::fs::remove_file(repo.join("a.txt")).unwrap(),
+            Some("delete-file a.txt"),
+        ),
+        (
+            "a new file, in a new folder",
+            |_bin, repo| {
+                std::fs::create_dir_all(repo.join("sub")).unwrap();
+                rfc032_write(repo, "sub/inner.txt", "inner\n");
+            },
+            Some("create-file sub/inner.txt"),
+        ),
+    ];
+
+    for bin in [PrikkBin::floor(), PrikkBin::ceiling()] {
+        if rfc034_skip_below_the_band(&bin, "RFC 082's declaration states") {
+            continue;
+        }
+        for (name, setup, expected) in &rows {
+            let ctx = format!("0.{} {name}", bin.minor);
+            if name.contains("mode") && !cfg!(unix) {
+                eprintln!("{ctx}: SKIPPED — this platform has no executable bit to change");
+                continue;
+            }
+            let (fixture, backend, repo) = rfc032_sealed_base(&bin);
+            setup(&bin, &repo);
+
+            let status = backend
+                .worktree_status(&repo, "heads/main")
+                .unwrap_or_else(|e| panic!("{ctx}: worktree_status: {e}"));
+            let (committed, output) = rfc032_raw_commit(&bin, &fixture, &repo);
+
+            eprintln!("RFC 082 §1 RECORD  state={name}  version=0.{}", bin.minor);
+            for entry in &status.entries {
+                eprintln!(
+                    "  worktree-status: {} {}  authoring={:?}",
+                    entry.kind, entry.path, entry.authoring
+                );
+            }
+            for declaration in &status.declarations {
+                eprintln!(
+                    "  declaration: {} -> {}  resolution={:?}  content_changed={:?}  mode_changed={:?}",
+                    declaration.old_path,
+                    declaration.new_path,
+                    declaration.resolution,
+                    declaration.content_changed,
+                    declaration.mode_changed
+                );
+            }
+            eprintln!("  commit exited {}", if committed { 0 } else { 1 });
+            for line in output.lines().map(str::trim).filter(|l| !l.is_empty()) {
+                eprintln!("  commit printed: {line}");
+            }
+
+            assert!(committed, "{ctx}: prikk commit:\n{output}");
+            if let Some(expected) = expected {
+                assert!(
+                    rfc032_printed_line(&output, expected),
+                    "{ctx}: `prikk commit` records `{expected}`:\n{output}"
+                );
+            }
+            // **The worktree is clean afterwards, in every state.** If prikk left something
+            // uncommitted, a card headed *"Records"* would be listing a change that stayed.
+            let after = backend
+                .worktree_status(&repo, "heads/main")
+                .unwrap_or_else(|e| panic!("{ctx}: worktree_status after: {e}"));
+            assert!(
+                after.clean,
+                "{ctx}: the worktree is clean after the commit: {:?}",
+                after.entries
+            );
+        }
+    }
+}
+
+/// Make a tracked file executable, for the mode-only rows. A no-op on a platform without the bit;
+/// the rows that use it are skipped there, loudly.
+fn rfc082_chmod_x(repo: &std::path::Path, name: &str) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let path = repo.join(name);
+        let mut perms = std::fs::metadata(&path)
+            .unwrap_or_else(|e| panic!("metadata {name}: {e}"))
+            .permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&path, perms).unwrap_or_else(|e| panic!("chmod {name}: {e}"));
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (repo, name);
+    }
+}
+
+/// **RFC 082 §1.2: what a commit records for an `unsupported-path` prikk would author.**
+///
+/// Decision 3 turns on this answer and says so: *"the handoff measures it at 0.64 first. If it
+/// isn't recorded, it's listed under its own label, **"Not recorded:"**. If it is recorded, it
+/// takes the word for what is recorded."* So this leg is the measurement that chooses which, and
+/// it prints prikk's own words either way.
+///
+/// **A backslash in a file name is the reachable case**, as RFC 027 F0's leg established; the
+/// skip on Windows is that leg's, for its reason, announced here too.
+#[test]
+#[ignore = "needs two real prikk binaries; see this file's module doc"]
+fn rfc082_what_a_commit_records_for_an_unsupported_path() {
+    if cfg!(windows) {
+        eprintln!(
+            "RFC 082 §1.2: SKIPPED on Windows — a backslash is the path separator there, so the \
+             `unsupported-path` entry cannot be provoked this way (RFC 027 F0's reason). \
+             Announced rather than silent (RFC 022 §3)."
+        );
+        return;
+    }
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    for bin in [PrikkBin::floor(), PrikkBin::ceiling()] {
+        let (fixture, backend, repo) = rfc032_sealed_base(&bin);
+        // The one name prikk cannot represent against its baseline, beside an ordinary change --
+        // so the commit has something to record either way, and "nothing to commit" cannot be
+        // mistaken for "the unsupported path was skipped".
+        std::fs::write(repo.join("back\\slash.txt"), "x\n")
+            .unwrap_or_else(|e| panic!("0.{}: write: {e}", bin.minor));
+        rfc032_write(&repo, "a.txt", "alpha\nmore\n");
+
+        let status = backend
+            .worktree_status(&repo, "heads/main")
+            .unwrap_or_else(|e| panic!("0.{}: worktree_status: {e}", bin.minor));
+        let unsupported: Vec<_> = status
+            .entries
+            .iter()
+            .filter(|e| e.kind == "unsupported-path")
+            .collect();
+        assert_eq!(
+            unsupported.len(),
+            1,
+            "0.{}: the one backslash name is listed: {:?}",
+            bin.minor,
+            status.entries
+        );
+        let (committed, output) = rfc032_raw_commit(&bin, &fixture, &repo);
+
+        eprintln!(
+            "RFC 082 §1.2 RECORD  state=an unsupported path beside an edit  version=0.{}",
+            bin.minor
+        );
+        for entry in &status.entries {
+            eprintln!(
+                "  worktree-status: {} {}  authoring={:?}  note={:?}",
+                entry.kind, entry.path, entry.authoring, entry.note
+            );
+        }
+        eprintln!("  commit exited {}", if committed { 0 } else { 1 });
+        for line in output.lines().map(str::trim).filter(|l| !l.is_empty()) {
+            eprintln!("  commit printed: {line}");
+        }
+
+        // **Not asserted to succeed, because it does not everywhere** (measured): at the floor
+        // prikk refuses the whole commit -- *"error: invalid name: backslashes are not allowed in
+        // repository paths"*, exit 1 -- and marks the entry `Unreported` rather than `authored`,
+        // since `authoring` is not reported below 0.39. §1.2's question is about an entry prikk
+        // *would* author, so each version's own answer is what this records.
+        let path = &unsupported[0].path;
+        let recorded = output
+            .lines()
+            .map(str::trim)
+            .any(|line| line.contains(path.as_str()) && !line.starts_with("unsupported"));
+        eprintln!("  the commit was refused outright={}", !committed);
+        eprintln!("  the unsupported path is among the recorded operations={recorded}");
+        if !committed {
+            eprintln!(
+                "  so §1.2's answer at 0.{}: no commit happens at all while such a path is in \
+                 the worktree, which is prikk's verdict and not a row on stikk's card",
+                bin.minor
+            );
+            continue;
+        }
+
+        // **And what the worktree says afterwards**, which is the same question from the other
+        // side: a path prikk did not record is still there to record.
+        let after = backend
+            .worktree_status(&repo, "heads/main")
+            .unwrap_or_else(|e| panic!("0.{}: worktree_status after: {e}", bin.minor));
+        eprintln!(
+            "  after the commit: clean={}  entries={:?}",
+            after.clean,
+            after
+                .entries
+                .iter()
+                .map(|e| format!("{} {}", e.kind, e.path))
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            recorded, after.clean,
+            "0.{}: either prikk recorded the path and the worktree is clean, or it did not and \
+             the path is still listed -- anything else means this leg is measuring the wrong \
+             thing: recorded={recorded}, after={:?}",
+            bin.minor, after.entries
+        );
+    }
+}

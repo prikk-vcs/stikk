@@ -873,7 +873,7 @@ mod tests;
 ///   records both and the Changes view shows which), `missing` is *deleted*;
 /// - **a declaration prikk will author as a rename is one row** (decision 2, measured: prikk
 ///   lists two entries and records a single `rename-path`). Its two halves are already marked by
-///   [`classify`], and this folds them into that row rather than listing them again. The row goes
+///   `classify`, and this folds them into that row rather than listing them again. The row goes
 ///   where the **source** was, which is where a reader of the Changes view saw the rename start;
 /// - **`unsupported` paths**, which the commit does not record, and **kinds stikk has not
 ///   measured**, each under its own label (decision 3) and never among the rows above.
@@ -898,11 +898,20 @@ pub fn what_a_commit_records(view: &ChangesView) -> crate::confirm::RecordedChan
             // **And the destination half is not a row at all** -- the rename above is it. Where
             // prikk listed only the destination (RFC 034 §3: the source half may be absent), the
             // rename is still one row, and this is where it goes.
+            //
+            // **Asked of the view, not of the rows drawn so far.** prikk's report does not promise
+            // the source comes first: measured at 0.64 and 0.65, a report carrying two renames
+            // listed `k2.txt` (a destination) before `keep.txt` (its source). Deciding this from
+            // what had already been pushed drew that rename twice -- found by
+            // `rfc032_a_paired_declared_rename_is_marked_counted_and_authored_as_a_rename`, and
+            // held by `a_renames_destination_listed_first_is_still_one_row`.
             (_, Some(RenameHalf::Destination { old_path })) => {
-                if !records.changes.iter().any(|change| {
-                    matches!(change, RecordedChange::Renamed { from, to }
-                        if from == old_path && *to == entry.path)
-                }) {
+                let source_listed = view.entries.iter().any(|other| {
+                    other.path == *old_path
+                        && matches!(&other.rename, Some(RenameHalf::Source { new_path })
+                            if *new_path == entry.path)
+                });
+                if !source_listed {
                     records.changes.push(RecordedChange::Renamed {
                         from: old_path.clone(),
                         to: entry.path.clone(),

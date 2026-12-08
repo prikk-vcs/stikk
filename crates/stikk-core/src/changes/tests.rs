@@ -1419,6 +1419,47 @@ fn two_entries_prikk_did_not_declare_are_two_rows() {
     );
 }
 
+/// **A rename whose destination prikk lists first is still one row** (decision 2).
+///
+/// **The run that failed.** The suite's two-rename case drew three rows at 0.64 and at 0.65:
+/// prikk reported `a.txt` (missing), `b.txt` (untracked), `k2.txt` (untracked), `keep.txt`
+/// (missing) -- so the second rename's **destination came before its source**, and a mapping that
+/// asked "have I drawn this rename already?" had not drawn it yet when it reached `k2.txt` and
+/// drew it again at `keep.txt`. The order above is prikk's own, copied from that failure.
+/// `a_declared_rename_is_one_recorded_row` cannot catch it: there the source is listed first.
+#[test]
+fn a_renames_destination_listed_first_is_still_one_row() {
+    let mut status = status_of(&[
+        ("missing", "a.txt"),
+        ("untracked", "b.txt"),
+        ("untracked", "k2.txt"),
+        ("missing", "keep.txt"),
+    ]);
+    status.declarations = ["a.txt:b.txt", "keep.txt:k2.txt"]
+        .iter()
+        .map(|pair| {
+            let (old, new) = pair.split_once(':').expect("the fixture names both halves");
+            stikk_prikk::RenameDeclaration {
+                resolution: Some(stikk_prikk::DeclarationResolution::Rename),
+                refusal: None,
+                content_changed: Some(false),
+                mode_changed: Some(false),
+                old_path: old.into(),
+                new_path: new.into(),
+            }
+        })
+        .collect();
+    let records = records_of(status);
+    assert_eq!(
+        records.changes.iter().map(row_of).collect::<Vec<_>>(),
+        vec![
+            "renamed a.txt → b.txt".to_string(),
+            "renamed keep.txt → k2.txt".to_string(),
+        ],
+        "two declarations, two rows, each where its source was listed: {records:?}"
+    );
+}
+
 /// **Each labelled list holds what belongs in it, and prikk's own kind word** (decision 3).
 #[test]
 fn what_is_held_back_keeps_prikks_word_for_it() {

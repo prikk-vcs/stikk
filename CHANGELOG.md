@@ -38,7 +38,7 @@ output shapes have not been checked against it.
   a word back.
 
 - **A commit's message is a type, and the card's counts are a list.** `stikk_core::commit_preview`
-  and `stikk_core::commit::compute` take a `&stikk_core::CommitMessage` in place of a `&str`, and
+  takes a `&stikk_core::CommitMessage` in place of a `&str`, and
   **`stikk_core::commit_confirm_and_execute` no longer takes a message at all** — the token carries
   the one the card showed, so what prikk records cannot differ from what the reader confirmed. A
   `CommitMessage` is built with `CommitMessage::new(&str)`, which answers `None` for text that is

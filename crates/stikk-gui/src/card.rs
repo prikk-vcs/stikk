@@ -1519,8 +1519,9 @@ fn confirmation<'a>(
     }
     // **The consequence**: stikk's own words, and the last thing before the affordances.
     rows = rows.push(design::body(tokens, summary.consequence.clone()));
-    // The tag message this write will carry — text the reader wrote, about to become repository
-    // content, so it is drawn as content and not as the interface's own words.
+    // The message this write will carry -- a tag's (RFC 044 decision 6) or a commit's (RFC 082
+    // decision 6). Text the reader wrote, about to become repository content, so it is drawn as
+    // content and not as the interface's own words.
     if let Some(message) = &summary.message_note {
         rows = rows.push(crate::view::row(
             tokens,

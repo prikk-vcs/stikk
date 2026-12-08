@@ -3315,7 +3315,7 @@ fn piece_names(row: &[stikk_core::Piece]) -> Vec<String> {
 // The writing cards (RFC 079 §1)
 
 /// The repository the fixtures below answer for — the same path every other fixture uses.
-fn writing_repo() -> &'static std::path::Path {
+pub(crate) fn writing_repo() -> &'static std::path::Path {
     std::path::Path::new("/repo")
 }
 
@@ -4329,7 +4329,17 @@ fn dirty_worktree() -> stikk_prikk::WorktreeStatus {
         untracked: 0,
         unsupported: 0,
         refused: None,
-        entries: Vec::new(),
+        // **The entry the count claims** (RFC 082). This was `Vec::new()` beside `modified: 1`:
+        // a worktree prikk would never report, and harmless only while the card drew counts and
+        // named no file. The card lists what the commit records now, so a fixture with no entry
+        // would arm a commit whose card says it records nothing -- and every rule over that card
+        // would be measuring a state the program cannot reach.
+        entries: vec![stikk_prikk::WorktreeEntry {
+            kind: "modified".to_string(),
+            path: "notes.txt".to_string(),
+            note: "tracked file bytes differ from the baseline".to_string(),
+            authoring: stikk_prikk::Authoring::Authored,
+        }],
         queued_elsewhere: None,
         declarations: Vec::new(),
     }
@@ -4360,6 +4370,12 @@ fn clean_worktree() -> stikk_prikk::WorktreeStatus {
         clean: true,
         modified: 0,
         unchanged: 1,
+        // **No entries**, which is what makes it clean: core's own gate reads the list, not only
+        // the counts (`undo.rs`: `|| !status.entries.is_empty()`). This spread from
+        // `dirty_worktree`, which carried none when it claimed `modified: 1` -- so the moment that
+        // fixture gained the entry its count had always implied, this one inherited it and every
+        // undo in the window was blocked for a worktree that says it is clean.
+        entries: Vec::new(),
         ..dirty_worktree()
     }
 }
@@ -4419,13 +4435,17 @@ pub fn on_a_commit_confirmation() -> (App, mpsc::Receiver<Request>) {
     assert!(app.run_action("op.commit"), "the catalog begins the commit");
     type_into(&mut app, "a first note");
     let _ = app.select();
+    // **The preview is armed with the message that was just typed** (RFC 082 decision 6), not with
+    // a stand-in: the card restates `message_note` now, so a fixture that previewed some other
+    // sentence would draw a card showing a message the reader never wrote.
+    let typed = stikk_core::CommitMessage::new("a first note").expect("not blank");
     let outcome = reads(
         "commit preview",
         stikk_core::commit_preview(
             &writing_backend_with_work(),
             writing_repo(),
             "heads/main",
-            &a_message(),
+            &typed,
         ),
     );
     assert!(
@@ -4818,4 +4838,80 @@ fn importing_backend(read: &stikk_core::BundleView) -> stikk_prikk::NullBackend 
 /// preview a commit with a message core would refuse.
 fn a_message() -> stikk_core::CommitMessage {
     stikk_core::CommitMessage::new("a patch").expect("not blank")
+}
+
+/// **A backend whose worktree report holds exactly these entries** (RFC 082 §7), each as prikk
+/// would list it: `(kind, path)`, with prikk's own kind word.
+///
+/// For the window's own cases of the commit card. The counts are derived from the entries rather
+/// than given, so a case cannot describe a worktree prikk would never report.
+#[must_use]
+pub fn records_backend(entries: &[(&str, &str)]) -> stikk_prikk::NullBackend {
+    let count = |kind: &str| {
+        u64::try_from(entries.iter().filter(|(k, _)| *k == kind).count()).unwrap_or_default()
+    };
+    writing_backend().with_worktree_status(stikk_prikk::WorktreeStatus {
+        clean: entries.is_empty(),
+        tracked: u64::try_from(entries.len()).unwrap_or_default(),
+        unchanged: 0,
+        missing: count("missing"),
+        modified: count("modified"),
+        untracked: count("untracked"),
+        unsupported: count("unsupported-path"),
+        entries: entries
+            .iter()
+            .map(|(kind, path)| stikk_prikk::WorktreeEntry {
+                kind: (*kind).to_string(),
+                path: (*path).to_string(),
+                note: "prikk's own detail for this entry".to_string(),
+                authoring: stikk_prikk::Authoring::Authored,
+            })
+            .collect(),
+        ..dirty_worktree()
+    })
+}
+
+/// **The program on a commit's confirmation, with the records, message and notices a case asks
+/// for** (RFC 082 §7).
+///
+/// **Not a hand-made summary.** The card is the one a real `commit_preview` armed, with the
+/// previewed worktree built from the case's own entries -- so what the window draws is what core
+/// would hand it, and a case cannot ask for a card the program cannot reach. Only `records`,
+/// `message_note` and `declaration_notices` are set from the case: the two fields RFC 082 adds,
+/// and the notices it moved out of the counts block.
+#[must_use]
+pub fn on_a_commit_card(
+    records: stikk_core::RecordedChanges,
+    message: &str,
+    notices: Vec<String>,
+) -> App {
+    let mut summary = a_commit_summary();
+    summary.records = Some(records);
+    summary.message_note = Some(message.to_string());
+    summary.declaration_notices = notices;
+    let mut app = on_orientation();
+    app.push_overlay_for_test(stikk_app::Overlay::Confirmation {
+        summary: Box::new(summary),
+        tier: stikk_model::Tier::Two,
+        typed: String::new(),
+        error: None,
+    });
+    app
+}
+
+/// The summary a real commit preview produces on the writing fixture.
+fn a_commit_summary() -> stikk_core::ConfirmationSummary {
+    let outcome = reads(
+        "commit preview",
+        stikk_core::commit_preview(
+            &writing_backend_with_work(),
+            writing_repo(),
+            "heads/main",
+            &a_message(),
+        ),
+    );
+    let stikk_core::CommitPreviewOutcome::Ready { token, .. } = outcome else {
+        panic!("the fixture arms the commit card");
+    };
+    token.summary().clone()
 }

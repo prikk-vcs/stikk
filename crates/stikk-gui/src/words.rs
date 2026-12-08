@@ -462,7 +462,8 @@ pub enum Say {
     ConfirmKeyUnbound,
     /// This prikk cannot report which key will sign, so the id is the one stikk will pass.
     ConfirmKeyUnchecked,
-    /// The tag message this write will carry, restated.
+    /// The message this write will carry, restated: a tag's (RFC 044 decision 6) or a commit's
+    /// (RFC 082 decision 6).
     ConfirmMessage,
     /// The control that leaves a confirmation without confirming.
     ConfirmBack,

@@ -5433,3 +5433,307 @@ fn rfc083s_sentences_are_drawn_whole_in_the_window() {
     );
     println!("RFC 083: both sentences drawn whole in {checked} cells");
 }
+
+// ============================================================ RFC 082: what a commit records
+
+/// **One case of the commit card**, with the records the card must draw.
+struct CommitCase {
+    /// How a finding names it.
+    name: &'static str,
+    /// What core says the commit records.
+    records: stikk_core::RecordedChanges,
+    /// The message the card restates (decision 6).
+    message: &'static str,
+    /// The declaration notices the preview carried, which RFC 082 moved out of the counts block.
+    notices: Vec<String>,
+    /// Words that must all be drawn somewhere in the card, across its scroll positions.
+    must_say: Vec<String>,
+}
+
+/// The records for one case, built the way core builds them: from a worktree report.
+fn commit_case_records(entries: &[(&str, &str)]) -> stikk_core::RecordedChanges {
+    let view = stikk_core::changes_view(
+        &harness::records_backend(entries),
+        harness::writing_repo(),
+        "heads/main",
+    )
+    .expect("the fixture reads")
+    .view;
+    stikk_core::what_a_commit_records(&view)
+}
+
+/// **RFC 082 §7 in the window: the commit card, across the theme × size matrix.**
+///
+/// One change, many, a rename, each labelled list and a long message -- and every word of each
+/// drawn somewhere in the card, at every preset and every size. **Across scroll positions**, as
+/// the TUI's own matrix does: a list taller than the card is not clipped (decision 5), it scrolls,
+/// and the reading gate holds Confirm until the last row has been seen -- so a word that no
+/// scroll position ever shows is the defect, and a word below the fold is not.
+///
+/// **Why its own rule, and not `harness::writing_cards`.** The rules over that list each ask a
+/// card a question the commit card does not answer, and its confirmation entry is a *switch*
+/// preview. Adding a second shape there broke five of them when RFC 083 tried it.
+#[test]
+fn rfc082s_commit_card_says_what_it_records_in_the_window() {
+    let cases = vec![
+        CommitCase {
+            name: "one change",
+            records: commit_case_records(&[("modified", "notes.txt")]),
+            message: "a first note",
+            notices: Vec::new(),
+            must_say: vec![
+                "Records".into(),
+                "change".into(),
+                "changed".into(),
+                "notes.txt".into(),
+            ],
+        },
+        CommitCase {
+            name: "many changes, a rename among them",
+            records: commit_case_records(&[
+                ("modified", "notes.txt"),
+                ("untracked", "added.txt"),
+                ("missing", "gone.txt"),
+            ]),
+            message: "several at once",
+            notices: Vec::new(),
+            must_say: vec![
+                "Records".into(),
+                "changed".into(),
+                "new".into(),
+                "deleted".into(),
+                "added.txt".into(),
+                "gone.txt".into(),
+            ],
+        },
+        CommitCase {
+            name: "a declared rename",
+            records: stikk_core::RecordedChanges {
+                changes: vec![stikk_core::RecordedChange::Renamed {
+                    from: "old/name.txt".into(),
+                    to: "new/name.txt".into(),
+                }],
+                ..stikk_core::RecordedChanges::default()
+            },
+            message: "moved it",
+            notices: Vec::new(),
+            must_say: vec![
+                "renamed".into(),
+                "old/name.txt".into(),
+                "new/name.txt".into(),
+            ],
+        },
+        CommitCase {
+            name: "the two labelled lists",
+            records: stikk_core::RecordedChanges {
+                changes: vec![stikk_core::RecordedChange::Changed("notes.txt".into())],
+                not_recorded: vec![stikk_core::UnrecordedPath {
+                    kind: "unsupported-path".into(),
+                    path: "odd/name.txt".into(),
+                    detail: "worktree path is not representable".into(),
+                }],
+                unmeasured: vec![stikk_core::UnrecordedPath {
+                    kind: "typechange".into(),
+                    path: "link".into(),
+                    detail: String::new(),
+                }],
+            },
+            message: "one of each",
+            notices: Vec::new(),
+            must_say: vec![
+                "Not recorded:".into(),
+                "measured".into(),
+                "typechange".into(),
+                "odd/name.txt".into(),
+            ],
+        },
+        CommitCase {
+            // **A notice, which is its own group now** (RFC 082 §5): it was drawn inside the
+            // counts block, and a commit fills no counts -- so without this case the window would
+            // have drawn no notice at all and nothing here would have failed.
+            name: "a declared rename prikk will not author",
+            records: commit_case_records(&[("missing", "old.txt")]),
+            message: "moved it, or so I thought",
+            notices: vec![
+                "declared rename old.txt → new.txt: prikk's report does not list new.txt, so \
+                 prikk will not author it as a rename"
+                    .to_string(),
+            ],
+            must_say: vec![
+                "declared rename".into(),
+                "will not author".into(),
+                "new.txt".into(),
+            ],
+        },
+        CommitCase {
+            name: "a long message",
+            records: commit_case_records(&[("modified", "notes.txt")]),
+            message: "設定ファイルを3つ直しました。and then a much longer tail, long enough to \
+                      need wrapping in every size this matrix draws",
+            notices: Vec::new(),
+            must_say: vec!["設定ファイルを3つ直しました。".into(), "wrapping".into()],
+        },
+    ];
+
+    let mut findings: Vec<String> = Vec::new();
+    let mut checked = 0;
+    for case in &cases {
+        for preset in Preset::every() {
+            for (zoom, window) in [
+                (1.0_f32, harness::WINDOW),
+                (1.5, iced::Size::new(800.0, 600.0)),
+            ] {
+                let at = Cell {
+                    name: case.name,
+                    preset,
+                    zoom,
+                    window,
+                };
+                // **Built here rather than through `scene`**, which takes a plain `fn` pointer
+                // and so cannot carry this case's records.
+                let mut screen = harness::Screen::opened_knowing(
+                    harness::on_a_commit_card(
+                        case.records.clone(),
+                        case.message,
+                        case.notices.clone(),
+                    ),
+                    &harness::drawing(preset),
+                    harness::logical(window, zoom),
+                    if preset.is_dark() {
+                        iced::theme::Mode::Dark
+                    } else {
+                        iced::theme::Mode::Light
+                    },
+                );
+                let survey = screen.survey();
+                role_sizes(&at, &survey, &mut findings);
+
+                // **Every scroll position**, so a row below the fold counts as drawn -- and
+                // **only when there is one**. A survey lays the whole tree out, so walking a card
+                // that fits is fifty cells of wasted layout: the first run of this rule took the
+                // best part of an hour on its own.
+                let said = |survey: &harness::Survey| -> String {
+                    survey
+                        .texts
+                        .iter()
+                        .map(|text| text.content.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                };
+                let mut drawn = said(&survey);
+                if survey.scrollables.iter().any(harness::ScrollBox::scrolls) {
+                    let mut last = drawn.clone();
+                    for _ in 0..30 {
+                        screen.key(iced::keyboard::Key::Named(
+                            iced::keyboard::key::Named::ArrowDown,
+                        ));
+                        let here = said(&screen.survey());
+                        drawn.push(' ');
+                        drawn.push_str(&here);
+                        if here == last {
+                            break;
+                        }
+                        last = here;
+                    }
+                }
+                for word in &case.must_say {
+                    if !drawn.contains(word.as_str()) {
+                        findings.push(format!(
+                            "{}, {preset:?} at {}x{} zoom {zoom}: {word:?} is in no scroll \
+                             position of the card",
+                            case.name, window.width, window.height
+                        ));
+                    }
+                }
+                checked += 1;
+            }
+        }
+    }
+    assert!(
+        findings.is_empty(),
+        "{} finding(s):\n{}",
+        findings.len(),
+        findings.join("\n")
+    );
+    println!("RFC 082: the commit card's words are drawn in {checked} cells");
+}
+
+/// **RFC 082 decision 5 at scale, in the window: ten thousand changes** (§3).
+///
+/// **The numbers are printed, not asserted**: the time to build the facts, the time to open and
+/// draw the card, and what two hundred `↓` presses cost. From the last of those comes the finding
+/// this test exists to record -- **the window's `↓` scrolls one line and the window binds no page
+/// or end key** (`keys.rs`: `ArrowDown` is the only one that reaches a card's text), so a keyboard
+/// reader needs about ten thousand presses to satisfy rule 8's gate and reach Confirm. A pointer
+/// reaches the end in one drag of the bar; a keyboard does not.
+///
+/// **What is asserted** is that the list is whole: the total says ten thousand, a row is drawn,
+/// the card scrolls rather than clipping, and it is not counted as read before anyone has seen its
+/// end.
+#[test]
+fn ten_thousand_recorded_changes_are_reachable_in_the_window() {
+    let built = std::time::Instant::now();
+    let records = stikk_core::RecordedChanges {
+        changes: (0..10_000)
+            .map(|n| stikk_core::RecordedChange::Changed(format!("build/out/{n:05}.o")))
+            .collect(),
+        not_recorded: Vec::new(),
+        unmeasured: Vec::new(),
+    };
+    let build = built.elapsed();
+
+    let drawn = std::time::Instant::now();
+    let mut screen = harness::Screen::opened_knowing(
+        harness::on_a_commit_card(records, "the build folder, by accident", Vec::new()),
+        &harness::drawing(Preset::DarkAaa),
+        harness::logical(harness::WINDOW, 1.0),
+        iced::theme::Mode::Dark,
+    );
+    let draw = drawn.elapsed();
+
+    let survey = screen.survey();
+    let said: String = survey
+        .texts
+        .iter()
+        .map(|text| text.content.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        said.contains("Records 10000 changes:"),
+        "the total is said first: {said:.400}"
+    );
+    assert!(
+        said.contains("build/out/00000.o"),
+        "and the rows begin at the top: {said:.400}"
+    );
+    assert!(
+        survey.scrollables.iter().any(harness::ScrollBox::scrolls),
+        "a list this long scrolls rather than being clipped: {:?}",
+        survey.scrollables
+    );
+    assert!(
+        !screen.stikk().app().seen_whole_card(),
+        "and it is not read before anybody has reached its end: {}",
+        screen.stikk().state_line()
+    );
+
+    // **Two hundred presses**, to measure what one costs. The whole walk is not run: at the cost
+    // measured here it is minutes, which is the finding and not a test anybody should wait for.
+    let walked = std::time::Instant::now();
+    for _ in 0..200 {
+        screen.key(iced::keyboard::Key::Named(
+            iced::keyboard::key::Named::ArrowDown,
+        ));
+    }
+    let walk = walked.elapsed();
+    assert!(
+        !screen.stikk().app().seen_whole_card(),
+        "two hundred presses are nowhere near the end of ten thousand rows: {}",
+        screen.stikk().state_line()
+    );
+    println!(
+        "RFC 082 §3 RECORD  window, 10000 changes  build={build:?}  \
+         open+draw(1280x720)={draw:?}  200-presses={walk:?}  \
+         presses-to-the-end=~10000 (one line each; the window binds no page or end key)"
+    );
+}

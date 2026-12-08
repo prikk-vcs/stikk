@@ -18164,7 +18164,7 @@ fn token_message_on_the_card(preview: &stikk_core::CommitPreviewOutcome) -> Opti
     }
 }
 
-/// **RFC 082 §7: the card's rows are prikk's recorded operations, one for one.**
+/// **RFC 082 §7: the card's rows against prikk's recorded operations.**
 ///
 /// §1 measured what prikk records for each state. **This closes the loop**: it builds the card
 /// stikk would draw for the same worktree, through `commit_preview`, and pairs each row against
@@ -18172,73 +18172,102 @@ fn token_message_on_the_card(preview: &stikk_core::CommitPreviewOutcome) -> Opti
 /// draws for a change prikk does not record, or a change prikk records with no row -- fails here
 /// rather than in front of a reader who confirmed it.
 ///
-/// **A rename is the one row that is not one operation to one entry**, and it is the case this
-/// leg exists for: prikk lists two entries, records one `rename-path`, and the card draws one
-/// row. Counting rows against entries would have passed the old card too.
+/// **Rows and operations are not always one for one, and each case says which it is.** A declared
+/// rename is the case decision 3 is about: prikk lists two entries, records one `rename-path`, and
+/// the card draws one row. **And a declared rename whose content also changed records two**
+/// operations -- `edit-text` beside the `rename-path` -- where the card still draws one row, which
+/// says the path moved and not that the bytes changed with it (§1's measurement, 0.64 and 0.65).
+/// That difference is recorded here rather than asserted away; whether the card should say it is
+/// the architect's to decide.
 #[test]
 #[ignore = "needs two real prikk binaries; see this file's module doc"]
-fn rfc082_the_cards_rows_are_prikks_recorded_operations() {
+fn rfc082_the_cards_rows_against_prikks_recorded_operations() {
     let _guard = ENV_LOCK
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     Fixture::clear_env();
 
-    /// A state, and the operation prefixes prikk prints for it -- prikk's own vocabulary, which
-    /// `rfc082_what_a_commit_records_for_every_state` measured at both ceilings.
-    type Row = (&'static str, Rfc032Setup, &'static [&'static str]);
-    let rows: [Row; 6] = [
-        (
-            "an edit",
-            |_bin, repo| rfc032_write(repo, "a.txt", "alpha\nmore\n"),
-            &["edit-text a.txt"],
-        ),
-        (
-            "a deletion",
-            |_bin, repo| std::fs::remove_file(repo.join("a.txt")).unwrap(),
-            &["delete-file a.txt"],
-        ),
-        (
-            "a mode change",
-            |_bin, repo| rfc082_chmod_x(repo, "a.txt"),
-            &["change-perm a.txt"],
-        ),
-        (
-            "a new file",
-            |_bin, repo| rfc032_write(repo, "added.txt", "added\n"),
-            &["create-file added.txt"],
-        ),
-        (
-            "a declared rename",
-            |bin, repo| rfc032_mv(bin, repo, "a.txt", "b.txt"),
-            &["rename-path a.txt -> b.txt"],
-        ),
-        (
-            "all of them at once",
-            |bin, repo| {
+    /// A state: how it is set up, the operations prikk records for it, and the rows stikk's card
+    /// draws. Both are written out, because the two differ in the rename cases.
+    struct Case {
+        name: &'static str,
+        setup: Rfc032Setup,
+        operations: &'static [&'static str],
+        rows: &'static [&'static str],
+    }
+    let cases: [Case; 7] = [
+        Case {
+            name: "an edit",
+            setup: |_bin, repo| rfc032_write(repo, "a.txt", "alpha\nmore\n"),
+            operations: &["edit-text a.txt"],
+            rows: &["changed a.txt"],
+        },
+        Case {
+            name: "a deletion",
+            setup: |_bin, repo| std::fs::remove_file(repo.join("a.txt")).unwrap(),
+            operations: &["delete-file a.txt"],
+            rows: &["deleted a.txt"],
+        },
+        Case {
+            name: "a mode change",
+            setup: |_bin, repo| rfc082_chmod_x(repo, "a.txt"),
+            operations: &["change-perm a.txt"],
+            rows: &["changed a.txt"],
+        },
+        Case {
+            name: "a new file",
+            setup: |_bin, repo| rfc032_write(repo, "added.txt", "added\n"),
+            operations: &["create-file added.txt"],
+            rows: &["new added.txt"],
+        },
+        Case {
+            name: "a declared rename",
+            setup: |bin, repo| rfc032_mv(bin, repo, "a.txt", "b.txt"),
+            operations: &["rename-path a.txt -> b.txt"],
+            rows: &["renamed a.txt → b.txt"],
+        },
+        Case {
+            // **Two operations, one row** -- the difference this leg exists to record.
+            name: "a declared rename whose content changed",
+            setup: |bin, repo| {
+                rfc032_mv(bin, repo, "a.txt", "b.txt");
+                rfc032_write(repo, "b.txt", "alpha\nand more\n");
+            },
+            operations: &["rename-path a.txt -> b.txt", "edit-text b.txt"],
+            rows: &["renamed a.txt → b.txt"],
+        },
+        Case {
+            name: "all of them at once",
+            setup: |bin, repo| {
                 rfc032_mv(bin, repo, "a.txt", "b.txt");
                 rfc032_write(repo, "keep.txt", "keep\nmore\n");
                 rfc032_write(repo, "added.txt", "added\n");
             },
-            &[
+            operations: &[
                 "rename-path a.txt -> b.txt",
                 "edit-text keep.txt",
                 "create-file added.txt",
             ],
-        ),
+            // **prikk's `worktree-status` order, which is the order the card keeps** -- and not
+            // the order `commit` prints its operations in, which is a third order again
+            // (measured: create-file, edit-text, rename-path). The card follows the report the
+            // preview actually read.
+            rows: &["renamed a.txt → b.txt", "new added.txt", "changed keep.txt"],
+        },
     ];
 
     for bin in [PrikkBin::floor(), PrikkBin::ceiling()] {
         if rfc034_skip_below_the_band(&bin, "RFC 082's card rows") {
             continue;
         }
-        for (name, setup, expected) in &rows {
-            let ctx = format!("0.{} {name}", bin.minor);
-            if name.contains("mode") && !cfg!(unix) {
+        for case in &cases {
+            let ctx = format!("0.{} {}", bin.minor, case.name);
+            if case.name.contains("mode") && !cfg!(unix) {
                 eprintln!("{ctx}: SKIPPED — this platform has no executable bit to change");
                 continue;
             }
             let (fixture, backend, repo) = rfc032_sealed_base(&bin);
-            setup(&bin, &repo);
+            (case.setup)(&bin, &repo);
 
             // **The card stikk would draw**, built the way the program builds it.
             fixture.set_author_env();
@@ -18258,45 +18287,43 @@ fn rfc082_the_cards_rows_are_prikks_recorded_operations() {
             let (committed, output) = rfc032_raw_commit(&bin, &fixture, &repo);
             assert!(committed, "{ctx}: prikk commit:\n{output}");
 
-            eprintln!("RFC 082 §7 RECORD  state={name}  version=0.{}", bin.minor);
+            eprintln!(
+                "RFC 082 §7 RECORD  state={}  version=0.{}",
+                case.name, bin.minor
+            );
             for change in &records.changes {
                 eprintln!("  stikk's row: {}", rfc082_row(change));
             }
             for line in output.lines().map(str::trim) {
-                if expected
-                    .iter()
-                    .any(|op| line.starts_with(op.split(' ').next().unwrap_or(op)))
+                if [
+                    "rename-path",
+                    "edit-text",
+                    "create-file",
+                    "delete-file",
+                    "change-perm",
+                ]
+                .iter()
+                .any(|word| line.starts_with(word))
                 {
-                    eprintln!("  prikk printed: {line}");
+                    eprintln!("  prikk recorded: {line}");
                 }
             }
 
-            // **One row per operation prikk recorded, and no row for anything else.**
+            // **The rows are exactly the rows this case names**, in prikk's order.
             assert_eq!(
-                records.changes.len(),
-                expected.len(),
-                "{ctx}: {} row(s) for {} operation(s): {records:?}",
-                records.changes.len(),
-                expected.len()
+                records.changes.iter().map(rfc082_row).collect::<Vec<_>>(),
+                case.rows
+                    .iter()
+                    .map(|row| (*row).to_string())
+                    .collect::<Vec<_>>(),
+                "{ctx}: the card's rows"
             );
-            for operation in *expected {
+            // **And prikk really recorded the operations this case names**, so a row is paired
+            // with something measured and not with an expectation written beside it.
+            for operation in case.operations {
                 assert!(
                     rfc032_printed_line(&output, operation),
                     "{ctx}: prikk records `{operation}`:\n{output}"
-                );
-                // The row for that operation, matched by its path rather than by position:
-                // prikk's order and stikk's are the same, and this does not depend on it.
-                let path = operation
-                    .split_once(' ')
-                    .map(|(_, rest)| rest)
-                    .unwrap_or(operation);
-                let first = path.split(' ').next().unwrap_or(path);
-                assert!(
-                    records
-                        .changes
-                        .iter()
-                        .any(|change| rfc082_row(change).contains(first)),
-                    "{ctx}: a row names {first:?}, which prikk recorded: {records:?}"
                 );
             }
             assert!(

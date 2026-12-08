@@ -168,6 +168,11 @@ pub struct NullBackend {
     /// How many times `commit` has been asked — so a test can prove a stale or refused confirmation never
     /// ran it (RFC 030 §5d). Shared across clones.
     commit_calls: Arc<AtomicUsize>,
+    /// **Every message a commit was asked to record**, in order and shared across clones — for the
+    /// tests that follow one along its whole path (RFC 082 decision 7). It was dropped here, so no
+    /// test could see what message actually reached the seam, which is the one thing that decision
+    /// claims.
+    commit_messages: Arc<std::sync::Mutex<Vec<String>>>,
     seal: ScriptedSeal,
     /// Scripted queue (RFC 028). Defaults to an empty, **unreported** queue — this backend reports prikk
     /// 0.30, below the 0.39 enumeration band, so an unscripted backend never claims a list it could not
@@ -312,6 +317,7 @@ impl NullBackend {
                 notes: vec!["note: audit plugins remain later PRs".to_string()],
             }),
             commit_calls: Arc::new(AtomicUsize::new(0)),
+            commit_messages: Arc::new(std::sync::Mutex::new(Vec::new())),
             queue: Ok(QueueReport::Unreported {
                 count: 0,
                 target: None,
@@ -420,6 +426,16 @@ impl NullBackend {
     #[must_use]
     pub fn commit_calls(&self) -> usize {
         self.commit_calls.load(Ordering::SeqCst)
+    }
+
+    /// **The message each commit was asked to record**, in the order the calls were made
+    /// (RFC 082 decision 7).
+    #[must_use]
+    pub fn commit_messages(&self) -> Vec<String> {
+        self.commit_messages
+            .lock()
+            .map(|messages| messages.clone())
+            .unwrap_or_default()
     }
 
     /// Make the worktree-status call fail with a refusal carrying `message`.
@@ -1258,9 +1274,12 @@ impl Prikk for NullBackend {
         deliver(&self.change_token)
     }
 
-    fn commit(&self, _repo: &Path, reff: &str, _message: &str) -> Result<CommitResult> {
+    fn commit(&self, _repo: &Path, reff: &str, message: &str) -> Result<CommitResult> {
         self.commit_calls.fetch_add(1, Ordering::SeqCst);
         self.record(format!("commit {reff}"));
+        if let Ok(mut messages) = self.commit_messages.lock() {
+            messages.push(message.to_string());
+        }
         match self.commit.clone() {
             ScriptedCommit::Ok(result) => Ok(result),
             ScriptedCommit::Refusal(message) => Err(StikkError::Refusal { message }),

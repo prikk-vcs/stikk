@@ -714,16 +714,12 @@ pub struct App {
 /// See [`App::pending_commit`].
 enum PendingCommit {
     /// The message step finished; a [`RequestKind::CommitPreview`] is in flight for `reff`.
-    AwaitingPreview {
-        /// The message the reader typed (`FL-05` step 2), as core's own type (RFC 082 decision
-        /// 7). The ref travels in the preview request, and from there inside the
-        /// [`stikk_core::CommitToken`] (RFC 030 decision 3), so it is not kept here a second
-        /// time.
-        ///
-        /// **Held only until the preview answers**: from then on the token owns it, which is why
-        /// `Confirming` below carries none.
-        message: stikk_core::CommitMessage,
-    },
+    ///
+    /// **Nothing is held here** (RFC 082 decision 7). The message travels in the request and comes
+    /// back inside the [`stikk_core::CommitToken`], which owns it from then on, as the ref already
+    /// did (RFC 030 decision 3) -- so a copy kept here would be a second place a message could be
+    /// read from, and the one thing decision 7 is for is that there is only one.
+    AwaitingPreview,
     /// The preview succeeded; `token` is armed and `Overlay::Confirmation` is on the stack awaiting
     /// evidence.
     Confirming {
@@ -1821,15 +1817,12 @@ impl App {
             return;
         };
         self.pop_overlay();
-        let seq = self.dispatch(RequestKind::CommitPreview {
-            reff,
-            message: message.clone(),
-        });
+        let seq = self.dispatch(RequestKind::CommitPreview { reff, message });
         self.push_overlay(Overlay::Loading {
             what: "commit preview",
             seq,
         });
-        self.pending_commit = Some(PendingCommit::AwaitingPreview { message });
+        self.pending_commit = Some(PendingCommit::AwaitingPreview);
     }
 
     /// The confirmation step's `Enter`: dispatch confirm+execute with whatever evidence the tier needs.
@@ -5569,7 +5562,7 @@ impl App {
                 // **The message is inside the token now** (RFC 082 decision 7), which is why
                 // nothing is taken out of the pending state here: this step only checks that a
                 // commit really was pending before putting a confirmation on the stack.
-                let Some(PendingCommit::AwaitingPreview { .. }) = pending else {
+                let Some(PendingCommit::AwaitingPreview) = pending else {
                     self.cards.remove(index);
                     return; // defensive: should not happen, but nothing to confirm without this
                 };

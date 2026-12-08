@@ -37,6 +37,20 @@ output shapes have not been checked against it.
   what a row was now matches on the kind, so neither front end decides a row's meaning by reading
   a word back.
 
+- **A commit's message is a type, and the card's counts are a list.** `stikk_core::commit_preview`
+  and `stikk_core::commit::compute` take a `&stikk_core::CommitMessage` in place of a `&str`, and
+  **`stikk_core::commit_confirm_and_execute` no longer takes a message at all** — the token carries
+  the one the card showed, so what prikk records cannot differ from what the reader confirmed. A
+  `CommitMessage` is built with `CommitMessage::new(&str)`, which answers `None` for text that is
+  blank once trimmed.
+- **`stikk_core::ConfirmationSummary::records` replaces a commit's counts.** `CountKind` loses
+  `Renames`, `Modified`, `Missing`, `Untracked` and `Unsupported`; `ConfirmationSummary::rename_note`
+  and `stikk_core::RENAMES_ALSO_COUNTED` are gone. A commit's card now carries
+  `Option<RecordedChanges>` — a `Vec<RecordedChange>` of `New`, `Changed`, `Deleted` and
+  `Renamed { from, to }`, plus what the commit will not record and what stikk has not measured. A
+  front end that worded the five count kinds words the four changes instead; `CountKind` keeps
+  `Patches`, `Written` and `Deleted`, which seal and other cards still use.
+
 ### Added
 
 - **The desktop app writes.** Every operation that needs no text typed into it now runs from the
@@ -128,6 +142,23 @@ output shapes have not been checked against it.
   was written and any caution beside it — prikk replayed the files from the start of history, say —
   are now two kinds of line rather than a list whose last entries happened to be warnings, so
   neither front end decides what a line is by counting rows.
+
+- **A commit's confirmation says what it records, file by file.** It used to summarize the
+  worktree in counts — *"2 modified, 1 untracked, 1 missing"* — which were prikk's words for the
+  folder rather than stikk's for what the commit does, included kinds whose number was zero, and
+  counted one declared rename three times (as a rename, a missing file and an untracked one). The
+  card now lists every change the commit records, in stikk's own words: *new*, *changed*,
+  *deleted*, and one *renamed* row for a declared rename, because prikk records one rename. What
+  the commit will not record, and any kind stikk has not measured against a real prikk, are listed
+  under labels of their own, so nothing under *Records* is a guess. **Nothing is clipped**: a long
+  list scrolls, and Confirm stays unavailable until it has been read to the end.
+- **A commit's confirmation restates the message you typed.** It did not show it at all: a reader
+  typed a sentence, the card asked them to confirm the commit, and the sentence they were
+  committing was not on it. It is drawn under what the commit will do, in the field a tag's card
+  already used.
+- **Both front ends draw a commit's declaration notices again.** A notice about a declared rename
+  prikk will not author was drawn inside the block that drew the counts, so a commit — which now
+  fills no counts — would have drawn none of them.
 
 ## 0.23.0 — 2026-12-04
 

@@ -1512,3 +1512,109 @@ fn an_open_branch_still_commits() {
 fn a_message() -> crate::CommitMessage {
     crate::CommitMessage::new("a patch").expect("not blank")
 }
+
+// ================================================ RFC 082: the message is a type core owns
+
+/// **What is a commit message** (RFC 082 decision 7): text that is not blank once trimmed, kept
+/// trimmed, and nothing else.
+#[test]
+fn a_commit_message_is_text_that_is_not_blank() {
+    for empty in ["", " ", "\t", "\n", "   \t \n  ", "\u{3000}"] {
+        assert!(
+            CommitMessage::new(empty).is_none(),
+            "{empty:?} is not a message"
+        );
+    }
+    for (typed, kept) in [
+        ("a note", "a note"),
+        ("  a note  ", "a note"),
+        ("\na note\n", "a note"),
+        // **An inner newline is kept.** A commit message has a subject and a body, and trimming
+        // the ends is not a licence to reshape the middle.
+        ("subject\n\nbody", "subject\n\nbody"),
+        ("  subject\n\nbody\n", "subject\n\nbody"),
+        (
+            "設定ファイルを3つ直しました。",
+            "設定ファイルを3つ直しました。",
+        ),
+    ] {
+        assert_eq!(
+            CommitMessage::new(typed).map(|message| message.as_str().to_string()),
+            Some(kept.to_string()),
+            "{typed:?}"
+        );
+    }
+}
+
+/// **What prikk records is the message the card showed** (RFC 082 decision 7), through the seam.
+///
+/// `commit_confirm_and_execute` takes no message: the token carries it. **So there is no second
+/// place a message could come from**, and this follows the one there is -- typed, trimmed, shown
+/// on the card, and handed to the seam -- byte for byte.
+#[test]
+fn the_message_prikk_records_is_the_one_the_card_showed() {
+    let backend = ready_backend();
+    let typed = "  trimmed at the ends, kept in the middle\n\nand a body\n";
+    let message = CommitMessage::new(typed).expect("not blank");
+    let outcome = commit_preview(&backend, Path::new("/repo"), "heads/main", &message)
+        .expect("the preview reads");
+    let CommitPreviewOutcome::Ready { token, .. } = outcome else {
+        panic!("the fixture arms the card: {outcome:?}");
+    };
+
+    // **The card says it**, before anything is confirmed (decision 6).
+    assert_eq!(
+        token.summary().message_note.as_deref(),
+        Some("trimmed at the ends, kept in the middle\n\nand a body"),
+        "the card restates what will be recorded"
+    );
+
+    commit_confirm_and_execute(
+        &backend,
+        Path::new("/repo"),
+        *token,
+        author_readiness(),
+        Evidence::ExplicitYes(Seen::WholeCard),
+    )
+    .expect("the commit goes through");
+
+    assert_eq!(
+        backend.commit_messages(),
+        vec!["trimmed at the ends, kept in the middle\n\nand a body".to_string()],
+        "and the seam was handed exactly that"
+    );
+}
+
+/// **The run that fails it**: today's summary, with the counts a commit used to carry and no
+/// message on the card.
+///
+/// Without this, a card that still filled `counts` and left `message_note` empty would pass every
+/// assertion above -- the mapping would be right and the card would say none of it. Here the
+/// armed summary is read for both properties at once: **no counts**, because a commit's counts
+/// were prikk's words for the folder (decision 1), and **a message**, because the reader typed
+/// one (decision 6).
+#[test]
+fn a_commit_card_carries_records_and_a_message_and_no_counts() {
+    let backend = ready_backend();
+    let message = CommitMessage::new("a note").expect("not blank");
+    let outcome = commit_preview(&backend, Path::new("/repo"), "heads/main", &message)
+        .expect("the preview reads");
+    let CommitPreviewOutcome::Ready { token, .. } = outcome else {
+        panic!("the fixture arms the card: {outcome:?}");
+    };
+    let summary = token.summary();
+    assert!(
+        summary.counts.is_empty(),
+        "a commit's card has no counts left: {:?}",
+        summary.counts
+    );
+    assert!(
+        summary.records.is_some(),
+        "and it says what it records instead: {summary:?}"
+    );
+    assert_eq!(
+        summary.message_note.as_deref(),
+        Some("a note"),
+        "and the message is on it"
+    );
+}

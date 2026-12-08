@@ -5976,3 +5976,170 @@ fn a_seal_card_with_one_queued_patch_says_one_patch() {
 fn a_message() -> stikk_core::CommitMessage {
     stikk_core::CommitMessage::new("a patch").expect("not blank")
 }
+
+/// **RFC 082 decision 5 at scale, in the terminal: ten thousand changes.**
+///
+/// A build folder a `.prikkignore` does not cover is the case the RFC names. **What is asserted**
+/// is that nothing is clipped and nothing is invented: the total says ten thousand, the first row
+/// is drawn, the card's own header counts every line it holds, and scrolling moves through them.
+///
+/// **The numbers are printed, not asserted** -- a test that failed on a slow machine would be
+/// noise. `records-at-scale.sh` keeps them in the report, together with the whole walk to the end,
+/// which is the `#[ignore]`d test below.
+#[test]
+fn ten_thousand_recorded_changes_draw_without_clipping() {
+    let built = std::time::Instant::now();
+    let overlay = ten_thousand_changes();
+    let build = built.elapsed();
+
+    let drawn = std::time::Instant::now();
+    let first = draw_at(&overlay, 80, 24);
+    let draw = drawn.elapsed();
+    assert!(
+        first.contains("Records 10000 changes:"),
+        "the total is said first, before any row: {first}"
+    );
+    assert!(
+        first.contains("changed build/out/00000.o"),
+        "and the rows begin at the top: {first}"
+    );
+    // **No unshown-rows line** (decision 5): this card does not clip, it scrolls.
+    for clipped in ["more path", "not shown", "more change"] {
+        assert!(
+            !first.contains(clipped),
+            "{clipped:?} would mean the list was cut: {first}"
+        );
+    }
+    // **The card itself counts every line it holds** — so a renderer that built only the first
+    // screenful would say a smaller total here, whatever it drew.
+    assert!(
+        first.contains("of 10014"),
+        "the header counts all ten thousand rows and the card's own lines: {first}"
+    );
+
+    // **Scrolling moves through them**, measured over a short walk rather than the whole one.
+    let scroll = Scroll::default();
+    let walked = std::time::Instant::now();
+    let mut text = draw_scrolled(&overlay, &scroll, 80, 24);
+    for _ in 0..200 {
+        scroll_one(&scroll, 1);
+        text = draw_scrolled(&overlay, &scroll, 80, 24);
+    }
+    let walk = walked.elapsed();
+    assert!(
+        text.contains("lines 201\u{2013}220 of 10014"),
+        "two hundred presses moved two hundred lines down the list: {text}"
+    );
+    assert!(!scroll.at_end(), "and there is a great deal left: {text}");
+    println!(
+        "RFC 082 §3 RECORD  terminal, 10000 changes  build={build:?}  draw(80x24)={draw:?}  \
+         200-presses={walk:?}  presses-to-the-end=9995 (one line each; this card has no page \
+         or end key)"
+    );
+}
+
+/// **The whole walk to the end of ten thousand changes, in the terminal** (§3).
+///
+/// `#[ignore]`d because it is minutes of drawing, which is itself the measurement: the terminal's
+/// card scrolls one line per `↓` and has no page or end key, so **the reading gate cannot be
+/// satisfied here by any reasonable number of keystrokes**. Run by `records-at-scale.sh`, which
+/// records what it costs.
+#[test]
+#[ignore = "minutes of drawing; run by records-at-scale.sh"]
+fn ten_thousand_recorded_changes_can_be_read_to_the_end() {
+    let overlay = ten_thousand_changes();
+    let scroll = Scroll::default();
+    let walked = std::time::Instant::now();
+    let mut text = draw_scrolled(&overlay, &scroll, 80, 24);
+    let mut presses = 0_usize;
+    while !scroll.at_end() && presses < 20_000 {
+        scroll_one(&scroll, 1);
+        text = draw_scrolled(&overlay, &scroll, 80, 24);
+        presses += 1;
+    }
+    let walk = walked.elapsed();
+    assert!(
+        text.contains("changed build/out/09999.o"),
+        "the last of ten thousand rows is what the end shows, after {presses} presses: {text}"
+    );
+    println!(
+        "RFC 082 §3 RECORD  terminal, 10000 changes, the whole walk  presses={presses}  \
+         elapsed={walk:?}"
+    );
+}
+
+/// A commit card recording ten thousand changes — the RFC's own case, for both tests above.
+fn ten_thousand_changes() -> Overlay {
+    let mut card = summary(vec!["heads/main"], None);
+    card.counts = Vec::new();
+    card.records = Some(stikk_core::RecordedChanges {
+        changes: (0..10_000)
+            .map(|n| stikk_core::RecordedChange::Changed(format!("build/out/{n:05}.o")))
+            .collect(),
+        not_recorded: Vec::new(),
+        unmeasured: Vec::new(),
+    });
+    card.message_note = Some("the build folder, by accident".to_string());
+    Overlay::Confirmation {
+        summary: Box::new(card),
+        tier: Tier::Two,
+        typed: String::new(),
+        error: None,
+    }
+}
+
+/// **RFC 082 at the smallest terminal stikk draws in: 60×15.**
+///
+/// The golden frames hash this size, which proves it does not change by accident; this reads the
+/// words, which proves it says the right thing in the first place (`feedback: read the captures`).
+/// **Nothing is clipped here either**: the card is taller than fifteen rows, so the total and the
+/// first rows are at the top and the rest is reached by `↓` -- and the message, which is the last
+/// thing before the affordances, is reachable too.
+#[test]
+fn rfc082_the_commit_card_at_60x15() {
+    let mut card = summary(vec!["heads/main"], None);
+    card.counts = Vec::new();
+    card.records = Some(stikk_core::RecordedChanges {
+        changes: vec![
+            stikk_core::RecordedChange::Changed("keep.txt".to_string()),
+            stikk_core::RecordedChange::Renamed {
+                from: "old/name.txt".to_string(),
+                to: "new/name.txt".to_string(),
+            },
+        ],
+        not_recorded: Vec::new(),
+        unmeasured: Vec::new(),
+    });
+    card.message_note = Some(
+        "a message long enough to wrap at sixty columns, which is the \
+         smallest terminal stikk draws in"
+            .to_string(),
+    );
+    let overlay = Overlay::Confirmation {
+        summary: Box::new(card),
+        tier: Tier::Two,
+        typed: String::new(),
+        error: None,
+    };
+
+    let top = draw_at(&overlay, 60, 15);
+    eprintln!("--- RFC 082: the commit card at 60×15, at the top\n{top}");
+    assert!(
+        top.contains("Records 2 changes:"),
+        "the total is at the top, where a reader starts: {top}"
+    );
+
+    let (end, presses) = read_to_the_end(&overlay, 60, 15);
+    eprintln!("--- RFC 082: the same card read to the end ({presses} presses)\n{end}");
+    for word in ["Message:", "sixty columns"] {
+        assert!(
+            end.contains(word),
+            "{word:?} is reachable at 60×15 after {presses} presses: {end}"
+        );
+    }
+    // The rows themselves, wherever they fall: one of the two is on each screen at this height.
+    let both = format!("{top}{end}");
+    for row in ["changed keep.txt", "renamed old/name.txt"] {
+        assert!(both.contains(row), "{row:?} is drawn: {both}");
+    }
+}

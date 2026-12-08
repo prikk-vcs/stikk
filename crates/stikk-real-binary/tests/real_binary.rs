@@ -18163,3 +18163,157 @@ fn token_message_on_the_card(preview: &stikk_core::CommitPreviewOutcome) -> Opti
         _ => None,
     }
 }
+
+/// **RFC 082 §7: the card's rows are prikk's recorded operations, one for one.**
+///
+/// §1 measured what prikk records for each state. **This closes the loop**: it builds the card
+/// stikk would draw for the same worktree, through `commit_preview`, and pairs each row against
+/// the operations prikk's own `commit` prints afterwards. A mapping that drifted -- a row stikk
+/// draws for a change prikk does not record, or a change prikk records with no row -- fails here
+/// rather than in front of a reader who confirmed it.
+///
+/// **A rename is the one row that is not one operation to one entry**, and it is the case this
+/// leg exists for: prikk lists two entries, records one `rename-path`, and the card draws one
+/// row. Counting rows against entries would have passed the old card too.
+#[test]
+#[ignore = "needs two real prikk binaries; see this file's module doc"]
+fn rfc082_the_cards_rows_are_prikks_recorded_operations() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+
+    /// A state, and the operation prefixes prikk prints for it -- prikk's own vocabulary, which
+    /// `rfc082_what_a_commit_records_for_every_state` measured at both ceilings.
+    type Row = (&'static str, Rfc032Setup, &'static [&'static str]);
+    let rows: [Row; 6] = [
+        (
+            "an edit",
+            |_bin, repo| rfc032_write(repo, "a.txt", "alpha\nmore\n"),
+            &["edit-text a.txt"],
+        ),
+        (
+            "a deletion",
+            |_bin, repo| std::fs::remove_file(repo.join("a.txt")).unwrap(),
+            &["delete-file a.txt"],
+        ),
+        (
+            "a mode change",
+            |_bin, repo| rfc082_chmod_x(repo, "a.txt"),
+            &["change-perm a.txt"],
+        ),
+        (
+            "a new file",
+            |_bin, repo| rfc032_write(repo, "added.txt", "added\n"),
+            &["create-file added.txt"],
+        ),
+        (
+            "a declared rename",
+            |bin, repo| rfc032_mv(bin, repo, "a.txt", "b.txt"),
+            &["rename-path a.txt -> b.txt"],
+        ),
+        (
+            "all of them at once",
+            |bin, repo| {
+                rfc032_mv(bin, repo, "a.txt", "b.txt");
+                rfc032_write(repo, "keep.txt", "keep\nmore\n");
+                rfc032_write(repo, "added.txt", "added\n");
+            },
+            &[
+                "rename-path a.txt -> b.txt",
+                "edit-text keep.txt",
+                "create-file added.txt",
+            ],
+        ),
+    ];
+
+    for bin in [PrikkBin::floor(), PrikkBin::ceiling()] {
+        if rfc034_skip_below_the_band(&bin, "RFC 082's card rows") {
+            continue;
+        }
+        for (name, setup, expected) in &rows {
+            let ctx = format!("0.{} {name}", bin.minor);
+            if name.contains("mode") && !cfg!(unix) {
+                eprintln!("{ctx}: SKIPPED — this platform has no executable bit to change");
+                continue;
+            }
+            let (fixture, backend, repo) = rfc032_sealed_base(&bin);
+            setup(&bin, &repo);
+
+            // **The card stikk would draw**, built the way the program builds it.
+            fixture.set_author_env();
+            let preview = stikk_core::commit_preview(&backend, &repo, "heads/main", &a_message())
+                .unwrap_or_else(|e| panic!("{ctx}: commit_preview: {e}"));
+            Fixture::clear_env();
+            let stikk_core::CommitPreviewOutcome::Ready { token, .. } = &preview else {
+                panic!("{ctx}: expected Ready, got {preview:?}");
+            };
+            let records = token
+                .summary()
+                .records
+                .clone()
+                .unwrap_or_else(|| panic!("{ctx}: a commit records"));
+
+            // **And what prikk records for the same worktree.**
+            let (committed, output) = rfc032_raw_commit(&bin, &fixture, &repo);
+            assert!(committed, "{ctx}: prikk commit:\n{output}");
+
+            eprintln!("RFC 082 §7 RECORD  state={name}  version=0.{}", bin.minor);
+            for change in &records.changes {
+                eprintln!("  stikk's row: {}", rfc082_row(change));
+            }
+            for line in output.lines().map(str::trim) {
+                if expected
+                    .iter()
+                    .any(|op| line.starts_with(op.split(' ').next().unwrap_or(op)))
+                {
+                    eprintln!("  prikk printed: {line}");
+                }
+            }
+
+            // **One row per operation prikk recorded, and no row for anything else.**
+            assert_eq!(
+                records.changes.len(),
+                expected.len(),
+                "{ctx}: {} row(s) for {} operation(s): {records:?}",
+                records.changes.len(),
+                expected.len()
+            );
+            for operation in *expected {
+                assert!(
+                    rfc032_printed_line(&output, operation),
+                    "{ctx}: prikk records `{operation}`:\n{output}"
+                );
+                // The row for that operation, matched by its path rather than by position:
+                // prikk's order and stikk's are the same, and this does not depend on it.
+                let path = operation
+                    .split_once(' ')
+                    .map(|(_, rest)| rest)
+                    .unwrap_or(operation);
+                let first = path.split(' ').next().unwrap_or(path);
+                assert!(
+                    records
+                        .changes
+                        .iter()
+                        .any(|change| rfc082_row(change).contains(first)),
+                    "{ctx}: a row names {first:?}, which prikk recorded: {records:?}"
+                );
+            }
+            assert!(
+                records.not_recorded.is_empty() && records.unmeasured.is_empty(),
+                "{ctx}: nothing is held back in these states: {records:?}"
+            );
+        }
+    }
+}
+
+/// One row as a reader sees it, for the records above. **stikk's words, not prikk's**: what this
+/// leg pairs is a row against an operation, and the words are deliberately different.
+fn rfc082_row(change: &stikk_core::RecordedChange) -> String {
+    match change {
+        stikk_core::RecordedChange::New(path) => format!("new {path}"),
+        stikk_core::RecordedChange::Changed(path) => format!("changed {path}"),
+        stikk_core::RecordedChange::Deleted(path) => format!("deleted {path}"),
+        stikk_core::RecordedChange::Renamed { from, to } => format!("renamed {from} → {to}"),
+    }
+}

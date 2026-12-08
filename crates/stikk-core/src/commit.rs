@@ -22,9 +22,7 @@ use stikk_model::{Capability, RequestCategory, Result, StaleCause, StikkError, T
 use stikk_prikk::{CommitResult, Prikk};
 
 use crate::changes::{self, ChangeKind, ChangesView, DeclarationState};
-use crate::confirm::{
-    self, ConfirmationSummary, CountKind, Evidence, Intent, Outcome, PreviewToken,
-};
+use crate::confirm::{self, ConfirmationSummary, Evidence, Intent, Outcome, PreviewToken};
 
 /// stikk's own short name for this operation — used verbatim in [`stikk_model::StikkError::Stale`]/
 /// [`stikk_model::StikkError::Declined`] messages (never prikk's words) and as the palette/`Intent` operation id.

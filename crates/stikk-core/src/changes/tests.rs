@@ -1287,3 +1287,185 @@ fn whether_a_refusal_verdict_was_reported_is_three_facts() {
         "on a clean worktree the absence is not worth saying"
     );
 }
+
+// ======================================================= RFC 082: what a commit records
+
+/// A worktree report with exactly these entries, as prikk lists them: `(kind, path)`.
+fn status_of(entries: &[(&str, &str)]) -> WorktreeStatus {
+    WorktreeStatus {
+        entries: entries
+            .iter()
+            .map(|(kind, path)| WorktreeEntry {
+                kind: (*kind).into(),
+                path: (*path).into(),
+                note: "prikk's own detail".into(),
+                authoring: Authoring::Authored,
+            })
+            .collect(),
+        ..dirty_status()
+    }
+}
+
+/// What a commit records for one report, read through the view core actually builds.
+fn records_of(status: WorktreeStatus) -> crate::confirm::RecordedChanges {
+    let view = changes_view(
+        &NullBackend::supported().with_worktree_status(status),
+        Path::new("/repo"),
+        "heads/main",
+    )
+    .expect("the fixture reads")
+    .view;
+    what_a_commit_records(&view)
+}
+
+/// **Every kind prikk reports, mapped to the word stikk says** (RFC 082 decision 2).
+///
+/// One table, so a kind prikk adds is a row with no answer rather than a silent omission -- and
+/// `what_a_commit_records` has no `_` arm, so the compiler asks the same question.
+#[test]
+fn every_kind_prikk_reports_has_its_recorded_word() {
+    let cases: [(&str, &str, &str); 5] = [
+        ("untracked", "added.txt", "new added.txt"),
+        ("modified", "keep.txt", "changed keep.txt"),
+        ("missing", "gone.txt", "deleted gone.txt"),
+        // Held back under a label of its own rather than said as a change.
+        ("unsupported-path", "odd\\name.txt", ""),
+        // A kind stikk has never seen from a real prikk.
+        ("typechange", "link", ""),
+    ];
+    for (kind, path, expected) in cases {
+        let records = records_of(status_of(&[(kind, path)]));
+        if expected.is_empty() {
+            assert!(
+                records.changes.is_empty(),
+                "{kind}: not said as a change: {records:?}"
+            );
+            let held: Vec<&str> = records
+                .not_recorded
+                .iter()
+                .chain(records.unmeasured.iter())
+                .map(|held| held.path.as_str())
+                .collect();
+            assert_eq!(
+                held,
+                vec![path],
+                "{kind}: held back under a label: {records:?}"
+            );
+        } else {
+            assert_eq!(
+                records.changes.iter().map(row_of).collect::<Vec<_>>(),
+                vec![expected.to_string()],
+                "{kind}"
+            );
+            assert!(
+                records.not_recorded.is_empty() && records.unmeasured.is_empty(),
+                "{kind}: nothing held back: {records:?}"
+            );
+        }
+    }
+}
+
+/// One row as the front ends word it, for the assertions above.
+fn row_of(change: &crate::confirm::RecordedChange) -> String {
+    use crate::confirm::RecordedChange as R;
+    match change {
+        R::New(path) => format!("new {path}"),
+        R::Changed(path) => format!("changed {path}"),
+        R::Deleted(path) => format!("deleted {path}"),
+        R::Renamed { from, to } => format!("renamed {from} → {to}"),
+    }
+}
+
+/// **A declared rename is one row** (RFC 082 decision 3), though prikk lists two entries for it.
+///
+/// **This is the case the counts got wrong**, and the reason the card changed: the old card said
+/// *"1 rename, 1 missing, 1 untracked"* for a single `prikk mv`, which is one operation counted
+/// three times. Measured against prikk 0.64 and 0.65 in
+/// `rfc082_what_a_commit_records_for_every_state`: one `rename-path` is recorded.
+#[test]
+fn a_declared_rename_is_one_recorded_row() {
+    let mut status = status_of(&[("missing", "old.txt"), ("untracked", "new.txt")]);
+    status.declarations = vec![stikk_prikk::RenameDeclaration {
+        resolution: None,
+        refusal: None,
+        content_changed: None,
+        mode_changed: None,
+        old_path: "old.txt".into(),
+        new_path: "new.txt".into(),
+    }];
+    let records = records_of(status);
+    assert_eq!(
+        records.changes.iter().map(row_of).collect::<Vec<_>>(),
+        vec!["renamed old.txt → new.txt".to_string()],
+        "one declaration, one row: {records:?}"
+    );
+}
+
+/// **The run that fails it**: the same two entries with no declaration between them.
+///
+/// Without this, a mapping that simply dropped every `missing` whose path had a partner -- or one
+/// that drew a rename for any pair -- would pass the test above. Here prikk declared nothing, so
+/// the two entries are two changes, and that is what the card must say.
+#[test]
+fn two_entries_prikk_did_not_declare_are_two_rows() {
+    let records = records_of(status_of(&[
+        ("missing", "old.txt"),
+        ("untracked", "new.txt"),
+    ]));
+    assert_eq!(
+        records.changes.iter().map(row_of).collect::<Vec<_>>(),
+        vec!["deleted old.txt".to_string(), "new new.txt".to_string()],
+        "no declaration, no rename: {records:?}"
+    );
+}
+
+/// **Each labelled list holds what belongs in it, and prikk's own kind word** (decision 4).
+#[test]
+fn what_is_held_back_keeps_prikks_word_for_it() {
+    let records = records_of(status_of(&[
+        ("modified", "keep.txt"),
+        ("unsupported-path", "odd\\name.txt"),
+        ("typechange", "link"),
+    ]));
+    assert_eq!(records.changes.len(), 1, "{records:?}");
+    assert_eq!(
+        records
+            .not_recorded
+            .iter()
+            .map(|held| (held.kind.as_str(), held.path.as_str()))
+            .collect::<Vec<_>>(),
+        vec![("unsupported-path", "odd\\name.txt")],
+        "prikk's own word, not a word stikk invented: {records:?}"
+    );
+    assert_eq!(
+        records
+            .unmeasured
+            .iter()
+            .map(|held| (held.kind.as_str(), held.path.as_str()))
+            .collect::<Vec<_>>(),
+        vec![("typechange", "link")],
+        "{records:?}"
+    );
+}
+
+/// **prikk's order is kept** (decision 2): the card lists what the commit records in the order
+/// prikk reported it, so a reader comparing the card with `prikk worktree-status` reads down.
+#[test]
+fn the_rows_are_in_prikks_own_order() {
+    let records = records_of(status_of(&[
+        ("untracked", "a.txt"),
+        ("modified", "b.txt"),
+        ("missing", "c.txt"),
+        ("modified", "d.txt"),
+    ]));
+    assert_eq!(
+        records.changes.iter().map(row_of).collect::<Vec<_>>(),
+        vec![
+            "new a.txt".to_string(),
+            "changed b.txt".to_string(),
+            "deleted c.txt".to_string(),
+            "changed d.txt".to_string()
+        ],
+        "{records:?}"
+    );
+}

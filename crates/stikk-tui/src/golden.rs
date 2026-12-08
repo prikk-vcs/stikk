@@ -884,7 +884,13 @@ fn summary() -> ConfirmationSummary {
         history_notice: None,
         declaration_notices: Vec::new(),
         notices: Vec::new(),
-        message_note: None,
+        // **RFC 082 decision 6, hashed**: the message the commit will carry, long enough to
+        // wrap at 60 columns -- so a frame changes if the row stops being drawn, and changes
+        // again if its wrapping does.
+        message_note: Some(
+            "the build folder by accident, and then a tail long enough to wrap at sixty columns"
+                .to_string(),
+        ),
         materializes: None,
         undo_plan: None,
         merge_plan: None,

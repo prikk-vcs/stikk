@@ -1542,9 +1542,10 @@ fn render_confirmation(
         "  ",
         summary.consequence.clone(),
     );
-    // RFC 044 decision 6: the tag message the write will carry, restated under the consequence
-    // that said what the write does. **Inert and on its own rows**, because unlike everything else
-    // on this card it is text the user wrote, and it is about to become repository content.
+    // The message the write will carry -- a tag's (RFC 044 decision 6) or a commit's (RFC 082
+    // decision 6) -- restated under the consequence that said what the write does. **Inert and on
+    // its own rows**, because unlike everything else on this card it is text the user wrote, and
+    // it is about to become repository content.
     if let Some(message) = &summary.message_note {
         lines.blank();
         lines.row(Line::from(Span::styled(

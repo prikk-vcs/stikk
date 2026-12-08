@@ -207,10 +207,15 @@ pub struct ConfirmationSummary {
     ///
     /// Empty for every operation that has none.
     pub notices: Vec<String>,
-    /// RFC 044 decision 6: the message a new tag will carry, restated so the confirmation shows
-    /// what is about to be recorded. `None` for every other operation, and for a tag with no
-    /// message — prikk refuses an empty one, so a blank message is no message, and the
-    /// consequence says so in stikk's own words.
+    /// **The message an operation will record, restated so the card shows what is about to be
+    /// written**: a tag's (RFC 044 decision 6) and a commit's (RFC 082 decision 6). `None` for
+    /// every operation that records no message.
+    ///
+    /// A commit's is the sentence the reader typed a moment earlier, and it was not on the card at
+    /// all until RFC 082: they were asked to confirm a commit without being shown the message it
+    /// would carry. A tag's is `None` when the tag has none — prikk refuses an empty one, so a
+    /// blank message is no message, and the consequence says so in stikk's own words. A commit's
+    /// is never blank, because [`crate::CommitMessage`] cannot be built from blank text.
     ///
     /// **The one string here the user wrote**, rather than stikk or prikk. It is held in its own
     /// field for exactly that reason: it must reach the card through `inert` like every

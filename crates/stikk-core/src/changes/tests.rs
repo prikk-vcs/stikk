@@ -1318,7 +1318,7 @@ fn records_of(status: WorktreeStatus) -> crate::confirm::RecordedChanges {
     what_a_commit_records(&view)
 }
 
-/// **Every kind prikk reports, mapped to the word stikk says** (RFC 082 decision 2).
+/// **Every kind prikk reports, mapped to the word stikk says** (RFC 082 decision 1).
 ///
 /// One table, so a kind prikk adds is a row with no answer rather than a silent omission -- and
 /// `what_a_commit_records` has no `_` arm, so the compiler asks the same question.
@@ -1376,7 +1376,7 @@ fn row_of(change: &crate::confirm::RecordedChange) -> String {
     }
 }
 
-/// **A declared rename is one row** (RFC 082 decision 3), though prikk lists two entries for it.
+/// **A declared rename is one row** (RFC 082 decision 2), though prikk lists two entries for it.
 ///
 /// **This is the case the counts got wrong**, and the reason the card changed: the old card said
 /// *"1 rename, 1 missing, 1 untracked"* for a single `prikk mv`, which is one operation counted
@@ -1419,7 +1419,7 @@ fn two_entries_prikk_did_not_declare_are_two_rows() {
     );
 }
 
-/// **Each labelled list holds what belongs in it, and prikk's own kind word** (decision 4).
+/// **Each labelled list holds what belongs in it, and prikk's own kind word** (decision 3).
 #[test]
 fn what_is_held_back_keeps_prikks_word_for_it() {
     let records = records_of(status_of(&[
@@ -1448,7 +1448,7 @@ fn what_is_held_back_keeps_prikks_word_for_it() {
     );
 }
 
-/// **prikk's order is kept** (decision 2): the card lists what the commit records in the order
+/// **prikk's order is kept** (decision 1): the card lists what the commit records in the order
 /// prikk reported it, so a reader comparing the card with `prikk worktree-status` reads down.
 #[test]
 fn the_rows_are_in_prikks_own_order() {

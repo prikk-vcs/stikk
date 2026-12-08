@@ -676,9 +676,11 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   ships in 0.24.0.** The range **it** set was through `0.64.0`, raised again by RFC 083 below; a file whose mode
   changed is a change, and stikk never runs `prikk init`, held by a test. The suite drove 130 cases at 0.28.0 and
   0.64.0;
-- **the prikk 0.65 re-baseline,** [RFC 083](rfcs/accepted/083-prikk-0-65-rebaseline.md) (accepted 2026-12-07,
-  taken after RFC 081): the ceiling to 0.65; the adopt-key card stops saying an adopted key can't move a branch,
-  which was never true; and stikk offers no write onto a closed branch, at every prikk version;
+- **the prikk 0.65 re-baseline,** [RFC 083](rfcs/accepted/083-prikk-0-65-rebaseline.md): **done on `main`
+  2026-12-08, ships in 0.24.0.** The validated range is through `0.65.0` on `main`. The adopt-key card says what an
+  adopted key may do (seal onto and close this repository's branches), where since 0.18.0 it said the opposite;
+  Commit, Seal, Undo and Branch create aren't offered over a closed branch, at every prikk version. The suite drives
+  134 cases at 0.28.0 and 0.65.0;
 - **a commit's confirmation says what it records,** [RFC 082](rfcs/accepted/082-what-a-commit-records.md) (accepted
   2026-12-07, taken after RFC 083): every change, file by file (*new*, *changed*, *deleted*, *renamed*), and the
   message;

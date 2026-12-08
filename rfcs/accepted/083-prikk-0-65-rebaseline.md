@@ -4,6 +4,10 @@
 approved** (*"Your recommendation is accepted."*; the recommendation was the architect's). Its handoff is issued
 then, from 081-A's ceiling; RFC 082's follows it.
 [Handoff A](../handoffs/083-prikk-0-65-rebaseline/a-the-0-65-rebaseline-handoff-v1.md), issued 2026-12-08.
+**Handoff A approved 2026-12-08: RFC 083 is complete for 0.24.0,** and moves to `done/` with it. The guard is
+unbanded on measured grounds: at 0.64 prikk's own seal over a closed branch exited 0 and reopened it. Over a closed
+*current* branch prikk's `status` names no branch, so stikk's Orientation says *unresolved*, as prikk's own text
+does; that's letter 030's question, drafted for the owner.
 **Amended 2026-12-08** by the architect, from RFC 081 Handoff A's evidence: F2's Switch row was wrong. **Switch
 already refuses a closed branch**, in the program (`stikk-app/src/app.rs:2141`, RFC 045 decision 6). Decision 3 now
 moves that guard into core beside the new ones, and decision 6 no longer measures it.

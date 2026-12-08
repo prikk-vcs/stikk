@@ -2,6 +2,7 @@
 
 **Status.** **Accepted by the project owner 2026-12-07** (*"Yes."*), as revised. **Its handoff is issued after RFC
 083's**, one handoff open at a time (RFC 083 Q1, answered A).
+[Handoff A](../handoffs/082-what-a-commit-records/a-what-a-commit-records-handoff-v1.md), issued 2026-12-08.
 **Revised 2026-12-07** by the architect, after the owner's reading (*"Almost accepted. Consider carefully
 on it again with my fundamental philosophy."*). The first draft is in this file's history (`c11d11a`). What changed
 was the vocabulary, a declared rename, the count line, clipping, and where the message's rule lives:

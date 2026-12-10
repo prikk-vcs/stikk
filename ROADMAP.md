@@ -683,8 +683,8 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   134 cases at 0.28.0 and 0.65.0;
 - **a commit's confirmation says what it records,** [RFC 082](rfcs/accepted/082-what-a-commit-records.md) (accepted
   2026-12-07, taken after RFC 083): every change, file by file (*new*, *changed*, *deleted*, *renamed*), and the
-  message. Handoff A is in its v2. **Handoff B follows it** (decision 5, amended 2026-12-10 with the owner's
-  approval): Page Up, Page Down, Home and End on every card that scrolls, in both front ends, and the window
+  message. Handoff A is done on main (2026-12-11). **Handoff B is issued** (decision 5, amended 2026-12-10 with
+  the owner's approval): Page Up, Page Down, Home and End on every card that scrolls, in both front ends, and the window
   answering each key within 100 ms on a 10,000-row card;
 - **prikk 0.66.0 is out** (2026-12-10; letter 046), so its re-baseline RFC comes next, as always. It covers:
   - Orientation naming a closed current branch (letter 044): *you are on heads/main, which is closed*;

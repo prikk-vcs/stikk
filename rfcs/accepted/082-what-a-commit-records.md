@@ -4,11 +4,11 @@
 083's**, one handoff open at a time (RFC 083 Q1, answered A).
 [Handoff A](../handoffs/082-what-a-commit-records/a-what-a-commit-records-handoff-v1.md), issued 2026-12-08.
 **Handoff A v1 reviewed 2026-12-10: changes requested.** v2 puts the rename's sentence on its row (decision 2) and
-restores three doc comments the handoff spliced into other items' docs.
+restores three doc comments the handoff spliced into other items' docs. **Handoff A v2 approved 2026-12-11.**
+[Handoff B](../handoffs/082-what-a-commit-records/b-page-and-end-keys-handoff-v1.md), issued 2026-12-11.
 **Amended 2026-12-10, decision 5:** v1 measured the end of a 10,000-row card as 9,994 presses (223 s) away in the
 terminal, and about 3.3 hours away in the window. The architect recommended page and end keys, and a bound on the
-window's time per key. The owner approved it (*"Yes."*). That work is Handoff B, issued after Handoff A v2 is
-approved.
+window's time per key. The owner approved it (*"Yes."*). That work is Handoff B.
 **Revised 2026-12-07** by the architect, after the owner's reading (*"Almost accepted. Consider carefully
 on it again with my fundamental philosophy."*). The first draft is in this file's history (`c11d11a`). What changed
 was the vocabulary, a declared rename, the count line, clipping, and where the message's rule lives:

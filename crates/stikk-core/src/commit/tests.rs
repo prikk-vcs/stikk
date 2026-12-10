@@ -837,6 +837,9 @@ fn a_paired_rename_is_one_recorded_change_and_nothing_is_counted() {
         [crate::confirm::RecordedChange::Renamed {
             from: "a.txt".to_string(),
             to: "b.txt".to_string(),
+            // This fixture's declaration carries no resolution and no content words, which is
+            // every prikk below 0.44: silence, and the row says only the move.
+            also: crate::confirm::RenameAlso::Nothing,
         }],
         "one row, and neither half listed again"
     );
@@ -1263,13 +1266,17 @@ fn the_card_carries_prikks_content_words_for_a_resolved_rename() {
         [crate::confirm::RecordedChange::Renamed {
             from: "a.txt".to_string(),
             to: "b.txt".to_string(),
+            also: crate::confirm::RenameAlso::Content,
         }],
-        "still one row, whatever else the rename carries"
+        "still one row, and what the rename also does is on it"
     );
-    assert_eq!(
-        summary.declaration_notices,
-        ["declared rename a.txt → b.txt: its content changed too"],
-        "what prikk says the rename also does -- beside the row, not inside it"
+    // **The card says it once** (review §2.2): on the row, where decision 2 puts it, and **not**
+    // in the notices, which the window labels *Warning*. A content change is not a warning -- it
+    // is `edit-text` beside `rename-path`, part of what the commit records.
+    assert!(
+        summary.declaration_notices.is_empty(),
+        "the content words left the notices: {:?}",
+        summary.declaration_notices
     );
 }
 

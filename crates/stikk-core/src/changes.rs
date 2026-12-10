@@ -265,6 +265,29 @@ impl DeclaredRename {
         };
         Some(format!("declared rename {old} → {new}: {also}"))
     }
+
+    /// **What prikk reports this rename also does**, as a type the card's row carries (RFC 082
+    /// decision 2, as the review §2.2 reads it).
+    ///
+    /// The same two fields [`Self::content_sentence`] reads, and the same silence: prikk's `null`
+    /// and prikk's `false` are both [`RenameAlso::Nothing`], because *unknown* is not
+    /// *unchanged* (`C-T2c′`) and a row must not claim either.
+    ///
+    /// **Only for a declaration prikk will author as a rename.** For any other resolution there
+    /// is no rename row for this to sit on.
+    #[must_use]
+    pub fn rename_also(&self) -> crate::confirm::RenameAlso {
+        use crate::confirm::RenameAlso;
+        if self.resolution != Some(DeclarationResolution::Rename) {
+            return RenameAlso::Nothing;
+        }
+        match (self.content_changed, self.mode_changed) {
+            (Some(true), Some(true)) => RenameAlso::ContentAndMode,
+            (Some(true), _) => RenameAlso::Content,
+            (_, Some(true)) => RenameAlso::Mode,
+            _ => RenameAlso::Nothing,
+        }
+    }
 }
 
 /// Said once under the entries when any declared rename is paired and prikk refuses nothing (RFC 032
@@ -864,6 +887,22 @@ pub fn queued_elsewhere_clauses(queued_ref: &str, focused_ref: &str) -> [Vec<Pie
 #[cfg(test)]
 mod tests;
 
+/// **What the view's own declaration says this rename also does** (RFC 082 decision 2).
+///
+/// Asked of the view rather than carried on the rename's halves: the halves are marks on entries
+/// (`RenameHalf`), and the two extra facts belong to the declaration prikk resolved. `Nothing`
+/// when no declaration names this pair -- which cannot happen for a row built from a mark, and is
+/// silence rather than a guess if it ever does.
+fn rename_also(view: &ChangesView, from: &str, to: &str) -> crate::confirm::RenameAlso {
+    view.declared_renames
+        .iter()
+        .find(|declared| declared.old_path == from && declared.new_path == to)
+        .map_or(
+            crate::confirm::RenameAlso::Nothing,
+            DeclaredRename::rename_also,
+        )
+}
+
 /// **What a commit records, from the previewed worktree report** (RFC 082 decisions 1 to 3).
 ///
 /// **In prikk's order**, so a reader comparing the card against the Changes view finds the rows
@@ -888,11 +927,13 @@ pub fn what_a_commit_records(view: &ChangesView) -> crate::confirm::RecordedChan
     let mut records = crate::confirm::RecordedChanges::default();
     for entry in &view.entries {
         match (&entry.kind, &entry.rename) {
-            // **The source half of a rename becomes the rename's one row.**
+            // **The source half of a rename becomes the rename's one row**, carrying what prikk
+            // says the rename also does (decision 2, on the row: review §2.2).
             (_, Some(RenameHalf::Source { new_path })) => {
                 records.changes.push(RecordedChange::Renamed {
                     from: entry.path.clone(),
                     to: new_path.clone(),
+                    also: rename_also(view, &entry.path, new_path),
                 });
             }
             // **And the destination half is not a row at all** -- the rename above is it. Where
@@ -915,6 +956,7 @@ pub fn what_a_commit_records(view: &ChangesView) -> crate::confirm::RecordedChan
                     records.changes.push(RecordedChange::Renamed {
                         from: old_path.clone(),
                         to: entry.path.clone(),
+                        also: rename_also(view, old_path, &entry.path),
                     });
                 }
             }

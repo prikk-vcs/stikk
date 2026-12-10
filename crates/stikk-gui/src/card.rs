@@ -1815,11 +1815,18 @@ fn records_rows<'a>(
                 stikk_core::RecordedChange::New(path)
                 | stikk_core::RecordedChange::Changed(path)
                 | stikk_core::RecordedChange::Deleted(path) => crate::text::name(path),
-                stikk_core::RecordedChange::Renamed { from, to } => {
-                    Say::RecordRenamedPaths.fill(&[
+                // **What the rename also does rides on this row** (decision 2; review §2.2),
+                // around the two paths it is about -- not in the notices below, which are
+                // labelled *Warning* and are about declarations prikk will **not** author.
+                stikk_core::RecordedChange::Renamed { from, to, also } => {
+                    let moved = Say::RecordRenamedPaths.fill(&[
                         ("from", &crate::text::name(from)),
                         ("to", &crate::text::name(to)),
-                    ])
+                    ]);
+                    match Say::record_rename_also(*also) {
+                        None => moved,
+                        Some(say) => say.fill(&[("moved", &moved)]),
+                    }
                 }
             };
             list = list.push(design::body(

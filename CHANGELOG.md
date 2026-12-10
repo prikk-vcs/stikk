@@ -47,6 +47,14 @@ output shapes have not been checked against it.
   `RequestKind::CommitPreview` gained `message: stikk_core::CommitMessage` and
   `RequestKind::CommitConfirmExecute` lost `message: String`, following the seam above: the
   sentence is typed once, shown on the card, and carried to prikk by the token.
+- **`stikk_core::RecordedChange::Renamed` carries `also: stikk_core::RenameAlso`**, which is
+  `Nothing`, `Content`, `Mode` or `ContentAndMode`: what prikk reports the rename **also** does to
+  the file, from its own `content_changed` and `mode_changed`. It is drawn **on the rename's row**
+  (*"renamed a.txt → b.txt — its content changed too"*), where RFC 082 decision 2 puts it, and
+  `ConfirmationSummary::declaration_notices` no longer carries that sentence for a commit — those
+  notices are declarations prikk will **not** author as renames, which is a warning, and what a
+  rename records is not. `Nothing` covers both *prikk says unchanged* and *prikk says nothing*, and
+  draws neither claim.
 - **`stikk_core::ConfirmationSummary::records` replaces a commit's counts.** `CountKind` loses
   `Renames`, `Modified`, `Missing`, `Untracked` and `Unsupported`; `ConfirmationSummary::rename_note`
   and `stikk_core::RENAMES_ALSO_COUNTED` are gone. A commit's card now carries
@@ -57,6 +65,10 @@ output shapes have not been checked against it.
 
 ### Added
 
+- **`stikk_core::not_on_this_branch`** answers which sentence an undo shows when the ref is not
+  the branch the repository is on: `NOT_THE_CURRENT_BRANCH`, or `CURRENT_BRANCH_NOT_NAMED` when
+  prikk names no current branch. `stikk_app` reaches that check before `undo_preview` does, and
+  now asks core what to say rather than repeating the choice.
 - **The desktop app writes.** Every operation that needs no text typed into it now runs from the
   window: switching a branch, merging, sealing, closing a branch and removing a trusted key. Each
   one draws the same confirmation the terminal draws, from the same facts — what it acts on, what

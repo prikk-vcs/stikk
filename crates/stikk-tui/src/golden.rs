@@ -905,6 +905,9 @@ fn summary() -> ConfirmationSummary {
                 stikk_core::RecordedChange::Renamed {
                     from: "old/name.txt".to_string(),
                     to: "new/name.txt".to_string(),
+                    // **The longest of the three sentences** (review §2.2), so every frame size
+                    // hashes a rename row that has to wrap.
+                    also: stikk_core::RenameAlso::ContentAndMode,
                 },
             ],
             not_recorded: vec![stikk_core::UnrecordedPath {

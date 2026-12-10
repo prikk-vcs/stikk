@@ -346,7 +346,35 @@ pub enum RecordedChange {
         from: String,
         /// The path it has now.
         to: String,
+        /// **What prikk reports the rename also does** (RFC 082 decision 2: beside the row).
+        also: RenameAlso,
     },
+}
+
+/// **What a declared rename also does to the file**, beside moving it (RFC 034 §4; RFC 082
+/// decision 2, which puts this **on the rename's row**).
+///
+/// **Typed, not a sentence**, for the reason [`CountKind`] is typed: each front end words it with
+/// no `_` arm, so a case added here cannot reach a screen as a blank. prikk records the extra work
+/// as its own operation -- measured at 0.65, `prikk mv a.txt b.txt` with an edit records
+/// `rename-path` **and** `edit-text` -- so this is part of what the commit records, not a caution
+/// about it.
+///
+/// **`Nothing` is two facts at once, on purpose**: prikk said unchanged, and prikk said nothing
+/// (`content_changed: null`, as it answers below 0.44 and for a destination that is not a regular
+/// file). Both are drawn as silence, because silence is the only true statement for either
+/// (`C-T2c′`): a row that claimed *"content unchanged"* would be stikk inferring a fact prikk
+/// withheld.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RenameAlso {
+    /// Nothing else, or prikk did not say. The row says no more than the move.
+    Nothing,
+    /// The file's content changed too.
+    Content,
+    /// The file's mode changed too.
+    Mode,
+    /// Both its content and its mode changed too.
+    ContentAndMode,
 }
 
 /// A path under one of the two labelled lists apart from the recorded changes: prikk's word for

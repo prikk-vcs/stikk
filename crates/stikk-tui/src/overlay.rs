@@ -25,7 +25,7 @@ use ratatui::widgets::{Block, Borders, Clear, Paragraph};
 use stikk_app::{Operation, OperationStatus, Overlay, RefNameKind, RefWriteKind, SavePathKind};
 use stikk_core::{
     ConfirmationSummary, CountKind, Key, KeyClaim, NextStep, RecordedChange, RecordedChanges,
-    RefusalCard, RefusalRecord, RefusedPath, actions, glossary,
+    RefusalCard, RefusalRecord, RefusedPath, RenameAlso, actions, glossary,
 };
 use stikk_model::{Capability, Tier};
 
@@ -1247,8 +1247,21 @@ fn record_row(change: &RecordedChange) -> String {
         RecordedChange::Deleted(path) => format!("deleted {}", inert(path)),
         // **The arrow a reader can follow**, and both paths inert: prikk records one operation
         // here, and the card says so in one row.
-        RecordedChange::Renamed { from, to } => {
-            format!("renamed {} → {}", inert(from), inert(to))
+        //
+        // **What the rename also does is on this row** (decision 2; review §2.2), in RFC 034
+        // §4's words without its *"declared rename a → b:"* prefix -- the row already names both
+        // paths. `Nothing` adds nothing: silence is the true statement where prikk said
+        // *unchanged* and where prikk said nothing at all.
+        RecordedChange::Renamed { from, to, also } => {
+            let moved = format!("renamed {} → {}", inert(from), inert(to));
+            match also {
+                RenameAlso::Nothing => moved,
+                RenameAlso::Content => format!("{moved} — its content changed too"),
+                RenameAlso::Mode => format!("{moved} — its mode changed too"),
+                RenameAlso::ContentAndMode => {
+                    format!("{moved} — its content and mode changed too")
+                }
+            }
         }
     }
 }

@@ -78,10 +78,10 @@ pub use compare::{
 pub use confirm::{
     Aside, ConfirmationSummary, ConfirmedToken, CountKind, Evidence, FilePlan, FrozenPatches,
     Intent, KeyClaim, MAKE_THE_WINDOW_BIGGER, Outcome, PlanKind, PreviewToken,
-    READ_TO_THE_END_TO_CONFIRM, RecordedChange, RecordedChanges, SHORT_ID_CHARS, Seen, TargetId,
-    UnrecordedPath, branch_notice, capability_gate, confirm, execute, judge_evidence, preview,
-    signing_key_claim, unshown_declarations_line, unshown_patches_line, unshown_paths_line,
-    unshown_plan_lines_line,
+    READ_TO_THE_END_TO_CONFIRM, RecordedChange, RecordedChanges, RenameAlso, SHORT_ID_CHARS, Seen,
+    TargetId, UnrecordedPath, branch_notice, capability_gate, confirm, execute, judge_evidence,
+    preview, signing_key_claim, unshown_declarations_line, unshown_patches_line,
+    unshown_paths_line, unshown_plan_lines_line,
 };
 pub use files::{
     BlockCursorRow, COPY_CONSEQUENCE, DESTINATION_EXISTS as FILES_DESTINATION_EXISTS,

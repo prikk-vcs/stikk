@@ -5512,6 +5512,9 @@ fn rfc082s_commit_card_says_what_it_records_in_the_window() {
                 changes: vec![stikk_core::RecordedChange::Renamed {
                     from: "old/name.txt".into(),
                     to: "new/name.txt".into(),
+                    // **Nothing else**, so the row is the move alone -- the case below carries
+                    // the content words.
+                    also: stikk_core::RenameAlso::Nothing,
                 }],
                 ..stikk_core::RecordedChanges::default()
             },
@@ -5521,6 +5524,28 @@ fn rfc082s_commit_card_says_what_it_records_in_the_window() {
                 "renamed".into(),
                 "old/name.txt".into(),
                 "new/name.txt".into(),
+            ],
+        },
+        // **What the rename also does, on its row** (review §2.2). The longest of the three
+        // sentences, because it is the one most likely to wrap away from its paths -- and the
+        // matrix asks for every word in some scroll position of every theme and size.
+        CommitCase {
+            name: "a declared rename whose content and mode changed",
+            records: stikk_core::RecordedChanges {
+                changes: vec![stikk_core::RecordedChange::Renamed {
+                    from: "old/name.txt".into(),
+                    to: "new/name.txt".into(),
+                    also: stikk_core::RenameAlso::ContentAndMode,
+                }],
+                ..stikk_core::RecordedChanges::default()
+            },
+            message: "moved it and edited it",
+            notices: Vec::new(),
+            must_say: vec![
+                "renamed".into(),
+                "old/name.txt".into(),
+                "new/name.txt".into(),
+                "its content and mode changed too".into(),
             ],
         },
         CommitCase {

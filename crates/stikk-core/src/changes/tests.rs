@@ -1372,7 +1372,19 @@ fn row_of(change: &crate::confirm::RecordedChange) -> String {
         R::New(path) => format!("new {path}"),
         R::Changed(path) => format!("changed {path}"),
         R::Deleted(path) => format!("deleted {path}"),
-        R::Renamed { from, to } => format!("renamed {from} → {to}"),
+        // The row's own words, as both front ends draw them (review §2.2).
+        R::Renamed { from, to, also } => {
+            use crate::confirm::RenameAlso;
+            let moved = format!("renamed {from} → {to}");
+            match also {
+                RenameAlso::Nothing => moved,
+                RenameAlso::Content => format!("{moved} — its content changed too"),
+                RenameAlso::Mode => format!("{moved} — its mode changed too"),
+                RenameAlso::ContentAndMode => {
+                    format!("{moved} — its content and mode changed too")
+                }
+            }
+        }
     }
 }
 
@@ -1457,6 +1469,111 @@ fn a_renames_destination_listed_first_is_still_one_row() {
             "renamed keep.txt → k2.txt".to_string(),
         ],
         "two declarations, two rows, each where its source was listed: {records:?}"
+    );
+}
+
+/// **What prikk says a rename also does, on the rename's row** (RFC 082 decision 2, as the
+/// review §2.2 reads it: *"stays beside it"* means beside the row).
+///
+/// One case per [`crate::confirm::RenameAlso`], from the two fields prikk reports, **including
+/// the two that must say nothing**: `content_changed: Some(false)` is prikk saying unchanged and
+/// `None` is prikk saying nothing, and a row may claim neither (`C-T2c′`).
+///
+/// **The run that fails it** is `fails-without.sh`'s §2.2 case: the sentence put back in the
+/// card's notices, where it was a *Warning* two removes from its row.
+#[test]
+fn what_a_rename_also_does_is_said_on_its_row() {
+    let cases: [(Option<bool>, Option<bool>, &str); 5] = [
+        (
+            Some(true),
+            Some(false),
+            "renamed a.txt → b.txt — its content changed too",
+        ),
+        (
+            Some(false),
+            Some(true),
+            "renamed a.txt → b.txt — its mode changed too",
+        ),
+        (
+            Some(true),
+            Some(true),
+            "renamed a.txt → b.txt — its content and mode changed too",
+        ),
+        // prikk says unchanged ...
+        (Some(false), Some(false), "renamed a.txt → b.txt"),
+        // ... and prikk says nothing: both are silence, and neither is "unchanged" in words.
+        (None, None, "renamed a.txt → b.txt"),
+    ];
+    for (content_changed, mode_changed, expected) in cases {
+        let mut status = status_of(&[("missing", "a.txt"), ("untracked", "b.txt")]);
+        status.declarations = vec![stikk_prikk::RenameDeclaration {
+            resolution: Some(stikk_prikk::DeclarationResolution::Rename),
+            refusal: None,
+            content_changed,
+            mode_changed,
+            old_path: "a.txt".into(),
+            new_path: "b.txt".into(),
+        }];
+        let records = records_of(status);
+        assert_eq!(
+            records.changes.iter().map(row_of).collect::<Vec<_>>(),
+            vec![expected.to_string()],
+            "content_changed={content_changed:?} mode_changed={mode_changed:?}"
+        );
+    }
+}
+
+/// **A declaration prikk will not author as a rename carries none of these words.**
+///
+/// The run that fails `rename_also`'s guard: with the resolution ignored, a `Deletion` whose two
+/// halves happen to be listed would draw a rename row saying its content changed -- about a file
+/// prikk is going to delete.
+#[test]
+fn only_a_rename_prikk_will_author_says_what_it_also_does() {
+    let mut status = status_of(&[("missing", "a.txt"), ("untracked", "b.txt")]);
+    status.declarations = vec![stikk_prikk::RenameDeclaration {
+        resolution: Some(stikk_prikk::DeclarationResolution::Deletion),
+        refusal: None,
+        content_changed: Some(true),
+        mode_changed: Some(true),
+        old_path: "a.txt".into(),
+        new_path: "b.txt".into(),
+    }];
+    let records = records_of(status);
+    assert_eq!(
+        records.changes.iter().map(row_of).collect::<Vec<_>>(),
+        vec!["deleted a.txt".to_string(), "new b.txt".to_string()],
+        "not a rename, so no rename row and none of its words: {records:?}"
+    );
+}
+
+/// **The shape prikk reports below 0.44: a declaration with no resolution** (RFC 034 decision 4).
+///
+/// There stikk's own pairing decides it is a rename -- so the row is drawn -- and prikk has said
+/// nothing about content or mode, so the row says nothing more. **This is where that band is
+/// measured**: the suite leg that pairs rows against prikk's operations is skipped at the floor
+/// (`prikk mv` does not exist below 0.38) and both installed ceilings are >= 0.44, so no real
+/// binary reaches the branch.
+///
+/// **The content fields are filled anyway**, which is the run that fails a mapping reading them
+/// without checking the resolution: `Some(true)` here must still draw a bare row, because what
+/// prikk has not resolved as a rename it has not described either.
+#[test]
+fn a_rename_prikk_states_no_resolution_for_says_nothing_more() {
+    let mut status = status_of(&[("missing", "a.txt"), ("untracked", "b.txt")]);
+    status.declarations = vec![stikk_prikk::RenameDeclaration {
+        resolution: None,
+        refusal: None,
+        content_changed: Some(true),
+        mode_changed: Some(true),
+        old_path: "a.txt".into(),
+        new_path: "b.txt".into(),
+    }];
+    let records = records_of(status);
+    assert_eq!(
+        records.changes.iter().map(row_of).collect::<Vec<_>>(),
+        vec!["renamed a.txt → b.txt".to_string()],
+        "one row, and no claim prikk did not make: {records:?}"
     );
 }
 

@@ -485,17 +485,18 @@ fn compute(
         history_notice: history.card_line(reff),
         // **RFC 082 decision 4:** `rename_note` existed only to explain the triple count, and
         // the count is gone.
-        // RFC 034 §3 and §4: what prikk will do with each declaration it will not author as a rename,
-        // and — for the ones it will — what else that rename carries. Both are prikk's own report; the
-        // content words appear only at ≥ 0.44, where prikk reports them.
+        //
+        // **RFC 034 §3 only: what prikk will *not* author as a rename.** That is a warning, and
+        // the window labels these *Warning*. What a rename **also does** is not a warning -- it
+        // is part of what the commit records, prikk's `edit-text` beside its `rename-path` -- so
+        // it rides on the rename's own row instead (decision 2; review §2.2). It was here, two
+        // removes from the row it belongs to, and read as a caution about something else.
+        // `content_sentence` keeps its other caller: the Changes view, which has no rows to put
+        // it on.
         declaration_notices: view
             .declared_renames
             .iter()
-            .filter_map(|declaration| {
-                declaration
-                    .notice()
-                    .or_else(|| declaration.content_sentence())
-            })
+            .filter_map(changes::DeclaredRename::notice)
             .collect(),
         notices: Vec::new(),
         // **RFC 082 decision 6: the message the reader just typed, restated** -- the same field

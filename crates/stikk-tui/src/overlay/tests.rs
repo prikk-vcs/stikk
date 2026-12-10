@@ -3183,6 +3183,9 @@ fn rfc082_the_commit_card_says_what_it_records_at_80x24() {
             stikk_core::RecordedChange::Renamed {
                 from: "a.txt".to_string(),
                 to: "b.txt".to_string(),
+                // **What it also does, on the row** (review §2.2): this card is read for its
+                // words, so the sentence is asserted below rather than only hashed.
+                also: stikk_core::RenameAlso::Content,
             },
             stikk_core::RecordedChange::Changed("keep.txt".to_string()),
             stikk_core::RecordedChange::New("added.txt".to_string()),
@@ -3203,13 +3206,22 @@ fn rfc082_the_commit_card_says_what_it_records_at_80x24() {
     // **The total is in the label, and every row is drawn** (decisions 1 and 5).
     assert!(flat.contains("Records 4 changes:"), "{text}");
     for row in [
-        "renamed a.txt → b.txt",
+        // **What the rename also does, on the rename's own row** (decision 2; review §2.2) --
+        // not in the notices below, which are about a declaration prikk will not author.
+        "renamed a.txt → b.txt — its content changed too",
         "changed keep.txt",
         "new added.txt",
         "deleted gone.txt",
     ] {
         assert!(flat.contains(row), "{row:?} is drawn:\n{text}");
     }
+    // **Said once.** The row carries it, so nothing else may: a card that said it twice would be
+    // the defect the review found in a new form.
+    assert_eq!(
+        flat.matches("its content changed too").count(),
+        1,
+        "once, on the row:\n{text}"
+    );
     // **And prikk's words for the folder are not on this card** (decision 4).
     for gone in ["modified", "untracked", "unsupported", "0 "] {
         assert!(
@@ -6105,6 +6117,7 @@ fn rfc082_the_commit_card_at_60x15() {
             stikk_core::RecordedChange::Renamed {
                 from: "old/name.txt".to_string(),
                 to: "new/name.txt".to_string(),
+                also: stikk_core::RenameAlso::Nothing,
             },
         ],
         not_recorded: Vec::new(),

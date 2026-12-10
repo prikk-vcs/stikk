@@ -18194,10 +18194,19 @@ fn rfc082_the_cards_rows_against_prikks_recorded_operations() {
         setup: Rfc032Setup,
         operations: &'static [&'static str],
         rows: &'static [&'static str],
-        /// Words a declaration notice on the same card must contain, at prikk >= 0.44 where
-        /// prikk reports what else a rename carries (RFC 034 §4) -- the sentence that closes the
-        /// difference between a one-row rename and the two operations prikk records for it.
-        notice: &'static str,
+        /// What the **rename's own row** must also say, at prikk >= 0.44 where prikk reports
+        /// what else a rename carries (RFC 034 §4; RFC 082 decision 2, as the review §2.2 reads
+        /// it) -- the words that close the difference between a one-row rename and the two
+        /// operations prikk records for it.
+        ///
+        /// **Below 0.44 the row must not carry them**, because prikk states no resolution there
+        /// and so says nothing about content or mode. The banding below is written for that, but
+        /// **no binary here exercises it**: this leg is skipped at the floor, where `prikk mv`
+        /// does not exist (announced in the record), and both ceilings are >= 0.44. The
+        /// below-0.44 shape -- a declaration with no resolution -- is measured in core by
+        /// `a_rename_prikk_states_no_resolution_for_says_nothing_more`, and that is named here so
+        /// the gap is in the record rather than in a reader's assumption.
+        also: &'static str,
     }
     let cases: [Case; 7] = [
         Case {
@@ -18205,35 +18214,35 @@ fn rfc082_the_cards_rows_against_prikks_recorded_operations() {
             setup: |_bin, repo| rfc032_write(repo, "a.txt", "alpha\nmore\n"),
             operations: &["edit-text a.txt"],
             rows: &["changed a.txt"],
-            notice: "",
+            also: "",
         },
         Case {
             name: "a deletion",
             setup: |_bin, repo| std::fs::remove_file(repo.join("a.txt")).unwrap(),
             operations: &["delete-file a.txt"],
             rows: &["deleted a.txt"],
-            notice: "",
+            also: "",
         },
         Case {
             name: "a mode change",
             setup: |_bin, repo| rfc082_chmod_x(repo, "a.txt"),
             operations: &["change-perm a.txt"],
             rows: &["changed a.txt"],
-            notice: "",
+            also: "",
         },
         Case {
             name: "a new file",
             setup: |_bin, repo| rfc032_write(repo, "added.txt", "added\n"),
             operations: &["create-file added.txt"],
             rows: &["new added.txt"],
-            notice: "",
+            also: "",
         },
         Case {
             name: "a declared rename",
             setup: |bin, repo| rfc032_mv(bin, repo, "a.txt", "b.txt"),
             operations: &["rename-path a.txt -> b.txt"],
             rows: &["renamed a.txt → b.txt"],
-            notice: "",
+            also: "",
         },
         Case {
             // **Two operations, one row** -- the difference this leg exists to record.
@@ -18244,11 +18253,12 @@ fn rfc082_the_cards_rows_against_prikks_recorded_operations() {
             },
             operations: &["rename-path a.txt -> b.txt", "edit-text b.txt"],
             rows: &["renamed a.txt → b.txt"],
-            // **And the card does say the bytes moved** -- not in the row, in the notice beside
-            // it, which core builds from prikk's own `content_changed` (RFC 034 §4). Measured
-            // here, because a one-row rename beside a two-operation commit would otherwise be a
-            // card that left something out.
-            notice: "its content changed too",
+            // **And the card says the bytes moved, on the rename's row** (review §2.2): core
+            // builds it from prikk's own `content_changed` (RFC 034 §4). Measured here, because
+            // a one-row rename beside a two-operation commit would otherwise be a card that left
+            // something out -- and measured *on the row*, because beside it the window drew it
+            // under a *Warning* label, which a recorded change is not.
+            also: "its content changed too",
         },
         Case {
             name: "all of them at once",
@@ -18267,7 +18277,7 @@ fn rfc082_the_cards_rows_against_prikks_recorded_operations() {
             // (measured: create-file, edit-text, rename-path). The card follows the report the
             // preview actually read.
             rows: &["renamed a.txt → b.txt", "new added.txt", "changed keep.txt"],
-            notice: "",
+            also: "",
         },
     ];
 
@@ -18329,7 +18339,15 @@ fn rfc082_the_cards_rows_against_prikks_recorded_operations() {
                 records.changes.iter().map(rfc082_row).collect::<Vec<_>>(),
                 case.rows
                     .iter()
-                    .map(|row| (*row).to_string())
+                    .map(|row| {
+                        // **The rename's row carries what prikk says it also does** -- and only
+                        // where prikk says it (>= 0.44).
+                        if case.also.is_empty() || !row.starts_with("renamed") || bin.minor < 44 {
+                            (*row).to_string()
+                        } else {
+                            format!("{row} — {}", case.also)
+                        }
+                    })
                     .collect::<Vec<_>>(),
                 "{ctx}: the card's rows"
             );
@@ -18346,29 +18364,19 @@ fn rfc082_the_cards_rows_against_prikks_recorded_operations() {
                 "{ctx}: nothing is held back in these states: {records:?}"
             );
 
-            // **The notice beside the rows**, which is where a rename says what else it carries
-            // (RFC 034 §4). prikk reports content and mode per declaration only from 0.44, so
-            // below that the sentence does not exist to be drawn and the record says so.
+            // **And it is said once, on the row** (review §2.2). The notices beside the rows
+            // carry RFC 034 §3 only -- declarations prikk will **not** author as renames, which
+            // the window labels *Warning*. Every case here is a rename prikk authors or no
+            // rename at all, so the notices must be empty: a card that still carried the content
+            // sentence there would say it twice, in two places, under the wrong label.
             let notices = &token.summary().declaration_notices;
             for notice in notices {
                 eprintln!("  the card's notice: {notice}");
             }
-            if !case.notice.is_empty() {
-                if bin.minor >= 44 {
-                    assert!(
-                        notices.iter().any(|notice| notice.contains(case.notice)),
-                        "{ctx}: a notice says {:?}: {notices:?}",
-                        case.notice
-                    );
-                } else {
-                    assert!(
-                        notices.iter().all(|notice| !notice.contains(case.notice)),
-                        "0.{} does not report what else a rename carries, so the card cannot \
-                         say it: {notices:?}",
-                        bin.minor
-                    );
-                }
-            }
+            assert!(
+                notices.is_empty(),
+                "{ctx}: nothing is held beside the rows in these states: {notices:?}"
+            );
         }
     }
 }
@@ -18380,6 +18388,19 @@ fn rfc082_row(change: &stikk_core::RecordedChange) -> String {
         stikk_core::RecordedChange::New(path) => format!("new {path}"),
         stikk_core::RecordedChange::Changed(path) => format!("changed {path}"),
         stikk_core::RecordedChange::Deleted(path) => format!("deleted {path}"),
-        stikk_core::RecordedChange::Renamed { from, to } => format!("renamed {from} → {to}"),
+        // **What prikk says the rename also does, on the row** (RFC 082 decision 2; review
+        // §2.2). These words come from prikk's own `content_changed` and `mode_changed`, so this
+        // leg's expectations below band on the version that reports them.
+        stikk_core::RecordedChange::Renamed { from, to, also } => {
+            let moved = format!("renamed {from} → {to}");
+            match also {
+                stikk_core::RenameAlso::Nothing => moved,
+                stikk_core::RenameAlso::Content => format!("{moved} — its content changed too"),
+                stikk_core::RenameAlso::Mode => format!("{moved} — its mode changed too"),
+                stikk_core::RenameAlso::ContentAndMode => {
+                    format!("{moved} — its content and mode changed too")
+                }
+            }
+        }
     }
 }

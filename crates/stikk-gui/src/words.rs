@@ -255,6 +255,15 @@ pub enum Say {
     /// **The two paths of that one row**, which is one operation prikk records and so one row
     /// here (RFC 082 decision 2).
     RecordRenamedPaths,
+    /// **What that rename also does, on the same row** (RFC 082 decision 2; RFC 034 §4's words).
+    ///
+    /// Three sentences and no fourth: `RenameAlso::Nothing` draws none of them, because prikk's
+    /// *unchanged* and prikk's silence are both silence here.
+    RecordRenamedAlsoContent,
+    /// The same, for the file's mode.
+    RecordRenamedAlsoMode,
+    /// The same, for both its content and its mode.
+    RecordRenamedAlsoContentAndMode,
     /// The label over paths a commit will not record (RFC 082 decision 3).
     RecordsNotRecorded,
     /// The label over paths of a kind stikk has not measured (RFC 082 decision 3).
@@ -555,6 +564,22 @@ impl Say {
         }
     }
 
+    /// **The window's sentence for what a rename also does**, or `None` for silence (RFC 082
+    /// decision 2, as the review §2.2 reads it).
+    ///
+    /// **No `_` arm**, so a case added to [`stikk_core::RenameAlso`] is a compile error here until
+    /// someone words it -- the rule every one of these words follows.
+    #[must_use]
+    pub fn record_rename_also(also: stikk_core::RenameAlso) -> Option<Self> {
+        use stikk_core::RenameAlso;
+        match also {
+            RenameAlso::Nothing => None,
+            RenameAlso::Content => Some(Self::RecordRenamedAlsoContent),
+            RenameAlso::Mode => Some(Self::RecordRenamedAlsoMode),
+            RenameAlso::ContentAndMode => Some(Self::RecordRenamedAlsoContentAndMode),
+        }
+    }
+
     /// The sentence, with its placeholders.
     #[must_use]
     pub fn template(self) -> &'static str {
@@ -734,6 +759,9 @@ impl Say {
             Self::RecordDeleted => "deleted",
             Self::RecordRenamed => "renamed",
             Self::RecordRenamedPaths => "{from} → {to}",
+            Self::RecordRenamedAlsoContent => "{moved} — its content changed too",
+            Self::RecordRenamedAlsoMode => "{moved} — its mode changed too",
+            Self::RecordRenamedAlsoContentAndMode => "{moved} — its content and mode changed too",
             Self::RecordsNotRecorded => "Not recorded:",
             Self::RecordsUnmeasured => "stikk hasn't measured what a commit records for these:",
             Self::CountWritten => "written",
@@ -1123,6 +1151,9 @@ impl Say {
             Self::RecordDeleted,
             Self::RecordRenamed,
             Self::RecordRenamedPaths,
+            Self::RecordRenamedAlsoContent,
+            Self::RecordRenamedAlsoMode,
+            Self::RecordRenamedAlsoContentAndMode,
             Self::RecordsNotRecorded,
             Self::RecordsUnmeasured,
             Self::CountWritten,

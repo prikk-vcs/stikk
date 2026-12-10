@@ -270,8 +270,8 @@ impl DeclaredRename {
     /// decision 2, as the review §2.2 reads it).
     ///
     /// The same two fields [`Self::content_sentence`] reads, and the same silence: prikk's `null`
-    /// and prikk's `false` are both [`RenameAlso::Nothing`], because *unknown* is not
-    /// *unchanged* (`C-T2c′`) and a row must not claim either.
+    /// and prikk's `false` are both [`crate::confirm::RenameAlso::Nothing`], because *unknown* is
+    /// not *unchanged* (`C-T2c′`) and a row must not claim either.
     ///
     /// **Only for a declaration prikk will author as a rename.** For any other resolution there
     /// is no rename row for this to sit on.

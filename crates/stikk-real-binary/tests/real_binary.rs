@@ -3210,7 +3210,27 @@ fn rfc032_a_paired_declared_rename_is_marked_counted_and_authored_as_a_rename() 
                 .iter()
                 .filter_map(stikk_core::DeclaredRename::content_sentence)
                 .collect();
-            assert_eq!(summary.declaration_notices, content_words, "{ctx}");
+            // **And it is carried on the rename's row, not beside it** (RFC 082 decision 2, as its
+            // review §2.2 reads it). This leg asserted the notices held these words; a commit's
+            // notices now hold RFC 034 §3 only -- declarations prikk will **not** author -- so for
+            // a paired rename they are empty, and the row says what the rename also does.
+            assert!(
+                summary.declaration_notices.is_empty(),
+                "{ctx}: a paired rename prikk authors raises no warning beside the rows: {:?}",
+                summary.declaration_notices
+            );
+            let rows: Vec<String> = records.changes.iter().map(rfc082_row).collect();
+            for sentence in &content_words {
+                // prikk's sentence names the declaration; the row names the paths once and then
+                // what else the rename does. Pair them on the part that is the fact itself.
+                let fact = sentence
+                    .split_once(": ")
+                    .map_or(sentence.as_str(), |(_, rest)| rest);
+                assert!(
+                    rows.iter().any(|row| row.ends_with(fact)),
+                    "{ctx}: a rename's row says {fact:?}: {rows:?}"
+                );
+            }
             // And where the destination's bytes really did change — edited after the move, or another
             // file moved over it — prikk must be reporting exactly that.
             if bin.minor >= RFC034_VERDICT_FROM

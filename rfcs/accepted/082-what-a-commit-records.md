@@ -3,6 +3,12 @@
 **Status.** **Accepted by the project owner 2026-12-07** (*"Yes."*), as revised. **Its handoff is issued after RFC
 083's**, one handoff open at a time (RFC 083 Q1, answered A).
 [Handoff A](../handoffs/082-what-a-commit-records/a-what-a-commit-records-handoff-v1.md), issued 2026-12-08.
+**Handoff A v1 reviewed 2026-12-10: changes requested.** v2 puts the rename's sentence on its row (decision 2) and
+restores three doc comments the handoff spliced into other items' docs.
+**Amended 2026-12-10, decision 5:** v1 measured the end of a 10,000-row card as 9,994 presses (223 s) away in the
+terminal, and about 3.3 hours away in the window. The architect recommended page and end keys, and a bound on the
+window's time per key. The owner approved it (*"Yes."*). That work is Handoff B, issued after Handoff A v2 is
+approved.
 **Revised 2026-12-07** by the architect, after the owner's reading (*"Almost accepted. Consider carefully
 on it again with my fundamental philosophy."*). The first draft is in this file's history (`c11d11a`). What changed
 was the vocabulary, a declared rename, the count line, clipping, and where the message's rule lives:
@@ -126,7 +132,13 @@ undo's plan is drawn whole in both** (RFC 058 §4.3), because it's the card's wh
 ### 2. A declared rename is one row
 
 - **A declaration prikk will author as a rename** is one `renamed` row. Its two entries aren't listed again. Its
-  RFC 034 §4 sentence (*the content also changes*, *the mode also changes*) stays beside it.
+  RFC 034 §4 sentence (*the content also changes*, *the mode also changes*) stays beside it, **on the row itself**:
+  *"renamed a.txt → b.txt — its content changed too"*.
+  - *Clarified 2026-12-10* (Handoff A review v1 §2.2): v1 drew the sentence in a separate group, which the window
+    labels *Warning*. A content change is part of what the commit records (measured at 0.64 and 0.65: `rename-path`
+    and `edit-text`), not a caution, so it belongs on its row.
+  - **Where prikk doesn't report it** (below 0.44, or `null`), the row says nothing more. Silence claims nothing
+    (`C-T2c′`).
 - **A declaration prikk won't author as a rename** keeps prikk's notice (RFC 034 §3). Its entries are rows by
   decision 1.
 - **The handoff measures each `resolution` prikk 0.64 reports, and what `commit` records for it.** If any
@@ -144,6 +156,9 @@ undo's plan is drawn whole in both** (RFC 058 §4.3), because it's the card's wh
   the path.
   - **It doesn't block the commit.** Whether prikk refuses is prikk's verdict (RFC 027 Q1 (b)).
 - **Each label is a separate list,** never rows among the recorded ones (RFC 050 C1's rule).
+- **Measured** (Handoff A §1.2): at 0.39 and later, prikk marks an `unsupported` path `Refused` and refuses the whole
+  commit. stikk prevents that before any card is built, so *"Not recorded:"* is reached only from 0.28 to 0.38. It
+  stays implemented and tested, because that band is supported.
 
 ### 4. The count line leaves the commit's card
 
@@ -166,6 +181,23 @@ undo's plan is drawn whole in both** (RFC 058 §4.3), because it's the card's wh
   - that the end is reachable by the keys each card already offers.
 
   **The label's total says it first:** *"Records 10000 changes:"*.
+- **Amended 2026-12-10, after Handoff A measured it.** The end was reachable, but only one row per key: 9,994
+  presses and 223 s in the terminal, and 1.18 s a press in the window, about 3.3 hours for the whole walk. That
+  isn't robust at scale. So:
+  - **Page Up, Page Down, Home and End scroll every card that scrolls, in both front ends.** These are the keys
+    readers already know. A page is the visible height less one row, so one row of context stays on screen.
+  - **End lays the last row out in a viewport the front end has confirmed,** so the front end reports the reading
+    exactly as it does after a pointer drag (`stikk_app::Reading`; RFC 069 rule 8). The gate and its rule don't
+    change: only the number of presses it takes to meet them.
+  - **A text field that has focus keeps Home and End** for its own text: a typed confirmation's input, and the
+    commit message.
+  - **End stops at the last row of text.** Moving into the card's actions stays `↓`'s, from the end, as today.
+  - **The window answers each key or scroll event on a 10,000-row card within 100 ms,** in the debug build the
+    at-scale measurement uses. Where the time goes is measured first. If meeting the bound needs a change in how
+    the card is built, the handoff stops and reports before building it.
+  - **The pointer route is measured,** not reasoned: the window's harness gains a scroll event.
+  - **Why not a shorter card or a weaker gate:** a card that shows some rows and puts the rest behind a second
+    view is F1 again, and a gate that asks for less than the whole list weakens rule 8 for every card.
 - **F5's other three lists aren't changed here.** That difference is recorded for a later RFC.
 
 ### 6. The card shows the message
@@ -183,6 +215,9 @@ undo's plan is drawn whole in both** (RFC 058 §4.3), because it's the card's wh
 - **`commit_confirm_and_execute` takes no message,** and records the token's.
 - **The program builds one from the prompt.** On a blank message `Enter` does nothing, as today, under the prompt's
   line that says a message is required. `PendingCommit::Confirming` no longer holds one.
+- **`PendingCommit::AwaitingPreview` holds nothing either** (Handoff A, F-d). The preview request carries the
+  message, and the token carries it back. A copy kept in the program would be read by nothing, and would be a second
+  place a message could come from.
 - **Breaking:** two signatures change. RFC 011 allows it before 1.0, and the changelog names the rows from
   `cargo public-api diff`.
 
@@ -202,7 +237,8 @@ used (FR-121 tier 2)."* `FR-056`'s rule is met by the list.
 
 ## Evidence plan
 
-**One handoff, after RFC 081's Handoff A is approved:** one handoff open at a time.
+**One handoff, after RFC 081's Handoff A is approved:** one handoff open at a time. **Handoff B** (decision 5's
+amendment) follows Handoff A's approval, with its own evidence plan.
 - **Measured first, at 0.64:** decision 2's resolutions, and decision 3's `unsupported`, each with what `commit`
   records.
 - **(unit, core)**
@@ -221,5 +257,6 @@ used (FR-121 tier 2)."* `FR-056`'s rule is met by the list.
 ## Changelog
 
 **For 0.24.0:** a commit's confirmation says what it records, file by file (new, changed, deleted, renamed), and
-shows its message. **Breaking:** `commit_preview` takes a commit message, and `commit_confirm_and_execute` no longer
+shows its message. Page Up, Page Down, Home and End scroll every card that scrolls, in both front ends.
+**Breaking:** `commit_preview` takes a commit message, and `commit_confirm_and_execute` no longer
 does; `CountKind` loses the kinds only a commit used (named from the diff).

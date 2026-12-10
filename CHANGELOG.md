@@ -47,21 +47,19 @@ output shapes have not been checked against it.
   `RequestKind::CommitPreview` gained `message: stikk_core::CommitMessage` and
   `RequestKind::CommitConfirmExecute` lost `message: String`, following the seam above: the
   sentence is typed once, shown on the card, and carried to prikk by the token.
-- **`stikk_core::RecordedChange::Renamed` carries `also: stikk_core::RenameAlso`**, which is
-  `Nothing`, `Content`, `Mode` or `ContentAndMode`: what prikk reports the rename **also** does to
-  the file, from its own `content_changed` and `mode_changed`. It is drawn **on the rename's row**
-  (*"renamed a.txt → b.txt — its content changed too"*), where RFC 082 decision 2 puts it, and
-  `ConfirmationSummary::declaration_notices` no longer carries that sentence for a commit — those
-  notices are declarations prikk will **not** author as renames, which is a warning, and what a
-  rename records is not. `Nothing` covers both *prikk says unchanged* and *prikk says nothing*, and
-  draws neither claim.
 - **`stikk_core::ConfirmationSummary::records` replaces a commit's counts.** `CountKind` loses
   `Renames`, `Modified`, `Missing`, `Untracked` and `Unsupported`; `ConfirmationSummary::rename_note`
   and `stikk_core::RENAMES_ALSO_COUNTED` are gone. A commit's card now carries
   `Option<RecordedChanges>` — a `Vec<RecordedChange>` of `New`, `Changed`, `Deleted` and
-  `Renamed { from, to }`, plus what the commit will not record and what stikk has not measured. A
-  front end that worded the five count kinds words the four changes instead; `CountKind` keeps
-  `Patches`, `Written` and `Deleted`, which seal and other cards still use.
+  `Renamed { from, to, also }`, plus what the commit will not record and what stikk has not
+  measured. `also` is a `RenameAlso`: `Nothing`, `Content`, `Mode` or `ContentAndMode`, built from
+  prikk's own `content_changed` and `mode_changed`, and drawn **on the rename's row**
+  (*"renamed a.txt → b.txt — its content changed too"*) rather than beside it — a commit's
+  `declaration_notices` carry only declarations prikk will **not** author as renames, which are
+  warnings, and what a rename records is not one. `Nothing` covers both *prikk says unchanged* and
+  *prikk says nothing*, and draws neither claim. A front end that worded the five count kinds words
+  the four changes instead; `CountKind` keeps `Patches`, `Written` and `Deleted`, which seal and
+  other cards still use.
 
 ### Added
 

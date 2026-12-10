@@ -88,6 +88,24 @@ pub const NOT_THE_CURRENT_BRANCH: &str = "Undo works on the branch you are on. S
 pub const CURRENT_BRANCH_NOT_NAMED: &str =
     "Undo works on the branch you are on, and prikk doesn't say which branch that is.";
 
+/// **Which of the two sentences fits the branch prikk named** (RFC 082 Handoff A review §2.3).
+///
+/// [`NOT_THE_CURRENT_BRANCH`] when prikk names a current branch, [`CURRENT_BRANCH_NOT_NAMED`]
+/// when it names none. **One decision, one place**: both this module's own guard and the program's
+/// check before it ask here, because the program reaches its check first and a reader must not
+/// meet a different answer depending on which guard spoke.
+///
+/// **The run that fails it**: the two arms swapped, which `fails-without.sh` does -- the program's
+/// own test then reads the circular sentence over a closed branch, the state RFC 083's review
+/// found.
+#[must_use]
+pub fn not_on_this_branch(current: &stikk_model::CurrentBranch) -> &'static str {
+    match current {
+        stikk_model::CurrentBranch::Branch(_) => NOT_THE_CURRENT_BRANCH,
+        _ => CURRENT_BRANCH_NOT_NAMED,
+    }
+}
+
 /// **Guard 1** (decision 4, as the review of Handoff A v1 corrected it): the worktree is not
 /// clean.
 ///
@@ -998,7 +1016,13 @@ fn compute(
         // **Not "switch to it first"** (§0.1): there is no branch named to switch to. The other
         // two uses of that sentence below are about a block belonging to another branch, which is
         // a different fact and keeps its own words.
-        return Ok(blocked(CURRENT_BRANCH_NOT_NAMED.to_string()));
+        //
+        // **Through `not_on_this_branch`**, which is the one place the choice is made (review
+        // §2.3): the program checks the same thing before this function is reached, and the two
+        // must not be able to answer differently.
+        return Ok(blocked(
+            not_on_this_branch(&orientation.current_branch).to_string(),
+        ));
     };
 
     // **RFC 083 decision 3: no undo onto a closed branch, at every prikk version.**

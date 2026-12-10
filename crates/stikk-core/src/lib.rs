@@ -159,8 +159,8 @@ pub use undo::{
     UNDO_LEAD, UNDO_OPERATION, UndoAction, UndoPlan, UndoPreview, UndoPreviewOutcome, UndoResult,
     UndoStep, UndoStopped, UndoToken, WORK_IS_QUEUED, WORKTREE_HAS_CHANGES, cannot_invert,
     changed_before_the_stop, ignore_rules_not_read, ignored_at_commit, in_the_way,
-    later_block_changed, prefilled_undo_message, stopped_text, undo_confirm_and_execute,
-    undo_preview, undo_unavailable, unsafe_path,
+    later_block_changed, not_on_this_branch, prefilled_undo_message, stopped_text,
+    undo_confirm_and_execute, undo_preview, undo_unavailable, unsafe_path,
 };
 pub use verify::{
     Attached, Checked, ConditionRow, Conditions, JSON_OMITS, OtherWarnings, PublicationRow,

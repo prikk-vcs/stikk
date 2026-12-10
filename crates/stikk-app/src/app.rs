@@ -2924,19 +2924,13 @@ impl App {
             .map(stikk_model::CurrentBranch::Branch)
             != Some(current.clone())
         {
-            // **Which of the two sentences** (RFC 082 Handoff A §0.1). This check is reached
-            // before `undo_preview`, so core's own sentence for an unnamed current branch cannot
-            // be the one a reader meets unless this says it too: a reader on a closed branch --
-            // which prikk reports as no branch at all -- was told to switch to a branch nobody
-            // can name.
-            self.banner = Some(
-                if matches!(current, stikk_model::CurrentBranch::Branch(_)) {
-                    stikk_core::NOT_THE_CURRENT_BRANCH
-                } else {
-                    stikk_core::CURRENT_BRANCH_NOT_NAMED
-                }
-                .to_string(),
-            );
+            // **Which of the two sentences is core's to decide** (review §2.3). This check is
+            // reached before `undo_preview`, so core's sentence for an unnamed current branch
+            // cannot be the one a reader meets unless this says it too -- a reader on a closed
+            // branch, which prikk reports as no branch at all, was told to switch to a branch
+            // nobody can name. The program keeps its own check of *whether* this ref is the
+            // current branch, and asks core *what to say*.
+            self.banner = Some(stikk_core::not_on_this_branch(&current).to_string());
             return;
         }
         self.push_overlay(Overlay::UndoMessage {

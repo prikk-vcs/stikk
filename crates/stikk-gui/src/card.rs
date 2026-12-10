@@ -1789,8 +1789,6 @@ fn file_plan<'a>(plan: &'a stikk_core::FilePlan, tokens: &Tokens) -> Element<'a,
     crate::view::row(tokens, Label::Operations.word(), rows.into())
 }
 
-/// **What an undo will put back** (RFC 058 decision 5), whole: a path dropped from this list is a
-/// file the reader would not know was going back.
 /// **What a commit records** (RFC 082 decisions 1, 3 and 5), as rows of this card.
 ///
 /// **The label carries the total** and its plural is this front end's, from the number -- the
@@ -1864,6 +1862,8 @@ fn records_rows<'a>(
     out
 }
 
+/// **What an undo will put back** (RFC 058 decision 5), whole: a path dropped from this list is a
+/// file the reader would not know was going back.
 fn undo_plan<'a>(plan: &'a stikk_core::UndoPlan, tokens: &Tokens) -> Element<'a, Message> {
     let mut rows = Column::new().spacing(tokens.spacing.xs);
     for step in &plan.steps {

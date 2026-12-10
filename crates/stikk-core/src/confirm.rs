@@ -288,11 +288,6 @@ pub struct Aside {
     pub body: Vec<String>,
 }
 
-/// What a switch will do to the worktree, from stikk's own Compare (RFC 045 decision 5).
-///
-/// **stikk classifies prikk's entries; it computes no part of the comparison** (RFC 038 §7 trap
-/// 1). The mapping is measured, not assumed: at 0.52.0 a `diff` listing one `modified`, one
-/// `deleted` and one `added` was followed by a switch reporting **written 2, deleted 1**, with
 /// **What a commit records** (RFC 082 decisions 1 to 3): the changes it will record, and apart
 /// from them anything it will not record or stikk has not measured.
 ///
@@ -366,6 +361,11 @@ pub struct UnrecordedPath {
     pub detail: String,
 }
 
+/// What a switch will do to the worktree, from stikk's own Compare (RFC 045 decision 5).
+///
+/// **stikk classifies prikk's entries; it computes no part of the comparison** (RFC 038 §7 trap
+/// 1). The mapping is measured, not assumed: at 0.52.0 a `diff` listing one `modified`, one
+/// `deleted` and one `added` was followed by a switch reporting **written 2, deleted 1**, with
 /// the worktree then holding exactly the target's files (RFC 045 F4).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct FilePlan {

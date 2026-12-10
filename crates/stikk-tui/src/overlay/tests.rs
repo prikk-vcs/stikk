@@ -4825,7 +4825,6 @@ fn capture_the_save_results_at_80x24() {
     );
 }
 
-/// **The Tier Three Typed card holds the id whole, however long it is** — *pinned in RFC 056
 /// **The commit and undo result cards take their title from the program** (RFC 079 Handoff B §1.3).
 ///
 /// `Overlay::title` already decides *" Commit recorded "* and *" Undo recorded "*, and the
@@ -4937,6 +4936,7 @@ fn rfc079b_the_saved_cards_caution_is_drawn_by_its_kind_not_its_position() {
     }
 }
 
+/// **The Tier Three Typed card holds the id whole, however long it is** — *pinned in RFC 056
 /// Handoff A, fixed in B*.
 ///
 /// A: the target row, the *"Type … to confirm:"* prompt and the echo were each one unwrapped
@@ -6091,7 +6091,7 @@ fn ten_thousand_changes() -> Overlay {
 /// **RFC 082 at the smallest terminal stikk draws in: 60×15.**
 ///
 /// The golden frames hash this size, which proves it does not change by accident; this reads the
-/// words, which proves it says the right thing in the first place (`feedback: read the captures`).
+/// words, which proves it says the right thing in the first place.
 /// **Nothing is clipped here either**: the card is taller than fifteen rows, so the total and the
 /// first rows are at the top and the rest is reached by `↓` -- and the message, which is the last
 /// thing before the affordances, is reachable too.

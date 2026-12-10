@@ -151,12 +151,6 @@ pub fn commit_preview(
     })
 }
 
-/// A commit's armed confirmation (RFC 030 decision 3): the preview's [`PreviewToken`], **the ref the
-/// preview was built for, and the view it listed**, all private.
-///
-/// **Private because a substitute has no correct meaning.** A caller that could name a different ref would
-/// commit somewhere the preview never looked; one that could hand in a different view would make the
-/// confirmation's re-read compare against something the user never saw. The only way to get one is
 /// **A commit message, as core defines one** (RFC 082 decision 7).
 ///
 /// **The rule was the program's** while core held the message and recorded it: `app.rs` checked
@@ -187,7 +181,15 @@ impl CommitMessage {
     }
 }
 
-/// [`commit_preview`], and the only thing that consumes it is [`commit_confirm_and_execute`].
+/// A commit's armed confirmation (RFC 030 decision 3): the preview's [`PreviewToken`], **the ref the
+/// preview was built for, the view it listed, and the message that was confirmed**, all private.
+///
+/// **Private because a substitute has no correct meaning.** A caller that could name a different ref would
+/// commit somewhere the preview never looked; one that could hand in a different view would make the
+/// confirmation's re-read compare against something the user never saw; one that could hand in a
+/// different message would have prikk record a sentence the card never showed (RFC 082 decision 7,
+/// which is why [`commit_confirm_and_execute`] takes no message of its own). The only way to get one
+/// is [`commit_preview`], and the only thing that consumes it is [`commit_confirm_and_execute`].
 #[derive(Debug)]
 pub struct CommitToken {
     preview: PreviewToken,

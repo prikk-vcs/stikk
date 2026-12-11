@@ -202,6 +202,11 @@ fn every_action_offered_here_is_reachable_by_its_key() {
                 Key::Right => named(Named::ArrowRight),
                 Key::Back => named(Named::Escape),
                 Key::Move => named(Named::ArrowDown),
+                // **The two keys of RFC 082 Handoff B §2**, each by the half of it a reader
+                // reaches for: the assertion below is that the key reaches *an* intent, and
+                // `the_four_keys_of_a_long_text_reach_the_program` holds all four to their own.
+                Key::Page => named(Named::PageDown),
+                Key::Ends => named(Named::End),
                 Key::Help => character("?"),
                 Key::Palette => character(":"),
                 Key::Space => named(Named::Space),
@@ -373,4 +378,63 @@ fn cursor_of(screen: &Screen) -> Option<usize> {
         stikk_app::Focus::History(_, cursor) => Some(cursor),
         _ => None,
     }
+}
+
+/// **The four keys of a long text, and the two a field keeps** (RFC 082 Handoff B §3).
+///
+/// Outside a text field all four resolve. **With a field focused, `Home` and `End` are the
+/// field's** — in this window a real `text_input`, which moves its own caret to either end from
+/// the same key event, through the widget. An intent here as well would scroll the card *and* move
+/// the caret on one press. **The page keys still scroll the card**: a typed confirmation is read
+/// before it is typed into, and its text can be taller than the card.
+///
+/// **The run that fails it:** the text branch answering `Home` with `Intent::Edge`. Every other
+/// test here passes, and a reader typing a repository's name finds the card jumping to its start
+/// under their hand.
+#[test]
+fn the_four_keys_of_a_long_text_and_the_two_a_field_keeps() {
+    use stikk_app::Direction;
+    for (key, wanted) in [
+        (Named::PageUp, Intent::Page(Direction::Up)),
+        (Named::PageDown, Intent::Page(Direction::Down)),
+        (Named::Home, Intent::Edge(Direction::Up)),
+        (Named::End, Intent::Edge(Direction::Down)),
+    ] {
+        assert_eq!(
+            dispatch(&named(key), Modifiers::empty(), false),
+            wanted,
+            "{key:?} with no field focused"
+        );
+    }
+    for (key, wanted) in [
+        (Named::PageUp, Intent::Page(Direction::Up)),
+        (Named::PageDown, Intent::Page(Direction::Down)),
+        (Named::Home, Intent::None),
+        (Named::End, Intent::None),
+    ] {
+        assert_eq!(
+            dispatch(&named(key), Modifiers::empty(), true),
+            wanted,
+            "{key:?} with a field focused"
+        );
+    }
+}
+
+/// **Holding a page key moves on; holding `End` does not mean the end twice** (§3, rule 6).
+///
+/// A key held down repeats, and `keys::repeats` says which intents that is allowed to mean. A
+/// reader holding `Page Down` means *keep going*, the same sentence as holding `↓`. `End` is one
+/// place, reached once.
+///
+/// **Why it matters that `End` does not repeat:** RFC 070 Handoff B §5.1 measured one `Enter` from
+/// a session script arriving as thirty-six presses. A repeat of `End` cannot move a card already
+/// at its end, but it would fill the state log with a line per repeat and hide what the reader
+/// actually did.
+#[test]
+fn a_held_page_key_moves_on_and_a_held_end_key_does_not_repeat() {
+    use stikk_app::Direction;
+    assert!(super::repeats(&Intent::Page(Direction::Down)));
+    assert!(super::repeats(&Intent::Page(Direction::Up)));
+    assert!(!super::repeats(&Intent::Edge(Direction::Down)));
+    assert!(!super::repeats(&Intent::Edge(Direction::Up)));
 }

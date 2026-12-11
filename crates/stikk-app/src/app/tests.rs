@@ -6685,3 +6685,216 @@ fn a_wrong_typed_name_keeps_the_card_and_says_why() {
 fn a_message() -> stikk_core::CommitMessage {
     stikk_core::CommitMessage::new("a patch").expect("not blank")
 }
+
+// -------------------------------------------------------------------------------------------
+// RFC 082 Handoff B §3 — a page of a long text, and its two ends
+// -------------------------------------------------------------------------------------------
+
+/// **What the four keys ask of the front end** (RFC 082 Handoff B §3): a page, or the whole text,
+/// of the surface the reader is reading — and **nothing at all where the rows are a list**.
+///
+/// Three places, which are the three the program distinguishes:
+/// - **a card that is a text** (the Glossary): all four scroll it;
+/// - **a screen that is a text** (Patch detail): the same, with no card open;
+/// - **a card that is a list** (the palette): none of them does anything, because walking the rows
+///   *is* the reading and what a page should do to a selection is a later decision.
+///
+/// **The run that fails it:** `Intent::Edge` answered with `Step::Row`. The effect still arrives,
+/// the key still scrolls, and a reader still needs ten thousand presses — which is the whole
+/// defect this handoff exists to remove. Only the `by` in the assertion catches it.
+#[test]
+fn a_page_and_an_end_scroll_the_text_and_leave_a_list_alone() {
+    let (mut app, _rx) = open_with_first_read(Ok(view_on(CurrentBranch::NotReported, false)));
+
+    // A card that is a text.
+    app.open_glossary();
+    let card = app.reading_surface().expect("the Glossary is a surface");
+    for (intent, by, direction) in [
+        (Intent::Page(Direction::Down), Step::Page, Direction::Down),
+        (Intent::Page(Direction::Up), Step::Page, Direction::Up),
+        (Intent::Edge(Direction::Down), Step::Edge, Direction::Down),
+        (Intent::Edge(Direction::Up), Step::Edge, Direction::Up),
+    ] {
+        assert_eq!(
+            app.handle(intent),
+            Effect::Scroll {
+                surface: card,
+                direction,
+                by
+            },
+            "{intent:?} moves the card it is read on"
+        );
+    }
+    // **And it moved nothing else**: no cursor, and the card is still the one on top.
+    assert_eq!(app.overlay_cursor(), None);
+    assert_eq!(app.reading_surface(), Some(card));
+
+    // A card that is a list: the palette.
+    app.back();
+    app.open_palette();
+    let list = app.reading_surface().expect("the palette is a surface");
+    app.report_reading(Reading {
+        surface: list,
+        more_above: false,
+        at_end: false,
+    });
+    for intent in [
+        Intent::Page(Direction::Down),
+        Intent::Page(Direction::Up),
+        Intent::Edge(Direction::Down),
+        Intent::Edge(Direction::Up),
+    ] {
+        assert_eq!(
+            app.handle(intent),
+            Effect::None,
+            "{intent:?} does nothing on a list, which is walked and not read"
+        );
+        assert_eq!(
+            app.overlay_cursor(),
+            Some(0),
+            "and it certainly does not move the selection"
+        );
+    }
+}
+
+/// **A screen's own text answers them too** (§3), with no card open: Patch detail is prikk's prose,
+/// which `↑` and `↓` have scrolled since RFC 060 Handoff B.
+///
+/// **The run that fails it:** `text_scrolls_here` asking only about cards. Every screen then
+/// answers `Effect::None`, and the keys work on a card and silently do nothing on the five screens
+/// where a text is longest.
+#[test]
+fn a_screens_text_answers_the_four_keys_as_a_card_does() {
+    let (mut app, rx) = from_state("/repo", loaded(orientation_view(0, None, None)));
+    app.open_queue();
+    let request = next_request(&rx);
+    app.apply(Response {
+        seq: request.seq,
+        kind: ResponseKind::Queue(Ok(queue_view_with("4 patch(es) queued for heads/main"))),
+    });
+    app.nav_down();
+    app.select_screen_or_row();
+    let request = next_request(&rx);
+    let queued = stikk_prikk::ShownPatch {
+        patch_id: format!("{:064x}", 2),
+        queued: true,
+        operations: vec![stikk_prikk::PatchOperation {
+            kind: "edit-text".to_string(),
+            paths: vec![stikk_prikk::QueuedPath::Path("a.txt".to_string())],
+            content: stikk_prikk::OperationContent::TextEdit {
+                old_span: String::new(),
+                replacement: "more\n".to_string(),
+            },
+            raw: "{}".to_string(),
+        }],
+    };
+    app.apply(Response {
+        seq: request.seq,
+        kind: ResponseKind::PatchDetail(Ok(stikk_core::patch_detail_in_block(
+            &queued,
+            "unused",
+            &stikk_core::PatchMessageState::Text("patch 2".to_string()),
+            1,
+            Some(51),
+        ))),
+    });
+    let surface = app
+        .reading_surface()
+        .expect("patch detail is a scrolling surface");
+    assert_eq!(
+        app.handle(Intent::Page(Direction::Down)),
+        Effect::Scroll {
+            surface,
+            direction: Direction::Down,
+            by: Step::Page
+        }
+    );
+    assert_eq!(
+        app.handle(Intent::Edge(Direction::Up)),
+        Effect::Scroll {
+            surface,
+            direction: Direction::Up,
+            by: Step::Edge
+        }
+    );
+}
+
+/// **`↑` and `↓` still mean one row** (§3): the step they ask for is `Row`, and nothing about the
+/// path they take changed when the other two steps were added.
+///
+/// **The run that fails it:** `scroll` defaulting to `Step::Page`. Every arrow press would then
+/// jump a screenful, which is a reader losing their place on every key.
+#[test]
+fn an_arrow_still_asks_for_one_row() {
+    let (mut app, _rx) = open_with_first_read(Ok(view_on(CurrentBranch::NotReported, false)));
+    app.open_glossary();
+    let surface = app.reading_surface().expect("the Glossary is a surface");
+    app.report_reading(Reading {
+        surface,
+        more_above: true,
+        at_end: false,
+    });
+    assert_eq!(
+        app.handle(Intent::Down),
+        Effect::Scroll {
+            surface,
+            direction: Direction::Down,
+            by: Step::Row
+        }
+    );
+    assert_eq!(
+        app.handle(Intent::Up),
+        Effect::Scroll {
+            surface,
+            direction: Direction::Up,
+            by: Step::Row
+        }
+    );
+}
+
+/// **Reaching the end with one key means what reaching it with nine thousand meant** (§3, and the
+/// handoff's *not sanctioned*: the reading latch is untouched).
+///
+/// The program learns that a card has been read from the front end's report, and from nothing
+/// else. So `End` arms a confirmation exactly when the draw that follows it says the end is on
+/// screen — and **not** because `End` was pressed.
+///
+/// **The run that fails it:** `through_the_text` latching the reading itself, by reporting
+/// `at_end` for an `Edge` press. The second half of this test then passes before its draw, which
+/// is a card confirmable without ever having been laid out — RFC 067's 0.22.0 regression, by
+/// another route.
+#[test]
+fn end_does_not_mark_a_card_read_until_a_draw_says_so() {
+    // **A commit's confirmation, and deliberately not read**: `commit_awaiting_confirmation`
+    // reports its end for the tests whose subject is something else, and this one's subject is
+    // the gate itself.
+    let (mut app, _rx) = commit_awaiting_confirmation();
+    let surface = app.reading_surface().expect("the card is a surface");
+    app.report_reading(Reading {
+        surface,
+        more_above: false,
+        at_end: false,
+    });
+    assert!(!app.seen_whole_card(), "nobody has reached its end yet");
+
+    assert!(matches!(
+        app.handle(Intent::Edge(Direction::Down)),
+        Effect::Scroll { by: Step::Edge, .. }
+    ));
+    assert!(
+        !app.seen_whole_card(),
+        "the key asked for a scroll; only a draw can say the end is on screen"
+    );
+
+    // The front end moves the text, draws it, and reports what it saw — the same path a row takes.
+    app.report_reading(Reading {
+        surface,
+        more_above: true,
+        at_end: true,
+    });
+    assert!(
+        app.seen_whole_card(),
+        "and now the card has been read: {}",
+        app.seen_whole_card()
+    );
+}

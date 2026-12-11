@@ -357,9 +357,18 @@ fn glossary_lines<'a>(palette: &Palette) -> Body<'a> {
         "  ",
         "A letter means one action, in either case.",
     );
+    // **As wide as the widest key the catalog binds, and two columns of gap** -- computed, so a
+    // key added later cannot collide with its own description (see [`key_line`]).
+    let column = actions::all()
+        .iter()
+        .filter_map(|action| action.key)
+        .map(|key| key.every().chars().count())
+        .max()
+        .unwrap_or(13)
+        + 2;
     for action in actions::all() {
         let Some(key) = action.key else { continue };
-        key_line(&mut lines, palette, &key.every(), action.name);
+        key_line(&mut lines, palette, &key.every(), action.name, column);
     }
     // The actions with no key of their own are found by name.
     lines.prose(
@@ -3288,14 +3297,21 @@ fn section<'a>(into: &mut Body<'a>, palette: &Palette, title: &'a str) {
     into.prose(crate::theme::heading(palette.accent), "  ", title);
 }
 
-fn key_line(into: &mut Body<'_>, palette: &Palette, key: &str, desc: &str) {
+fn key_line(into: &mut Body<'_>, palette: &Palette, key: &str, desc: &str, column: usize) {
     // **The description hangs under its own column** (RFC 060 decision 2): at 60 columns several of
     // these ran into the border, which is the Glossary's half of F3.
+    //
+    // **The column is measured, never a literal** (RFC 082 Handoff B §4). It was `13`, and
+    // `app.page`'s *"Page Up, Page Down"* is eighteen columns wide: the key ran straight into its
+    // own description, unseparated -- *"Page Up, Page DownMove a page at a time"*, found by
+    // reading the golden frame rather than its hash. The *Git → prikk* section below had already
+    // been corrected for exactly this (review v1 C1, a literal `22`), so this is that correction,
+    // here.
     into.hanging(
         Style::default().fg(palette.accent),
         Style::default().fg(palette.fg),
-        &format!("  {key:<13}"),
-        "               ",
+        &format!("  {key:<column$}"),
+        &" ".repeat(column + 2),
         desc,
     );
 }
@@ -3376,6 +3392,17 @@ pub struct Scroll {
     /// `app::tests::the_two_latches_agree_on_the_first_draw_of_a_card_that_fits` does the same for
     /// the first frame of a card that does.
     seen: std::cell::Cell<bool>,
+    /// **How many rows of this surface were on screen** when it was last drawn (RFC 082 Handoff B
+    /// §4).
+    ///
+    /// **What a page is**, and the only place that can say: a page is the visible height less one
+    /// row, and the visible height is a fact about the drawing. Written by the two calls a
+    /// renderer makes — [`Self::fit`] and [`Self::note_max`] — beside the max, because a surface
+    /// that knows how far it goes and not how much of it shows could not page.
+    ///
+    /// `0` until a renderer has drawn this surface, which is what
+    /// [`crate::viewports::Viewports::apply`] reads as *"a page of an undrawn text is one row"*.
+    viewport: std::cell::Cell<u16>,
     /// **Whether a renderer has actually laid this surface out** (Handoff C §2.1).
     ///
     /// `Default` leaves it false, and only [`Self::fit`] and [`Self::note_max`] -- the two calls a
@@ -3412,12 +3439,33 @@ impl Scroll {
         self.offset.set(offset);
     }
 
-    /// **What the renderer found the largest offset to be**, for a view that clamps its own offset
-    /// rather than calling [`Self::fit`]. Without this the program would be told a view's end was
-    /// always on screen.
-    pub(crate) fn note_max(&self, max: u16) {
+    /// **What the renderer found the largest offset to be, and how much of the text it showed**,
+    /// for a view that clamps its own offset rather than calling [`Self::fit`]. Without the max the
+    /// program would be told a view's end was always on screen; without the viewport a page key
+    /// would have no page to move (RFC 082 Handoff B §4).
+    pub(crate) fn note_max(&self, max: u16, viewport: u16) {
         self.measured.set(true);
         self.max.set(max);
+        self.viewport.set(viewport);
+    }
+
+    /// **How far one press of a page key moves this surface** (§4): the visible height less one
+    /// row, so a line of context stays on screen and nothing is stepped over unread.
+    ///
+    /// **Never zero.** A surface no renderer has drawn knows no height, and a page that moved
+    /// nothing would be a key that did nothing — so it is one row, which is what `↓` would have
+    /// done.
+    pub(crate) fn page(&self) -> u16 {
+        self.viewport.get().saturating_sub(1).max(1)
+    }
+
+    /// **The largest offset the last draw found**, for the key that goes to the end (§4).
+    ///
+    /// **Unclamped where nothing has been drawn**: `max` is 0 until a renderer writes it, and
+    /// [`crate::viewports::Viewports::apply`] sets the offset past the end instead, exactly as it
+    /// moves a row past the end — the next draw clamps it.
+    pub(crate) fn largest_offset(&self) -> u16 {
+        self.max.get()
     }
 
     /// **Whether the confirm line may say it is ready** — see [`Self::seen`].
@@ -3436,6 +3484,8 @@ impl Scroll {
         self.measured.set(true);
         let max = u16::try_from(rows.saturating_sub(viewport)).unwrap_or(u16::MAX);
         self.max.set(max);
+        self.viewport
+            .set(u16::try_from(viewport).unwrap_or(u16::MAX));
         let offset = self.offset.get().min(max);
         self.offset.set(offset);
         if viewport > 0 && usize::from(offset) + viewport >= rows {

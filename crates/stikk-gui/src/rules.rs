@@ -5759,6 +5759,523 @@ fn ten_thousand_recorded_changes_are_reachable_in_the_window() {
     println!(
         "RFC 082 §3 RECORD  window, 10000 changes  build={build:?}  \
          open+draw(1280x720)={draw:?}  200-presses={walk:?}  \
-         presses-to-the-end=~10000 (one line each; the window binds no page or end key)"
+         presses-to-the-end: a line per press by ↓ alone, and 1 by End since RFC 082 Handoff \
+         B §4"
+    );
+}
+
+/// **Where the window's second per keypress goes** (RFC 082 Handoff B §1), measured before
+/// anything is built.
+///
+/// Handoff A recorded 0.97 s for one `↓` on a ten-thousand-row commit card and left §4's bound of
+/// 100 ms per event to this handoff. **A bound cannot be met by guessing which part is slow**, so
+/// this test splits one event into the parts the app does in order -- the program's own answer,
+/// `view`, the layout, the redraw pass that runs the card's sensors, and applying what they
+/// reported -- and prints them.
+///
+/// **It also prints the harness's own floor**, which is the renderer `iced_test` builds for every
+/// draw and a real window never builds at all ([`harness::EventCost`]). Without that line a
+/// reviewer cannot tell the app's cost from the instrument's.
+///
+/// **Three scenes, because the question is what the rows cost**: the same card with twenty rows
+/// and with ten thousand, and one wheel step on the long one -- the event a pointer sends, which
+/// §4 adds to the harness and §5's bound covers too.
+///
+/// **Nothing here is asserted but the measurement's own soundness.** The comparison this records
+/// is what §5 is meant to change, so a test that asserted it would have to be deleted by the
+/// work it exists to inform.
+#[test]
+fn rfc082b_where_the_windows_time_goes_on_one_event() {
+    fn card(rows: usize) -> Screen {
+        let records = stikk_core::RecordedChanges {
+            changes: (0..rows)
+                .map(|n| stikk_core::RecordedChange::Changed(format!("build/out/{n:05}.o")))
+                .collect(),
+            not_recorded: Vec::new(),
+            unmeasured: Vec::new(),
+        };
+        Screen::opened_knowing(
+            harness::on_a_commit_card(records, "the build folder, by accident", Vec::new()),
+            &harness::drawing(Preset::DarkAaa),
+            harness::logical(harness::WINDOW, 1.0),
+            iced::theme::Mode::Dark,
+        )
+    }
+    // **The mean of five presses, after one that is thrown away**: the first press of a run pays
+    // for whatever the process has not done yet, and a reader's thousandth press does not.
+    fn five_presses(screen: &mut Screen) -> harness::EventCost {
+        screen.key(iced::keyboard::Key::Named(
+            iced::keyboard::key::Named::ArrowDown,
+        ));
+        let mut costs = Vec::new();
+        for _ in 0..5 {
+            costs.push(screen.key_cost(iced::keyboard::Key::Named(
+                iced::keyboard::key::Named::ArrowDown,
+            )));
+        }
+        let mean = |pick: fn(&harness::EventCost) -> std::time::Duration| {
+            costs.iter().map(pick).sum::<std::time::Duration>() / 5
+        };
+        harness::EventCost {
+            handled: mean(|c| c.handled),
+            built: mean(|c| c.built),
+            renderer_and_layout: mean(|c| c.renderer_and_layout),
+            renderer_floor: mean(|c| c.renderer_floor),
+            redrawn: mean(|c| c.redrawn),
+            reported: mean(|c| c.reported),
+        }
+    }
+
+    let mut small = card(20);
+    let short = five_presses(&mut small);
+    let mut long = card(10_000);
+    let down = five_presses(&mut long);
+    let wheel = long.wheel(3.0);
+
+    for cost in [&short, &down, &wheel] {
+        assert!(
+            cost.window() > std::time::Duration::ZERO,
+            "an event costs something: {cost}"
+        );
+        assert!(
+            cost.renderer_floor < cost.measured(),
+            "the harness's own floor is part of what it measured, not all of it: {cost}"
+        );
+    }
+    println!("RFC 082 Handoff B §1 RECORD  window, one event, 1280x720, debug build");
+    // **The columns are the formatter's, not the literal's**: a run of four spaces inside a string
+    // is what a lost `\` line-continuation leaves behind, and `literal_guard` reads one as that.
+    println!("  {:<20}{short}", "↓ on 20 rows");
+    println!("  {:<20}{down}", "↓ on 10000 rows");
+    println!("  {:<20}{wheel}", "wheel, 3 lines");
+
+    // **One layout of the same card from a tree that survived the step**
+    // ([`harness::warm_tree_costs`]). A `Screen` throws its widget state away after every draw, so
+    // every figure above shaped all ten thousand texts from nothing; a real window keeps that
+    // cache, and the emulator is the only level in this crate that keeps it too. **Which of the
+    // two §5 has to beat is the first thing this table has to settle.**
+    //
+    // **The key here is `Tab`, not `↓`.** At the emulator level a card's own sensor reports are
+    // thrown away (this crate's harness header, and `emulator.rs:465`), so the program is never
+    // told the card is short of its end, `App::at_end` answers its documented default -- *"no
+    // report means at the end"* -- and `↓` asks the runtime for nothing at all. `Tab` is a focus
+    // operation, and **any** widget operation makes the emulator build the tree from the kept
+    // cache and lay it out, which is the cost being measured. What triggers the layout is not the
+    // point; what one layout of ten thousand rows costs is.
+    fn rows_fixture<const N: usize>() -> App {
+        let records = stikk_core::RecordedChanges {
+            changes: (0..N)
+                .map(|n| stikk_core::RecordedChange::Changed(format!("build/out/{n:05}.o")))
+                .collect(),
+            not_recorded: Vec::new(),
+            unmeasured: Vec::new(),
+        };
+        harness::on_a_commit_card(records, "the build folder, by accident", Vec::new())
+    }
+    let tabs: Vec<crate::Message> = (0..4)
+        .map(|_| {
+            crate::Message::Key(
+                iced::keyboard::Key::Named(iced::keyboard::key::Named::Tab),
+                iced::keyboard::Modifiers::empty(),
+                false,
+            )
+        })
+        .collect();
+    let mut warm = Vec::new();
+    for (rows, fixture) in [
+        (20_usize, rows_fixture::<20> as fn() -> App),
+        (10_000, rows_fixture::<10_000> as fn() -> App),
+    ] {
+        let steps = harness::warm_tree_costs(
+            fixture,
+            &harness::drawing(Preset::DarkAaa),
+            harness::logical(harness::WINDOW, 1.0),
+            iced::theme::Mode::Dark,
+            &tabs,
+        );
+        for (n, step) in steps.iter().enumerate() {
+            println!(
+                "  one layout, tree kept, {rows} rows, step {}  update={:.2}ms laid-out={:.2}ms \
+                 ({} operation(s))",
+                n + 1,
+                step.updated.as_secs_f64() * 1000.0,
+                step.actions.as_secs_f64() * 1000.0,
+                step.performed,
+            );
+        }
+        warm.extend(steps);
+    }
+    assert!(
+        warm.iter().any(|step| step.performed > 0),
+        "the window asked the runtime for an operation, which is what gets the tree laid out \
+         from the kept cache: {warm:?}"
+    );
+}
+
+/// **The four keys move the window's card, and say what they moved it by** (RFC 082 Handoff B §4,
+/// §6).
+///
+/// **At the emulator level, because that is where the window's own tasks are performed.** A
+/// `Screen` hands the program a key and draws it, but drops the `Task` the window answers with —
+/// so a scroll the window asked for never happens there. The emulator runs it, which is the only
+/// level in this crate where `cursor::move_through` actually reaches a scrollable (this crate's
+/// harness header, and RFC 070 Handoff D's review C2, which measured the same thing for the
+/// cursor).
+///
+/// **What is asserted is the measurement the operation made**, from the layout that moved the
+/// card: a page is what the reader sees less one line; `End` leaves the card at its end; `Home`
+/// brings it back to the start.
+///
+/// **Four cells, not sixteen**: each run pumps a real emulator, and what varies here is the
+/// viewport's height and the line height — a preset's colours cannot change where a card stands.
+/// So: both window sizes, and both zooms, which are the two things that do.
+///
+/// **The run that fails it:** a page of the whole viewport height. `by()` is then the viewport,
+/// the assertion's one-line tolerance is exceeded in every cell, and the reader loses a row on
+/// every press.
+#[test]
+fn rfc082b_a_page_and_the_ends_move_the_windows_card() {
+    let mut measured = 0;
+    for (zoom, window) in [
+        (1.0_f32, harness::WINDOW),
+        (1.0, harness::SMALL),
+        (1.5, harness::WINDOW),
+        (1.5, harness::SMALL),
+    ] {
+        let settings = harness::drawing(Preset::DarkAaa);
+        let size = harness::logical(window, zoom);
+        let line = crate::line_height(&stikk_gui_design::tokens(
+            Preset::DarkAaa,
+            settings.overrides,
+        ));
+        let named = |key| {
+            crate::Message::Key(
+                iced::keyboard::Key::Named(key),
+                iced::keyboard::Modifiers::empty(),
+                false,
+            )
+        };
+        let at = format!("{}x{} at {zoom}x", window.width, window.height);
+
+        // A page down: as much as the reader can see, less one line.
+        let (_, stikk) = harness::picture_and_state_after(
+            harness::on_a_commit_card_past_the_fold,
+            &settings,
+            size,
+            iced::theme::Mode::Dark,
+            None,
+            &[named(iced::keyboard::key::Named::PageDown)],
+        );
+        let moved = stikk
+            .moved()
+            .unwrap_or_else(|| panic!("{at}: Page Down moved nothing at all"));
+        let page = crate::cursor::a_page(moved.viewport.height, line);
+        assert!(
+            (moved.by() - page).abs() < 1.0,
+            "{at}: a page moved {:.1}, and a page is {page:.1} \
+             (a viewport {:.1} tall, less a {line:.1} line)",
+            moved.by(),
+            moved.viewport.height
+        );
+        assert!(
+            !moved.at_the_end(),
+            "{at}: one page is not the end of a hundred and twenty rows"
+        );
+
+        // End: the end of the text, in one press.
+        let (_, stikk) = harness::picture_and_state_after(
+            harness::on_a_commit_card_past_the_fold,
+            &settings,
+            size,
+            iced::theme::Mode::Dark,
+            None,
+            &[named(iced::keyboard::key::Named::End)],
+        );
+        let moved = stikk
+            .moved()
+            .unwrap_or_else(|| panic!("{at}: End moved nothing at all"));
+        assert!(
+            moved.at_the_end(),
+            "{at}: End left the card at {:.1} of {:.1}",
+            moved.offset.y,
+            moved.furthest()
+        );
+
+        // And Home comes back, from there.
+        let (_, stikk) = harness::picture_and_state_after(
+            harness::on_a_commit_card_past_the_fold,
+            &settings,
+            size,
+            iced::theme::Mode::Dark,
+            None,
+            &[
+                named(iced::keyboard::key::Named::End),
+                named(iced::keyboard::key::Named::Home),
+            ],
+        );
+        let moved = stikk
+            .moved()
+            .unwrap_or_else(|| panic!("{at}: Home moved nothing at all"));
+        assert!(
+            moved.at_the_start(),
+            "{at}: Home left the card at {:.1}",
+            moved.offset.y
+        );
+        measured += 3;
+    }
+    assert_eq!(measured, 12);
+    println!(
+        "RFC 082 Handoff B §4: 12 runs, a page and both ends measured from the layout that moved \
+         the card"
+    );
+}
+
+/// **A card that is a list is walked, not paged** (§3), in the window.
+///
+/// The palette's rows are chosen from; there is nothing to read past them. So the four keys ask
+/// for nothing, and — the half that matters — **the card does not move**: a reader whose selection
+/// is on row three does not find the list scrolled away under it.
+///
+/// **The run that fails it:** `text_scrolls_here` answering `true` for every card. The palette
+/// then pages, and the cursor stays where it was while the rows move.
+#[test]
+fn rfc082b_the_windows_list_cards_do_not_page() {
+    let settings = harness::drawing(Preset::DarkAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let named = |key| {
+        crate::Message::Key(
+            iced::keyboard::Key::Named(key),
+            iced::keyboard::Modifiers::empty(),
+            false,
+        )
+    };
+    let (_, stikk) = harness::picture_and_state_after(
+        harness::on_palette,
+        &settings,
+        size,
+        iced::theme::Mode::Dark,
+        None,
+        &[
+            named(iced::keyboard::key::Named::PageDown),
+            named(iced::keyboard::key::Named::End),
+            named(iced::keyboard::key::Named::Home),
+        ],
+    );
+    assert!(
+        stikk.moved().is_none(),
+        "no page key moved the palette: {:?}",
+        stikk.moved()
+    );
+    // **The palette's own cursor**, read from the card the program holds -- not from the pixels,
+    // which cannot tell a selection that stayed from one that moved and came back.
+    match stikk.app().top_card() {
+        Some((stikk_app::Overlay::Palette { cursor, .. }, _)) => assert_eq!(
+            *cursor, 0,
+            "and the selection is where it was, after four keys that do not belong to a list"
+        ),
+        other => panic!("the palette is the card on top: {other:?}"),
+    }
+}
+
+/// **§5's bound: every event on a ten-thousand-row card answered within 100 ms** (RFC 082
+/// Handoff B §5).
+///
+/// **Measured where a window's cost can be read, which §1 had to establish first.** A [`Screen`]
+/// builds a fresh widget state tree for every draw, with an empty `user_interface::Cache`, so it
+/// shapes all ten thousand texts again on every event — 0.78 s a press, which is the figure
+/// Handoff A recorded and the figure §4's bound was proposed against. **A real window keeps that
+/// cache**, and so does the emulator (`iced_test-0.14.0/src/emulator.rs:186-207`). With the tree
+/// kept, one layout of the same card costs about 18 ms.
+///
+/// So the bound is asserted on the warm path, which is the one a reader is on: the first press of
+/// a session pays for shaping the card once, and the second and every one after it do not.
+///
+/// **What is asserted** is the warm per-event cost of `End` and `Page Down` — the two keys this
+/// handoff adds, on the card §3 of the RFC names. **The first step is excluded by name**: it is
+/// the one that shapes ten thousand paragraphs, and the handoff's bound is about answering a
+/// reader's keypress, not about opening the card (which §5 asks for separately and does not bind).
+///
+/// **The run that fails it:** the bound set to the `Screen` figure. It would then be unmeetable
+/// without changing how the card is built, which §1's table says is the instrument's cost and not
+/// the app's.
+#[test]
+fn rfc082b_each_event_on_ten_thousand_rows_is_within_the_bound() {
+    let settings = harness::drawing(Preset::DarkAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let named = |key| {
+        crate::Message::Key(
+            iced::keyboard::Key::Named(key),
+            iced::keyboard::Modifiers::empty(),
+            false,
+        )
+    };
+    // End, then a page back, then End again: three events, the first of which is the cold one.
+    let keys = [
+        named(iced::keyboard::key::Named::End),
+        named(iced::keyboard::key::Named::PageUp),
+        named(iced::keyboard::key::Named::End),
+        named(iced::keyboard::key::Named::PageUp),
+    ];
+    let steps = harness::warm_tree_costs(
+        harness::on_ten_thousand_recorded_changes,
+        &settings,
+        size,
+        iced::theme::Mode::Dark,
+        &keys,
+    );
+    assert_eq!(steps.len(), 4);
+    for (n, step) in steps.iter().enumerate() {
+        assert!(
+            step.performed > 0,
+            "press {}: the window asked for no operation at all, so nothing was measured: \
+             {step:?}",
+            n + 1
+        );
+    }
+    let ms = |d: std::time::Duration| d.as_secs_f64() * 1000.0;
+    for (n, step) in steps.iter().enumerate().skip(1) {
+        let whole = ms(step.updated) + ms(step.actions);
+        assert!(
+            whole <= 100.0,
+            "press {}: {whole:.1} ms, over the 100 ms bound (update {:.2} ms, layout {:.1} ms)",
+            n + 1,
+            ms(step.updated),
+            ms(step.actions)
+        );
+    }
+    // **And the wheel, which §5's bound also names** (*every key or scroll event*). It is
+    // measured on [`harness::Reader`] because that is the only level that can: the emulator has
+    // no wheel interaction, and a `Screen` re-shapes every text per draw.
+    //
+    // **Both turns are warm, and the measurement says so**: opening a `Reader` draws once, and
+    // that draw is what shapes the ten thousand paragraphs -- so the shaping is paid before the
+    // first turn rather than by it. That is also what a reader's first wheel event costs in a
+    // real window, where the card was drawn before their finger moved.
+    let mut reader =
+        harness::Reader::open(harness::on_ten_thousand_recorded_changes(), &settings, size);
+    let first_turn = reader.wheel(3.0);
+    let second_turn = reader.wheel(3.0);
+    assert!(
+        ms(second_turn) <= 100.0 && ms(first_turn) <= 100.0,
+        "a turn of the wheel on ten thousand rows: {:.1} ms then {:.1} ms, over the 100 ms bound",
+        ms(first_turn),
+        ms(second_turn)
+    );
+    println!(
+        "RFC 082 Handoff B §5 RECORD  window, 10000 changes, one event, tree kept, bound 100ms"
+    );
+    for (n, step) in steps.iter().enumerate() {
+        println!(
+            "  press {} ({}){}  update={:.2}ms laid-out={:.1}ms  total={:.1}ms",
+            n + 1,
+            if n % 2 == 0 { "End" } else { "Page Up" },
+            if n == 0 { ", the cold one" } else { "" },
+            ms(step.updated),
+            ms(step.actions),
+            ms(step.updated) + ms(step.actions),
+        );
+    }
+    println!(
+        "  the wheel, 3 lines (both warm: opening the card paid the shaping)  \
+         first={:.1}ms  second={:.1}ms",
+        ms(first_turn),
+        ms(second_turn)
+    );
+}
+
+/// **§6, H: one press of `End` reads a card to its end, and *Confirm* follows** — across the
+/// theme × size matrix (RFC 082 Handoff B §6).
+///
+/// **The whole wire, in one run.** The window's dispatch turns the key into an `Intent`; the
+/// program answers `Effect::Scroll { by: Step::Edge }`; `act_on` sends the task; the task's
+/// operation runs against the live widget tree, where **iced's own `snap_to`** moves the card;
+/// the next redraw publishes the scrollable's position, as iced publishes it after an operation
+/// (`iced_widget-0.14.2/src/scrollable.rs:1083`); the program's latch takes that report; and
+/// `card.rs:1571` and `app.rs:3745` — the window's Confirm control and the program's refusal —
+/// both read that latch. **So this asserts the latch**: it is the one fact both sides of the gate
+/// consult, and neither computes anything of its own.
+///
+/// **Why this needs [`harness::Reader`]**: a `Screen` throws the scroll position away between
+/// draws, and `iced_test`'s emulator throws the redraw's messages away. The level's own doc
+/// records both, with the lines.
+///
+/// **The run that fails it** is the one this handoff replaces: `End` carried out as one row. A
+/// card 120 rows long is then 119 rows from its end, the latch stays shut, and *Confirm* stays
+/// unavailable to a reader who pressed the key that should have taken them there.
+/// `fails-without.sh` reverts it in `cursor.rs` and runs this test.
+#[test]
+fn rfc082b_one_press_of_end_reads_the_card_and_confirm_follows() {
+    let named = |key| iced::keyboard::Key::Named(key);
+    let mut measured = 0;
+    let mut said: Option<String> = None;
+    for preset in [Preset::DarkAaa, Preset::LightAaa] {
+        for zoom in [1.0, 1.25] {
+            let settings = harness::drawing(preset);
+            let size = harness::logical(harness::WINDOW, zoom);
+            let mut reader =
+                harness::Reader::open(harness::on_a_commit_card_past_the_fold(), &settings, size);
+            assert!(
+                !reader.stikk().app().seen_whole_card(),
+                "{} {zoom}x: the card opens unread, and nothing but a drawing can read it: {}",
+                preset.name(),
+                reader.stikk().state_line()
+            );
+
+            reader.key(named(iced::keyboard::key::Named::End));
+
+            let moved = reader.stikk().moved().unwrap_or_else(|| {
+                panic!(
+                    "{} {zoom}x: End moved nothing at all: {}",
+                    preset.name(),
+                    reader.stikk().state_line()
+                )
+            });
+            assert!(
+                moved.at_the_end(),
+                "{} {zoom}x: End left the card at {:.0} of {:.0}, not at its end",
+                preset.name(),
+                moved.offset.y,
+                moved.furthest()
+            );
+            assert!(
+                reader.stikk().app().seen_whole_card(),
+                "{} {zoom}x: the card is at its end and the gate is still shut: {}",
+                preset.name(),
+                reader.stikk().state_line()
+            );
+
+            // **And back**, so the press is a place and not a one-way door.
+            reader.key(named(iced::keyboard::key::Named::Home));
+            let home = reader.stikk().moved().expect("Home moved the card back");
+            assert!(
+                home.at_the_start(),
+                "{} {zoom}x: Home left the card at {:.0}, not at its start",
+                preset.name(),
+                home.offset.y
+            );
+            // **The latch does not open and shut**: rule 8 asks whether the reader has seen the
+            // whole card, not whether they are still looking at its end (RFC 060 decision 3).
+            assert!(
+                reader.stikk().app().seen_whole_card(),
+                "{} {zoom}x: a card read once stays read: {}",
+                preset.name(),
+                reader.stikk().state_line()
+            );
+            // **The log's own sentence about the press**, recorded rather than described: a
+            // reader's report of a key that seemed to do nothing is answered from this line.
+            if measured == 0 {
+                said = Some(crate::log::label(&crate::Message::CardMoved(moved), preset));
+            }
+            measured += 1;
+        }
+    }
+    assert_eq!(measured, 4);
+    println!(
+        "RFC 082 Handoff B §6: 4 runs (2 themes x 2 sizes), one press of End reads the card and \
+         the gate opens in every one"
+    );
+    println!(
+        "  the state log's words for the first press: {}",
+        said.expect("a press was measured")
     );
 }

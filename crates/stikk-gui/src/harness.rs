@@ -489,6 +489,103 @@ impl Screen {
         self.draw();
     }
 
+    /// **One key, and what each part of answering it cost** (RFC 082 Handoff B §1).
+    ///
+    /// The same event [`Self::key`] sends, through the same path: nothing is measured that a
+    /// press does not do, and nothing a press does is left out.
+    pub fn key_cost(&mut self, key: IcedKey) -> EventCost {
+        let handling = Instant::now();
+        let _ = self
+            .stikk
+            .update(Message::Key(key, Modifiers::empty(), false));
+        let handled = handling.elapsed();
+        self.draw_in_parts(handled, None)
+    }
+
+    /// **One wheel step over the card, as a pointer sends one** (§4), then a draw.
+    ///
+    /// `lines` is wheel lines towards the end of the text, which is what a reader rolling the
+    /// wheel towards themselves sends; iced turns one into 60 px
+    /// (`iced_widget-0.14.2/src/scrollable.rs:873`).
+    ///
+    /// **A real event, not a message made up here**: `iced::widget::scrollable::Viewport` has no
+    /// public constructor, so a scroll cannot be handed to the program directly — the pointer is
+    /// put over the card's own scrollable and the wheel is rolled, and the `Viewport` the program
+    /// is told about is the one the real widget measured.
+    ///
+    /// **What it does not do is move the card**, at this level: a [`Screen`] builds a fresh widget
+    /// state tree for every draw (this module's own header), so the offset does not survive the
+    /// step. The event, the message it publishes and what each costs are real; where the card
+    /// ends up is the emulator's level.
+    pub fn wheel(&mut self, lines: f32) -> EventCost {
+        self.draw_in_parts(Duration::ZERO, Some(lines))
+    }
+
+    /// **The draw, in the parts §1 asks for** — the same three calls [`Self::draw`] makes, each
+    /// timed, plus the harness's own floor measured in the same run.
+    fn draw_in_parts(&mut self, handled: Duration, wheel: Option<f32>) -> EventCost {
+        use iced_test::selector::Candidate;
+        let size = self.size();
+        let card = iced::widget::Id::from(crate::CARD_SCROLL);
+        let (reports, built, renderer_and_layout, renderer_floor, redrawn) = {
+            let _one_at_a_time = rendering();
+            let building = Instant::now();
+            let view = self.stikk.view();
+            let built = building.elapsed();
+            let laying = Instant::now();
+            let mut simulator = Simulator::with_size(iced::Settings::default(), size, view);
+            let renderer_and_layout = laying.elapsed();
+            let drawing = Instant::now();
+            let _ = simulator.simulate([iced::Event::Window(
+                iced::window::Event::RedrawRequested(Instant::now()),
+            )]);
+            if let Some(lines) = wheel {
+                let over_the_card = simulator.find(|candidate: Candidate<'_>| match candidate {
+                    Candidate::Scrollable {
+                        id: Some(id),
+                        visible_bounds: Some(bounds),
+                        ..
+                    } if *id == card => Some(bounds.center()),
+                    _ => None,
+                });
+                if let Ok(point) = over_the_card {
+                    simulator.point_at(point);
+                    let _ = simulator.simulate([iced::Event::Mouse(
+                        iced::mouse::Event::WheelScrolled {
+                            delta: iced::mouse::ScrollDelta::Lines {
+                                x: 0.0,
+                                y: -lines.abs(),
+                            },
+                        },
+                    )]);
+                }
+            }
+            let redrawn = drawing.elapsed();
+            let reports: Vec<Message> = simulator.into_messages().collect();
+            // **The floor, in the same run**, so a loaded machine moves both figures together: the
+            // same call over a view of one line, which is the renderer this harness builds per
+            // draw and a layout of almost nothing.
+            let flooring = Instant::now();
+            let floor: iced::Element<'static, Message> = iced::widget::text("x").into();
+            let _ = Simulator::with_size(iced::Settings::default(), size, floor);
+            let renderer_floor = flooring.elapsed();
+            (reports, built, renderer_and_layout, renderer_floor, redrawn)
+        };
+        let reporting = Instant::now();
+        for report in reports {
+            let _ = self.stikk.update(report);
+        }
+        let reported = reporting.elapsed();
+        EventCost {
+            handled,
+            built,
+            renderer_and_layout,
+            renderer_floor,
+            redrawn,
+            reported,
+        }
+    }
+
     /// A catalog key, as a pointer press on a control produces it, then a draw.
     pub fn press(&mut self, key: CatalogKey) {
         let _ = self.stikk.update(Message::Press(key));
@@ -787,6 +884,90 @@ impl Screen {
     }
 }
 
+/// **What one event cost the window, split as far as this harness can split it** (RFC 082
+/// Handoff B §1).
+///
+/// The parts are the window's own work on one key or one wheel step, in the order it does them:
+/// the program answers the event, `view` builds the element tree, the tree is laid out, the
+/// redraw pass runs the card's measuring sensors, and what they reported is applied.
+///
+/// **One boundary is not separable here, and is not pretended to be.** `iced_test::Simulator`
+/// builds a fresh headless renderer in the same call that lays the tree out
+/// (`iced_test-0.14.0/src/simulator.rs:60-100`: `Renderer::new`, then `UserInterface::build`), so
+/// [`Self::renderer_and_layout`] holds both. [`Self::renderer_floor`] is that same call over a
+/// one-line view, measured in the same run, and [`Self::laid_out`] is the difference.
+///
+/// **A real window builds no renderer per event**, so the floor is this harness's own cost and
+/// [`Self::window`] leaves it out. A figure that kept it in would report the harness and call it
+/// the app.
+#[derive(Debug, Clone, Copy)]
+pub struct EventCost {
+    /// `Stikk::update` on the event: the program’s own answer, [`stikk_app::App::handle`]
+    /// included. Zero for a wheel step, which the program is not asked about until the drawing
+    /// reports it.
+    pub handled: Duration,
+    /// `Stikk::view`: building the element tree — every row of a card, every time.
+    pub built: Duration,
+    /// `Simulator::with_size`: a fresh headless renderer **and** the layout. See the type’s own
+    /// note.
+    pub renderer_and_layout: Duration,
+    /// The same call over a view of one line: the renderer, and a layout of almost nothing.
+    pub renderer_floor: Duration,
+    /// The redraw pass, which is where the card’s sensors fire — and where a wheel step is
+    /// delivered, when the event is one.
+    pub redrawn: Duration,
+    /// Applying what the drawing reported, back through `Stikk::update`.
+    pub reported: Duration,
+}
+
+impl EventCost {
+    /// **The layout alone**: [`Self::renderer_and_layout`] less [`Self::renderer_floor`], and
+    /// never below zero.
+    #[must_use]
+    pub fn laid_out(&self) -> Duration {
+        self.renderer_and_layout.saturating_sub(self.renderer_floor)
+    }
+
+    /// **What the window itself spent on this event**: everything but the harness’s own renderer.
+    #[must_use]
+    pub fn window(&self) -> Duration {
+        self.handled + self.built + self.laid_out() + self.redrawn + self.reported
+    }
+
+    /// What the harness spent, floor and all — the figure a loop over [`Screen::key`] produces,
+    /// and the one earlier records hold.
+    #[must_use]
+    pub fn measured(&self) -> Duration {
+        self.handled
+            + self.built
+            + self.renderer_and_layout
+            + self.renderer_floor
+            + self.redrawn
+            + self.reported
+    }
+}
+
+impl std::fmt::Display for EventCost {
+    /// **One line, in milliseconds**, for a record a reviewer reads: the parts, then the two
+    /// totals, named so neither can be mistaken for the other.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let ms = |d: Duration| d.as_secs_f64() * 1000.0;
+        write!(
+            f,
+            "handle={:.2}ms view={:.2}ms layout={:.2}ms redraw={:.2}ms reports={:.2}ms \
+             window={:.2}ms (harness floor={:.2}ms, measured={:.2}ms)",
+            ms(self.handled),
+            ms(self.built),
+            ms(self.laid_out()),
+            ms(self.redrawn),
+            ms(self.reported),
+            ms(self.window()),
+            ms(self.renderer_floor),
+            ms(self.measured()),
+        )
+    }
+}
+
 /// One text in the rendered tree.
 #[derive(Debug, Clone)]
 pub struct TextBox {
@@ -984,6 +1165,97 @@ pub fn picture_and_state_after(
         height: shot.size.height,
     };
     (picture, emulator.into_state().0)
+}
+
+/// **What one step cost where the widget state tree survives it** (RFC 082 Handoff B §1).
+///
+/// See [`warm_tree_costs`].
+#[derive(Debug, Clone, Copy)]
+pub struct WarmStep {
+    /// `Stikk::update` on the message: the program's own answer.
+    pub updated: Duration,
+    /// **Every action the window asked for, performed** — each one builds the element tree from
+    /// the *kept* cache and lays it out, which is the cost this measurement is for.
+    pub actions: Duration,
+    /// How many actions that was. **Zero means nothing was laid out at all**, which is the
+    /// emulator's own limit: it draws when it is asked for a picture, not after every message.
+    pub performed: usize,
+}
+
+/// **What a key costs where the widget state tree survives the step** (§1).
+///
+/// [`Screen`] builds a fresh tree, with an empty `user_interface::Cache`, for every draw, so every
+/// text in a card is shaped again from nothing each time. **A real window keeps that cache**, and
+/// so does `Emulator` (`iced_test-0.14.0/src/emulator.rs:186-207`: `self.cache.take()`, then
+/// `into_cache`). So this is the level on which the layout's cost can be read the way a window
+/// pays it, and the two levels together are what §1's table is for.
+///
+/// **The waiting between the steps is not counted**: it is this harness watching its own channel.
+/// What is counted is `update`, and each action the window asked for.
+#[must_use]
+pub fn warm_tree_costs(
+    fixture: fn() -> App,
+    settings: &Settings,
+    size: Size,
+    mode: iced::theme::Mode,
+    keys: &[Message],
+) -> Vec<WarmStep> {
+    let _one_at_a_time = rendering();
+    let launch = settings.clone();
+    let program = iced::application(
+        move || {
+            let mut stikk = Stikk::for_test(fixture(), &launch);
+            let _ = stikk.update(Message::SystemTheme(mode));
+            let _ = stikk.update(Message::WindowSize(size));
+            let _ = stikk.update(Message::ScaleFactor(1.0));
+            let _ = stikk.update(Message::LaidOut(size));
+            (stikk, iced::Task::none())
+        },
+        Stikk::update,
+        Stikk::view,
+    )
+    .theme(Stikk::theme);
+    let (sender, mut receiver) = test_mpsc::channel(1);
+    let mut emulator = emulator::Emulator::new(sender, &program, emulator::Mode::Immediate, size);
+    // **One settled run first**, so the cache every step below is measured against is a real one:
+    // the first build of a ten-thousand-row card shapes every text in it, and a reader's next
+    // keypress does not.
+    pump(
+        &mut emulator,
+        &program,
+        &mut receiver,
+        Duration::from_millis(400),
+    );
+    let mut steps = Vec::new();
+    for key in keys {
+        let updating = Instant::now();
+        emulator.update(&program, key.clone());
+        let updated = updating.elapsed();
+        let mut actions = Duration::ZERO;
+        let mut performed = 0;
+        let until = Instant::now() + Duration::from_millis(600);
+        while Instant::now() < until {
+            match receiver.try_recv() {
+                Ok(emulator::Event::Action(action)) => {
+                    let performing = Instant::now();
+                    emulator.perform(&program, action);
+                    actions += performing.elapsed();
+                    performed += 1;
+                }
+                Ok(emulator::Event::Failed(instruction)) => {
+                    panic!("the emulator refused an instruction: {instruction}")
+                }
+                Ok(_) => {}
+                Err(_) => std::thread::sleep(Duration::from_millis(2)),
+            }
+        }
+        steps.push(WarmStep {
+            updated,
+            actions,
+            performed,
+        });
+    }
+    steps
 }
 
 /// **The specimen**: one of each control, available and unavailable, in the preset under test.
@@ -4901,6 +5173,46 @@ pub fn on_a_commit_card(
     app
 }
 
+/// **A commit card far taller than the window** (RFC 082 Handoff B §6): a hundred and twenty
+/// recorded changes.
+///
+/// **Enough to be past the fold in every cell of the matrix**, including 1280 × 720 at 100 %,
+/// and small enough that one layout of it costs a fraction of a millisecond — the ten-thousand-row
+/// card is for §5's bound, not for a behaviour the row count cannot change.
+#[must_use]
+pub fn on_a_commit_card_past_the_fold() -> App {
+    on_a_commit_card(
+        stikk_core::RecordedChanges {
+            changes: (0..120)
+                .map(|n| stikk_core::RecordedChange::Changed(format!("src/module/{n:03}.rs")))
+                .collect(),
+            not_recorded: Vec::new(),
+            unmeasured: Vec::new(),
+        },
+        "the whole module, renamed",
+        Vec::new(),
+    )
+}
+
+/// **The commit card of RFC 082 §3: ten thousand recorded changes** (Handoff B §5).
+///
+/// The RFC's own case — a build folder a `.prikkignore` does not cover — as a fixture, so §5's
+/// bound and §1's table measure the same card.
+#[must_use]
+pub fn on_ten_thousand_recorded_changes() -> App {
+    on_a_commit_card(
+        stikk_core::RecordedChanges {
+            changes: (0..10_000)
+                .map(|n| stikk_core::RecordedChange::Changed(format!("build/out/{n:05}.o")))
+                .collect(),
+            not_recorded: Vec::new(),
+            unmeasured: Vec::new(),
+        },
+        "the build folder, by accident",
+        Vec::new(),
+    )
+}
+
 /// The summary a real commit preview produces on the writing fixture.
 fn a_commit_summary() -> stikk_core::ConfirmationSummary {
     let outcome = reads(
@@ -4916,4 +5228,323 @@ fn a_commit_summary() -> stikk_core::ConfirmationSummary {
         panic!("the fixture arms the commit card");
     };
     token.summary().clone()
+}
+
+/// **A reader's window, kept between frames** — the level on which a key's whole journey can be
+/// measured (RFC 082 Handoff B §6).
+///
+/// [`Screen`] and the emulator each hold one half of what this handoff needed, and neither holds
+/// both:
+///
+/// - **[`Screen`]** builds a fresh widget state tree for every draw, so a scroll position set by
+///   one event is gone by the next. It does collect what the drawing reports.
+/// - **`iced_test`'s `Emulator`** keeps the tree and performs tasks, but its `screenshot` throws
+///   away the messages of the redraw it performs (`iced_test-0.14.0/src/emulator.rs:470` passes
+///   `&mut Vec::new()`), and a scrollable publishes its position **on a redraw**
+///   (`iced_widget-0.14.2/src/scrollable.rs:1083`, `notify_viewport`, outside every branch). So
+///   the one message this handoff turns on is the one message that level cannot deliver.
+///
+/// A window keeps both, and so does this: **one renderer, one widget state tree, the tasks an
+/// update returns performed against that tree, and the messages of each redraw fed back to the
+/// program**. That is the window loop's own order (`iced_winit`'s is the same: pull the actions of
+/// the task, run a widget operation against the live interface, then redraw), which is why this
+/// can show what neither half can — that `End` ends with *Confirm* available to a reader who
+/// pressed it once.
+///
+/// **Not a replacement for either.** It is slower than `Screen` (it is a real layout per draw), it
+/// takes no pictures, and a rule about what a reader *sees* still belongs on `Screen` or in a real
+/// window session. This measures the wire.
+///
+/// **The method is Snora's**, as [`on_focused`] records: the runtime's `UserInterface` is public,
+/// and `operate` takes any operation, so a test can build the interface the window loop builds.
+pub struct Reader {
+    stikk: Stikk,
+    renderer: iced::Renderer,
+    /// `None` only while an interface is built from it, which is never across a public method.
+    cache: Option<iced_runtime::user_interface::Cache>,
+    size: Size,
+}
+
+impl Reader {
+    /// Open `app` at `size`, with the window's own two facts given, as [`Screen::window_says`]
+    /// gives them.
+    ///
+    /// # Panics
+    /// When the headless renderer cannot be built.
+    #[must_use]
+    pub fn open(app: App, settings: &Settings, size: Size) -> Self {
+        // **The lock is held for the renderer and given back**, because what follows draws, and
+        // drawing takes the same lock: a `Mutex` is not re-entrant, and holding it across the
+        // first draw hung this level on its own first frame (the third of the three hangs this
+        // type's methods record).
+        let built = {
+            let _one_at_a_time = rendering();
+            iced::futures::executor::block_on(
+                <iced::Renderer as iced::advanced::renderer::Headless>::new(
+                    // **The font the shipped window asks for** (`lib.rs`'s `default_font`), not
+                    // iced_test's substitute: `Simulator` turns `Font::DEFAULT` into *Fira Sans*
+                    // (`simulator.rs:66`), and what a page of text measures depends on the font, so
+                    // the level that measures a page uses the app's own.
+                    stikk_gui_design::interface_font(),
+                    iced::Pixels(16.0),
+                    Some("tiny-skia"),
+                ),
+            )
+        };
+        let Some(renderer) = built else {
+            panic!("a tiny-skia renderer needs no GPU, and this one was not built")
+        };
+        let mut stikk = Stikk::for_test(app, settings);
+        stikk.settle_focus_for_test();
+        let mut reader = Self {
+            stikk,
+            renderer,
+            cache: Some(iced_runtime::user_interface::Cache::default()),
+            size,
+        };
+        let scale = reader.stikk.scale_factor();
+        reader.send(Message::WindowSize(size));
+        reader.send(Message::ScaleFactor(scale));
+        reader.draw();
+        reader
+    }
+
+    /// The program under the window.
+    #[must_use]
+    pub fn stikk(&self) -> &Stikk {
+        &self.stikk
+    }
+
+    /// A key, as the message `keyboard::listen()` produces, then a draw — the whole journey: the
+    /// window's dispatch, the program's effect, the task that carries it, the operation run
+    /// against the live tree, and the redraw that reports where the card now is.
+    pub fn key(&mut self, key: IcedKey) {
+        self.send(Message::Key(key, Modifiers::empty(), false));
+        self.draw();
+    }
+
+    /// One message, and everything its task asks for.
+    fn send(&mut self, message: Message) {
+        let task = self.stikk.update(message);
+        self.perform(task);
+    }
+
+    /// **Perform a task the way the window loop performs one**: pull its actions in order, run a
+    /// widget operation against the interface built from the kept tree, and feed an output back
+    /// into the program. Everything else a window would do — a clipboard read, a window action —
+    /// is not what this level measures, and is passed over.
+    ///
+    /// **What is ready, and never a wait on the world.** A task may await something only a running
+    /// program has — an answer from the worker that talks to prikk, a window the compositor owns —
+    /// and such a task never completes here. So each action is **polled**, and a stream that is
+    /// not ready is left: the operations this measures are ready the moment they are asked for,
+    /// and the output of one is ready as soon as it has run.
+    ///
+    /// **Two of this type's three hangs are behind that sentence**, each found by running it. The first version took the
+    /// drawing lock for the whole call and recursed on each output message; the lock is a plain
+    /// `Mutex`, so the first `End` deadlocked on its own second message. The second blocked on the
+    /// first action of the first task, which is one of those a test can never be given. A
+    /// measurement that hangs measures nothing, and neither hang could be told from a slow layout
+    /// from outside — hence a queue, a scoped lock, and a poll.
+    fn perform(&mut self, task: iced::Task<Message>) {
+        use iced::futures::stream::StreamExt;
+        let mut queue = std::collections::VecDeque::from([task]);
+        while let Some(task) = queue.pop_front() {
+            let Some(mut actions) = iced_runtime::task::into_stream(task) else {
+                continue;
+            };
+            let waker = std::task::Waker::noop();
+            let mut context = std::task::Context::from_waker(waker);
+            while let std::task::Poll::Ready(Some(action)) = actions.poll_next_unpin(&mut context) {
+                match action {
+                    iced_runtime::Action::Widget(mut operation) => {
+                        let _one_at_a_time = rendering();
+                        let Self {
+                            stikk,
+                            renderer,
+                            cache,
+                            size,
+                        } = self;
+                        let mut ui = iced_runtime::user_interface::UserInterface::build(
+                            stikk.view(),
+                            *size,
+                            cache.take().unwrap_or_default(),
+                            renderer,
+                        );
+                        // **To completion**, as the loop runs it: a chain whose first pass is run
+                        // and dropped reports that the operation did nothing, which looks exactly
+                        // like a widget that refused it ([`on_focused`]).
+                        loop {
+                            ui.operate(
+                                renderer,
+                                &mut iced::advanced::widget::operation::black_box(
+                                    operation.as_mut(),
+                                ),
+                            );
+                            match operation.finish() {
+                                iced::advanced::widget::operation::Outcome::Chain(next) => {
+                                    operation = next;
+                                }
+                                _ => break,
+                            }
+                        }
+                        *cache = Some(ui.into_cache());
+                    }
+                    iced_runtime::Action::Output(message) => {
+                        queue.push_back(self.stikk.update(message));
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    /// **One turn of the wheel, over the card, on the kept tree** (RFC 082 Handoff B §5) — and
+    /// what the window paid for it, which is the layout plus the handling.
+    ///
+    /// **The only level a warm wheel can be measured on.** `iced_test`'s emulator has no wheel
+    /// interaction at all (`iced_test-0.14.0/src/instruction.rs:310`: move, press, release,
+    /// click), and a [`Screen`] re-shapes every text per draw. So §5's bound over *scroll
+    /// events* was otherwise an argument from the key figures; here it is a reading.
+    ///
+    /// **The cursor goes where the card is**, asked of the layout rather than guessed from the
+    /// window's middle: a wheel event with the cursor outside the scrollable scrolls nothing, and
+    /// would be a measurement of nothing at all. If the card is not found, or the offset does not
+    /// move, this panics rather than returning a figure.
+    ///
+    /// # Panics
+    /// When the card is not in the layout, or when the wheel moved nothing.
+    pub fn wheel(&mut self, lines: f32) -> Duration {
+        use iced::advanced::widget::{Id, Operation};
+        /// Where the card is, read from the layout that holds it.
+        struct WhereTheCardIs {
+            target: Id,
+            found: Option<iced::Rectangle>,
+            offset: f32,
+        }
+        impl Operation<Message> for WhereTheCardIs {
+            fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<Message>)) {
+                operate(self);
+            }
+            fn scrollable(
+                &mut self,
+                id: Option<&Id>,
+                bounds: iced::Rectangle,
+                _content: iced::Rectangle,
+                translation: iced::Vector,
+                _state: &mut dyn iced::advanced::widget::operation::Scrollable,
+            ) {
+                if id == Some(&self.target) {
+                    self.found = Some(bounds);
+                    self.offset = translation.y;
+                }
+            }
+        }
+
+        let (cost, reports, before, after) = {
+            let _one_at_a_time = rendering();
+            let Self {
+                stikk,
+                renderer,
+                cache,
+                size,
+            } = self;
+            let spent = Instant::now();
+            let mut ui = iced_runtime::user_interface::UserInterface::build(
+                stikk.view(),
+                *size,
+                cache.take().unwrap_or_default(),
+                renderer,
+            );
+            let mut where_it_is = WhereTheCardIs {
+                target: Id::from(crate::CARD_SCROLL),
+                found: None,
+                offset: 0.0,
+            };
+            ui.operate(
+                renderer,
+                &mut iced::advanced::widget::operation::black_box(&mut where_it_is),
+            );
+            let Some(card) = where_it_is.found else {
+                panic!("the card is in the layout, or there is nothing for a wheel to scroll")
+            };
+            let before = where_it_is.offset;
+            let mut messages = Vec::new();
+            let mut clipboard = iced::advanced::clipboard::Null;
+            let _ = ui.update(
+                &[
+                    iced::Event::Mouse(iced::advanced::mouse::Event::CursorMoved {
+                        position: card.center(),
+                    }),
+                    iced::Event::Mouse(iced::advanced::mouse::Event::WheelScrolled {
+                        delta: iced::advanced::mouse::ScrollDelta::Lines {
+                            x: 0.0,
+                            y: -lines.abs(),
+                        },
+                    }),
+                ],
+                iced::advanced::mouse::Cursor::Available(card.center()),
+                renderer,
+                &mut clipboard,
+                &mut messages,
+            );
+            let cost = spent.elapsed();
+            let mut after = WhereTheCardIs {
+                target: Id::from(crate::CARD_SCROLL),
+                found: None,
+                offset: 0.0,
+            };
+            ui.operate(
+                renderer,
+                &mut iced::advanced::widget::operation::black_box(&mut after),
+            );
+            *cache = Some(ui.into_cache());
+            (cost, messages, before, after.offset)
+        };
+        assert!(
+            (after - before).abs() > 0.0,
+            "the wheel moved the card from {before} to {after}: a measurement of nothing"
+        );
+        for report in reports {
+            self.send(report);
+        }
+        cost
+    }
+
+    /// **A frame**: the redraw a window performs, and the reports it publishes, given back to the
+    /// program — including a scrollable's position, which iced publishes on a redraw and nowhere
+    /// else once an operation has moved it.
+    pub fn draw(&mut self) {
+        let reports: Vec<Message> = {
+            let _one_at_a_time = rendering();
+            let Self {
+                stikk,
+                renderer,
+                cache,
+                size,
+            } = self;
+            let mut ui = iced_runtime::user_interface::UserInterface::build(
+                stikk.view(),
+                *size,
+                cache.take().unwrap_or_default(),
+                renderer,
+            );
+            let mut messages = Vec::new();
+            let mut clipboard = iced::advanced::clipboard::Null;
+            let _ = ui.update(
+                &[iced::Event::Window(iced::window::Event::RedrawRequested(
+                    Instant::now(),
+                ))],
+                iced::advanced::mouse::Cursor::Unavailable,
+                renderer,
+                &mut clipboard,
+                &mut messages,
+            );
+            *cache = Some(ui.into_cache());
+            messages
+        };
+        for report in reports {
+            self.send(report);
+        }
+    }
 }

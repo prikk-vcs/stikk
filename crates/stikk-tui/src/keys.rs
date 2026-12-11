@@ -120,6 +120,17 @@ pub fn dispatch(key: KeyEvent, text_entry: bool) -> Intent {
             KeyCode::Up => Intent::Up,
             KeyCode::Down => Intent::Down,
             KeyCode::Backspace => Intent::Backspace,
+            // **A page key still scrolls the card the field sits on** (RFC 082 Handoff B §3): a
+            // typed confirmation is read before it is typed into, and its text can be longer than
+            // the card.
+            KeyCode::PageUp => Intent::Page(stikk_app::Direction::Up),
+            KeyCode::PageDown => Intent::Page(stikk_app::Direction::Down),
+            // **Home and End belong to the field**, not to the card (§3). A prompt here appends
+            // and backspaces and has no cursor inside the typed text to move, as `←` and `→`
+            // have had none since RFC 061 — so they reach the field and it does nothing with
+            // them. **This handoff teaches a prompt no new editing keys**; what it must not do is
+            // let `End` scroll the card out from under a reader who meant their own text.
+            KeyCode::Home | KeyCode::End => Intent::None,
             // **As typed**: the fold is for keys, never for text.
             KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => Intent::Input(c),
             // `←` and `→` do nothing in a prompt, as before RFC 061: there is no cursor inside the
@@ -137,6 +148,12 @@ pub fn dispatch(key: KeyEvent, text_entry: bool) -> Intent {
         // **Folded like every other letter** (decision 2): `K` moves up, and `Q` goes back.
         KeyCode::Up | KeyCode::Char('k' | 'K') => Intent::Up,
         KeyCode::Down | KeyCode::Char('j' | 'J') => Intent::Down,
+        // **Through a long text, in one press** (RFC 082 Handoff B §3): `app.page` and `app.ends`,
+        // which the catalog binds and the program answers only where there is text to scroll.
+        KeyCode::PageUp => Intent::Page(stikk_app::Direction::Up),
+        KeyCode::PageDown => Intent::Page(stikk_app::Direction::Down),
+        KeyCode::Home => Intent::Edge(stikk_app::Direction::Up),
+        KeyCode::End => Intent::Edge(stikk_app::Direction::Down),
         KeyCode::Char('?') => run(Key::Help),
         KeyCode::Char(':') => run(Key::Palette),
         KeyCode::Char(' ') => run(Key::Space),

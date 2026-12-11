@@ -63,7 +63,11 @@ fn run(key: Key) -> Intent {
 /// selection repeats, and the catalog can bind any key to it.
 #[must_use]
 pub fn repeats(intent: &Intent) -> bool {
-    matches!(intent, Intent::Up | Intent::Down)
+    // **A page key repeats; an end key does not** (RFC 082 Handoff B §3). Holding `Page Down` is
+    // *keep going*, which is the same sentence as holding `↓`. Holding `End` is not *the end,
+    // and the end, and the end*: it is one place, reached once, and a repeat of it can only
+    // arrive after the card is already there.
+    matches!(intent, Intent::Up | Intent::Down | Intent::Page(_))
 }
 
 /// **Which zoom key this is, if it is one** (rule 5, §2).
@@ -120,6 +124,16 @@ pub fn dispatch(key: &IcedKey, modifiers: Modifiers, text_focus: bool) -> Intent
             keyboard::Key::Named(Named::ArrowUp) => Intent::Up,
             keyboard::Key::Named(Named::ArrowDown) => Intent::Down,
             keyboard::Key::Named(Named::Backspace) => Intent::Backspace,
+            // **A page key still scrolls the card the field sits on** (RFC 082 Handoff B §3): a
+            // typed confirmation is read before it is typed into, and its text can be taller than
+            // the card.
+            keyboard::Key::Named(Named::PageUp) => Intent::Page(stikk_app::Direction::Up),
+            keyboard::Key::Named(Named::PageDown) => Intent::Page(stikk_app::Direction::Down),
+            // **Home and End belong to the field** (§3), which in this window is a real
+            // `text_input`: it moves its own caret to either end of what has been typed, and it
+            // does so from the same key event, through the widget. Answering an intent here as
+            // well would scroll the card **and** move the caret on one press.
+            keyboard::Key::Named(Named::Home | Named::End) => Intent::None,
             // **As typed**: the fold is for keys, never for text. A typed key id must still tell
             // `A` from `a` (RFC 061 trap 2). Text itself arrives as text, through the field, so
             // this arm is only for the keys a field does not take.
@@ -134,6 +148,12 @@ pub fn dispatch(key: &IcedKey, modifiers: Modifiers, text_focus: bool) -> Intent
         keyboard::Key::Named(Named::ArrowRight) => run(Key::Right),
         keyboard::Key::Named(Named::ArrowUp) => Intent::Up,
         keyboard::Key::Named(Named::ArrowDown) => Intent::Down,
+        // **Through a long text, in one press** (RFC 082 Handoff B §3): `app.page` and
+        // `app.ends`, the same two catalog entries the terminal binds.
+        keyboard::Key::Named(Named::PageUp) => Intent::Page(stikk_app::Direction::Up),
+        keyboard::Key::Named(Named::PageDown) => Intent::Page(stikk_app::Direction::Down),
+        keyboard::Key::Named(Named::Home) => Intent::Edge(stikk_app::Direction::Up),
+        keyboard::Key::Named(Named::End) => Intent::Edge(stikk_app::Direction::Down),
         keyboard::Key::Named(Named::Space) => run(Key::Space),
         keyboard::Key::Character(s) => character(s),
         _ => Intent::None,

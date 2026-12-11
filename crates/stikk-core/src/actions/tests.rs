@@ -234,6 +234,7 @@ fn the_capability_gate_disables_below_the_minimum() {
         operation: "seal",
         category: Some(stikk_model::RequestCategory::Publication),
         needs_focused_ref: false,
+        by_name: true,
         rank: 0,
     };
     assert!(!seal.available_to(readiness(false, false, false)));
@@ -252,13 +253,14 @@ fn matching_filters_by_name_and_keeps_order() {
     let hits = matching("Open History");
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].id, "view.history");
-    // **An empty filter returns every action but a card's own** (`FR-125`), which is what makes the
-    // palette the catalog it is meant to be.
-    let cards = all()
+    // **An empty filter returns every action a reader can choose** (`FR-125`), which is what makes
+    // the palette the catalog it is meant to be — all but a card's own key, and all but the three
+    // that *are* keys (RFC 082 Handoff B §2, [`Action::by_name`]).
+    let withheld = all()
         .iter()
-        .filter(|action| action.applies_to(Where::Card))
+        .filter(|action| action.applies_to(Where::Card) || !action.by_name)
         .count();
-    assert_eq!(matching("").len(), all().len() - cards);
+    assert_eq!(matching("").len(), all().len() - withheld);
     assert!(
         matching("").len() > 30,
         "the palette lists {} entries",
@@ -380,6 +382,42 @@ fn every_list_holds_catalog_entries_only() {
             }
         }
     }
+}
+
+/// **An entry is withheld from the palette only because its key carries a direction** (RFC 082
+/// Handoff B §2, [`Action::by_name`]).
+///
+/// Both ways round, so neither half can drift:
+/// - an entry a reader cannot choose by name is one of the three keys that are two keys —
+///   `Key::Move`, `Key::Page`, `Key::Ends`. Nothing else may be hidden from the palette, because
+///   everything else is something stikk does and the palette is where an action is found by name;
+/// - and each of those three **is** withheld, so a new entry bound to one of them cannot quietly
+///   become a palette row that does nothing when it is chosen.
+#[test]
+fn only_a_key_that_carries_a_direction_is_kept_out_of_the_palette() {
+    for action in all() {
+        let two_ways = matches!(action.key, Some(Key::Move | Key::Page | Key::Ends));
+        assert_eq!(
+            action.by_name, !two_ways,
+            "{}: by_name is {}, and its key is {:?}",
+            action.id, action.by_name, action.key
+        );
+    }
+    let offered: Vec<&str> = matching("").iter().map(|action| action.id).collect();
+    for id in ["app.move", "app.page", "app.ends"] {
+        assert!(
+            !offered.contains(&id),
+            "{id} is a key, not a row the palette can offer: {offered:?}"
+        );
+    }
+    // **And the palette still offers everything else.** Without this the filter could hide the
+    // whole catalog and the half above would still pass.
+    assert!(
+        offered.len() + 3 == all().iter().filter(|a| !a.applies_to(Where::Card)).count(),
+        "only those three are withheld: {} offered of {}",
+        offered.len(),
+        all().len()
+    );
 }
 
 /// **Every key a reader is taught is one the catalog binds** — the two spellings of a key agree, so a

@@ -177,6 +177,22 @@ pub fn label(message: &Message, preset: stikk_gui_design::Preset) -> String {
             "the card followed its cursor to {:.0}, the row at {:.0} in a viewport {:.0} tall",
             follow.offset.y, follow.row.y, follow.viewport.height
         ),
+        // **And what a page key or an end key did to it** (RFC 082 Handoff B §4), in the same
+        // record and for the same reason: a reader's report of a key that seemed to do nothing is
+        // answerable from the log, with the numbers the window measured.
+        Message::CardMoved(moved) => format!(
+            "the card moved {:+.0} to {:.0} of {:.0}{}",
+            moved.by(),
+            moved.offset.y,
+            moved.furthest(),
+            if moved.at_the_end() {
+                ", at its end"
+            } else if moved.at_the_start() {
+                ", at its start"
+            } else {
+                ""
+            }
+        ),
         Message::WindowSize(size) => format!("window {}x{}", size.width, size.height),
         Message::ScaleFactor(scale) => format!("scale {scale}"),
         Message::LaidOut(size) => format!("laid out {}x{}", size.width, size.height),

@@ -67,6 +67,16 @@ pub enum Key {
     Back,
     /// `↑` `↓`, or `k` `j`.
     Move,
+    /// **`Page Up` `Page Down`** — a page of text at a time (RFC 082 Handoff B §2).
+    ///
+    /// One entry for two keys, as [`Self::Move`] is: they are one idea met together, and a reader
+    /// taught one would look for the other.
+    Page,
+    /// **`Home` `End`** — to the start of the text, and to its end (RFC 082 Handoff B §2).
+    ///
+    /// **Named for both ends rather than for either**, because an entry that said *End* alone
+    /// would teach half a key: the pair is how a reader uses it.
+    Ends,
     /// `?`.
     Help,
     /// `:`.
@@ -109,6 +119,13 @@ impl Key {
             // **The one a reader is most likely to reach for**, of the three that go back.
             Self::Back => "q".to_string(),
             Self::Move => "\u{2191}\u{2193}".to_string(),
+            // **One of the two, as `Back` shows one of its three**: the one a reader reaches for.
+            // Reading goes forward, and it is the end of a card that rule 8 asks a reader to
+            // reach. **Not an abbreviation**: `a_keys_tokens_are_the_words_it_is_named_by` holds
+            // the label to the tokens, so a reader shown `PgDn` could not look the key up by the
+            // name the catalog, the sheets and the guide all give it.
+            Self::Page => "Page Down".to_string(),
+            Self::Ends => "End".to_string(),
             Self::Help => "?".to_string(),
             Self::Palette => ":".to_string(),
             Self::Space => "Space".to_string(),
@@ -129,6 +146,11 @@ impl Key {
         match self {
             Self::Back => "\u{2190}, Esc or q".to_string(),
             Self::Move => "\u{2191} \u{2193} or k j".to_string(),
+            // **As the handoff writes them** (RFC 082 Handoff B §2), spelled out: this is the
+            // Glossary's row and the shortcuts sheet's, where there is room for the words and a
+            // reader is meeting the key for the first time.
+            Self::Page => "Page Up, Page Down".to_string(),
+            Self::Ends => "Home, End".to_string(),
             // `Ctrl+=` is the same action: on a keyboard where `+` needs Shift it is what a hand
             // reaches for, and a reader being taught the key should be told both.
             Self::Zoom(ZoomKey::In) => "Ctrl + or Ctrl =".to_string(),
@@ -155,6 +177,8 @@ impl Key {
                 .iter()
                 .map(ToString::to_string)
                 .collect(),
+            Self::Page => vec!["Page Up".to_string(), "Page Down".to_string()],
+            Self::Ends => vec!["Home".to_string(), "End".to_string()],
             Self::Help => vec!["?".to_string()],
             Self::Palette => vec![":".to_string()],
             Self::Space => vec!["Space".to_string()],
@@ -260,6 +284,24 @@ pub struct Action {
     /// Whether it acts on the focused ref (RFC 029 Handoff B §2). With none focused it stays visible
     /// and disabled, with [`no_focused_ref_reason`].
     pub needs_focused_ref: bool,
+    /// **Whether a reader can choose it by name** — in the palette, and in an action list
+    /// (RFC 082 Handoff B §2).
+    ///
+    /// **True for everything stikk can actually do.** It is false for the three entries that are
+    /// *keys* rather than operations: `app.move`, `app.page` and `app.ends`. Each is one catalog
+    /// entry for two keys, and what it does depends on **which way** -- a direction a name does
+    /// not carry, so [`crate::App::run_action`] has nothing to do for one and does nothing.
+    ///
+    /// **The palette is a promise.** Every row it offers is something a reader can choose and see
+    /// happen; a row that did nothing would be the confusion this project exists to prevent. These
+    /// three are still in the catalog, because that is where both shortcuts sheets and the guide
+    /// learn the keys (RFC 061 decision 6, RFC 069 rule 7) -- they are taught, and not offered.
+    ///
+    /// **Measured, rather than argued**: adding `app.page` and `app.ends` to the palette pushed
+    /// *Quit* off the bottom of a 90 × 50 terminal's palette panel
+    /// (`stikk_tui::overlay::tests::palette_lists_every_tier_one_command_enabled_for_a_viewer`),
+    /// which is what two rows nobody can use cost the rows that matter.
+    pub by_name: bool,
     /// Its place in the key line (RFC 061 decision 5): the line drops **whole entries, lowest rank
     /// first**. `255` never drops; `0` never appears.
     ///
@@ -349,6 +391,7 @@ static ACTIONS: &[Action] = &[
         operation: "actions",
         category: None,
         needs_focused_ref: false,
+        by_name: true,
         // Dropped only after every other entry but help and back (decision 5).
         rank: 254,
     },
@@ -363,6 +406,7 @@ static ACTIONS: &[Action] = &[
         operation: "open",
         category: None,
         needs_focused_ref: false,
+        by_name: true,
         rank: 0,
     },
     Action {
@@ -374,7 +418,39 @@ static ACTIONS: &[Action] = &[
         operation: "move",
         category: None,
         needs_focused_ref: false,
+        by_name: false,
         rank: 200,
+    },
+    // **Two keys for reaching the end of a long text** (RFC 082 Handoff B §2). Handoff A measured
+    // the end of a ten-thousand-row commit card at 9,994 presses of `↓`: three minutes in the
+    // terminal, and rule 8 will not let a reader confirm a card they have not reached the end of.
+    //
+    // **No hint, so neither reaches the key line** (`rank: 0`'s own meaning, as `row.open` uses
+    // it). The line is already full at 60 columns, and these are keys a reader looks up once --
+    // both shortcuts sheets name them, from here, as they name every bound key.
+    Action {
+        id: "app.page",
+        name: "Move a page at a time",
+        hint: None,
+        key: Some(Key::Page),
+        applies: ANY,
+        operation: "page",
+        category: None,
+        needs_focused_ref: false,
+        by_name: false,
+        rank: 0,
+    },
+    Action {
+        id: "app.ends",
+        name: "Go to the start, or to the end",
+        hint: None,
+        key: Some(Key::Ends),
+        applies: ANY,
+        operation: "ends",
+        category: None,
+        needs_focused_ref: false,
+        by_name: false,
+        rank: 0,
     },
     // ----- the views -----
     Action {
@@ -386,6 +462,7 @@ static ACTIONS: &[Action] = &[
         operation: "ref-pick",
         category: Some(RequestCategory::ReadHistory),
         needs_focused_ref: false,
+        by_name: true,
         rank: 180,
     },
     Action {
@@ -397,6 +474,7 @@ static ACTIONS: &[Action] = &[
         operation: "changes",
         category: Some(RequestCategory::WorktreeAnalysis),
         needs_focused_ref: true,
+        by_name: true,
         rank: 170,
     },
     Action {
@@ -410,6 +488,7 @@ static ACTIONS: &[Action] = &[
         operation: "commit",
         category: Some(RequestCategory::QueueMutation),
         needs_focused_ref: true,
+        by_name: true,
         rank: 160,
     },
     Action {
@@ -421,6 +500,7 @@ static ACTIONS: &[Action] = &[
         operation: "seal",
         category: Some(RequestCategory::Publication),
         needs_focused_ref: true,
+        by_name: true,
         rank: 150,
     },
     Action {
@@ -433,6 +513,7 @@ static ACTIONS: &[Action] = &[
         category: Some(RequestCategory::ReadHistory),
         // The queue is repository-wide, so it needs no focused ref (RFC 028 Handoff A §6).
         needs_focused_ref: false,
+        by_name: true,
         rank: 140,
     },
     Action {
@@ -446,6 +527,7 @@ static ACTIONS: &[Action] = &[
         // repository too damaged to commit in is exactly where a reader most needs to run it.
         category: Some(RequestCategory::Integrity),
         needs_focused_ref: false,
+        by_name: true,
         rank: 130,
     },
     Action {
@@ -458,6 +540,7 @@ static ACTIONS: &[Action] = &[
         // The read, which is Tier One; adopting and removing carry `Trust`'s own category below.
         category: Some(RequestCategory::ReadState),
         needs_focused_ref: false,
+        by_name: true,
         rank: 120,
     },
     Action {
@@ -470,6 +553,7 @@ static ACTIONS: &[Action] = &[
         // **Reads only**: nothing is imported and nothing is written (RFC 050 decision 3).
         category: Some(RequestCategory::ReadState),
         needs_focused_ref: false,
+        by_name: true,
         rank: 110,
     },
     Action {
@@ -481,6 +565,7 @@ static ACTIONS: &[Action] = &[
         operation: "refresh",
         category: Some(RequestCategory::ReadHistory),
         needs_focused_ref: false,
+        by_name: true,
         rank: 100,
     },
     Action {
@@ -492,6 +577,7 @@ static ACTIONS: &[Action] = &[
         operation: "palette",
         category: None,
         needs_focused_ref: false,
+        by_name: true,
         rank: 70,
     },
     Action {
@@ -503,6 +589,7 @@ static ACTIONS: &[Action] = &[
         operation: "glossary",
         category: None,
         needs_focused_ref: false,
+        by_name: true,
         // **Never dropped** (RFC 061 decision 5): the one key that explains the others.
         rank: 255,
     },
@@ -515,6 +602,7 @@ static ACTIONS: &[Action] = &[
         operation: "back",
         category: None,
         needs_focused_ref: false,
+        by_name: true,
         // **Never dropped**: the way out.
         rank: 255,
     },
@@ -528,6 +616,7 @@ static ACTIONS: &[Action] = &[
         operation: "history",
         category: Some(RequestCategory::ReadHistory),
         needs_focused_ref: false,
+        by_name: true,
         rank: 0,
     },
     Action {
@@ -539,6 +628,7 @@ static ACTIONS: &[Action] = &[
         operation: "switch",
         category: Some(RequestCategory::Materialization),
         needs_focused_ref: false,
+        by_name: true,
         rank: 0,
     },
     Action {
@@ -550,6 +640,7 @@ static ACTIONS: &[Action] = &[
         operation: "merge-plan",
         category: Some(RequestCategory::ReadState),
         needs_focused_ref: false,
+        by_name: true,
         rank: 0,
     },
     Action {
@@ -561,6 +652,7 @@ static ACTIONS: &[Action] = &[
         operation: "create-branch",
         category: Some(RequestCategory::Publication),
         needs_focused_ref: false,
+        by_name: true,
         rank: 0,
     },
     Action {
@@ -572,6 +664,7 @@ static ACTIONS: &[Action] = &[
         operation: "create-tag",
         category: Some(RequestCategory::Publication),
         needs_focused_ref: false,
+        by_name: true,
         rank: 0,
     },
     Action {
@@ -583,6 +676,7 @@ static ACTIONS: &[Action] = &[
         operation: "close-branch",
         category: Some(RequestCategory::Publication),
         needs_focused_ref: false,
+        by_name: true,
         rank: 0,
     },
     Action {
@@ -594,6 +688,7 @@ static ACTIONS: &[Action] = &[
         operation: "export",
         category: Some(RequestCategory::Exchange),
         needs_focused_ref: false,
+        by_name: true,
         rank: 0,
     },
     // ----- a block, in History -----
@@ -606,6 +701,7 @@ static ACTIONS: &[Action] = &[
         operation: "block-detail",
         category: Some(RequestCategory::ReadState),
         needs_focused_ref: false,
+        by_name: true,
         rank: 0,
     },
     Action {
@@ -619,6 +715,7 @@ static ACTIONS: &[Action] = &[
         operation: "mark",
         category: None,
         needs_focused_ref: false,
+        by_name: true,
         rank: 194,
     },
     Action {
@@ -635,6 +732,7 @@ static ACTIONS: &[Action] = &[
         operation: "compare",
         category: Some(RequestCategory::ReadState),
         needs_focused_ref: false,
+        by_name: true,
         rank: 195,
     },
     Action {
@@ -653,6 +751,7 @@ static ACTIONS: &[Action] = &[
         // the `Intent` inside `undo_preview`.
         category: Some(RequestCategory::QueueMutation),
         needs_focused_ref: true,
+        by_name: true,
         rank: 0,
     },
     Action {
@@ -667,6 +766,7 @@ static ACTIONS: &[Action] = &[
         operation: "create-tag",
         category: Some(RequestCategory::Publication),
         needs_focused_ref: false,
+        by_name: true,
         rank: 0,
     },
     // ----- a file, in Block detail -----
@@ -679,6 +779,7 @@ static ACTIONS: &[Action] = &[
         operation: "save-file",
         category: Some(RequestCategory::ReadState),
         needs_focused_ref: false,
+        by_name: true,
         rank: 0,
     },
     Action {
@@ -690,6 +791,7 @@ static ACTIONS: &[Action] = &[
         operation: "save-all",
         category: Some(RequestCategory::ReadState),
         needs_focused_ref: false,
+        by_name: true,
         rank: 0,
     },
     // ----- a patch, in the Queue or in Block detail -----
@@ -708,6 +810,7 @@ static ACTIONS: &[Action] = &[
         operation: "patch-detail",
         category: Some(RequestCategory::ReadState),
         needs_focused_ref: false,
+        by_name: true,
         rank: 0,
     },
     // ----- Changes -----
@@ -720,6 +823,7 @@ static ACTIONS: &[Action] = &[
         operation: "untracked",
         category: None,
         needs_focused_ref: false,
+        by_name: true,
         rank: 192,
     },
     // ----- Trust -----
@@ -732,6 +836,7 @@ static ACTIONS: &[Action] = &[
         operation: "remove-key",
         category: Some(RequestCategory::Trust),
         needs_focused_ref: false,
+        by_name: true,
         rank: 0,
     },
     Action {
@@ -743,6 +848,7 @@ static ACTIONS: &[Action] = &[
         operation: "adopt-key",
         category: Some(RequestCategory::Trust),
         needs_focused_ref: false,
+        by_name: true,
         rank: 0,
     },
     // ----- the merge plan -----
@@ -757,6 +863,7 @@ static ACTIONS: &[Action] = &[
         operation: "merge",
         category: Some(RequestCategory::Publication),
         needs_focused_ref: false,
+        by_name: true,
         rank: 0,
     },
     // ----- the Bundle view -----
@@ -769,6 +876,7 @@ static ACTIONS: &[Action] = &[
         operation: "import",
         category: Some(RequestCategory::Exchange),
         needs_focused_ref: false,
+        by_name: true,
         rank: 0,
     },
     // ----- prikk's own fields, where a view has them -----
@@ -785,6 +893,7 @@ static ACTIONS: &[Action] = &[
         operation: "raw",
         category: None,
         needs_focused_ref: false,
+        by_name: true,
         rank: 193,
     },
     // ----- found by name -----
@@ -797,6 +906,7 @@ static ACTIONS: &[Action] = &[
         operation: "orientation",
         category: Some(RequestCategory::ReadHistory),
         needs_focused_ref: false,
+        by_name: true,
         rank: 0,
     },
     Action {
@@ -810,6 +920,7 @@ static ACTIONS: &[Action] = &[
         operation: "history",
         category: Some(RequestCategory::ReadHistory),
         needs_focused_ref: true,
+        by_name: true,
         rank: 0,
     },
     Action {
@@ -821,6 +932,7 @@ static ACTIONS: &[Action] = &[
         operation: "operations",
         category: None,
         needs_focused_ref: false,
+        by_name: true,
         rank: 0,
     },
     Action {
@@ -832,6 +944,7 @@ static ACTIONS: &[Action] = &[
         operation: "refusals",
         category: None,
         needs_focused_ref: false,
+        by_name: true,
         rank: 0,
     },
     Action {
@@ -843,6 +956,7 @@ static ACTIONS: &[Action] = &[
         operation: "quit",
         category: None,
         needs_focused_ref: false,
+        by_name: true,
         rank: 0,
     },
     // ----- a card's own key -----
@@ -857,6 +971,7 @@ static ACTIONS: &[Action] = &[
         operation: "seal-consent",
         category: None,
         needs_focused_ref: false,
+        by_name: true,
         rank: 0,
     },
 ];
@@ -888,6 +1003,7 @@ static DESKTOPS_OWN: &[Action] = &[
         operation: "zoom-in",
         category: None,
         needs_focused_ref: false,
+        by_name: true,
         // **Low, so they are the first entries the key line drops** (§2): what a reader came to the
         // screen for outranks the size of its text.
         rank: 12,
@@ -901,6 +1017,7 @@ static DESKTOPS_OWN: &[Action] = &[
         operation: "zoom-out",
         category: None,
         needs_focused_ref: false,
+        by_name: true,
         rank: 11,
     },
     Action {
@@ -912,6 +1029,7 @@ static DESKTOPS_OWN: &[Action] = &[
         operation: "zoom-reset",
         category: None,
         needs_focused_ref: false,
+        by_name: true,
         rank: 10,
     },
     // **The theme's chooser** (RFC 070 Handoff D §2), four entries with **no key and no hint**:
@@ -931,6 +1049,7 @@ static DESKTOPS_OWN: &[Action] = &[
         operation: "theme-system",
         category: None,
         needs_focused_ref: false,
+        by_name: true,
         rank: 9,
     },
     Action {
@@ -942,6 +1061,7 @@ static DESKTOPS_OWN: &[Action] = &[
         operation: "theme-light",
         category: None,
         needs_focused_ref: false,
+        by_name: true,
         rank: 8,
     },
     Action {
@@ -953,6 +1073,7 @@ static DESKTOPS_OWN: &[Action] = &[
         operation: "theme-dark",
         category: None,
         needs_focused_ref: false,
+        by_name: true,
         rank: 7,
     },
     Action {
@@ -964,6 +1085,7 @@ static DESKTOPS_OWN: &[Action] = &[
         operation: "theme-high-contrast",
         category: None,
         needs_focused_ref: false,
+        by_name: true,
         rank: 6,
     },
     // **Snora's own zone key**, listed so the shortcuts sheet teaches it (rule 7). **The entry
@@ -978,6 +1100,7 @@ static DESKTOPS_OWN: &[Action] = &[
         operation: "zones",
         category: None,
         needs_focused_ref: false,
+        by_name: true,
         rank: 5,
     },
 ];
@@ -1111,6 +1234,9 @@ pub fn matching(filter: &str) -> Vec<&'static Action> {
     ACTIONS
         .iter()
         .filter(|action| !action.applies_to(Where::Card))
+        // **Only what a reader can choose** ([`Action::by_name`]): the three key-only entries are
+        // taught by the sheets and not offered here, because a name cannot say which way.
+        .filter(|action| action.by_name)
         .filter(|action| needle.is_empty() || action.name.to_ascii_lowercase().contains(&needle))
         .collect()
 }

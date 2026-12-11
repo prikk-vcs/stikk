@@ -66,7 +66,7 @@ pub fn render(
     }
     // **The program is told how far this goes** (RFC 067 decision 4): it holds no
     // offsets any more, so without the max it could not know the end was on screen.
-    scrolled.note_max(max_offset);
+    scrolled.note_max(max_offset, viewport);
     scrolled.set_offset(scroll);
 
     // One title builder, for every frame (RFC 060 review v1 C1). `a adopts` and `x removes` are key

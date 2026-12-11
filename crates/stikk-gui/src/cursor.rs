@@ -195,6 +195,207 @@ impl Operation<Message> for ScrollAndSay {
     }
 }
 
+/// **Where a page key or an end key left the card** (RFC 082 Handoff B §4).
+///
+/// Answered as a message, for [`Follow`]'s reason: the state log then records every page a reader
+/// turns, and a measurement reads the numbers from the layout that moved the card rather than
+/// inferring them from pixels.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Moved {
+    /// What the reader sees of the content.
+    pub viewport: Rectangle,
+    /// The whole content the card holds.
+    pub content: Rectangle,
+    /// Where the card stood when the key was pressed.
+    pub was: AbsoluteOffset,
+    /// Where it stands after it — **iced’s own clamp**, computed from the same measurement the
+    /// move was made with.
+    pub offset: AbsoluteOffset,
+}
+
+impl Moved {
+    /// **The furthest this card can be scrolled**: its content, less what shows at once.
+    #[must_use]
+    pub fn furthest(&self) -> f32 {
+        (self.content.height - self.viewport.height).max(0.0)
+    }
+
+    /// **Whether the card now stands at its end** — the question rule 8’s gate turns on, and what
+    /// `End` is for. Half a pixel of tolerance, as [`crate::card`]’s own end sensor allows one.
+    #[must_use]
+    pub fn at_the_end(&self) -> bool {
+        self.offset.y + 0.5 >= self.furthest()
+    }
+
+    /// Whether it now stands at its start — what `Home` is for.
+    #[must_use]
+    pub fn at_the_start(&self) -> bool {
+        self.offset.y <= 0.5
+    }
+
+    /// How far this press actually moved it, in pixels.
+    #[must_use]
+    pub fn by(&self) -> f32 {
+        self.offset.y - self.was.y
+    }
+}
+
+/// **How far one press of a page key moves a card** (§4): what the reader sees, less one line, so
+/// a line of context stays on screen and nothing is stepped over unread.
+///
+/// **Never less than a line.** A card shorter than one line of text would otherwise page by zero
+/// or by a negative number, which is a key that does nothing or one that goes the wrong way.
+#[must_use]
+pub fn a_page(viewport_height: f32, line_height: f32) -> f32 {
+    (viewport_height - line_height).max(line_height)
+}
+
+/// **Where a page lands**, with iced’s own clamp applied (`scrollable.rs:1705`: an absolute offset
+/// is `min`ed against the content less the viewport, and never below zero).
+#[must_use]
+pub fn paged_to(
+    viewport: Rectangle,
+    content: Rectangle,
+    translation: Vector,
+    direction: stikk_app::Direction,
+    line_height: f32,
+) -> AbsoluteOffset {
+    let page = a_page(viewport.height, line_height);
+    let furthest = (content.height - viewport.height).max(0.0);
+    let y = match direction {
+        stikk_app::Direction::Up => translation.y - page,
+        stikk_app::Direction::Down => translation.y + page,
+    };
+    AbsoluteOffset {
+        x: translation.x,
+        y: y.clamp(0.0, furthest),
+    }
+}
+
+/// Which of the two keys this is, and which way.
+#[derive(Debug, Clone, Copy)]
+enum Through {
+    /// A page of it (`Page Up`, `Page Down`).
+    Page(stikk_app::Direction),
+    /// All of it (`Home`, `End`).
+    Edge(stikk_app::Direction),
+}
+
+/// The operation: measure the scrollable and move it, in one pass.
+///
+/// **One operation, not a measurement chained into a scroll** (unlike [`KeepRowInView`]): a page
+/// and an end need nothing but the scrollable itself, which `Operation::scrollable` hands over
+/// together with the state that moves it — so what the window reports is read from the very
+/// layout that it moved.
+///
+/// **iced’s own two calls do the moving.** `snap_to(RelativeOffset::END)` is what *the end* means
+/// to iced, and `scroll_by` applies iced’s own clamp to a page; neither is reimplemented here, so
+/// neither can drift from what every other scrollable in the app does.
+struct MoveTheCard {
+    target: Id,
+    through: Through,
+    line_height: f32,
+    said: Option<Moved>,
+}
+
+impl Operation<Message> for MoveTheCard {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<Message>)) {
+        operate(self);
+    }
+
+    fn scrollable(
+        &mut self,
+        id: Option<&Id>,
+        bounds: Rectangle,
+        content_bounds: Rectangle,
+        translation: Vector,
+        state: &mut dyn operation::Scrollable,
+    ) {
+        if id != Some(&self.target) {
+            return;
+        }
+        let was = AbsoluteOffset {
+            x: translation.x,
+            y: translation.y,
+        };
+        let offset = match self.through {
+            Through::Page(direction) => {
+                let page = a_page(bounds.height, self.line_height);
+                let by = match direction {
+                    stikk_app::Direction::Up => -page,
+                    stikk_app::Direction::Down => page,
+                };
+                state.scroll_by(AbsoluteOffset { x: 0.0, y: by }, bounds, content_bounds);
+                paged_to(
+                    bounds,
+                    content_bounds,
+                    translation,
+                    direction,
+                    self.line_height,
+                )
+            }
+            Through::Edge(direction) => {
+                let relative = match direction {
+                    stikk_app::Direction::Up => iced::widget::scrollable::RelativeOffset::START,
+                    stikk_app::Direction::Down => iced::widget::scrollable::RelativeOffset::END,
+                };
+                state.snap_to(relative.into());
+                AbsoluteOffset {
+                    x: translation.x,
+                    y: match direction {
+                        stikk_app::Direction::Up => 0.0,
+                        stikk_app::Direction::Down => {
+                            (content_bounds.height - bounds.height).max(0.0)
+                        }
+                    },
+                }
+            }
+        };
+        self.said = Some(Moved {
+            viewport: bounds,
+            content: content_bounds,
+            was,
+            offset,
+        });
+    }
+
+    fn finish(&self) -> operation::Outcome<Message> {
+        match self.said {
+            // **Nothing to say where there was no such scrollable**: a card that fits, or a screen
+            // whose body is not the one named. The reader sees no change, and the log gets no
+            // claim that one happened.
+            None => operation::Outcome::None,
+            Some(said) => operation::Outcome::Some(Message::CardMoved(said)),
+        }
+    }
+}
+
+/// **The task for one press of a page key or an end key** (§4).
+///
+/// `line_height` is the app’s own line height at the current zoom, which is what a page is
+/// measured in — the same number `↓` moves by.
+pub fn move_through(
+    scrolling: &'static str,
+    direction: stikk_app::Direction,
+    by: stikk_app::Step,
+    line_height: f32,
+) -> iced::Task<Message> {
+    let through = match by {
+        stikk_app::Step::Page => Through::Page(direction),
+        stikk_app::Step::Edge => Through::Edge(direction),
+        // **A row is iced’s plain `scroll_by`**, as it has been since RFC 070 Handoff B: it needs
+        // no measurement, and reporting one on every arrow press would fill the state log with a
+        // line per row.
+        stikk_app::Step::Row => return iced::Task::none(),
+    };
+    iced::advanced::widget::operate(MoveTheCard {
+        target: Id::new(scrolling),
+        through,
+        line_height,
+        said: None,
+    })
+}
+
 /// **The task to run after a cursor moves**: nothing a reader can see, unless the row they are on
 /// is outside the card.
 pub fn keep_in_view(row: &'static str, scrolling: &'static str) -> iced::Task<Message> {
@@ -319,5 +520,91 @@ mod tests {
             panic!("the last row needs a scroll");
         };
         assert_eq!(offset.x, 17.0);
+    }
+
+    /// **A page is what the reader sees, less one line** (RFC 082 Handoff B §4), and it stops at
+    /// both ends of the text.
+    ///
+    /// The card here shows 120 px of 720, with a 20 px line: a page is 100 px.
+    ///
+    /// **The run that fails it:** `a_page` returning the whole viewport height. A reader then
+    /// loses the line they were on at every press — the one row that is supposed to stay — which
+    /// no test of *where it lands* would notice, because it lands somewhere plausible either way.
+    #[test]
+    fn a_page_is_the_viewport_less_one_line_and_stops_at_both_ends() {
+        assert!((a_page(120.0, 20.0) - 100.0).abs() < f32::EPSILON);
+        // **Never less than a line**: a card shorter than one line would otherwise page by zero,
+        // or backwards.
+        assert!((a_page(10.0, 20.0) - 20.0).abs() < f32::EPSILON);
+
+        let (viewport, content, translation) = card(0.0);
+        let down = paged_to(
+            viewport,
+            content,
+            translation,
+            stikk_app::Direction::Down,
+            20.0,
+        );
+        assert!((down.y - 100.0).abs() < f32::EPSILON, "one page down");
+        let up = paged_to(
+            viewport,
+            content,
+            Vector::new(0.0, 50.0),
+            stikk_app::Direction::Up,
+            20.0,
+        );
+        assert!(
+            up.y.abs() < f32::EPSILON,
+            "a page up from 50 stops at the start, not at -50: {up:?}"
+        );
+        let far = paged_to(
+            viewport,
+            content,
+            Vector::new(0.0, 580.0),
+            stikk_app::Direction::Down,
+            20.0,
+        );
+        assert!(
+            (far.y - 600.0).abs() < f32::EPSILON,
+            "and a page down from 580 stops at the last of 720 less 120: {far:?}"
+        );
+    }
+
+    /// **What `Moved` says about where the card stands** (§4): the two questions rule 8 and the
+    /// reader ask — is it at its end, and is it back at its start.
+    ///
+    /// **The run that fails it:** `at_the_end` comparing the offset with the content's whole
+    /// height instead of the content less the viewport. It then answers `false` at the real end of
+    /// every card, and `End` would look as though it had done nothing.
+    #[test]
+    fn moved_says_whether_the_card_is_at_either_end() {
+        let (viewport, content, _) = card(0.0);
+        let at = |y: f32| Moved {
+            viewport,
+            content,
+            was: AbsoluteOffset { x: 0.0, y: 0.0 },
+            offset: AbsoluteOffset { x: 0.0, y },
+        };
+        assert!((at(0.0).furthest() - 600.0).abs() < f32::EPSILON);
+        assert!(at(0.0).at_the_start());
+        assert!(!at(0.0).at_the_end());
+        assert!(at(600.0).at_the_end());
+        assert!(!at(600.0).at_the_start());
+        assert!(
+            !at(300.0).at_the_end() && !at(300.0).at_the_start(),
+            "half way is neither"
+        );
+        // A card that fits is at both ends at once, which is the truth about it: there is nothing
+        // to scroll, so `End` and `Home` both leave it where it is.
+        let fits = Moved {
+            viewport,
+            content: Rectangle {
+                height: 100.0,
+                ..content
+            },
+            was: AbsoluteOffset { x: 0.0, y: 0.0 },
+            offset: AbsoluteOffset { x: 0.0, y: 0.0 },
+        };
+        assert!(fits.at_the_end() && fits.at_the_start());
     }
 }

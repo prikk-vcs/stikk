@@ -84,6 +84,30 @@ fn every_key_the_catalog_binds_is_dispatched() {
                 }
                 continue;
             }
+            // **The two keys of RFC 082 Handoff B §2**, each answered with its own two intents,
+            // for `Key::Move`'s reason: one entry, two directions, and the program is told which.
+            Key::Page => {
+                assert_eq!(
+                    dispatch(key2(KeyCode::PageUp), false),
+                    Intent::Page(stikk_app::Direction::Up)
+                );
+                assert_eq!(
+                    dispatch(key2(KeyCode::PageDown), false),
+                    Intent::Page(stikk_app::Direction::Down)
+                );
+                continue;
+            }
+            Key::Ends => {
+                assert_eq!(
+                    dispatch(key2(KeyCode::Home), false),
+                    Intent::Edge(stikk_app::Direction::Up)
+                );
+                assert_eq!(
+                    dispatch(key2(KeyCode::End), false),
+                    Intent::Edge(stikk_app::Direction::Down)
+                );
+                continue;
+            }
             Key::Help => vec![KeyCode::Char('?')],
             Key::Palette => vec![KeyCode::Char(':')],
             Key::Space => vec![KeyCode::Char(' ')],
@@ -237,4 +261,42 @@ fn a_prompt_takes_every_character_as_typed() {
 fn unbound_key_is_none() {
     assert_eq!(dispatch(key(KeyCode::Char('z')), false), Intent::None);
     assert_eq!(dispatch(key(KeyCode::F(5)), false), Intent::None);
+}
+
+/// **The four keys of a long text reach the program, and a prompt keeps its own two** (RFC 082
+/// Handoff B §3).
+///
+/// Outside a prompt all four resolve; inside one, `Page Up` and `Page Down` still scroll the card
+/// — a typed confirmation is read before it is typed into — and **`Home` and `End` belong to the
+/// field**. A terminal prompt appends and backspaces and has no caret inside the typed text to
+/// move, as `←` and `→` have had none since RFC 061, so they reach the field and it does nothing
+/// with them. This handoff teaches a prompt no new editing keys; what it must not do is scroll the
+/// card out from under a reader who meant their own text.
+///
+/// **The run that fails it:** `Home` and `End` answered with `Intent::Edge` in the text branch
+/// too. The assertion below is the one thing that separates a key belonging to the field from a
+/// key belonging to the card.
+#[test]
+fn the_four_keys_of_a_long_text_reach_the_program() {
+    use stikk_app::Direction;
+    for (code, wanted) in [
+        (KeyCode::PageUp, Intent::Page(Direction::Up)),
+        (KeyCode::PageDown, Intent::Page(Direction::Down)),
+        (KeyCode::Home, Intent::Edge(Direction::Up)),
+        (KeyCode::End, Intent::Edge(Direction::Down)),
+    ] {
+        assert_eq!(
+            dispatch(key(code), false),
+            wanted,
+            "{code:?} outside a prompt"
+        );
+    }
+    for (code, wanted) in [
+        (KeyCode::PageUp, Intent::Page(Direction::Up)),
+        (KeyCode::PageDown, Intent::Page(Direction::Down)),
+        (KeyCode::Home, Intent::None),
+        (KeyCode::End, Intent::None),
+    ] {
+        assert_eq!(dispatch(key(code), true), wanted, "{code:?} in a prompt");
+    }
 }

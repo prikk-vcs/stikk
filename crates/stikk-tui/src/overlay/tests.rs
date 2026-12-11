@@ -6045,17 +6045,20 @@ fn ten_thousand_recorded_changes_draw_without_clipping() {
     assert!(!scroll.at_end(), "and there is a great deal left: {text}");
     println!(
         "RFC 082 §3 RECORD  terminal, 10000 changes  build={build:?}  draw(80x24)={draw:?}  \
-         200-presses={walk:?}  presses-to-the-end=9995 (one line each; this card has no page \
-         or end key)"
+         200-presses={walk:?}  presses-to-the-end: a row per press by ↓ alone (the whole walk \
+         below counts them), and 1 by End since RFC 082 Handoff B §4"
     );
 }
 
 /// **The whole walk to the end of ten thousand changes, in the terminal** (§3).
 ///
-/// `#[ignore]`d because it is minutes of drawing, which is itself the measurement: the terminal's
-/// card scrolls one line per `↓` and has no page or end key, so **the reading gate cannot be
-/// satisfied here by any reasonable number of keystrokes**. Run by `records-at-scale.sh`, which
-/// records what it costs.
+/// `#[ignore]`d because it is minutes of drawing, which is itself the measurement: **by `↓`
+/// alone** the card scrolls one line per press, so the reading gate cannot be satisfied by any
+/// reasonable number of keystrokes. Run by `records-at-scale.sh`, which records what it costs.
+///
+/// **This is the *before*, and it is kept as one.** RFC 082 Handoff B §4 gave the card `End`, and
+/// `end_reaches_the_end_of_ten_thousand_changes_in_one_press` below is the same walk in one press.
+/// Handoff A measured this path; the figure is what the new keys are worth, so it stays measured.
 #[test]
 #[ignore = "minutes of drawing; run by records-at-scale.sh"]
 fn ten_thousand_recorded_changes_can_be_read_to_the_end() {
@@ -6077,6 +6080,72 @@ fn ten_thousand_recorded_changes_can_be_read_to_the_end() {
     println!(
         "RFC 082 §3 RECORD  terminal, 10000 changes, the whole walk  presses={presses}  \
          elapsed={walk:?}"
+    );
+}
+
+/// **`End` reaches the end of ten thousand changes in one press** (RFC 082 Handoff B §4), and
+/// `Page Up` comes back a page at a time.
+///
+/// **The whole terminal path, not a piece of it**: the program's own effect, carried out by
+/// [`crate::viewports::Viewports`], drawn by the renderer that clamps it, and read back from what
+/// the renderer wrote. That is the only way to see what the reader sees — a test that set an
+/// offset by hand would prove nothing about the key.
+///
+/// **The measurement it replaces** is the `#[ignore]`d walk above: a press of `↓` per row -- it
+/// counts them and prints the count -- and minutes of drawing, for a card whose end a reader must
+/// reach before rule 8 lets them confirm it.
+///
+/// **The run that fails it:** `Step::Edge` carried out as one row. The last row is then nowhere in
+/// the drawing, `at_end` is false, and the gate stays shut — exactly as it was before this
+/// handoff.
+#[test]
+fn end_reaches_the_end_of_ten_thousand_changes_in_one_press() {
+    use stikk_app::{Direction, Effect, Step, Surface};
+    let overlay = ten_thousand_changes();
+    let mut viewports = crate::viewports::Viewports::default();
+    let surface = Surface::for_test(82);
+    // **One draw first**, because a page and an end are measured against what the last draw
+    // found: the renderer is the only thing that knows how the text wrapped at this width.
+    let first = draw_scrolled(&overlay, viewports.of(surface), 80, 24);
+    assert!(
+        first.contains("lines 1–20 of 10014"),
+        "it opens at the top: {first}"
+    );
+
+    viewports.apply(Effect::Scroll {
+        surface,
+        direction: Direction::Down,
+        by: Step::Edge,
+    });
+    let text = draw_scrolled(&overlay, viewports.of(surface), 80, 24);
+    assert!(
+        text.contains("changed build/out/09999.o"),
+        "one press of End shows the last of ten thousand rows: {text}"
+    );
+    assert!(
+        viewports.of(surface).at_end(),
+        "and the drawing says the end is on screen: {text}"
+    );
+    // **Which is what rule 8's gate reads** (RFC 060 decision 3, RFC 067 decision 4): the report
+    // the program is given after this draw carries `at_end`, and that is what marks a card read.
+    let reading = viewports
+        .reading(surface)
+        .expect("the card has been drawn twice");
+    assert!(
+        reading.at_end,
+        "the report the program is handed: {reading:?}"
+    );
+
+    // And back a page at a time: 20 lines on screen, so a page is 19.
+    viewports.apply(Effect::Scroll {
+        surface,
+        direction: Direction::Up,
+        by: Step::Page,
+    });
+    let text = draw_scrolled(&overlay, viewports.of(surface), 80, 24);
+    assert!(
+        text.contains("lines 9976–9995 of 10014"),
+        "a page up from the end of 10014 lines is nineteen rows back: {text}"
     );
 }
 

@@ -238,6 +238,13 @@ pub enum Message {
     /// can read the real numbers from a real layout instead of inferring them from pixels, which
     /// would depend on how a runner rasterises a one-pixel border.
     CardFollowedCursor(cursor::Follow),
+    /// **A page key or an end key moved the card** (RFC 082 Handoff B §4): what the window
+    /// measured, and where the card now stands.
+    ///
+    /// Answered for [`Self::CardFollowedCursor`]'s reason: the state log records every page a
+    /// reader turns -- *"the card moved +9480 to 9480 of 9480, at its end"* -- and a
+    /// measurement reads the numbers from the layout that moved it.
+    CardMoved(cursor::Moved),
     /// **Whether an input method is composing a character right now** (rule 6, review C4).
     ///
     /// `true` while a non-empty pre-edit stands. Rule 6 forbids acting on a key during a
@@ -323,6 +330,9 @@ pub struct Stikk {
     /// **The last thing the card did to follow its cursor** (review C2), as the operation
     /// measured it. `None` until a cursor has moved on a card.
     followed: Option<cursor::Follow>,
+    /// **Where the last page key or end key left the card** (§4), for the state log and for a
+    /// measurement that must read a real layout rather than a picture.
+    moved: Option<cursor::Moved>,
 }
 
 /// **What the window makes of one raw event** (rule 6; Handoff D §3.1 and the review's C4).
@@ -403,6 +413,7 @@ impl Stikk {
             opening: settings.opening.into_iter().collect(),
             composing: false,
             followed: None,
+            moved: None,
         };
         (
             stikk,
@@ -516,6 +527,10 @@ impl Stikk {
         match message {
             Message::CardFollowedCursor(follow) => {
                 self.followed = Some(follow);
+                Task::none()
+            }
+            Message::CardMoved(moved) => {
+                self.moved = Some(moved);
                 Task::none()
             }
             Message::Composing(composing) => {
@@ -678,16 +693,28 @@ impl Stikk {
                 Some(theme) => self.choose_theme(theme),
                 None => Task::none(),
             },
-            Effect::Scroll { direction, .. } => {
-                let step = match direction {
-                    Direction::Up => -line_height(&self.tokens()),
-                    Direction::Down => line_height(&self.tokens()),
-                };
+            Effect::Scroll { direction, by, .. } => {
+                let line = line_height(&self.tokens());
                 let id = if scrolls { CARD_SCROLL } else { BODY_SCROLL };
-                iced::widget::operation::scroll_by(
-                    id,
-                    scrollable::AbsoluteOffset { x: 0.0, y: step },
-                )
+                match by {
+                    // **A row, as it has been since RFC 070 Handoff B**: iced's plain `scroll_by`,
+                    // one line of the app's own text at the current zoom.
+                    stikk_app::Step::Row => {
+                        let step = match direction {
+                            Direction::Up => -line,
+                            Direction::Down => line,
+                        };
+                        iced::widget::operation::scroll_by(
+                            id,
+                            scrollable::AbsoluteOffset { x: 0.0, y: step },
+                        )
+                    }
+                    // **A page and an end are measured** (RFC 082 Handoff B §4): a page is what
+                    // the reader sees less one line, and only the running window knows what that
+                    // is -- `cursor::move_through` reads it from the scrollable iced laid out,
+                    // never from the window's size.
+                    by => cursor::move_through(id, direction, by, line),
+                }
             }
             Effect::None => Task::none(),
         }
@@ -1035,6 +1062,13 @@ impl Stikk {
         self.followed
     }
 
+    /// **Where the last page or end key left the card** (§4), as the operation that moved it
+    /// measured.
+    #[must_use]
+    pub fn moved(&self) -> Option<cursor::Moved> {
+        self.moved
+    }
+
     /// The zoom step the window is drawing at (rule 5).
     #[must_use]
     pub fn zoom(&self) -> stikk_state::Zoom {
@@ -1086,6 +1120,7 @@ impl Stikk {
             opening: settings.opening.iter().copied().collect(),
             composing: false,
             followed: None,
+            moved: None,
         }
     }
 

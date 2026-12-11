@@ -44,8 +44,8 @@ use crate::worker::{OrientRead, Request, RequestKind, Response, ResponseKind};
 pub enum Effect {
     /// Nothing for the front end to do.
     None,
-    /// **Move the text of `surface` one row.** The program has decided that this press scrolls
-    /// rather than moves a selection; where the rows are, and how far they go, is the front end's.
+    /// **Move the text of `surface`.** The program has decided that this press scrolls rather than
+    /// moves a selection; where the rows are, and how far they go, is the front end's.
     ///
     /// Naming the surface is what makes the effect safe to perform late: a front end that has since
     /// drawn something else scrolls nothing, because the surface it holds offsets for is no longer
@@ -55,6 +55,8 @@ pub enum Effect {
         surface: Surface,
         /// Which way.
         direction: Direction,
+        /// **How far** (RFC 082 Handoff B §3): a row, a page, or as far as the text goes.
+        by: Step,
     },
     /// **An entry the front end gave the palette was chosen** (review C3): carry it out. The id
     /// is one of those the front end handed in, and the program knows nothing else about it.
@@ -96,6 +98,16 @@ pub enum Intent {
     Up,
     /// Move the selection down — `app.move`'s lower half.
     Down,
+    /// **A page of the text being read, one way or the other** — `app.page`'s two halves
+    /// (RFC 082 Handoff B §3).
+    ///
+    /// **Two variants with a direction, not four without one**, because the direction is already a
+    /// type: a fourth and fifth key-shaped variant would have said *up* and *down* twice in names
+    /// instead, where [`Direction`] says it once and `Step` says what is new.
+    Page(Direction),
+    /// **To the start of the text being read, or to its end** — `app.ends`'s two halves
+    /// (RFC 082 Handoff B §3).
+    Edge(Direction),
     /// Run one catalog action.
     Run(&'static stikk_core::Action),
     /// A typed character (text-entry overlays only).
@@ -111,6 +123,24 @@ pub enum Direction {
     Up,
     /// On towards the last.
     Down,
+}
+
+/// **How far a [`Effect::Scroll`] moves** (RFC 082 Handoff B §3).
+///
+/// **The program does not know a page's height, and does not pretend to.** A page is a fact about
+/// a window -- how a text wrapped at a width, and how many rows were left over -- which is the
+/// same reason the offsets themselves live in the front end (RFC 067 decision 4). So this says
+/// *a page*, and the front end turns it into rows or pixels exactly as it already turns
+/// [`Self::Row`] into them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    /// One row, which is what `↑` and `↓` have always moved.
+    Row,
+    /// **A page**: as much as the reader can see, less one row of it, so a line of context stays
+    /// on screen and nothing is stepped over unread.
+    Page,
+    /// **As far as the text goes** in that direction: to the first row, or to the last.
+    Edge,
 }
 
 /// Where stikk may remember this repository between launches (RFC 046).
@@ -4302,10 +4332,11 @@ impl App {
         {
             return self.scroll(Direction::Up);
         }
-        // **Whether this press scrolls a view** instead of moving a selection. Set inside the
-        // match, acted on after it, because the effect needs the surface and the match holds the
-        // borrow that would name it.
-        let mut scrolls = false;
+        // **Whether this press scrolls a view** instead of moving a selection — asked before the
+        // match, because the match holds the borrow an effect's surface would need, and asked of
+        // [`Self::text_scrolls_here`], which is the one place that says so (RFC 082 Handoff B §3).
+        // A card on top is dealt with above, so this is about the screen under it.
+        let scrolls = self.cards.is_empty() && self.text_scrolls_here();
         match self.cards.top_mut() {
             Some(Overlay::RefPicker { cursor, .. })
             | Some(Overlay::Refusal { cursor, .. })
@@ -4353,11 +4384,9 @@ impl App {
                     *cursor = cursor.saturating_sub(1);
                 }
                 // As `nav_down`: the cursor where the block offers a row, the content where it does
-                // not (RFC 060 Handoff C §1).
+                // not (RFC 060 Handoff C §1) — and where it does not, `scrolls` already says so.
                 Some(Screen::BlockDetail { view, cursor, .. }) => {
-                    if stikk_core::block_cursor_len(view) == 0 {
-                        scrolls = true;
-                    } else {
+                    if stikk_core::block_cursor_len(view) > 0 {
                         *cursor = cursor.saturating_sub(1);
                     }
                 }
@@ -4373,9 +4402,7 @@ impl App {
                     | Screen::Bundle { .. }
                     | Screen::Changes { .. }
                     | Screen::Verify { .. },
-                ) => {
-                    scrolls = true;
-                }
+                ) => {}
                 // **A row, not a scroll** (RFC 056 decision 3): see `nav_down`.
                 Some(Screen::Trust { cursor, .. }) => *cursor = cursor.saturating_sub(1),
                 _ => {}
@@ -4404,10 +4431,9 @@ impl App {
         if !self.cards.is_empty() && !self.at_end() && !self.top_card_is_a_list() {
             return self.scroll(Direction::Down);
         }
-        // **Whether this press scrolls a view** instead of moving a selection. Set inside the
-        // match, acted on after it, because the effect needs the surface and the match holds the
-        // borrow that would name it.
-        let mut scrolls = false;
+        // **Whether this press scrolls a view** instead of moving a selection — as `nav_up` asks
+        // it, from the one place that says so (RFC 082 Handoff B §3).
+        let scrolls = self.cards.is_empty() && self.text_scrolls_here();
         match self.cards.top_mut() {
             Some(Overlay::RefPicker {
                 refs,
@@ -4487,9 +4513,7 @@ impl App {
                 // nothing there is the defect this handoff is about.
                 Some(Screen::BlockDetail { view, cursor, .. }) => {
                     let rows = stikk_core::block_cursor_len(view);
-                    if rows == 0 {
-                        scrolls = true;
-                    } else {
+                    if rows > 0 {
                         *cursor = next_index(*cursor, rows);
                     }
                 }
@@ -4501,9 +4525,7 @@ impl App {
                     | Screen::Bundle { .. }
                     | Screen::Changes { .. }
                     | Screen::Verify { .. },
-                ) => {
-                    scrolls = true;
-                }
+                ) => {}
                 // **The Trust view selects a row** (RFC 056 decision 3), because `x` acts on
                 // one. The renderer still scrolls, and keeps the selected row in view.
                 Some(Screen::Trust { view, cursor, .. }) => {
@@ -4543,6 +4565,10 @@ impl App {
             // nothing the front end has to carry out.
             Intent::Up => return self.nav_up(),
             Intent::Down => return self.nav_down(),
+            // **The four keys of §3 scroll, and do nothing else**: no cursor moves, no card
+            // opens, and on a list they answer nothing at all.
+            Intent::Page(direction) => return self.through_the_text(direction, Step::Page),
+            Intent::Edge(direction) => return self.through_the_text(direction, Step::Edge),
             Intent::Quit => self.quit(),
             Intent::BackWithoutQuit => self.back_without_quit(),
             Intent::Run(action) => {
@@ -6240,7 +6266,15 @@ impl App {
             }
             "row.open" => self.select_screen_or_row(),
             "app.back" => self.back(),
-            "app.move" => {}
+            // **Three entries that are keys rather than operations.** `app.move`, `app.page` and
+            // `app.ends` exist in the catalog so that both shortcuts sheets and the guide can
+            // teach the keys from one place (RFC 061 decision 6, RFC 069 rule 7); what they do is
+            // decided by `Intent::Up`, `Intent::Down`, `Intent::Page` and `Intent::Edge`, each of
+            // which carries a direction an action cannot. **Chosen by name they do nothing**,
+            // because *which way* is not in the choice -- the long-standing behaviour of
+            // `app.move`, which these two now share. Whether a key-only entry should be offered
+            // in the palette at all is a question for the catalog's own RFC, not for this arm.
+            "app.move" | "app.page" | "app.ends" => {}
             // the views
             "view.orientation" => self.activate_view(Target::Orientation),
             "view.history" => self.open_history(),
@@ -6560,10 +6594,67 @@ impl App {
     /// The program changes nothing: where the rows are, and how far they go, is known only where
     /// the text was laid out. With no current surface there is nothing to scroll.
     fn scroll(&self, direction: Direction) -> Effect {
+        self.scroll_by(direction, Step::Row)
+    }
+
+    /// **Ask the front end to move the current surface by `by`** (§3), which is [`Self::scroll`]
+    /// for anything but a row.
+    fn scroll_by(&self, direction: Direction, by: Step) -> Effect {
         match self.reading_surface() {
-            Some(surface) => Effect::Scroll { surface, direction },
+            Some(surface) => Effect::Scroll {
+                surface,
+                direction,
+                by,
+            },
             None => Effect::None,
         }
+    }
+
+    /// **Whether the keys that move through a text have a text to move through, here** (RFC 082
+    /// Handoff B §3) — said once, and read by all six keys that ask it.
+    ///
+    /// `↑` and `↓` ask it for the half of their job that scrolls; `Page Up`, `Page Down`, `Home`
+    /// and `End` ask it for the whole of theirs. **A reader on a list gets nothing from them**: the
+    /// rows of a list are walked, not read, and what a page key should do to a selection is a later
+    /// decision rather than one to guess at here.
+    ///
+    /// **A card first, because a card is on top of whatever screen is under it.** A card that is
+    /// [`Overlay::is_a_list`] is walked; every other card is read. With no card, the screens that
+    /// scroll are the ones with nothing to select: prikk's prose in Patch detail, the merge plan, a
+    /// bundle, Changes and Verify's report -- and Block detail **only** where prikk offered no row
+    /// at all, which is every block below its JSON floor.
+    fn text_scrolls_here(&self) -> bool {
+        if !self.cards.is_empty() {
+            return !self.top_card_is_a_list();
+        }
+        match self.screens.last() {
+            Some(
+                Screen::PatchDetail { .. }
+                | Screen::MergePlan { .. }
+                | Screen::Bundle { .. }
+                | Screen::Changes { .. }
+                | Screen::Verify { .. },
+            ) => true,
+            Some(Screen::BlockDetail { view, .. }) => stikk_core::block_cursor_len(view) == 0,
+            _ => false,
+        }
+    }
+
+    /// **A page of text, or the whole of it, in one press** (§3).
+    ///
+    /// **The reading latch is not touched, and must not be** (the handoff's own *not sanctioned*):
+    /// these keys change how quickly a reader reaches the end, never what reaching it means. The
+    /// front end moves the text, draws it, and reports what it saw — the same path a row takes, so
+    /// `End` marks a card read for exactly the reason nine thousand presses of `↓` would have.
+    ///
+    /// **`End` stops at the last row of the text.** Moving from there into a card's actions stays
+    /// `↓`'s job, as it is today: a key that both scrolled to the end *and* moved the highlight
+    /// would make the reader's last press do two things at once.
+    fn through_the_text(&self, direction: Direction, by: Step) -> Effect {
+        if !self.text_scrolls_here() {
+            return Effect::None;
+        }
+        self.scroll_by(direction, by)
     }
 
     /// The last report, if it was about the surface that is current now.

@@ -13,7 +13,7 @@
 use std::collections::HashMap;
 
 use crate::overlay::Scroll;
-use stikk_app::{Direction, Effect, Reading, Surface};
+use stikk_app::{Direction, Effect, Reading, Step, Surface};
 
 /// Every surface's offset, by surface.
 #[derive(Debug, Default)]
@@ -33,15 +33,48 @@ impl Viewports {
     /// height only it knows. An effect for a surface never drawn is applied to a fresh entry, which
     /// the next draw clamps like any other.
     pub(crate) fn apply(&mut self, effect: Effect) {
-        let Effect::Scroll { surface, direction } = effect else {
+        let Effect::Scroll {
+            surface,
+            direction,
+            by,
+        } = effect
+        else {
             return;
         };
         let scroll = self.of(surface);
         let offset = scroll.offset();
+        // **How far, in rows** (RFC 082 Handoff B §4). The program says *a row*, *a page* or *as
+        // far as it goes*; only the drawing knows what any of those are in rows, which is this
+        // module's whole reason for existing.
+        //
+        // **To the end is past the end**, deliberately: `max` is the last draw's, and a draw that
+        // happens between the key and this would leave a stale one. `u16::MAX` cannot be short,
+        // and the next draw clamps it to the real last row — the same clamp a row has always
+        // relied on. Going to the start needs no such trick, because the start is 0 whatever the
+        // text does.
+        let rows = match by {
+            Step::Row => 1,
+            Step::Page => scroll.page(),
+            Step::Edge => u16::MAX,
+        };
         scroll.set_offset(match direction {
-            Direction::Up => offset.saturating_sub(1),
-            Direction::Down => offset.saturating_add(1),
+            Direction::Up => offset.saturating_sub(rows),
+            Direction::Down => offset.saturating_add(rows),
         });
+        // **A page never steps over the end**: without this, paging down through a long text would
+        // run the offset far past `max`, and `↑` afterwards would spend presses coming back
+        // through rows the reader never saw. A row has always been clamped by the next draw
+        // instead, which is enough for one row and not for a page.
+        //
+        // **Only against a max a draw actually wrote.** An entry this map made for a scroll it
+        // carried out has `max` 0 until something draws it (`Scroll::measured`), and clamping to
+        // that would turn the first page key on an undrawn surface into a key that did nothing.
+        if matches!(by, Step::Page) && scroll.was_measured() {
+            let max = scroll.largest_offset();
+            if scroll.offset() > max {
+                scroll.set_offset(max);
+            }
+        }
     }
 
     /// **Forget every surface the reader can no longer return to** (review v1 F1).

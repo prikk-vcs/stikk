@@ -290,7 +290,8 @@ pub struct Action {
     /// **True for everything stikk can actually do.** It is false for the three entries that are
     /// *keys* rather than operations: `app.move`, `app.page` and `app.ends`. Each is one catalog
     /// entry for two keys, and what it does depends on **which way** -- a direction a name does
-    /// not carry, so [`crate::App::run_action`] has nothing to do for one and does nothing.
+    /// not carry, so `stikk_app`'s `run_action` has nothing to do for one and does nothing.
+    /// (Named rather than linked: `stikk-app` is the crate above this one.)
     ///
     /// **The palette is a promise.** Every row it offers is something a reader can choose and see
     /// happen; a row that did nothing would be the confusion this project exists to prevent. These

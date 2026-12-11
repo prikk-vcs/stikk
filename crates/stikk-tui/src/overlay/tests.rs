@@ -6112,12 +6112,14 @@ fn end_reaches_the_end_of_ten_thousand_changes_in_one_press() {
         "it opens at the top: {first}"
     );
 
+    let pressed = std::time::Instant::now();
     viewports.apply(Effect::Scroll {
         surface,
         direction: Direction::Down,
         by: Step::Edge,
     });
     let text = draw_scrolled(&overlay, viewports.of(surface), 80, 24);
+    let one_press = pressed.elapsed();
     assert!(
         text.contains("changed build/out/09999.o"),
         "one press of End shows the last of ten thousand rows: {text}"
@@ -6146,6 +6148,12 @@ fn end_reaches_the_end_of_ten_thousand_changes_in_one_press() {
     assert!(
         text.contains("lines 9976–9995 of 10014"),
         "a page up from the end of 10014 lines is nineteen rows back: {text}"
+    );
+    // **The measurement this handoff is for**, beside the walk's in the same record: what it costs
+    // a reader to reach the end of ten thousand changes, in presses and in time.
+    println!(
+        "RFC 082 Handoff B §4 RECORD  terminal, 10000 changes  End: presses=1  \
+         press-and-draw={one_press:?}  (the whole walk by ↓ alone is the ignored test above)"
     );
 }
 

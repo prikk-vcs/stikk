@@ -242,7 +242,8 @@ pub enum Message {
     /// measured, and where the card now stands.
     ///
     /// Answered for [`Self::CardFollowedCursor`]'s reason: the state log records every page a
-    /// reader turns -- *"the card moved +9480 to 9480 of 9480, at its end"* -- and a
+    /// reader turns -- *"the card moved +2905 to 2905 of 2905, at its end"*, which is the line
+    /// RFC 082 Handoff B §6's own run records -- and a
     /// measurement reads the numbers from the layout that moved it.
     CardMoved(cursor::Moved),
     /// **Whether an input method is composing a character right now** (rule 6, review C4).

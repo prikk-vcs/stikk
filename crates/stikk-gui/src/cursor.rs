@@ -250,28 +250,6 @@ pub fn a_page(viewport_height: f32, line_height: f32) -> f32 {
     (viewport_height - line_height).max(line_height)
 }
 
-/// **Where a page lands**, with iced’s own clamp applied (`scrollable.rs:1705`: an absolute offset
-/// is `min`ed against the content less the viewport, and never below zero).
-#[must_use]
-pub fn paged_to(
-    viewport: Rectangle,
-    content: Rectangle,
-    translation: Vector,
-    direction: stikk_app::Direction,
-    line_height: f32,
-) -> AbsoluteOffset {
-    let page = a_page(viewport.height, line_height);
-    let furthest = (content.height - viewport.height).max(0.0);
-    let y = match direction {
-        stikk_app::Direction::Up => translation.y - page,
-        stikk_app::Direction::Down => translation.y + page,
-    };
-    AbsoluteOffset {
-        x: translation.x,
-        y: y.clamp(0.0, furthest),
-    }
-}
-
 /// Which of the two keys this is, and which way.
 #[derive(Debug, Clone, Copy)]
 enum Through {
@@ -295,7 +273,9 @@ struct MoveTheCard {
     target: Id,
     through: Through,
     line_height: f32,
-    said: Option<Moved>,
+    /// What the card was, and what was asked of it — **not where it ended up**, which only a
+    /// second pass can say. [`ReadTheCardBack`] says it.
+    moved: Option<(Rectangle, Rectangle, AbsoluteOffset)>,
 }
 
 impl Operation<Message> for MoveTheCard {
@@ -318,7 +298,7 @@ impl Operation<Message> for MoveTheCard {
             x: translation.x,
             y: translation.y,
         };
-        let offset = match self.through {
+        match self.through {
             Through::Page(direction) => {
                 let page = a_page(bounds.height, self.line_height);
                 let by = match direction {
@@ -326,13 +306,6 @@ impl Operation<Message> for MoveTheCard {
                     stikk_app::Direction::Down => page,
                 };
                 state.scroll_by(AbsoluteOffset { x: 0.0, y: by }, bounds, content_bounds);
-                paged_to(
-                    bounds,
-                    content_bounds,
-                    translation,
-                    direction,
-                    self.line_height,
-                )
             }
             Through::Edge(direction) => {
                 let relative = match direction {
@@ -340,32 +313,81 @@ impl Operation<Message> for MoveTheCard {
                     stikk_app::Direction::Down => iced::widget::scrollable::RelativeOffset::END,
                 };
                 state.snap_to(relative.into());
-                AbsoluteOffset {
-                    x: translation.x,
-                    y: match direction {
-                        stikk_app::Direction::Up => 0.0,
-                        stikk_app::Direction::Down => {
-                            (content_bounds.height - bounds.height).max(0.0)
-                        }
-                    },
-                }
             }
-        };
-        self.said = Some(Moved {
-            viewport: bounds,
-            content: content_bounds,
-            was,
-            offset,
-        });
+        }
+        self.moved = Some((bounds, content_bounds, was));
     }
 
     fn finish(&self) -> operation::Outcome<Message> {
-        match self.said {
+        match self.moved {
             // **Nothing to say where there was no such scrollable**: a card that fits, or a screen
             // whose body is not the one named. The reader sees no change, and the log gets no
             // claim that one happened.
             None => operation::Outcome::None,
-            Some(said) => operation::Outcome::Some(Message::CardMoved(said)),
+            // **A second pass reads the card back**, rather than this one reporting what it asked
+            // for. The two are not the same thing, and a measurement must be the second: iced
+            // clamps a page, and `snap_to` is iced's idea of an end, not this module's.
+            Some((viewport, content, was)) => {
+                operation::Outcome::Chain(Box::new(ReadTheCardBack {
+                    target: self.target.clone(),
+                    viewport,
+                    content,
+                    was,
+                    offset: None,
+                }))
+            }
+        }
+    }
+}
+
+/// **Where the card actually is, after the move** (§4) — the second pass of
+/// [`MoveTheCard`], and the one that answers.
+///
+/// **Why a pass of its own.** `operation::Scrollable` can move a scrollable and cannot ask it
+/// where it is: the offset this pass is handed is the one the move produced. The first version of
+/// this computed the answer instead — zero for `Home`, *content less viewport* for `End` — and
+/// `fails-without.sh` proved what that was worth: with iced's two `RelativeOffset`s swapped, so
+/// that `End` snapped to the start, **the report still said *at its end*** and the matrix run
+/// stayed green. A report that cannot be wrong cannot be evidence, and the state log would have
+/// printed that claim to a reader whose card had gone the other way.
+struct ReadTheCardBack {
+    target: Id,
+    viewport: Rectangle,
+    content: Rectangle,
+    was: AbsoluteOffset,
+    offset: Option<AbsoluteOffset>,
+}
+
+impl Operation<Message> for ReadTheCardBack {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<Message>)) {
+        operate(self);
+    }
+
+    fn scrollable(
+        &mut self,
+        id: Option<&Id>,
+        _bounds: Rectangle,
+        _content_bounds: Rectangle,
+        translation: Vector,
+        _state: &mut dyn operation::Scrollable,
+    ) {
+        if id == Some(&self.target) {
+            self.offset = Some(AbsoluteOffset {
+                x: translation.x,
+                y: translation.y,
+            });
+        }
+    }
+
+    fn finish(&self) -> operation::Outcome<Message> {
+        match self.offset {
+            None => operation::Outcome::None,
+            Some(offset) => operation::Outcome::Some(Message::CardMoved(Moved {
+                viewport: self.viewport,
+                content: self.content,
+                was: self.was,
+                offset,
+            })),
         }
     }
 }
@@ -392,7 +414,7 @@ pub fn move_through(
         target: Id::new(scrolling),
         through,
         line_height,
-        said: None,
+        moved: None,
     })
 }
 
@@ -527,6 +549,10 @@ mod tests {
     ///
     /// The card here shows 120 px of 720, with a 20 px line: a page is 100 px.
     ///
+    /// **Only the rule, not where it lands.** Where a page lands is iced's answer, clamped by
+    /// iced, and the window now reads it back from the card instead of predicting it -- so there
+    /// is nothing of this module's to assert about it (see [`ReadTheCardBack`]).
+    ///
     /// **The run that fails it:** `a_page` returning the whole viewport height. A reader then
     /// loses the line they were on at every press — the one row that is supposed to stay — which
     /// no test of *where it lands* would notice, because it lands somewhere plausible either way.
@@ -536,38 +562,6 @@ mod tests {
         // **Never less than a line**: a card shorter than one line would otherwise page by zero,
         // or backwards.
         assert!((a_page(10.0, 20.0) - 20.0).abs() < f32::EPSILON);
-
-        let (viewport, content, translation) = card(0.0);
-        let down = paged_to(
-            viewport,
-            content,
-            translation,
-            stikk_app::Direction::Down,
-            20.0,
-        );
-        assert!((down.y - 100.0).abs() < f32::EPSILON, "one page down");
-        let up = paged_to(
-            viewport,
-            content,
-            Vector::new(0.0, 50.0),
-            stikk_app::Direction::Up,
-            20.0,
-        );
-        assert!(
-            up.y.abs() < f32::EPSILON,
-            "a page up from 50 stops at the start, not at -50: {up:?}"
-        );
-        let far = paged_to(
-            viewport,
-            content,
-            Vector::new(0.0, 580.0),
-            stikk_app::Direction::Down,
-            20.0,
-        );
-        assert!(
-            (far.y - 600.0).abs() < f32::EPSILON,
-            "and a page down from 580 stops at the last of 720 less 120: {far:?}"
-        );
     }
 
     /// **What `Moved` says about where the card stands** (§4): the two questions rule 8 and the

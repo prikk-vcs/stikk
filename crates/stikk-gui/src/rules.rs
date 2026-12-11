@@ -5969,7 +5969,15 @@ fn rfc082b_a_page_and_the_ends_move_the_windows_card() {
         let moved = stikk
             .moved()
             .unwrap_or_else(|| panic!("{at}: Page Down moved nothing at all"));
-        let page = crate::cursor::a_page(moved.viewport.height, line);
+        // **The rule in this test's own words, not a call to the function under test.**
+        // `fails-without.sh` reverted `cursor::a_page` to the whole viewport and this run stayed
+        // green: the assertion had called `a_page` for the expected value, so the revert moved
+        // both sides of it at once. A test that cannot fail when the rule it names is broken
+        // measures nothing, and the script's verdict is what said so.
+        //
+        // The floor (`.max(line_height)`, for a card shorter than one line) is the unit test's
+        // business; here the card is a hundred and twenty rows and the viewport is many lines.
+        let page = moved.viewport.height - line;
         assert!(
             (moved.by() - page).abs() < 1.0,
             "{at}: a page moved {:.1}, and a page is {page:.1} \

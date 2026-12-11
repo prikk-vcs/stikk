@@ -69,6 +69,8 @@ has is in one catalog, and these are the ones with a key of their own; the rest 
 | `Esc`, `q` | back; at the root, quit |
 | `←` | back, and never quit — at the root it does nothing |
 | `↑` `↓`, `k` `j` | move the selection; in a card, read on |
+| `Page Up`, `Page Down` | a page of a long text at a time — what you can see, less a line |
+| `Home`, `End` | to the start of a long text, or to its end |
 | `?` | the glossary and this key list |
 | `:` | every action, by name |
 | `b` | branches and tags |
@@ -85,6 +87,13 @@ has is in one catalog, and these are the ones with a key of their own; the rest 
 | `f` | prikk's own **f**ields |
 | `u` | show untracked files |
 | `Space` | acknowledge, inside the card that asks |
+
+**The four keys for a long text.** `Page Up`, `Page Down`, `Home` and `End` move a text you are
+reading — a card, a patch, the merge plan, a bundle, Changes, Verify's report — and a commit card
+with ten thousand changes in it is reached end to end in one press of `End` rather than ten thousand
+of `↓`. **On a list they do nothing**: the rows of a list are walked with `↑` and `↓`, and there is
+nothing to read past. **In a prompt, `Home` and `End` belong to what you are typing**, and the page
+keys still move the card under it.
 
 **Everything else is found by name.** Press `Enter` on a row for what can be done with it — switch to
 this branch, new branch at its tip, new tag, close this branch, export it to a bundle file, import

@@ -61,8 +61,27 @@ output shapes have not been checked against it.
   the four changes instead; `CountKind` keeps `Patches`, `Written` and `Deleted`, which seal and
   other cards still use.
 
+- **`stikk_app::Effect::Scroll` carries how far, and the catalog has two more keys.**
+  `Effect::Scroll` gained `by: stikk_app::Step` — `Row`, `Page` or `Edge` — so a front end that
+  moved one row per effect now asks the step what to move. `Step::Page` is *as much as the reader
+  can see, less one row*, and the front end turns it into rows or pixels, as it already turns
+  `Row` into them; the program does not know a page's height and does not pretend to.
+  `stikk_app::Intent` gained `Page(Direction)` and `Edge(Direction)`, and `stikk_core::Key` gained
+  `Page` and `Ends` for the catalog's `app.page` and `app.ends`. **`stikk_core::Action` gained
+  `by_name: bool`**, false for the three entries that are keys rather than operations —
+  `app.move`, `app.page` and `app.ends` — so `actions::matching` no longer offers the palette a
+  row that does nothing when it is chosen; a caller building its own `Action` sets it `true`.
+
 ### Added
 
+- **Page Up, Page Down, Home and End, in both front ends** (RFC 082 Handoff B). A long text — a
+  card, a patch, the merge plan, a bundle, Changes, Verify's report — is crossed a page at a time,
+  and reached end to end in one press. **A commit card recording ten thousand changes took 9,994
+  presses of `↓` to read to its end**, which rule 8 asks for before it can be confirmed; `End`
+  does it in one, measured through the terminal's own draw. **On a list they do nothing**: its rows
+  are walked, and there is nothing to read past. **In a prompt, `Home` and `End` belong to what is
+  being typed**, and the page keys still move the card under it. Both shortcuts sheets and the
+  guide's key reference teach them, from the catalog, as they teach every bound key.
 - **`stikk_core::not_on_this_branch`** answers which sentence an undo shows when the ref is not
   the branch the repository is on: `NOT_THE_CURRENT_BRANCH`, or `CURRENT_BRANCH_NOT_NAMED` when
   prikk names no current branch. `stikk_app` reaches that check before `undo_preview` does, and

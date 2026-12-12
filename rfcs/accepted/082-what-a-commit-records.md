@@ -6,8 +6,12 @@
 **Handoff A v1 reviewed 2026-12-10: changes requested.** v2 puts the rename's sentence on its row (decision 2) and
 restores three doc comments the handoff spliced into other items' docs. **Handoff A v2 approved 2026-12-11.**
 [Handoff B](../handoffs/082-what-a-commit-records/b-page-and-end-keys-handoff-v1.md), issued 2026-12-11.
+**Handoff B v3 approved 2026-12-12: RFC 082 is complete for 0.24.0,** and moves to `done/` with it. B also found and
+fixed a terminal defect older than this RFC: past 65,535 rows its row counts saturated, so a card could be confirmed
+before its last rows were drawn (an undo, in 0.23.0).
 **Amended 2026-12-10, decision 5:** v1 measured the end of a 10,000-row card as 9,994 presses (223 s) away in the
-terminal, and about 3.3 hours away in the window. The architect recommended page and end keys, and a bound on the
+terminal, and about 3.3 hours away in the window. (The window's figure was the test harness rebuilding its widget
+tree for every press; Handoff B measured the window itself at about 20 ms a key. Decision 5 says so.) The architect recommended page and end keys, and a bound on the
 window's time per key. The owner approved it (*"Yes."*). That work is Handoff B.
 **Revised 2026-12-07** by the architect, after the owner's reading (*"Almost accepted. Consider carefully
 on it again with my fundamental philosophy."*). The first draft is in this file's history (`c11d11a`). What changed
@@ -184,6 +188,12 @@ undo's plan is drawn whole in both** (RFC 058 §4.3), because it's the card's wh
 - **Amended 2026-12-10, after Handoff A measured it.** The end was reachable, but only one row per key: 9,994
   presses and 223 s in the terminal, and 1.18 s a press in the window, about 3.3 hours for the whole walk. That
   isn't robust at scale. So:
+  - **Corrected 2026-12-12, after Handoff B measured it:** the window's 1.18 s was the test harness rebuilding its
+    widget tree for every press, not the window. With the tree kept, as the window keeps it, a key on the
+    10,000-row card costs about 20 ms, and the first layout of the card about 0.9 s (debug build, emulator). The
+    terminal's figures stand. The keys below were still the fix: row by row is about 10,000 presses in either
+    front end.
+
   - **Page Up, Page Down, Home and End scroll every card that scrolls, in both front ends.** These are the keys
     readers already know. A page is the visible height less one row, so one row of context stays on screen.
   - **End lays the last row out in a viewport the front end has confirmed,** so the front end reports the reading

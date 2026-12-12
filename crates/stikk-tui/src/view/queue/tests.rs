@@ -583,3 +583,44 @@ fn an_ordinary_queue_has_no_head() {
     assert_eq!(view.head, None);
     assert!(!joined(&draw(&view)).contains("already sealed"));
 }
+
+/// **The draw that comes back to the top says so in that same draw** (review v2 §2.3).
+///
+/// The Queue's text follows the **cursor** (RFC 035 §4.2), so the offset a draw uses is decided
+/// inside that draw — which is what made the order of two calls visible. `note_max(max, viewport)`
+/// read the offset from the cell, and every view overwrote it on the next line with `set_offset`,
+/// so *"at the end"* was judged against the **previous** draw's offset.
+///
+/// **The review asked for the other direction** — the draw that brings the last row on screen —
+/// and the Queue cannot show it: the scroll follows the cursor by the least it can, so selecting
+/// the last patch stops at 29 of a possible 31 and that draw is right to say it is not the end.
+/// Coming back up is the case that exists, and it is the worse one: at the **top** of the list,
+/// with 31 rows below, the drawing reported *at the end*. On a surface the program asks about,
+/// that is a card latched as read by a draw that went back to the first row.
+///
+/// **The run that fails it:** today's order — `note_max(max_offset, viewport)` followed by
+/// `set_offset(scroll)`, in place of the single `note(scroll, max_offset, viewport)`.
+#[test]
+fn the_draw_that_comes_back_to_the_top_reports_it_in_that_same_draw() {
+    // Fifty-three rows in a twenty-two-row window, opened at the end of them.
+    let scrolled = crate::test_util::scrolled_to(usize::MAX);
+    let view = tall_queue();
+    draw_at(&view, &scrolled, 11);
+    assert_eq!(
+        scrolled.offset(),
+        53 - 22,
+        "the kept offset clamps to the last row"
+    );
+    assert!(
+        scrolled.at_end(),
+        "and the draw that used it says the end is on screen"
+    );
+
+    // The cursor goes back to the first patch, and the text follows it to the top.
+    draw_at(&view, &scrolled, 0);
+    assert_eq!(scrolled.offset(), 0, "the top of the list");
+    assert!(
+        !scrolled.at_end(),
+        "and that same draw says the end is not on screen, not the draw after it"
+    );
+}

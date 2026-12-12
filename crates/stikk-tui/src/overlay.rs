@@ -3442,10 +3442,12 @@ impl Scroll {
     /// program is told through a [`stikk_app::Reading`]. **One fact, measured by the draw** — see
     /// [`Self::at_end`](#structfield.at_end).
     ///
-    /// **True for a surface no renderer has drawn**, as `offset >= max` was with both at zero:
-    /// `App::at_end`'s *"no report means at the end"* depends on it, and every handler test that
-    /// never draws with it. [`crate::viewports::Viewports::reading`] is what keeps an undrawn
-    /// surface from being reported as read, by answering `None` instead.
+    /// **False for a surface no renderer has drawn** (review v2 §2.4 corrected this, which said
+    /// *true*): `Default` leaves it false, and only a draw settles it. Nothing in the program
+    /// reads it there — [`crate::viewports::Viewports::reading`] answers `None` for an undrawn
+    /// surface, and `App::at_end`'s *"no report means at the end"* comes from that **missing
+    /// report**, not from this cell. The old `offset >= max` was true with both at zero, which is
+    /// where the wrong sentence came from.
     pub(crate) fn at_end(&self) -> bool {
         self.at_end.get()
     }
@@ -3469,14 +3471,24 @@ impl Scroll {
     /// for a view that clamps its own offset rather than calling [`Self::fit`]. Without the max the
     /// program would be told a view's end was always on screen; without the viewport a page key
     /// would have no page to move (RFC 082 Handoff B §4).
-    /// **It settles *"at the end"* too**, from the offset the view clamped: one computation, read
-    /// by the foot line and by the report alike (review v1 §2.1). A view drawn into no rows at
-    /// all is not at the end of anything, so a zero viewport is false.
-    pub(crate) fn note_max(&self, max: usize, viewport: usize) {
+    /// **It settles *"at the end"* too**, from the offset it is given: one computation, read by
+    /// the foot line and by the report alike (review v1 §2.1). A view drawn into no rows at all
+    /// is not at the end of anything, so a zero viewport is false.
+    ///
+    /// **The offset is an argument because it cannot be read** (review v2 §2.3). This was
+    /// `note_max(max, viewport)` and took the offset from the cell, which every caller then
+    /// overwrote on the next line -- so the end was judged against the offset of the *previous*
+    /// draw. Where the text follows the cursor (Block detail, the Queue, Trust) the two differ,
+    /// and the draw that brought the last row on screen reported *not at the end*, with the draw
+    /// after it correcting itself. No reader could see it, because the program asks about the end
+    /// only for cards and cards call [`Self::fit`] -- but this is the one place that decides the
+    /// fact, and it may not depend on the order of two calls.
+    pub(crate) fn note(&self, offset: usize, max: usize, viewport: usize) {
         self.measured.set(true);
+        self.offset.set(offset);
         self.max.set(max);
         self.viewport.set(viewport);
-        self.settle_the_end(viewport > 0 && self.offset.get() >= max);
+        self.settle_the_end(viewport > 0 && offset >= max);
     }
 
     /// **Where *"the last row is on screen"* is decided, and the only place** (review v1 §2.1).

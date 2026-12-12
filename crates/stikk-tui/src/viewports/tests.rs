@@ -55,7 +55,7 @@ fn a_surface_merely_asked_for_is_not_reported() {
 fn a_surface_a_renderer_measured_is_reported() {
     let mut viewports = Viewports::default();
     let surface = Surface::for_test(4);
-    viewports.of(surface).note_max(9, 10);
+    viewports.of(surface).note(0, 9, 10);
     let reading = viewports
         .reading(surface)
         .expect("a measured surface is reported");
@@ -85,7 +85,7 @@ fn a_page_is_the_visible_height_less_one_row() {
     let mut viewports = Viewports::default();
     let surface = Surface::for_test(10);
     // A hundred rows of text in a viewport of ten: the renderer's own two numbers.
-    viewports.of(surface).note_max(90, 10);
+    viewports.of(surface).note(0, 90, 10);
     viewports.apply(Effect::Scroll {
         surface,
         direction: Direction::Down,
@@ -198,7 +198,7 @@ fn a_page_of_an_undrawn_text_is_one_row() {
 fn paging_down_stops_at_the_last_row() {
     let mut viewports = Viewports::default();
     let surface = Surface::for_test(13);
-    viewports.of(surface).note_max(10, 10);
+    viewports.of(surface).note(0, 10, 10);
     for _ in 0..4 {
         viewports.apply(Effect::Scroll {
             surface,

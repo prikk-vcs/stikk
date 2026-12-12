@@ -59,8 +59,8 @@ pub fn render(
     let scroll = scrolled.offset().min(max_offset);
     // **The program is told how far this goes** (RFC 067 decision 4): it holds no
     // offsets any more, so without the max it could not know the end was on screen.
-    scrolled.note_max(max_offset, viewport);
-    scrolled.set_offset(scroll);
+    // **One call, so the end is settled from the offset this draw used** (review v2 §2.3).
+    scrolled.note(scroll, max_offset, viewport);
 
     // `NFR-A03`: which view is showing, and that there is more, are said rather than left to guess.
     // **Which key switches it is on the key line** (RFC 061 decision 5), one row above the status

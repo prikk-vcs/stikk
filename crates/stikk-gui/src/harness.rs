@@ -1137,19 +1137,22 @@ pub fn picture_and_state_after(
     .theme(Stikk::theme);
     let (sender, mut receiver) = test_mpsc::channel(1);
     let mut emulator = emulator::Emulator::new(sender, &program, emulator::Mode::Immediate, size);
-    pump(
+    pump_until_quiet(
         &mut emulator,
         &program,
         &mut receiver,
-        Duration::from_millis(400),
+        Duration::from_secs(10),
     );
     for key in keys {
         emulator.update(&program, key.clone());
-        pump(
+        // **Until the key's own work is done**, not for a slice of clock: the page keys take two
+        // operation passes, and a runner slow enough to miss the second one reported that the
+        // card had not moved at all.
+        pump_until_quiet(
             &mut emulator,
             &program,
             &mut receiver,
-            Duration::from_millis(120),
+            Duration::from_secs(5),
         );
     }
     // The theme the app itself would draw with, computed the same way: the configuration's choice,
@@ -1324,7 +1327,54 @@ pub fn picture_of_specimen(spec: Spec, size: Size) -> Picture {
     }
 }
 
+/// **Let the emulator work until it has been quiet for a while**, or `ceiling` has passed — the
+/// pump to use when a test needs the work *finished*.
+///
+/// **A slice of wall clock is not a deadline a test may rely on.** `picture_and_state_after` gave
+/// each key 120 ms, which is many times what a page key costs on this machine and **not enough on
+/// a loaded macOS runner**: the page keys' operation is two passes, each laying out the card, and
+/// when the second one had not been performed before the slice ran out no `CardMoved` message was
+/// ever delivered. `rfc082b_a_page_and_the_ends_move_the_windows_card` then failed with *"Page
+/// Down moved nothing at all"* — green here and on both other runners, red on macOS, with nothing
+/// wrong but the clock. Shrinking the slice to 1 ms reproduces it exactly, which is how this was
+/// found rather than guessed.
+///
+/// So this waits for **the emulator** to stop asking for things: `quiet` with an empty channel
+/// ends it, and `ceiling` is only the refusal to wait forever. On a fast machine it returns sooner
+/// than the old slice did.
+fn pump_until_quiet<P: iced_test::program::Program + 'static>(
+    emulator: &mut emulator::Emulator<P>,
+    program: &P,
+    receiver: &mut test_mpsc::Receiver<emulator::Event<P>>,
+    ceiling: Duration,
+) {
+    let quiet = Duration::from_millis(60);
+    let until = Instant::now() + ceiling;
+    let mut last = Instant::now();
+    while Instant::now() < until {
+        match receiver.try_recv() {
+            Ok(emulator::Event::Action(action)) => {
+                emulator.perform(program, action);
+                last = Instant::now();
+            }
+            Ok(emulator::Event::Failed(instruction)) => {
+                panic!("the emulator refused an instruction: {instruction}")
+            }
+            Ok(_) => last = Instant::now(),
+            Err(_) => {
+                if last.elapsed() >= quiet {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+    }
+}
+
 /// Let the emulator work for `duration`, performing whatever it asks for.
+///
+/// **For a settling run whose length is the point** — `warm_tree_costs` measures against the cache
+/// this leaves. Anything that needs the work *done* wants [`pump_until_quiet`].
 fn pump<P: iced_test::program::Program + 'static>(
     emulator: &mut emulator::Emulator<P>,
     program: &P,

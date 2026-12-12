@@ -208,8 +208,9 @@ pub struct Moved {
     pub content: Rectangle,
     /// Where the card stood when the key was pressed.
     pub was: AbsoluteOffset,
-    /// Where it stands after it — **iced’s own clamp**, computed from the same measurement the
-    /// move was made with.
+    /// Where it stands after it — **iced’s own clamp, read back from the card** by a second
+    /// operation pass ([`ReadTheCardBack`]), not computed here from what the move asked for
+    /// (review v1 §2.3; the request's §7.2b for why).
     pub offset: AbsoluteOffset,
 }
 
@@ -259,12 +260,14 @@ enum Through {
     Edge(stikk_app::Direction),
 }
 
-/// The operation: measure the scrollable and move it, in one pass.
+/// The operation: move the scrollable, and remember what it was before the move.
 ///
-/// **One operation, not a measurement chained into a scroll** (unlike [`KeepRowInView`]): a page
-/// and an end need nothing but the scrollable itself, which `Operation::scrollable` hands over
-/// together with the state that moves it — so what the window reports is read from the very
-/// layout that it moved.
+/// **Two passes, like [`KeepRowInView`] and in the other order** (review v1 §2.3 corrected this
+/// comment, which claimed one): that one measures and then scrolls, and this one scrolls and then
+/// reads the card back through [`ReadTheCardBack`]. The first version of it did report from *"the
+/// very layout that it moved"*, and that was the defect §7.2b of the request records: the offset
+/// this pass is handed is the one from **before** its own move, so an answer built here is an
+/// answer about where the card was asked to go.
 ///
 /// **iced’s own two calls do the moving.** `snap_to(RelativeOffset::END)` is what *the end* means
 /// to iced, and `scroll_by` applies iced’s own clamp to a page; neither is reimplemented here, so

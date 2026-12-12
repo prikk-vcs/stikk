@@ -287,15 +287,21 @@ pub struct Action {
     /// **Whether a reader can choose it by name** — in the palette, and in an action list
     /// (RFC 082 Handoff B §2).
     ///
-    /// **True for everything stikk can actually do.** It is false for the three entries that are
-    /// *keys* rather than operations: `app.move`, `app.page` and `app.ends`. Each is one catalog
-    /// entry for two keys, and what it does depends on **which way** -- a direction a name does
-    /// not carry, so `stikk_app`'s `run_action` has nothing to do for one and does nothing.
-    /// (Named rather than linked: `stikk-app` is the crate above this one.)
+    /// **True for everything stikk can actually do.** It is false for the **four** entries that
+    /// are *keys* rather than operations:
+    ///
+    /// - `app.move`, `app.page` and `app.ends` -- one entry for two keys each, where what happens
+    ///   depends on **which way**, a direction a name does not carry. `stikk_app`'s `run_action`
+    ///   has nothing to do for one and does nothing. (Named rather than linked: `stikk-app` is the
+    ///   crate above this one.)
+    /// - `window.zones` (review v1 §2.2) -- **Snora answers `F6` before stikk's key handling is
+    ///   asked**, and nothing in this app routes a key event to this entry. Chosen by name it
+    ///   would do nothing, which is the same promise broken; the window had been leaving it out of
+    ///   its own palette by a separate rule, and the catalog says it now.
     ///
     /// **The palette is a promise.** Every row it offers is something a reader can choose and see
     /// happen; a row that did nothing would be the confusion this project exists to prevent. These
-    /// three are still in the catalog, because that is where both shortcuts sheets and the guide
+    /// four are still in the catalog, because that is where both shortcuts sheets and the guide
     /// learn the keys (RFC 061 decision 6, RFC 069 rule 7) -- they are taught, and not offered.
     ///
     /// **Measured, rather than argued**: adding `app.page` and `app.ends` to the palette pushed
@@ -1101,7 +1107,10 @@ static DESKTOPS_OWN: &[Action] = &[
         operation: "zones",
         category: None,
         needs_focused_ref: false,
-        by_name: true,
+        // **Taught, not offered** (review v1 §2.2): Snora answers this key, so choosing the row
+        // by name would do nothing. The window already left it out of its palette by a rule of its
+        // own; this is the catalog saying it, for every front end at once.
+        by_name: false,
         rank: 5,
     },
 ];

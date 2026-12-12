@@ -6272,8 +6272,13 @@ impl App {
             // decided by `Intent::Up`, `Intent::Down`, `Intent::Page` and `Intent::Edge`, each of
             // which carries a direction an action cannot. **Chosen by name they do nothing**,
             // because *which way* is not in the choice -- the long-standing behaviour of
-            // `app.move`, which these two now share. Whether a key-only entry should be offered
-            // in the palette at all is a question for the catalog's own RFC, not for this arm.
+            // `app.move`, which these two now share.
+            //
+            // **And nobody can choose them by name any more**: `Action::by_name` is false for
+            // these three and for `window.zones`, so `actions::matching` never offers them
+            // (RFC 082 Handoff B §2, and its review v1 §2.2, which answered the question this
+            // comment used to leave to the catalog's own RFC). This arm stays because the catalog
+            // still holds the entries, and every entry must have an arm.
             "app.move" | "app.page" | "app.ends" => {}
             // the views
             "view.orientation" => self.activate_view(Target::Orientation),

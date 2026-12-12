@@ -384,21 +384,31 @@ fn every_list_holds_catalog_entries_only() {
     }
 }
 
-/// **An entry is withheld from the palette only because its key carries a direction** (RFC 082
-/// Handoff B §2, [`Action::by_name`]).
+/// **An entry is withheld from the palette only because choosing it by name could not carry it
+/// out** (RFC 082 Handoff B §2, [`Action::by_name`]; review v1 §2.2).
 ///
 /// Both ways round, so neither half can drift:
-/// - an entry a reader cannot choose by name is one of the three keys that are two keys —
-///   `Key::Move`, `Key::Page`, `Key::Ends`. Nothing else may be hidden from the palette, because
-///   everything else is something stikk does and the palette is where an action is found by name;
-/// - and each of those three **is** withheld, so a new entry bound to one of them cannot quietly
-///   become a palette row that does nothing when it is chosen.
+/// - an entry a reader cannot choose by name is one whose **key** is the whole entry: the three
+///   that are two keys each, where the name cannot say which way (`Key::Move`, `Key::Page`,
+///   `Key::Ends`), and `Key::Zone`, which another program answers before stikk is asked. Nothing
+///   else may be hidden from the palette, because everything else is something stikk does and the
+///   palette is where an action is found by name;
+/// - and each of the three in the shared table **is** withheld from [`matching`], so a new entry
+///   bound to one of them cannot quietly become a palette row that does nothing when it is chosen.
+///   `window.zones` is the desktop's own table, which [`matching`] never reads; the window's side
+///   of it is `stikk_gui::no_entry_the_window_offers_is_one_a_name_cannot_carry_out`.
 #[test]
 fn only_a_key_that_carries_a_direction_is_kept_out_of_the_palette() {
-    for action in all() {
-        let two_ways = matches!(action.key, Some(Key::Move | Key::Page | Key::Ends));
+    // **Both tables**, because the rule is the catalog's and not one list's: `window.zones` is
+    // the desktop's own (review v1 §2.2), and the terminal's surfaces cannot see that table at
+    // all.
+    for action in all().iter().chain(desktops_own()) {
+        let the_key_is_the_whole_entry = matches!(
+            action.key,
+            Some(Key::Move | Key::Page | Key::Ends | Key::Zone)
+        );
         assert_eq!(
-            action.by_name, !two_ways,
+            action.by_name, !the_key_is_the_whole_entry,
             "{}: by_name is {}, and its key is {:?}",
             action.id, action.by_name, action.key
         );
@@ -414,7 +424,7 @@ fn only_a_key_that_carries_a_direction_is_kept_out_of_the_palette() {
     // whole catalog and the half above would still pass.
     assert!(
         offered.len() + 3 == all().iter().filter(|a| !a.applies_to(Where::Card)).count(),
-        "only those three are withheld: {} offered of {}",
+        "only those three of the shared table are withheld: {} offered of {}",
         offered.len(),
         all().len()
     );

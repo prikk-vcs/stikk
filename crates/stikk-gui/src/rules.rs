@@ -6463,12 +6463,20 @@ fn rfc082b_the_window_reaches_the_end_of_seventy_thousand_changes() {
 /// events of the same run cancels the machine out.
 ///
 /// **A fifth is the threshold, and the margin is wide on purpose**: measured, warm presses are
-/// about a fortieth of the cold one (0.87 s against 18–22 ms). A fifth fails the moment the cache
-/// stops being kept — which is the regression this guards — and survives a runner that is busy in
-/// the middle of the run.
+/// about a fortieth of the cold one (0.87 s against 18–22 ms). A fifth fails the moment the first
+/// press's work is paid again — which is the regression this guards — and survives a runner that
+/// is busy in the middle of the run.
 ///
-/// **The run that fails it:** `harness::warm_tree_costs` building a fresh `user_interface::Cache`
-/// per step, which is what a [`Screen`] does and what made Handoff A's 0.97 s figure.
+/// **The run that fails it:** `harness::warm_tree_costs` building a fresh `emulator::Emulator` per
+/// step, so each press shapes the card again: measured, 802 ms against 845 ms, the 1 : 1 the
+/// review read in [`Screen`]'s column and what made Handoff A's 0.97 s figure. It is a case in
+/// `fails-without.sh`.
+///
+/// **It is the emulator's tree that matters, not the `Reader`'s `Cache`.** Building a fresh
+/// `user_interface::Cache` in `Reader` on every event — what this doc named before review v2
+/// §2.5 asked for the run — **does not fail this test**: the cost the first press pays is the
+/// shaping of ten thousand paragraphs on the emulator's own tree, and that is what the second
+/// press does not pay again.
 #[test]
 fn rfc082b_a_warm_event_costs_a_fraction_of_the_cold_one() {
     let settings = harness::drawing(Preset::DarkAaa);

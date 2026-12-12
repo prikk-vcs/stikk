@@ -79,7 +79,7 @@ pub const CARD_ROW: &str = "card-row";
 /// one. `window.zones` is deliberately absent: Snora answers `F6` before this app is asked, so a
 /// row here would be one that does nothing. The zoom keys are absent too — they have keys and
 /// hints already, and this is for the entries that have neither.
-fn window_entries() -> &'static [&'static stikk_core::Action] {
+pub(crate) fn window_entries() -> &'static [&'static stikk_core::Action] {
     static ENTRIES: std::sync::OnceLock<Vec<&'static stikk_core::Action>> =
         std::sync::OnceLock::new();
     ENTRIES

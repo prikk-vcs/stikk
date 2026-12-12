@@ -6106,7 +6106,15 @@ fn rfc082b_the_windows_list_cards_do_not_page() {
 /// **The run that fails it:** the bound set to the `Screen` figure. It would then be unmeetable
 /// without changing how the card is built, which §1's table says is the instrument's cost and not
 /// the app's.
+///
+/// **`#[ignore]`d, and run by `records-at-scale.sh`** (review v1 §2.7). A wall-clock assertion in
+/// the ordinary suite is a test CI can fail with nothing wrong: three shared runners, a debug
+/// build, and a machine whose load this test cannot see. The figure is still asserted — by the
+/// script that records it, where a failure is read by whoever ran it — and the suite keeps
+/// [`rfc082b_a_warm_event_costs_a_fraction_of_the_cold_one`], which holds the same claim in a
+/// shape no busy machine can move.
 #[test]
+#[ignore = "a wall-clock bound: run by records-at-scale.sh, which records what it measured"]
 fn rfc082b_each_event_on_ten_thousand_rows_is_within_the_bound() {
     let settings = harness::drawing(Preset::DarkAaa);
     let size = harness::logical(harness::WINDOW, 1.0);
@@ -6174,7 +6182,7 @@ fn rfc082b_each_event_on_ten_thousand_rows_is_within_the_bound() {
     );
     for (n, step) in steps.iter().enumerate() {
         println!(
-            "  press {} ({}){}  update={:.2}ms laid-out={:.1}ms  total={:.1}ms",
+            "  [within_the_bound] press {} ({}){}  update={:.2}ms laid-out={:.1}ms  total={:.1}ms",
             n + 1,
             if n % 2 == 0 { "End" } else { "Page Up" },
             if n == 0 { ", the cold one" } else { "" },
@@ -6184,7 +6192,7 @@ fn rfc082b_each_event_on_ten_thousand_rows_is_within_the_bound() {
         );
     }
     println!(
-        "  the wheel, 3 lines (both warm: opening the card paid the shaping)  \
+        "  [within_the_bound] the wheel, 3 lines (both warm: opening the card paid the shaping)  \
          first={:.1}ms  second={:.1}ms",
         ms(first_turn),
         ms(second_turn)
@@ -6282,8 +6290,220 @@ fn rfc082b_one_press_of_end_reads_the_card_and_confirm_follows() {
         "RFC 082 Handoff B §6: 4 runs (2 themes x 2 sizes), one press of End reads the card and \
          the gate opens in every one"
     );
+    // **Each line says whose it is** (review v1 §2.7): two tests printing into one record left
+    // this card's sentence under the ten-thousand-row heading, where it read as that card's.
     println!(
-        "  the state log's words for the first press: {}",
+        "  [one_press_of_end] a card past the fold, not the ten-thousand-row one \u{2014} the state \
+         log's own words for the first press: {}",
         said.expect("a press was measured")
     );
+}
+
+/// **Nothing the window offers by name is an entry a name cannot carry out** (review v1 §2.2).
+///
+/// The window adds entries of its own to the program's palette (`window_entries`), and it had been
+/// leaving `window.zones` out by a filter of its own: *the theme chooser has no key and no hint, so
+/// the palette is the only way to it*. That filter happened to exclude the zone key; it did not
+/// say why, and `window.zones` carried `by_name: true` while being unchoosable — Snora answers
+/// `F6` before this app is asked.
+///
+/// So the catalog marks it (`Action::by_name` is false), and this holds the window's list to that
+/// marking rather than to the coincidence: whatever `window_entries` comes to filter on, it may
+/// never offer a row that would do nothing when a reader chooses it.
+///
+/// **The run that fails it:** `by_name: true` back on `window.zones` **and** `window_entries`
+/// filtering on something that admits it (its `hint.is_none()`, say) — or, more simply, this list
+/// gaining an entry the catalog says is taught and not offered.
+#[test]
+fn no_entry_the_window_offers_is_one_a_name_cannot_carry_out() {
+    for action in crate::window_entries() {
+        assert!(
+            action.by_name,
+            "{}: the window offers it by name, and the catalog says a name cannot carry it out",
+            action.id
+        );
+    }
+    // **And the one this is about is still in the catalog**, taught by the shortcuts sheet: the
+    // rule is *not offered*, never *not there*.
+    let zones = stikk_core::actions::desktops_own()
+        .iter()
+        .find(|action| action.id == "window.zones")
+        .expect("the desktop's own table still teaches the zone key");
+    assert!(!zones.by_name, "and it is marked as taught, not offered");
+    assert!(
+        !crate::window_entries().iter().any(|a| a.id == zones.id),
+        "so the window does not offer it"
+    );
+}
+
+/// **On a typed confirmation, `Home` is the field's and `Page Down` is the card's** (§3.3, and
+/// review v1 §2.4, which asked for this at H level rather than composed from unit tests).
+///
+/// **What this adds over the two dispatch tests.** Those drive `keys::dispatch` with the flag set;
+/// this drives the real window with a real typed confirmation on top, so the flag itself comes
+/// from `Stikk::wants_text_input` through `update`'s own call, and iced's `text_input` is the
+/// widget that actually receives the key. The widget's half had been read in iced's source
+/// (`text_input.rs:1119,1139` capture `Home` and `End`) and never run.
+///
+/// **Why the card may not move on `Home`.** A reader typing a branch name into a card longer than
+/// the window would have the text jump under their hand, and the caret they were steering would be
+/// somewhere else. The page keys still move the card, because a reader agreeing to something long
+/// must be able to read it while they type.
+///
+/// **The run that fails it:** `keys::dispatch`'s `text_focus` arm answering `Intent::Edge` for
+/// `Home`, or `lib.rs`'s `update` passing `false` where it passes `self.app.wants_text_input()`.
+#[test]
+fn rfc082b_a_typed_confirmations_field_keeps_home_while_the_card_keeps_page_down() {
+    let named = |key| iced::keyboard::Key::Named(key);
+    for preset in [Preset::DarkAaa, Preset::LightAaa] {
+        let settings = harness::drawing(preset);
+        // **The smaller of the matrix's two sizes**, so the adopt card is longer than the window
+        // and there is something for a page key to move.
+        let size = harness::logical(harness::SMALL, 1.0);
+        let mut reader = harness::Reader::open(harness::on_the_adopt_card(), &settings, size);
+        let at = preset.name();
+        assert!(
+            reader.stikk().app().wants_text_input(),
+            "{at}: a typed confirmation is a card with a field"
+        );
+
+        reader.key(named(iced::keyboard::key::Named::Home));
+        assert!(
+            reader.stikk().moved().is_none(),
+            "{at}: Home belongs to the field, and the card moved: {}",
+            reader.stikk().state_line()
+        );
+        reader.key(named(iced::keyboard::key::Named::End));
+        assert!(
+            reader.stikk().moved().is_none(),
+            "{at}: End belongs to the field too: {}",
+            reader.stikk().state_line()
+        );
+
+        reader.key(named(iced::keyboard::key::Named::PageDown));
+        let moved = reader.stikk().moved().unwrap_or_else(|| {
+            panic!(
+                "{at}: Page Down still moves the card a reader is typing under: {}",
+                reader.stikk().state_line()
+            )
+        });
+        assert!(
+            moved.by() > 0.0,
+            "{at}: and it moved forwards, by {:.0}",
+            moved.by()
+        );
+    }
+}
+
+/// **The window reaches the end of seventy thousand changes, and the gate opens** (review v1
+/// §2.1's last item).
+///
+/// **Why the window is asked the terminal's question.** The terminal confirmed a commit over
+/// 70,000 files whose last 4,460 rows it had never drawn: its offsets were `u16`, so its *"at the
+/// end"* saturated. The window's offsets are `f32` pixels and its rows are laid out by iced, so
+/// the same card should behave exactly as the ten-thousand one does — **which is a claim, and a
+/// claim about a reader's safety is not left as one.**
+///
+/// **It is `#[ignore]`d and run by `records-at-scale.sh`** (review v1 §2.7's shape): laying out
+/// seventy thousand paragraphs takes seconds, and this is a measurement of a card nobody but a
+/// script opens. It prints what it cost, so the report carries the figure §2.1 asks for.
+///
+/// **The run that fails it:** `Step::Edge` carried out as one row (`cursor::move_through`
+/// returning `Task::none()` for it), the same revert the ten-thousand rule names.
+#[test]
+#[ignore = "seventy thousand paragraphs: run by records-at-scale.sh, which records what it cost"]
+fn rfc082b_the_window_reaches_the_end_of_seventy_thousand_changes() {
+    let settings = harness::drawing(Preset::DarkAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let built = std::time::Instant::now();
+    let app = harness::on_seventy_thousand_recorded_changes();
+    let build = built.elapsed();
+    let opened = std::time::Instant::now();
+    let mut reader = harness::Reader::open(app, &settings, size);
+    let open = opened.elapsed();
+    assert!(
+        !reader.stikk().app().seen_whole_card(),
+        "the card opens unread: {}",
+        reader.stikk().state_line()
+    );
+
+    let pressed = std::time::Instant::now();
+    reader.key(iced::keyboard::Key::Named(iced::keyboard::key::Named::End));
+    let one_press = pressed.elapsed();
+    let moved = reader
+        .stikk()
+        .moved()
+        .unwrap_or_else(|| panic!("End moved nothing: {}", reader.stikk().state_line()));
+    assert!(
+        moved.at_the_end(),
+        "one press of End reaches the end of seventy thousand changes: {:.0} of {:.0}",
+        moved.offset.y,
+        moved.furthest()
+    );
+    assert!(
+        reader.stikk().app().seen_whole_card(),
+        "and the gate rule 8 keeps is open: {}",
+        reader.stikk().state_line()
+    );
+    println!(
+        "RFC 082 Handoff B review v1 §2.1 RECORD  window, 70000 changes  build={build:?}  \
+         open+draw(1280x720)={open:?}  End(press-and-draw)={one_press:?}  \
+         at_the_end=true  seen_whole_card=true"
+    );
+}
+
+/// **A warm event on ten thousand rows costs a fraction of the first one** (review v1 §2.7) —
+/// §5's claim, in the one shape a busy machine cannot move.
+///
+/// **Why this one is in the suite and the millisecond bound is not.** §5 asks for 100 ms an event,
+/// and the window answers in about 20 ms — on *this* machine, in a debug build, with the load it
+/// had. CI runs the same assertion on three shared runners, where a figure four times larger means
+/// nothing is wrong. So the suite asserts what the window actually does differently: **it keeps
+/// the widget tree, so the shaping of ten thousand paragraphs is paid once.** A ratio between two
+/// events of the same run cancels the machine out.
+///
+/// **A fifth is the threshold, and the margin is wide on purpose**: measured, warm presses are
+/// about a fortieth of the cold one (0.87 s against 18–22 ms). A fifth fails the moment the cache
+/// stops being kept — which is the regression this guards — and survives a runner that is busy in
+/// the middle of the run.
+///
+/// **The run that fails it:** `harness::warm_tree_costs` building a fresh `user_interface::Cache`
+/// per step, which is what a [`Screen`] does and what made Handoff A's 0.97 s figure.
+#[test]
+fn rfc082b_a_warm_event_costs_a_fraction_of_the_cold_one() {
+    let settings = harness::drawing(Preset::DarkAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let named = |key| {
+        crate::Message::Key(
+            iced::keyboard::Key::Named(key),
+            iced::keyboard::Modifiers::empty(),
+            false,
+        )
+    };
+    let keys = [
+        named(iced::keyboard::key::Named::End),
+        named(iced::keyboard::key::Named::PageUp),
+        named(iced::keyboard::key::Named::End),
+    ];
+    let steps = harness::warm_tree_costs(
+        harness::on_ten_thousand_recorded_changes,
+        &settings,
+        size,
+        iced::theme::Mode::Dark,
+        &keys,
+    );
+    assert_eq!(steps.len(), 3);
+    let cost = |step: &harness::WarmStep| step.updated + step.actions;
+    let cold = cost(&steps[0]);
+    for (n, step) in steps.iter().enumerate().skip(1) {
+        let warm = cost(step);
+        assert!(
+            warm * 5 < cold,
+            "press {}: {:.1} ms against a first press of {:.1} ms \u{2014} the widget tree is not \
+             being kept, or the card is being shaped again",
+            n + 1,
+            warm.as_secs_f64() * 1000.0,
+            cold.as_secs_f64() * 1000.0
+        );
+    }
 }

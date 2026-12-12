@@ -193,7 +193,18 @@ output shapes have not been checked against it.
   prikk will not author was drawn inside the block that drew the counts, so a commit — which now
   fills no counts — would have drawn none of them.
 
-## 0.23.0 — 2026-12-04
+### Fixed
+
+- **Past 65,535 rows, the terminal would confirm a card it had never drawn to the end.** A commit
+  recording more changed files than that — an unignored dependency folder is enough — could be
+  confirmed with `Enter` while its last rows had never been on screen, and **no key could reach
+  them**: the card's foot still said *"read to the end to confirm"* while the program had already
+  recorded it as read. Every row count the terminal keeps is now a `usize`, each surface's rows
+  are drawn by slicing rather than through a `u16` scroll, and **whether the last row is on screen
+  is decided once per draw**, by the drawing, and read by both the foot line and the program — so
+  the two cannot disagree again. The same ceiling held every long screen: History, the Queue,
+  Changes, Compare, Trust, Verify, Block detail, the merge plan, a bundle and a patch all reach
+  their last row now. Present since 0.21.0, where a card that does not fit first scrolled.
 
 **stikk now works with today's prikk (0.62), and shows more of what prikk says, in prikk's own
 words: on Verify, the Trust screen, Merge plan and Bundle. The *"window too small"* notice is now

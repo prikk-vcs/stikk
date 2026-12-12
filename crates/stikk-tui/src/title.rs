@@ -39,12 +39,15 @@ pub(crate) struct Position {
 impl Position {
     /// The position of a `viewport`-row window at `offset` over `total` rows, or `None` when
     /// everything fits and there is nothing to say.
-    pub(crate) fn of(offset: u16, viewport: u16, total: usize) -> Option<Self> {
-        if total <= usize::from(viewport) {
+    /// **Rows are counted in `usize`** (review v1 §2.1): a commit card can record more rows than
+    /// a `u16` holds, and a title that said *"lines 65536-65555 of 70015"* for a reader who had
+    /// pressed `End` is how that was found.
+    pub(crate) fn of(offset: usize, viewport: usize, total: usize) -> Option<Self> {
+        if total <= viewport {
             return None;
         }
-        let first = usize::from(offset) + 1;
-        let last = (usize::from(offset) + usize::from(viewport)).min(total);
+        let first = offset + 1;
+        let last = (offset + viewport).min(total);
         Some(Self { first, last, total })
     }
 

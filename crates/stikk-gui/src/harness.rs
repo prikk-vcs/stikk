@@ -5200,9 +5200,24 @@ pub fn on_a_commit_card_past_the_fold() -> App {
 /// bound and §1's table measure the same card.
 #[must_use]
 pub fn on_ten_thousand_recorded_changes() -> App {
+    on_a_card_recording(10_000)
+}
+
+/// **The same card past 65,535 changes** (review v1 §2.1).
+///
+/// The terminal confirmed a commit of 70,000 files whose last 4,460 rows it had never drawn,
+/// because its offsets were `u16`. The window's are `f32` pixels and never were — which is a
+/// claim, so it is run: `rfc082b_the_window_reaches_the_end_of_seventy_thousand_changes`.
+#[must_use]
+pub fn on_seventy_thousand_recorded_changes() -> App {
+    on_a_card_recording(70_000)
+}
+
+/// **A commit card recording `total` changed files**, for the two fixtures above.
+fn on_a_card_recording(total: usize) -> App {
     on_a_commit_card(
         stikk_core::RecordedChanges {
-            changes: (0..10_000)
+            changes: (0..total)
                 .map(|n| stikk_core::RecordedChange::Changed(format!("build/out/{n:05}.o")))
                 .collect(),
             not_recorded: Vec::new(),

@@ -1158,3 +1158,58 @@ fn an_empty_screen_says_which_of_the_three_it_is() {
         "stikk says only what it can: {text}"
     );
 }
+
+/// **Past 65,535 rows, Changes still reaches its last one** (review v1 §2.1) — the one of the nine
+/// views this handoff's review asked to see proved, since all nine clamp their own offset the same
+/// way and were converted together.
+///
+/// **The defect:** `max_offset` was `u16::try_from(lines.len()).unwrap_or(u16::MAX)`, and
+/// `Paragraph::scroll` takes a `u16`, so a worktree with more rows than that could not be scrolled
+/// past row 65,535 — the view's end was unreachable and its title said *"of 65535"* rows it had.
+///
+/// **The run that fails it:** either half of that back — the saturating `u16::try_from`, or
+/// `Paragraph::scroll` in place of `crate::text::rows_from`.
+#[test]
+fn changes_past_sixty_five_thousand_rows_reaches_its_last_one() {
+    let mut view = dirty_view();
+    view.tracked = 70_000;
+    view.modified = 70_000;
+    view.untracked = 0;
+    view.missing = 0;
+    view.entries = (0..70_000)
+        .map(|n| ChangeEntry {
+            kind: ChangeKind::Modified,
+            path: format!("build/out/{n:05}.o"),
+            note: "tracked file bytes differ from the baseline".into(),
+            authoring: Authoring::Unreported,
+            rename: None,
+        })
+        .collect();
+
+    let scrolled = crate::test_util::scrolled_to(usize::MAX);
+    let backend = TestBackend::new(100, 24);
+    let mut terminal = Terminal::new(backend).unwrap();
+    terminal
+        .draw(|f| {
+            render(
+                &view,
+                &stikk_core::RefHistory::Published,
+                false,
+                Bands { prikk_minor: 37 },
+                &scrolled,
+                &Palette::default(),
+                f,
+                f.area(),
+            )
+        })
+        .unwrap();
+    let text = buffer_text(terminal.backend().buffer());
+    assert!(
+        text.contains("build/out/69999.o"),
+        "the last of seventy thousand rows is on screen: {text}"
+    );
+    assert!(
+        scrolled.at_end(),
+        "and the draw says the end is on screen: {text}"
+    );
+}

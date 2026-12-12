@@ -364,7 +364,7 @@ fn a_tall_queue_scrolls_to_follow_the_selected_patch_and_says_where_it_is() {
 
 #[test]
 fn a_refresh_that_shrinks_the_queue_clamps_the_offset() {
-    let scrolled = crate::test_util::scrolled_to(u16::MAX);
+    let scrolled = crate::test_util::scrolled_to(usize::MAX);
     // The last patch selected, so the clamp is tested against a scroll the cursor justifies.
     draw_at(&tall_queue(), &scrolled, 11);
     assert_eq!(scrolled.offset(), 53 - 22);

@@ -81,7 +81,7 @@ fn draw(view: &VerifyView, raw: bool) -> String {
 fn draw_scrolled_to_end(view: &VerifyView, raw: bool) -> String {
     let backend = TestBackend::new(80, 30);
     let mut terminal = Terminal::new(backend).unwrap();
-    let scrolled = crate::test_util::scrolled_to(u16::MAX);
+    let scrolled = crate::test_util::scrolled_to(usize::MAX);
     terminal
         .draw(|f| {
             render(

@@ -81,7 +81,9 @@ pub fn render(
     // Now that a long row wraps, the only thing that knows where a row sits is the loop that emits
     // it — the same reason stikk wraps by hand at all (RFC 023 F2). Recording the end line keeps
     // the whole of the selected row on screen, not just its first line.
-    let mut selected_end = u16::try_from(lines.len()).unwrap_or(u16::MAX);
+    // **Rows counted in `usize`** (review v1 §2.1): a selected row past 65,535 could not be
+    // brought on screen, because the scroll that follows the cursor saturated short of it.
+    let mut selected_end = lines.len();
 
     if view.blocks.is_empty() {
         lines.push(Line::from(Span::styled(
@@ -97,7 +99,7 @@ pub fn render(
             // lost `\u{2190} tip` entirely, and was cut mid-word before reaching it. Measured, not assumed.
             lines.extend(wrap_row(spans, text_width, ROW_INDENT, i == cursor));
             if i == cursor {
-                selected_end = u16::try_from(lines.len().saturating_sub(1)).unwrap_or(u16::MAX);
+                selected_end = lines.len().saturating_sub(1);
             }
         }
     }
@@ -113,7 +115,7 @@ pub fn render(
         None => format!("History \u{00b7} {}", identifier(&view.reff)),
     };
     // Keep the selected row visible, all of it: scroll so its last line is the bottom one.
-    let inner_height = area.height.saturating_sub(2); // borders
+    let inner_height = usize::from(area.height.saturating_sub(2)); // borders
     let scroll = selected_end.saturating_sub(inner_height.saturating_sub(1));
 
     // **And the title says what is hidden** (RFC 024 §4; RFC 060 Handoff C §2). The window has
@@ -132,13 +134,12 @@ pub fn render(
     crate::text::record_overflow("History", &lines, usize::from(area.width.saturating_sub(2)));
     // **History's window follows the cursor and its title says nothing** — so where rows are hidden,
     // the guard names it (RFC 060 Handoff C §2).
-    crate::text::record_cut(
-        "History",
-        lines.len(),
-        usize::from(inner_height),
-        position.is_some(),
+    crate::text::record_cut("History", lines.len(), inner_height, position.is_some());
+    // **Sliced, not scrolled** (review v1 §2.1): `Paragraph::scroll` counts in `u16`.
+    frame.render_widget(
+        Paragraph::new(crate::text::rows_from(lines, scroll)).block(block),
+        area,
     );
-    frame.render_widget(Paragraph::new(lines).block(block).scroll((scroll, 0)), area);
 }
 
 /// One block row's fields: a selection marker, short id, update-seq, kind, patch count, and lineage

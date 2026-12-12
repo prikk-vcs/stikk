@@ -48,14 +48,18 @@ impl Viewports {
         // module's whole reason for existing.
         //
         // **To the end is past the end**, deliberately: `max` is the last draw's, and a draw that
-        // happens between the key and this would leave a stale one. `u16::MAX` cannot be short,
+        // happens between the key and this would leave a stale one. `usize::MAX` cannot be short,
         // and the next draw clamps it to the real last row — the same clamp a row has always
         // relied on. Going to the start needs no such trick, because the start is 0 whatever the
         // text does.
-        let rows = match by {
+        //
+        // **`usize`, since review v1 §2.1**: with `u16::MAX` here, a card of more rows than that
+        // was sent to row 65,535 and no further, while the drawing's saturated max reported it as
+        // the end.
+        let rows: usize = match by {
             Step::Row => 1,
             Step::Page => scroll.page(),
-            Step::Edge => u16::MAX,
+            Step::Edge => usize::MAX,
         };
         scroll.set_offset(match direction {
             Direction::Up => offset.saturating_sub(rows),

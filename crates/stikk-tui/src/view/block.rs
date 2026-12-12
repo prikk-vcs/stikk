@@ -58,18 +58,16 @@ pub fn render(
     let width = usize::from(area.width.saturating_sub(2));
     let (lines, cursor_rows) = block_lines(detail, cursor, palette, width);
 
-    let viewport = area.height.saturating_sub(2);
-    let max_offset = u16::try_from(lines.len())
-        .unwrap_or(u16::MAX)
-        .saturating_sub(viewport);
+    // **Rows counted in `usize`** (review v1 §2.1): a `u16` max saturated at 65,535, which told
+    // the program the end was on screen when it was not.
+    let viewport = usize::from(area.height.saturating_sub(2));
+    let max_offset = lines.len().saturating_sub(viewport);
     let mut scroll = scrolled.offset().min(max_offset);
     // **The window follows the cursor, by the least it can** — the Queue's own rule (RFC 028 A review
     // v1 §2.1): the selected row's own rows are brought on screen and nothing else moves.
     // `cursor_rows` is where each selectable row's block of rows starts and ends in the wrapped
     // output, which only `block_lines` knows.
     if let Some((from, to)) = cursor_rows.get(cursor).copied() {
-        let from = u16::try_from(from).unwrap_or(u16::MAX);
-        let to = u16::try_from(to).unwrap_or(u16::MAX);
         if from < scroll {
             scroll = from;
         } else if viewport > 0 && to >= scroll.saturating_add(viewport) {
@@ -106,13 +104,12 @@ pub fn render(
         usize::from(area.width.saturating_sub(2)),
     );
     // **And no row is left below the area in silence** (RFC 060 Handoff C §2).
-    crate::text::record_cut(
-        "Block detail",
-        lines.len(),
-        usize::from(viewport),
-        position.is_some(),
+    crate::text::record_cut("Block detail", lines.len(), viewport, position.is_some());
+    // **Sliced, not scrolled** (review v1 §2.1): `Paragraph::scroll` counts in `u16`.
+    frame.render_widget(
+        Paragraph::new(crate::text::rows_from(lines, scroll)).block(block),
+        area,
     );
-    frame.render_widget(Paragraph::new(lines).block(block).scroll((scroll, 0)), area);
 }
 
 /// Every row of the view, already wrapped to `width`, so the scroll clamp is exact — and, beside it,

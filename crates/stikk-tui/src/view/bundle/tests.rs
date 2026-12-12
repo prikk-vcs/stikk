@@ -116,7 +116,7 @@ fn flattened(screen: &str) -> String {
         .join(" ")
 }
 
-fn draw_at(view: &BundleOpened, width: u16, height: u16, offset: u16) -> String {
+fn draw_at(view: &BundleOpened, width: u16, height: u16, offset: usize) -> String {
     let backend = TestBackend::new(width, height);
     let mut terminal = Terminal::new(backend).unwrap();
     let scrolled = crate::test_util::scrolled_to(offset);
@@ -148,7 +148,7 @@ fn capture_a_fast_forward_at_80x24() {
     assert!(!text.contains("to import"), "{text}");
 
     // The rest is below the fold at 24 rows, and reachable.
-    let end = draw_at(&view, 80, 24, u16::MAX);
+    let end = draw_at(&view, 80, 24, usize::MAX);
     println!("{end}");
     assert!(
         flattened(&end).contains("it would bring it forward"),
@@ -283,7 +283,7 @@ fn a_long_view_says_it_scrolls_and_its_last_row_is_reachable() {
         !flattened(&first).contains("recorded signer identity"),
         "{first}"
     );
-    let end = draw_at(&view, 80, 24, u16::MAX);
+    let end = draw_at(&view, 80, 24, usize::MAX);
     assert!(
         flattened(&end).contains("recorded signer identity"),
         "{end}"

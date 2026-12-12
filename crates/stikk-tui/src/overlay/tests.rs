@@ -6159,10 +6159,18 @@ fn end_reaches_the_end_of_ten_thousand_changes_in_one_press() {
 
 /// A commit card recording ten thousand changes — the RFC's own case, for both tests above.
 fn ten_thousand_changes() -> Overlay {
+    a_card_recording(10_000)
+}
+
+/// **A commit card recording `total` changed files** — the fixture above, for any count.
+///
+/// Review v1 §2.1 needed one past 65,535, which is where the terminal's `u16` offsets used to
+/// saturate. The shape is the reviewer's own probe (`probe-65535.patch`), kept as a fixture.
+fn a_card_recording(total: usize) -> Overlay {
     let mut card = summary(vec!["heads/main"], None);
     card.counts = Vec::new();
     card.records = Some(stikk_core::RecordedChanges {
-        changes: (0..10_000)
+        changes: (0..total)
             .map(|n| stikk_core::RecordedChange::Changed(format!("build/out/{n:05}.o")))
             .collect(),
         not_recorded: Vec::new(),
@@ -6231,5 +6239,117 @@ fn rfc082_the_commit_card_at_60x15() {
     let both = format!("{top}{end}");
     for row in ["changed keep.txt", "renamed old/name.txt"] {
         assert!(both.contains(row), "{row:?} is drawn: {both}");
+    }
+}
+
+/// **Past 65,535 rows, the card draws its last file and says so** (review v1 §2.1).
+///
+/// **The defect this is for.** `Scroll`'s offset and max were `u16`, so `fit` saturated the max at
+/// 65,535 and *"at the end"* was `offset >= max` — true there, on a card of 70,015 rows whose last
+/// 4,460 rows no key could reach. The terminal then told the program the card had been read, rule
+/// 8's gate opened, and **a commit was confirmed over files the reader was never shown**. The
+/// drawing's own latch computed the end correctly from the rows it had laid out, so the card said
+/// *"read to the end to confirm"* while the program recorded it as read: one fact, two answers.
+///
+/// **What this asserts** is the whole chain in one press, at a count a `u16` cannot hold: the last
+/// file is on screen, the title counts to the real total, the drawing is at its end, and the
+/// report handed to the program says so too.
+///
+/// **The run that fails it:** the saturating `u16` back — either `max` in
+/// [`crate::overlay::Scroll::fit`] or `usize::MAX` in `Viewports::apply`'s `Step::Edge`.
+/// `fails-without.sh` reverts both.
+#[test]
+fn past_sixty_five_thousand_rows_end_still_reaches_the_last_file() {
+    use stikk_app::{Direction, Effect, Step, Surface};
+    // 70,000 files is not a fancy number: an unignored `node_modules` holds more.
+    let overlay = a_card_recording(70_000);
+    let mut viewports = crate::viewports::Viewports::default();
+    let surface = Surface::for_test(83);
+    let first = draw_scrolled(&overlay, viewports.of(surface), 80, 24);
+    assert!(
+        first.contains("lines 1–20 of 70014"),
+        "it opens at the top of seventy thousand: {first}"
+    );
+
+    viewports.apply(Effect::Scroll {
+        surface,
+        direction: Direction::Down,
+        by: Step::Edge,
+    });
+    let text = draw_scrolled(&overlay, viewports.of(surface), 80, 24);
+    assert!(
+        text.contains("changed build/out/69999.o"),
+        "one press of End shows the last of seventy thousand rows: {text}"
+    );
+    assert!(
+        text.contains("of 70014"),
+        "and the title counts every row, not 65535 of them: {text}"
+    );
+    assert!(
+        viewports.of(surface).at_end(),
+        "the drawing says the end is on screen: {text}"
+    );
+    assert!(
+        viewports.of(surface).seen_whole_card(),
+        "so the card's foot may offer Confirm: {text}"
+    );
+    let reading = viewports
+        .reading(surface)
+        .expect("the card has been drawn twice");
+    assert!(
+        reading.at_end,
+        "and the report the program is handed agrees: {reading:?}"
+    );
+}
+
+/// **Before the end is drawn, nothing says it was read — at seventy thousand rows as at ten
+/// thousand** (review v1 §2.1).
+///
+/// The other half of the defect above: it is not enough that `End` now reaches the end — the card
+/// must also **not** claim to have been read before it does. This drives the first draw and one
+/// page down, at both counts, and holds the drawing, the latch and the program's report to *not
+/// yet*.
+///
+/// **The run that fails it:** `Scroll::settle_the_end(viewport > 0)` — the end latched by any
+/// draw with rows on screen, which is the shape the old `offset >= max` comparison took once its
+/// max saturated. **The saturating `u16` alone does not fail this one** (it fails the test above),
+/// and that is worth saying: the two tests are one defect's two halves and neither stands in for
+/// the other.
+#[test]
+fn a_long_card_is_not_read_until_its_end_is_drawn() {
+    use stikk_app::{Direction, Effect, Step, Surface};
+    for total in [10_000usize, 70_000] {
+        let overlay = a_card_recording(total);
+        let mut viewports = crate::viewports::Viewports::default();
+        let surface = Surface::for_test(84);
+        let text = draw_scrolled(&overlay, viewports.of(surface), 80, 24);
+        let at = format!("{total} changes");
+        assert!(
+            !viewports.of(surface).at_end(),
+            "{at}: the first draw is not the end: {text}"
+        );
+        assert!(
+            !viewports.of(surface).seen_whole_card(),
+            "{at}: and nothing has been read"
+        );
+        assert!(
+            !viewports.reading(surface).expect("drawn once").at_end,
+            "{at}: and the program is told so"
+        );
+
+        viewports.apply(Effect::Scroll {
+            surface,
+            direction: Direction::Down,
+            by: Step::Page,
+        });
+        draw_scrolled(&overlay, viewports.of(surface), 80, 24);
+        assert!(
+            !viewports.of(surface).at_end(),
+            "{at}: one page down is still not the end"
+        );
+        assert!(
+            !viewports.reading(surface).expect("drawn twice").at_end,
+            "{at}: and the program is still told so"
+        );
     }
 }

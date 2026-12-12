@@ -22,7 +22,7 @@ pub(crate) fn buffer_text(buffer: &Buffer) -> String {
 ///
 /// The offsets live in the drawing now (RFC 067 decision 4), so a renderer test makes its own
 /// instead of reaching into an `App` that no longer holds any.
-pub(crate) fn scrolled_to(offset: u16) -> crate::overlay::Scroll {
+pub(crate) fn scrolled_to(offset: usize) -> crate::overlay::Scroll {
     let scrolled = crate::overlay::Scroll::default();
     scrolled.set_offset(offset);
     scrolled

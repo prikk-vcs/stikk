@@ -290,7 +290,7 @@ fn render_glossary(palette: &Palette, scroll: &Scroll, frame: &mut Frame, area: 
     // to guess. Only shown when there is somewhere to go.
     // **The title no longer names the scroll key** (RFC 060 decision 3, held by review v1 C1): the
     // foot line below names it, and two idioms for one fact is what that decision removed.
-    let position = crate::title::Position::of(offset, viewport, lines.len());
+    let position = crate::title::Position::of(offset, usize::from(viewport), lines.len());
     let title = crate::title::Title::of("Glossary & Help")
         .position(position)
         .render(region.width);
@@ -311,7 +311,11 @@ fn render_glossary(palette: &Palette, scroll: &Scroll, frame: &mut Frame, area: 
         Constraint::Length(u16::from(foot_needed)),
     ])
     .areas(inner);
-    frame.render_widget(Paragraph::new(lines).scroll((offset, 0)), text_area);
+    // **Sliced, not scrolled** (review v1 §2.1): `Paragraph::scroll` counts in `u16`.
+    frame.render_widget(
+        Paragraph::new(crate::text::rows_from(lines, offset)),
+        text_area,
+    );
     if foot_needed {
         // **Which key**, said once, in the label colour — the Glossary says it the same way a card
         // does (RFC 060 decision 3).
@@ -3369,10 +3373,17 @@ fn claim_sentence(claim: KeyClaim) -> Option<&'static str> {
 #[derive(Debug, Default)]
 pub struct Scroll {
     /// How many rows of text are scrolled off the top.
-    offset: std::cell::Cell<u16>,
+    ///
+    /// **`usize`, not `u16`** (review v1 §2.1). A commit card records a row per changed file, and
+    /// a repository with an unignored dependency folder can hold more files than a `u16` counts.
+    /// While these were `u16`, `fit` saturated the max at 65,535 and [`Self::at_end`] therefore
+    /// said *yes* there: past that row the terminal reported a card read to the end that it had
+    /// never drawn to the end, and the gate rule 8 keeps let the commit through. No key could
+    /// reach the last rows at all.
+    offset: std::cell::Cell<usize>,
     /// The largest offset with anything left to show — written by the renderer, which is the only
     /// thing that knows how the text wrapped.
-    max: std::cell::Cell<u16>,
+    max: std::cell::Cell<usize>,
     /// **Whether this card's last row has been on screen since it was first drawn.**
     ///
     /// The drawing's own latch, for the drawing's own question: may the confirm line say it is
@@ -3402,7 +3413,16 @@ pub struct Scroll {
     ///
     /// `0` until a renderer has drawn this surface, which is what
     /// [`crate::viewports::Viewports::apply`] reads as *"a page of an undrawn text is one row"*.
-    viewport: std::cell::Cell<u16>,
+    viewport: std::cell::Cell<usize>,
+    /// **Whether the last row is on screen, as the last draw measured it** (review v1 §2.1).
+    ///
+    /// *The* answer, computed once per draw by [`Self::fit`] or [`Self::note_max`], and read by
+    /// both of the things that ask: the foot line the reader sees, and the
+    /// [`stikk_app::Reading`] the program is handed. **They cannot disagree because there is one
+    /// fact**, which is what §2.1 asked for: before this, the foot line computed the end from the
+    /// rows it had just drawn and the report computed it from `offset >= max`, and past 65,535
+    /// rows the card said *"read to the end to confirm"* while the program recorded it as read.
+    at_end: std::cell::Cell<bool>,
     /// **Whether a renderer has actually laid this surface out** (Handoff C §2.1).
     ///
     /// `Default` leaves it false, and only [`Self::fit`] and [`Self::note_max`] -- the two calls a
@@ -3419,9 +3439,15 @@ pub struct Scroll {
 
 impl Scroll {
     /// Whether the text is scrolled as far as it goes — what the foot line says, and what the
-    /// program is told through a [`stikk_app::Reading`].
+    /// program is told through a [`stikk_app::Reading`]. **One fact, measured by the draw** — see
+    /// [`Self::at_end`](#structfield.at_end).
+    ///
+    /// **True for a surface no renderer has drawn**, as `offset >= max` was with both at zero:
+    /// `App::at_end`'s *"no report means at the end"* depends on it, and every handler test that
+    /// never draws with it. [`crate::viewports::Viewports::reading`] is what keeps an undrawn
+    /// surface from being reported as read, by answering `None` instead.
     pub(crate) fn at_end(&self) -> bool {
-        self.offset.get() >= self.max.get()
+        self.at_end.get()
     }
 
     /// Whether anything is scrolled off the top.
@@ -3430,12 +3456,12 @@ impl Scroll {
     }
 
     /// Where the text is now.
-    pub(crate) fn offset(&self) -> u16 {
+    pub(crate) fn offset(&self) -> usize {
         self.offset.get()
     }
 
     /// Move the text, unclamped: the renderer clamps, because only it knows the wrapped height.
-    pub(crate) fn set_offset(&self, offset: u16) {
+    pub(crate) fn set_offset(&self, offset: usize) {
         self.offset.set(offset);
     }
 
@@ -3443,10 +3469,27 @@ impl Scroll {
     /// for a view that clamps its own offset rather than calling [`Self::fit`]. Without the max the
     /// program would be told a view's end was always on screen; without the viewport a page key
     /// would have no page to move (RFC 082 Handoff B §4).
-    pub(crate) fn note_max(&self, max: u16, viewport: u16) {
+    /// **It settles *"at the end"* too**, from the offset the view clamped: one computation, read
+    /// by the foot line and by the report alike (review v1 §2.1). A view drawn into no rows at
+    /// all is not at the end of anything, so a zero viewport is false.
+    pub(crate) fn note_max(&self, max: usize, viewport: usize) {
         self.measured.set(true);
         self.max.set(max);
         self.viewport.set(viewport);
+        self.settle_the_end(viewport > 0 && self.offset.get() >= max);
+    }
+
+    /// **Where *"the last row is on screen"* is decided, and the only place** (review v1 §2.1).
+    ///
+    /// Both of the renderer's calls end here, so the foot line and the program's report are the
+    /// same fact rather than two computations that agreed until a `u16` saturated. The latch
+    /// follows it: once the end has been on screen it stays seen, which is
+    /// [`Self::seen`](#structfield.seen)'s whole purpose.
+    fn settle_the_end(&self, at_end: bool) {
+        self.at_end.set(at_end);
+        if at_end {
+            self.seen.set(true);
+        }
     }
 
     /// **How far one press of a page key moves this surface** (§4): the visible height less one
@@ -3455,7 +3498,7 @@ impl Scroll {
     /// **Never zero.** A surface no renderer has drawn knows no height, and a page that moved
     /// nothing would be a key that did nothing — so it is one row, which is what `↓` would have
     /// done.
-    pub(crate) fn page(&self) -> u16 {
+    pub(crate) fn page(&self) -> usize {
         self.viewport.get().saturating_sub(1).max(1)
     }
 
@@ -3464,7 +3507,7 @@ impl Scroll {
     /// **Unclamped where nothing has been drawn**: `max` is 0 until a renderer writes it, and
     /// [`crate::viewports::Viewports::apply`] sets the offset past the end instead, exactly as it
     /// moves a row past the end — the next draw clamps it.
-    pub(crate) fn largest_offset(&self) -> u16 {
+    pub(crate) fn largest_offset(&self) -> usize {
         self.max.get()
     }
 
@@ -3480,17 +3523,21 @@ impl Scroll {
 
     /// Clamp the offset to a viewport of `viewport` rows over `rows` rows of text, and latch
     /// *"seen"* when the last row is among those on screen. Called by the renderer, once per draw.
-    fn fit(&self, rows: usize, viewport: usize) -> u16 {
+    ///
+    /// **`pub(crate)` so that a test of the offsets can use the real clamp** rather than a
+    /// stand-in: since review v1 §2.1, *"at the end"* is what a draw measured and not a
+    /// comparison anyone can make later, so a test that wants the answer a draw gives has to make
+    /// a draw's call. [`crate::viewports::tests`] does.
+    pub(crate) fn fit(&self, rows: usize, viewport: usize) -> usize {
         self.measured.set(true);
-        let max = u16::try_from(rows.saturating_sub(viewport)).unwrap_or(u16::MAX);
+        let max = rows.saturating_sub(viewport);
         self.max.set(max);
-        self.viewport
-            .set(u16::try_from(viewport).unwrap_or(u16::MAX));
+        self.viewport.set(viewport);
         let offset = self.offset.get().min(max);
         self.offset.set(offset);
-        if viewport > 0 && usize::from(offset) + viewport >= rows {
-            self.seen.set(true);
-        }
+        // **Nothing saturates now**, so this is the question it reads as: are the rows from
+        // `offset` on screen all the way to the last one? (review v1 §2.1)
+        self.settle_the_end(viewport > 0 && offset + viewport >= rows);
         offset
     }
 }
@@ -4118,11 +4165,12 @@ impl Panel<'_> {
                 }
             }
         }
-        let last = usize::from(offset) + usize::from(prose_area_height);
+        let last = offset + usize::from(prose_area_height);
 
         // **The one title builder** (RFC 060 review v1 C1): the position is never cut, and an
         // overlay's title never names the scroll key — the foot line below does.
-        let position = crate::title::Position::of(offset, prose_area_height, prose.len());
+        let position =
+            crate::title::Position::of(offset, usize::from(prose_area_height), prose.len());
         let title = crate::title::Title::of(title.trim())
             .position(position)
             .render(outer);
@@ -4162,7 +4210,12 @@ impl Panel<'_> {
             ),
         ])
         .areas(inner);
-        frame.render_widget(Paragraph::new(prose).scroll((offset, 0)), prose_area);
+        // **Sliced, not scrolled** (review v1 §2.1) — this is the card a commit's every changed
+        // file is drawn on, so it is the one that outgrew a `u16`.
+        frame.render_widget(
+            Paragraph::new(crate::text::rows_from(prose, offset)),
+            prose_area,
+        );
         frame.render_widget(Paragraph::new(actions), actions_area);
     }
 }

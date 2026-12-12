@@ -48,10 +48,10 @@ pub fn render(
         BundleOpened::Unavailable(message) => stikk_said(message, palette, width),
     };
 
-    let viewport = area.height.saturating_sub(2);
-    let max_offset = u16::try_from(lines.len())
-        .unwrap_or(u16::MAX)
-        .saturating_sub(viewport);
+    // **Rows counted in `usize`** (review v1 §2.1): a `u16` max saturated at 65,535, which told
+    // the program the end was on screen when it was not.
+    let viewport = usize::from(area.height.saturating_sub(2));
+    let max_offset = lines.len().saturating_sub(viewport);
     let scroll = scrolled.offset().min(max_offset);
     // **The program is told how far this goes** (RFC 067 decision 4): it holds no
     // offsets any more, so without the max it could not know the end was on screen.
@@ -74,13 +74,12 @@ pub fn render(
     // wraps its own rows to a width taken from `area`, and draws them through a `Paragraph`
     // with no `Wrap`: a row too wide would be cut, so it is recorded in tests instead.
     crate::text::record_overflow("Bundle", &lines, usize::from(area.width.saturating_sub(2)));
-    crate::text::record_cut(
-        "Bundle",
-        lines.len(),
-        usize::from(viewport),
-        position.is_some(),
+    crate::text::record_cut("Bundle", lines.len(), viewport, position.is_some());
+    // **Sliced, not scrolled** (review v1 §2.1): `Paragraph::scroll` counts in `u16`.
+    frame.render_widget(
+        Paragraph::new(crate::text::rows_from(lines, scroll)).block(block),
+        area,
     );
-    frame.render_widget(Paragraph::new(lines).block(block).scroll((scroll, 0)), area);
 }
 
 /// A band: **stikk's own sentence**, and nothing else. There is no file to name beyond the one

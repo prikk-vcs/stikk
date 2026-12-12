@@ -119,23 +119,34 @@ fn a_page_is_the_visible_height_less_one_row() {
 /// **The run that fails it:** `Step::Edge` down mapped to `scroll.largest_offset()` instead of
 /// past it. A draw between the key and the effect would then leave the card one page short of its
 /// end, and rule 8's gate would stay shut on a reader who pressed `End`.
+///
+/// **The draws here are the renderer's own clamp** (`Scroll::fit`), not `note_max` standing in for
+/// one: since review v1 §2.1 the report carries what a draw measured, so only a draw can settle
+/// it — which is the order the run loop runs in anyway (key, effect, draw, report).
 #[test]
 fn end_reaches_the_end_and_home_comes_back() {
     let mut viewports = Viewports::default();
     let surface = Surface::for_test(11);
-    viewports.of(surface).note_max(90, 10);
+    // A hundred rows in a ten-row window: the largest offset is 90.
+    viewports.of(surface).fit(100, 10);
     viewports.apply(Effect::Scroll {
         surface,
         direction: Direction::Down,
         by: Step::Edge,
     });
-    let reading = viewports.reading(surface).expect("it has been drawn");
     assert!(
         viewports.of(surface).offset() >= 90,
-        "the offset is at or past the end, for the next draw to clamp: {}",
+        "the offset is at or past the end before the draw: {}",
         viewports.of(surface).offset()
     );
-    assert!(reading.at_end, "and the draw reports the end on screen");
+    viewports.of(surface).fit(100, 10);
+    let reading = viewports.reading(surface).expect("it has been drawn");
+    assert_eq!(
+        viewports.of(surface).offset(),
+        90,
+        "and the draw clamps it to the last row"
+    );
+    assert!(reading.at_end, "and reports the end on screen");
 
     viewports.apply(Effect::Scroll {
         surface,
@@ -143,10 +154,10 @@ fn end_reaches_the_end_and_home_comes_back() {
         by: Step::Edge,
     });
     assert_eq!(viewports.of(surface).offset(), 0, "Home is the first row");
-    assert!(
-        !viewports.reading(surface).expect("still drawn").more_above,
-        "with nothing above it"
-    );
+    viewports.of(surface).fit(100, 10);
+    let home = viewports.reading(surface).expect("still drawn");
+    assert!(!home.more_above, "with nothing above it");
+    assert!(!home.at_end, "and the end no longer on screen");
 }
 
 /// **A page of a text no renderer has measured is one row** (§4).

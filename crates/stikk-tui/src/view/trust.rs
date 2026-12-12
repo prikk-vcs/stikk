@@ -47,16 +47,15 @@ pub fn render(
     let inner = usize::from(area.width.saturating_sub(2));
     let (lines, cursor_row) = lines(view, cursor, palette, width, inner);
 
-    let viewport = area.height.saturating_sub(2);
-    let max_offset = u16::try_from(lines.len())
-        .unwrap_or(u16::MAX)
-        .saturating_sub(viewport);
+    // **Rows counted in `usize`** (review v1 §2.1): a `u16` max saturated at 65,535, which told
+    // the program the end was on screen when it was not.
+    let viewport = usize::from(area.height.saturating_sub(2));
+    let max_offset = lines.len().saturating_sub(viewport);
     let mut scroll = scrolled.offset().min(max_offset);
     // **The selected row is always drawn** (RFC 056 decision 3). `x` acts on it, so a cursor
     // scrolled out of sight would leave a reader confirming a key they cannot see -- and the
     // typed id is the only thing that would have told them which one it was.
     if let Some(row) = cursor_row {
-        let row = u16::try_from(row).unwrap_or(u16::MAX);
         if row < scroll {
             scroll = row;
         } else if viewport > 0 && row >= scroll.saturating_add(viewport) {
@@ -91,13 +90,12 @@ pub fn render(
     // wraps its own rows to a width taken from `area`, and draws them through a `Paragraph`
     // with no `Wrap`: a row too wide would be cut, so it is recorded in tests instead.
     crate::text::record_overflow("Trust", &lines, usize::from(area.width.saturating_sub(2)));
-    crate::text::record_cut(
-        "Trust",
-        lines.len(),
-        usize::from(viewport),
-        position.is_some(),
+    crate::text::record_cut("Trust", lines.len(), viewport, position.is_some());
+    // **Sliced, not scrolled** (review v1 §2.1): `Paragraph::scroll` counts in `u16`.
+    frame.render_widget(
+        Paragraph::new(crate::text::rows_from(lines, scroll)).block(block),
+        area,
     );
-    frame.render_widget(Paragraph::new(lines).block(block).scroll((scroll, 0)), area);
 }
 
 /// The rows, and the index of the one the cursor is on -- `None` where nothing is selectable.

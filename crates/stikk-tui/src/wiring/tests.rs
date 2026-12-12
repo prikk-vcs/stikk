@@ -2257,3 +2257,106 @@ fn rfc079b_q_closes_the_saved_card_as_it_closes_every_result_card() {
 fn a_message() -> stikk_core::CommitMessage {
     stikk_core::CommitMessage::new("a patch").expect("not blank")
 }
+
+/// **A commit awaiting confirmation over `total` changed files** (review v1 §2.1) — the fixture
+/// above, at any size, so the gate can be driven at a count no `u16` holds.
+fn commit_awaiting_confirmation_of(total: usize) -> (App, std::sync::mpsc::Receiver<Request>) {
+    let (mut app, rx) = from_state("/repo", loaded(author_orientation_view()));
+    app.begin_commit();
+    app.input_char('x');
+    read_the_card(&mut app);
+    app.select();
+    let preview = next_request(&rx);
+    let mut status = dirty_worktree_status();
+    status.tracked = total as u64;
+    status.modified = total as u64;
+    status.entries = (0..total)
+        .map(|n| stikk_prikk::WorktreeEntry {
+            kind: "modified".to_string(),
+            path: format!("build/out/{n:05}.o"),
+            note: String::new(),
+            authoring: stikk_prikk::Authoring::Authored,
+        })
+        .collect();
+    let backend = commit_backend().with_worktree_status(status);
+    let outcome = commit_preview(
+        &backend,
+        std::path::Path::new("/repo"),
+        "heads/main",
+        &a_message(),
+    )
+    .expect("preview succeeds");
+    app.apply(Response {
+        seq: preview.seq,
+        kind: ResponseKind::CommitPreview(Ok(outcome)),
+    });
+    (app, rx)
+}
+
+/// **A commit over seventy thousand files is confirmable only after `End` has shown the last of
+/// them** (review v1 §2.1), through the run loop's own cycle and the request recorder.
+///
+/// **The defect this is for, end to end.** `Scroll`'s `u16` max saturated at 65,535, so the report
+/// the program was handed said *at the end* once the offset reached that row — which `End` did in
+/// one press — and `Enter` then sent `CommitConfirmExecute` for a card whose last 4,460 rows had
+/// never been drawn. Rule 8 exists to make that impossible; this is the test that would have said
+/// so. The reviewer found it with a probe (`probe-65535.patch`); this is that probe, as a rule.
+///
+/// **Both counts, because the point is that nothing special happens at 65,535**: ten thousand is
+/// the RFC's own case and seventy thousand is past the old ceiling, and the chain reads the same.
+#[test]
+fn a_commit_over_seventy_thousand_files_confirms_only_after_its_end_is_shown() {
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    for total in [10_000usize, 70_000] {
+        let at = format!("{total} files");
+        let mut viewports = crate::viewports::Viewports::default();
+        let (mut app, rx) = commit_awaiting_confirmation_of(total);
+
+        // One turn of the run loop: draw, then report what was drawn.
+        let (opened, _) = one_turn_at(&mut app, &mut viewports, 80, 24);
+        assert!(
+            opened.contains("build/out/00000.o"),
+            "{at}: it opens on the first file: {opened}"
+        );
+        assert!(
+            !app.seen_whole_card(),
+            "{at}: and nothing has been read yet"
+        );
+
+        // **Enter, unread: nothing may be dispatched.**
+        app.select();
+        assert!(
+            rx.try_recv().is_err(),
+            "{at}: an unread card of this size must dispatch nothing at all"
+        );
+
+        // **One press of End**, through the real key handler and the real effect.
+        let effect = app.handle(crate::keys::dispatch(
+            KeyEvent::new(KeyCode::End, KeyModifiers::NONE),
+            false,
+        ));
+        viewports.apply(effect);
+        let (ended, _) = one_turn_at(&mut app, &mut viewports, 80, 24);
+        assert!(
+            ended.contains(&format!("build/out/{:05}.o", total - 1)),
+            "{at}: one press of End draws the last file: {ended}"
+        );
+        assert!(
+            ended.contains("Enter to confirm"),
+            "{at}: and the card offers the confirmation: {ended}"
+        );
+        assert!(
+            app.seen_whole_card(),
+            "{at}: and the program has been told the card was read"
+        );
+
+        // **Enter, read: the commit goes.**
+        app.select();
+        let request = next_request(&rx);
+        assert!(
+            matches!(request.kind, RequestKind::CommitConfirmExecute { .. }),
+            "{at}: the confirmation went through: {:?}",
+            request.kind
+        );
+    }
+}

@@ -233,6 +233,30 @@ pub(crate) fn record_overflow(what: &str, rows: &[ratatui::text::Line<'_>], widt
     }
 }
 
+/// **The rows a viewport shows, taken by slicing** rather than by `Paragraph::scroll` (review v1
+/// §2.1).
+///
+/// **`Paragraph::scroll` takes a `u16`**, so a surface scrolled past 65,535 rows could not be drawn
+/// where it actually sits: the offset saturated, and the last rows of a long text were unreachable
+/// while the card's own title said *"lines 65536-65555 of 70015"*. Every `Paragraph` stikk scrolls
+/// is handed rows that something has already wrapped to the width -- there is no `Wrap` on any of
+/// them -- so dropping the rows above the viewport is the same drawing, at any offset a `usize`
+/// holds.
+///
+/// It takes the rows by value and returns them, because that is what `Paragraph::new` wants, and
+/// because an offset of zero -- every surface that fits, which is most of them -- then costs
+/// nothing at all.
+pub(crate) fn rows_from<'a>(
+    rows: Vec<ratatui::text::Line<'a>>,
+    offset: usize,
+) -> Vec<ratatui::text::Line<'a>> {
+    if offset == 0 {
+        rows
+    } else {
+        rows.into_iter().skip(offset).collect()
+    }
+}
+
 /// As [`record_overflow`], for **one piece of text that is not a row** — a frame's title, which a
 /// `Block` clips as surely as a `Paragraph` clips a row (RFC 060 review v1 C1, rule 5).
 #[cfg(test)]

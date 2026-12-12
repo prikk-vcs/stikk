@@ -70,7 +70,7 @@ fn view(lines: &[&str], outcome: MergeOutcome) -> MergePlanView {
     }
 }
 
-fn draw_at(view: &MergePlanView, width: u16, height: u16, offset: u16) -> String {
+fn draw_at(view: &MergePlanView, width: u16, height: u16, offset: usize) -> String {
     let backend = TestBackend::new(width, height);
     let mut terminal = Terminal::new(backend).unwrap();
     let scrolled = crate::test_util::scrolled_to(offset);
@@ -124,7 +124,7 @@ fn a_long_plan_says_it_scrolls_and_its_last_line_is_reachable() {
         !first.contains("worktree change was performed"),
         "the note is below the fold at 24 rows: {first}"
     );
-    let end = draw_at(&view, 80, 24, u16::MAX);
+    let end = draw_at(&view, 80, 24, usize::MAX);
     assert!(end.contains("change was performed"), "{end}");
 
     // Tall enough for everything: no indicator, nothing cut.

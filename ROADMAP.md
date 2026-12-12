@@ -686,16 +686,15 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   message. Handoff A is done on main (2026-12-11), and **Handoff B is done on main (2026-12-12)**: Page Up, Page
   Down, Home and End on every card that scrolls, in both front ends, the window answering each key within 100 ms on a
   10,000-row card, and the terminal reaching the last row of a text longer than 65,535 rows. **Complete for 0.24.0;**
-- **prikk 0.66.0 and 0.67.0 are out** (2026-12-10 and 2026-12-12; letters 046 and 048), so one re-baseline RFC
-  covers both, as always. It covers:
-  - Orientation naming a closed current branch (letter 044): *you are on heads/main, which is closed*;
-  - the writers' new refusal of history the repository no longer trusts;
-  - a `.prikk` that is a regular file, classed with the symbolic link as the environment;
-  - the read that can wrongly say the trust chain is damaged while another process changes trust (fixed in 0.67.0,
-    so it is measured as gone);
-  - 0.67.0: a closed current branch is read (`log`, `worktree-status`, `branch create` without `--from`); received
-    signatures with a time in them are refused (`signature-created-at-not-zero`); a second merge into one branch
-    succeeds; `tag create --target` refuses where `branch create --from` does; four refusals gain their own id.
+- **prikk 0.66.0 and 0.67.0 are out** (2026-12-10 and 2026-12-12; letters 046 and 048), so one re-baseline covers
+  both: [RFC 084](rfcs/proposed/084-prikk-0-67-rebaseline.md), **proposed 2026-12-13**, awaiting the owner's
+  acceptance. The ceiling goes to 0.67. Besides, stikk:
+  - stops saying a key is gone when it is still trusted under a second id, and won't adopt one under two;
+  - shows on the remove card what prikk says a removal stops;
+  - accepts only the key ids prikk accepts;
+  - says on Orientation when the branch you're on is closed;
+  - shows on Verify what prikk sets aside;
+  - classes a `.prikk` that is a file as the environment.
 
 ## After 0.24.0 — 0.25.0 publishes the desktop app
 

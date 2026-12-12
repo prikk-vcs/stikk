@@ -24,6 +24,7 @@ _Open for review; an implementer should not start until an RFC moves to `accepte
 |----|-------|-----------|
 | 004 | [stikk-export report schema](./proposed/004-stikk-export-schema.md) | the versioned shape of stikk-authored report exports |
 | 005 | [Linked-library prikk backend](./proposed/005-linked-library-prikk-backend.md) | a second seam backend, for when prikk's crates stabilize |
+| 084 | [The prikk 0.66.0 and 0.67.0 re-baseline](./proposed/084-prikk-0-67-rebaseline.md) | the ceiling to 0.67; one key, one id; the remove card says what a removal stops; key ids prikk accepts; a closed current branch named; Verify's set-aside list; **0.24.0** |
 
 ## Accepted
 _Design settled; implementer may start; work has not yet shipped._

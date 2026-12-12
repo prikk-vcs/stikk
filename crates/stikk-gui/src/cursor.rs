@@ -209,8 +209,11 @@ pub struct Moved {
     /// Where the card stood when the key was pressed.
     pub was: AbsoluteOffset,
     /// Where it stands after it — **iced’s own clamp, read back from the card** by a second
-    /// operation pass ([`ReadTheCardBack`]), not computed here from what the move asked for
-    /// (review v1 §2.3; the request's §7.2b for why).
+    /// operation pass, not computed here from what the move asked for (review v1 §2.3; the
+    /// request's §7.2b for why).
+    ///
+    /// (That pass is `ReadTheCardBack`, named rather than linked: it is private to this module,
+    /// and this field's documentation is public. Gate 5 is what says so.)
     pub offset: AbsoluteOffset,
 }
 

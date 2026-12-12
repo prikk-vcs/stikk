@@ -6353,3 +6353,83 @@ fn a_long_card_is_not_read_until_its_end_is_drawn() {
         );
     }
 }
+
+/// **An undo of seventy thousand files: `End` draws the last of them, and only then may it be
+/// confirmed** (review v2 §2.2).
+///
+/// **This is the released case.** The commit card's list of changed files is new in this release,
+/// so no released stikk could put 65,535 rows on one — but an **undo** plan has always listed
+/// every file it will put back or remove, never clipped (`undo_plan_lines`), and it is confirmed
+/// through the same `Scroll` and the same latch. So in 0.23.0 an undo of more than 65,535 files
+/// could be confirmed with `Enter` while its last rows had never been drawn, and no key could
+/// reach them.
+///
+/// The changelog says that, so it is measured here rather than argued from the source: the review
+/// read it in `undo_plan_lines` at the tag and asked for one run.
+///
+/// **The run that fails it:** the saturating `u16` in `Scroll::fit`, which is the case
+/// `fails-without.sh` reverts.
+#[test]
+fn an_undo_of_seventy_thousand_files_is_read_to_its_end_in_one_press() {
+    use stikk_app::{Direction, Effect, Step, Surface};
+    let overlay = an_undo_card_of(70_000);
+    let mut viewports = crate::viewports::Viewports::default();
+    let surface = Surface::for_test(86);
+    let first = draw_scrolled(&overlay, viewports.of(surface), 80, 24);
+    assert!(
+        !viewports.of(surface).seen_whole_card(),
+        "the plan opens unread: {first}"
+    );
+
+    viewports.apply(Effect::Scroll {
+        surface,
+        direction: Direction::Down,
+        by: Step::Edge,
+    });
+    let text = draw_scrolled(&overlay, viewports.of(surface), 80, 24);
+    assert!(
+        text.contains("build/out/69999.o"),
+        "one press of End shows the last file the undo touches: {text}"
+    );
+    assert!(
+        viewports.of(surface).at_end() && viewports.of(surface).seen_whole_card(),
+        "and the plan may be confirmed: {text}"
+    );
+    let reading = viewports.reading(surface).expect("drawn twice");
+    assert!(
+        reading.at_end,
+        "the report the program is handed: {reading:?}"
+    );
+}
+
+/// **An undo plan over `total` files**, for the test above — the shape `undo_plan` has, at a
+/// size no released stikk could draw to its end.
+fn an_undo_card_of(total: usize) -> Overlay {
+    let plan = stikk_core::UndoPlan {
+        steps: (0..total)
+            .map(|n| stikk_core::UndoStep {
+                action: stikk_core::UndoAction::PutBack,
+                path: format!("build/out/{n:05}.o"),
+                mode: Some(0o100_644),
+            })
+            .collect(),
+    };
+    let summary = stikk_core::UndoPreview {
+        block_id: "2222222222222222222222222222222222222222222222222222222222222222".to_string(),
+        parent_id: "3333333333333333333333333333333333333333333333333333333333333333".to_string(),
+        reff: "heads/main".to_string(),
+        messages: vec!["the mistake".to_string()],
+        plan,
+        message: "Undo: the mistake".to_string(),
+        signing_key_id: Some("dev-author".to_string()),
+        signing_key_claim: stikk_core::KeyClaim::None,
+        signing_key_is_published_example: false,
+    }
+    .summary();
+    Overlay::Confirmation {
+        summary: Box::new(summary),
+        tier: Tier::Three,
+        typed: String::new(),
+        error: None,
+    }
+}

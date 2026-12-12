@@ -195,16 +195,20 @@ output shapes have not been checked against it.
 
 ### Fixed
 
-- **Past 65,535 rows, the terminal would confirm a card it had never drawn to the end.** A commit
-  recording more changed files than that — an unignored dependency folder is enough — could be
-  confirmed with `Enter` while its last rows had never been on screen, and **no key could reach
-  them**: the card's foot still said *"read to the end to confirm"* while the program had already
-  recorded it as read. Every row count the terminal keeps is now a `usize`, each surface's rows
-  are drawn by slicing rather than through a `u16` scroll, and **whether the last row is on screen
-  is decided once per draw**, by the drawing, and read by both the foot line and the program — so
-  the two cannot disagree again. The same ceiling held every long screen: History, the Queue,
-  Changes, Compare, Trust, Verify, Block detail, the merge plan, a bundle and a patch all reach
-  their last row now. Present since 0.21.0, where a card that does not fit first scrolled.
+- **Past 65,535 rows, the terminal would confirm a card it had never drawn to the end.** The card
+  that could reach that in a released stikk is **an undo**: its plan lists every file it will put
+  back or remove, never clipped, so undoing a block of more than 65,535 files could be confirmed
+  with `Enter` while the last of them had never been on screen — and **no key could reach them**.
+  The card's foot still said *"read to the end to confirm"* while the program had already recorded
+  it as read. **The same ceiling held every long screen**: History, the Queue, Changes, Compare,
+  Trust, Verify, Block detail, the merge plan, a bundle and a patch all reach their last row now.
+  Every row count the terminal keeps is a `usize`, each surface's rows are drawn by slicing rather
+  than through a `u16` scroll, and **whether the last row is on screen is decided once per draw**,
+  by the drawing, and read by both the foot line and the program — so the two cannot disagree
+  again. The commit card's own list of changed files is new in this release, and it is held to the
+  same rule.
+
+## 0.23.0 — 2026-12-04
 
 **stikk now works with today's prikk (0.62), and shows more of what prikk says, in prikk's own
 words: on Verify, the Trust screen, Merge plan and Bundle. The *"window too small"* notice is now

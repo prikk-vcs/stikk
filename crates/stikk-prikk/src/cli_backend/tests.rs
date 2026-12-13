@@ -3912,6 +3912,7 @@ fn fake_closed_branch_prikk(
     tag: &str,
     version: &str,
     rows: &str,
+    unpublished: &str,
 ) -> (std::path::PathBuf, std::path::PathBuf) {
     use std::os::unix::fs::PermissionsExt;
 
@@ -3928,7 +3929,7 @@ fn fake_closed_branch_prikk(
              for a in \"$@\"; do printf '%s\\n' \"$a\" >> \"{argv}\"; done\n\
              printf '\\n' >> \"{argv}\"\n\
              if [ \"$1\" = \"branch\" ]; then\n\
-             printf '{{\"schema_version\": \"branch-list-v1\", \"branches\": [{rows}], \"received\": [], \"unpublished_current_branch\": null}}\\n'\n\
+             printf '{{\"schema_version\": \"branch-list-v1\", \"branches\": [{rows}], \"received\": [], \"unpublished_current_branch\": {unpublished}}}\\n'\n\
              exit 0\n\
              fi\n\
              if [ \"$2\" = \"--format\" ]; then\n\
@@ -4009,7 +4010,7 @@ fn rfc084_a_closed_current_branch_is_read_from_the_lists_own_flag() {
     ] {
         let tag = format!("{}-{closed}", version.replace('.', "_"));
         let (script, argv) =
-            fake_closed_branch_prikk(&tag, version, &branch_row("heads/main", closed));
+            fake_closed_branch_prikk(&tag, version, &branch_row("heads/main", closed), "null");
         let backend = CliBackend::with_program(&script);
         let read = retrying_transient_exec_busy(|| backend.orientation(std::path::Path::new(".")))
             .unwrap_or_else(|e| panic!("{version} closed={closed}: orientation: {e}"));
@@ -4026,6 +4027,36 @@ fn rfc084_a_closed_current_branch_is_read_from_the_lists_own_flag() {
     }
 }
 
+/// **A branch before its first seal is in no list, and that is not a disagreement** (RFC 037
+/// decision 3; RFC 084 decision 2 as this handoff measured it).
+///
+/// A freshly `setup` repository names `heads/main` as the current branch and lists no branches at
+/// all: nothing is published on it yet, so it is reported in `unpublished_current_branch` instead.
+/// Nothing is published there, so nothing about it is closed, and it stays `Branch`.
+///
+/// **This was measured, not foreseen.** The handoff's rule -- a branch the list does not hold is an
+/// error -- would have made every fresh repository an error at 0.66 and above, and the first run of
+/// the §3 leg failed on exactly that: *"prikk's `status` names `heads/main` ... and its `branch
+/// list --all` does not hold that ref at all"*, from `adopt_preview`, in a repository one `setup`
+/// old.
+///
+/// **The run that fails it:** the rule without this arm, which is the run that found it.
+#[cfg(unix)]
+#[test]
+fn rfc084_an_unpublished_current_branch_is_not_a_disagreement() {
+    let (script, _argv) = fake_closed_branch_prikk("unpublished", "0.67.0", "", "\"heads/main\"");
+    let backend = CliBackend::with_program(&script);
+    let read = retrying_transient_exec_busy(|| backend.orientation(std::path::Path::new(".")))
+        .expect("a fresh repository's orientation is not an error");
+    assert_eq!(
+        read.current_branch,
+        stikk_model::CurrentBranch::Branch(
+            stikk_model::RefName::parse("heads/main").expect("a ref name")
+        ),
+        "nothing is published on it, so nothing about it is closed"
+    );
+}
+
 /// **A branch `status` names that the list does not hold is an error naming both reads** (RFC 084
 /// decision 2), and never a guess at `Branch`.
 ///
@@ -4036,7 +4067,7 @@ fn rfc084_a_closed_current_branch_is_read_from_the_lists_own_flag() {
 #[test]
 fn rfc084_a_current_branch_the_list_does_not_hold_is_an_error() {
     let (script, _argv) =
-        fake_closed_branch_prikk("missing", "0.67.0", &branch_row("heads/o", true));
+        fake_closed_branch_prikk("missing", "0.67.0", &branch_row("heads/o", true), "null");
     let backend = CliBackend::with_program(&script);
     let error = retrying_transient_exec_busy(|| backend.orientation(std::path::Path::new(".")))
         .expect_err("a `status` branch missing from the list is an error");

@@ -132,7 +132,7 @@ const SUPPORTED_MIN_MINOR: u32 = 28;
 /// writers refuse history the repository no longer trusts**: `seal`, `merge` and
 /// `branch create --from` judge the whole history behind what they build on and refuse before
 /// writing when a record there is signed by a key that no longer counts
-/// (`WRITERS_REFUSE_UNTRUSTED_HISTORY_FROM_MINOR`, which is also what the remove card's
+/// ([`WRITERS_REFUSE_UNTRUSTED_HISTORY_FROM_MINOR`], which is also what the remove card's
 /// consequence names). stikk does not foresee that one: trust is the decision stikk must not own,
 /// so prikk decides it and stikk shows the refusal whole, with nothing written. **`verify` sets
 /// aside what only closed branches reach**, signed by a key that does not count, in a new and
@@ -545,6 +545,27 @@ pub const BRANCH_REOPEN_FROM_MINOR: u32 = 65;
 ///
 /// **The number lives here and nowhere else**, for the reason [`JSON_REPORTS_FROM_MINOR`] gives.
 pub const CLOSED_CURRENT_BRANCH_NAMED_FROM_MINOR: u32 = 66;
+
+/// The first prikk minor whose **writers refuse to build on history the repository no longer
+/// trusts**: prikk 0.66 (RFC 084 decision 3; prikk's letter 046).
+///
+/// From 0.66, `seal`, `merge` and `branch create --from` judge the whole history behind what they
+/// build on and refuse **before writing** when a record there is signed by a key that no longer
+/// counts here. **From 0.67 `tag create --target` does too.** All four are stikk actions: each is
+/// offered, confirmed, and then refused with prikk's own sentence, and nothing is written.
+///
+/// **stikk does not foresee this one** (RFC 084 decision 3), though RFC 079 decision 9 says a
+/// refusal stikk can foresee is decided in core. prikk decides it by judging the whole history and
+/// keeps a cache of that judgement; stikk doing the same would be **a second trust decision**, and
+/// trust is the one decision stikk must not own. `verify` is not the same question either: what
+/// only closed branches reach, it sets aside ([`CLOSED_BRANCH_SET_ASIDE_FROM_MINOR`]).
+///
+/// **What this constant bands is a sentence, not a guard:** from here the remove card's
+/// consequence says prikk *"will refuse to build on history it signed"*, because from here it
+/// does. Below it the card says what was true below it.
+///
+/// **The number lives here and nowhere else**, for the reason [`JSON_REPORTS_FROM_MINOR`] gives.
+pub const WRITERS_REFUSE_UNTRUSTED_HISTORY_FROM_MINOR: u32 = 66;
 
 /// The first prikk minor that **refuses an `ed25519-`-shaped key id that is not the key's own**:
 /// prikk 0.61 (RFC 077 §1.3, measured on the suite at 0.62).

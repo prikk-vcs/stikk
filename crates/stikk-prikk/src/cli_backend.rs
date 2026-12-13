@@ -479,10 +479,19 @@ impl CliBackend {
     /// [`CurrentBranch::Unresolved`] -- prikk had a pointer it would not resolve, which is what
     /// that variant says. Only the three other states reach here unchanged at every version.
     ///
-    /// **A branch `status` names that the list does not hold is an error naming both reads**, as a
-    /// malformed field is, and never a guess at [`CurrentBranch::Branch`]: the two reads are of one
-    /// repository a moment apart, and if they disagree about which branches exist then what the
-    /// screen would say about *where you are* is not known. A reader is owed that, not a default.
+    /// **A branch before its first seal is in no list, and that is not a disagreement.** RFC 037
+    /// decision 3: prikk names the current branch in `unpublished_current_branch` when it has no
+    /// published history, and `branches` holds published refs. Such a branch **cannot have been
+    /// closed** -- there is nothing there to close -- so it stays [`CurrentBranch::Branch`], as it
+    /// was before this read existed. This was measured, not foreseen: the first run of RFC 084
+    /// Handoff A's §3 leg failed on a freshly `setup` repository, where `status` names `heads/main`
+    /// and the ref list is empty, and the rule as the handoff wrote it would have made every such
+    /// repository an error at prikk 0.66 and above.
+    ///
+    /// **A branch in neither place is an error naming both reads**, as a malformed field is, and
+    /// never a guess at [`CurrentBranch::Branch`]: the two reads are of one repository a moment
+    /// apart, and if they disagree about which branches exist then what the screen would say about
+    /// *where you are* is not known. A reader is owed that, not a default.
     fn closed_if_the_list_says_so(
         &self,
         repo: &Path,
@@ -501,8 +510,17 @@ impl CliBackend {
             .iter()
             .find(|entry| entry.name == named.as_str())
         else {
+            if listed.unpublished_current.name() == Some(named.as_str()) {
+                // **Nothing is published on it, so nothing about it is closed** (RFC 037 decision
+                // 3): a branch before its first seal is named in `unpublished_current_branch` and
+                // is in no list, which is not the two reads disagreeing.
+                return Ok(orientation);
+            }
             return Err(StikkError::environment_msg(format!(
-                "prikk's `status` names `{named}` as the current branch, and its `branch list                  --all` does not hold that ref at all -- so whether that branch is closed, which                  prikk 0.{} and above report on its row, cannot be read",
+                "prikk's `status` names `{named}` as the current branch, and its \
+                 `branch list --all` holds that ref neither among the branches nor as the \
+                 unpublished current one -- so whether that branch is closed, which prikk 0.{} \
+                 and above report on its row, cannot be read",
                 crate::CLOSED_CURRENT_BRANCH_NAMED_FROM_MINOR
             )));
         };

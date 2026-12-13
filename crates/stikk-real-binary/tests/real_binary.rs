@@ -18598,3 +18598,476 @@ fn rfc084_a_closed_current_branch_is_closed_exactly_when_the_list_says_so() {
         bin.minor
     );
 }
+
+/// **RFC 084 §3, in the suite: a write over history the repository no longer trusts.**
+///
+/// **Nothing is built for this** (decision 3). prikk judges the whole history behind a write and
+/// refuses before writing when a record there is signed by a key that no longer counts; stikk does
+/// not foresee it, because trust is the one decision stikk must not own. This leg measures what a
+/// reader meets: that stikk **offers** each write, that prikk refuses it after the confirmation,
+/// that stikk shows prikk's sentence whole, and that **nothing was written**.
+///
+/// **The fixture seals with a second key, not the repository's own.** The RFC's shape -- seal with
+/// the first key, adopt a second so the first is not the last, remove the first -- leaves the
+/// repository's maintainer role `not-adopted`, and stikk then withholds Seal for *that* reason and
+/// never reaches prikk. So the sealing key here is a second repository's, adopted under its own id
+/// and then removed: the same history, signed by a key that no longer counts, with the local key
+/// still adopted so every write is still offered.
+///
+/// **If prikk lets any of these through, this leg fails and the RFC's F2 is wrong.** At 0.66 the
+/// tag case is recorded rather than asserted: `tag create --target` joins the refusing writers at
+/// 0.67.
+#[test]
+#[ignore = "real binary"]
+fn rfc084_a_write_over_untrusted_history_is_prikks_refusal() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if !rfc056_in_band(&bin) {
+        return;
+    }
+    let backend = CliBackend::with_program(&bin.path);
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+    let refusing_from = bin.minor >= stikk_prikk::WRITERS_REFUSE_UNTRUSTED_HISTORY_FROM_MINOR;
+
+    // **The sealing key**: a second repository's own maintainer key, under the id that repository
+    // signs with, so the seal's own `key_id` names the row adopted here.
+    let sealer = Fixture::build_with_maintainer_id(&bin, "sealer");
+    let sealers_public = rfc056_list(&backend, sealer.repo(), bin.minor)
+        .first()
+        .map(|row| row.public_key.clone())
+        .unwrap_or_else(|| panic!("0.{}: `setup` adopts its own key", bin.minor));
+    rfc056_adopt(&backend, &repo, bin.minor, "sealer", &sealers_public);
+    Fixture::clear_env();
+
+    // A block on `heads/main`, sealed by that key.
+    std::fs::write(repo.join("a.txt"), "alpha\n").expect("write a.txt");
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "the block the sealer signs")
+        .unwrap_or_else(|e| panic!("0.{}: commit: {e}", bin.minor));
+    Fixture::clear_env();
+    sealer.set_maintainer_env();
+    let (sealed, said) = prikk_run(
+        &bin,
+        &repo,
+        &["seal", "--ref", "heads/main", "--allow-no-audit"],
+    );
+    Fixture::clear_env();
+    assert!(
+        sealed,
+        "0.{}: the seal by the second key: {said}",
+        bin.minor
+    );
+
+    let signed_block = backend
+        .history(&repo, "heads/main", 10)
+        .unwrap_or_else(|e| panic!("0.{}: history: {e}", bin.minor))
+        .blocks
+        .last()
+        .map(|b| b.block_id.clone())
+        .unwrap_or_else(|| panic!("0.{}: a sealed block", bin.minor));
+
+    // **A branch to merge into, made between the two seals**, so `heads/main` is ahead of it when
+    // the merge is asked for. Made at the first block and left there: a merge from a branch with
+    // nothing to adopt is refused for *that* reason and never reaches the trust judgement, which is
+    // how the first run of this leg measured nothing for Merge (2026-12-14).
+    fixture.set_maintainer_env();
+    let (made, make_said) = prikk_run(
+        &bin,
+        &repo,
+        &["branch", "create", "heads/side", "--from", "heads/main"],
+    );
+    Fixture::clear_env();
+    assert!(made, "0.{}: branch create: {make_said}", bin.minor);
+
+    // **The second block, sealed by the same key**, so `heads/main` has published work the merge
+    // can adopt -- and every record of it is signed by the key that is about to stop counting.
+    std::fs::write(repo.join("b.txt"), "beta\n").expect("write b.txt");
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "the second block")
+        .unwrap_or_else(|e| panic!("0.{}: the second commit: {e}", bin.minor));
+    Fixture::clear_env();
+    sealer.set_maintainer_env();
+    let (sealed_again, said_again) = prikk_run(
+        &bin,
+        &repo,
+        &["seal", "--ref", "heads/main", "--allow-no-audit"],
+    );
+    Fixture::clear_env();
+    assert!(
+        sealed_again,
+        "0.{}: the second seal by that key: {said_again}",
+        bin.minor
+    );
+
+    // **And now the key stops counting.** The repository's own key stays adopted, so stikk still
+    // offers every write; what changed is the history behind them.
+    fixture.set_maintainer_env();
+    let removed = rfc056_remove(&backend, &repo, bin.minor, "sealer");
+    Fixture::clear_env();
+    assert!(
+        !rfc056_list(&backend, &repo, bin.minor)
+            .iter()
+            .any(|row| row.key_id == "sealer"),
+        "0.{}: the sealing key is gone from the list: {removed:?}",
+        bin.minor
+    );
+
+    // Something for the seal to publish. **Before the snapshot**, because this is the test's own
+    // write and not one of the four being measured: a queue that grew here would read as a write
+    // that went through.
+    std::fs::write(repo.join("c.txt"), "gamma\n").expect("write c.txt");
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "something to seal")
+        .unwrap_or_else(|e| panic!("0.{}: the second commit: {e}", bin.minor));
+    Fixture::clear_env();
+
+    let refs_before = rfc084_ref_record(&backend, &repo, bin.minor);
+    let queue_before = rfc084_queue_depth(&backend, &repo, bin.minor);
+
+    // **Read while the maintainer's own variables are set**, as every write below is: readiness
+    // taken from a cleared environment is `NotReady`, and stikk would then withhold all four for a
+    // reason that has nothing to do with what this leg measures (measured, 2026-12-14).
+    fixture.set_maintainer_env();
+    let readiness = backend
+        .readiness(&repo)
+        .unwrap_or_else(|e| panic!("0.{}: readiness: {e}", bin.minor))
+        .readiness;
+
+    // 1. **Seal**, onto the branch whose history the removed key signed.
+    let seal = match stikk_core::seal_preview(&backend, &repo, "heads/main")
+        .unwrap_or_else(|e| panic!("0.{}: seal_preview: {e}", bin.minor))
+    {
+        stikk_core::SealPreviewOutcome::Blocked(reason) => format!("stikk blocked it: {reason}"),
+        stikk_core::SealPreviewOutcome::Ready { token } => rfc084_said(
+            stikk_core::seal_confirm_and_execute(
+                &backend,
+                &repo,
+                *token,
+                readiness,
+                stikk_core::Evidence::ExplicitYes(stikk_core::Seen::WholeCard),
+                "heads/main",
+            )
+            .map(|outcome| format!("{outcome:?}")),
+        ),
+    };
+
+    // 2. **Merge** into the open branch, from the one the removed key signed.
+    let plan = match stikk_core::merge_plan_view(&backend, &repo, "heads/side", "heads/main", 10)
+        .unwrap_or_else(|e| panic!("0.{}: merge_plan_view: {e}", bin.minor))
+    {
+        stikk_core::MergePlanRead::Read(plan) => plan,
+        other => panic!("0.{}: expected a merge plan, got {other:?}", bin.minor),
+    };
+    let merge = match stikk_core::merge_preview(
+        &backend,
+        &repo,
+        "heads/side",
+        "heads/main",
+        &plan.baseline_short(),
+        10,
+    )
+    .unwrap_or_else(|e| panic!("0.{}: merge_preview: {e}", bin.minor))
+    {
+        stikk_core::MergePreview::Blocked(reason) => format!("stikk blocked it: {reason}"),
+        stikk_core::MergePreview::Ready { token } => rfc084_said(
+            stikk_core::merge_confirm_and_execute(
+                &backend,
+                &repo,
+                *token,
+                readiness,
+                stikk_core::Evidence::ExplicitYes(stikk_core::Seen::WholeCard),
+                &stikk_core::MergeTarget {
+                    baseline: plan.baseline.clone(),
+                    into: "heads/side".to_string(),
+                    from: "heads/main".to_string(),
+                },
+            )
+            .map(|outcome| format!("{outcome:?}")),
+        ),
+    };
+
+    // 3. **Branch create**, from the branch the removed key signed.
+    let create = match stikk_core::create_branch_preview(&backend, &repo, "heads/new", "heads/main")
+        .unwrap_or_else(|e| panic!("0.{}: create_branch_preview: {e}", bin.minor))
+    {
+        stikk_core::RefWritePreview::Blocked(reason) => format!("stikk blocked it: {reason}"),
+        stikk_core::RefWritePreview::Ready { token } => rfc084_said(
+            stikk_core::create_branch_confirm_and_execute(
+                &backend,
+                &repo,
+                *token,
+                readiness,
+                stikk_core::Evidence::ExplicitYes(stikk_core::Seen::WholeCard),
+                "heads/new",
+                "heads/main",
+            )
+            .map(|outcome| format!("{outcome:?}")),
+        ),
+    };
+
+    // 4. **Tag create**, on the block that key signed. A refusing writer from 0.67 only.
+    let tag = match stikk_core::create_tag_preview(
+        &backend,
+        &repo,
+        stikk_core::NewTag {
+            name: "tags/v1",
+            target: &signed_block,
+            message: "",
+        },
+    )
+    .unwrap_or_else(|e| panic!("0.{}: create_tag_preview: {e}", bin.minor))
+    {
+        stikk_core::RefWritePreview::Blocked(reason) => format!("stikk blocked it: {reason}"),
+        stikk_core::RefWritePreview::Ready { token } => rfc084_said(
+            stikk_core::create_tag_confirm_and_execute(
+                &backend,
+                &repo,
+                *token,
+                readiness,
+                stikk_core::Evidence::ExplicitYes(stikk_core::Seen::WholeCard),
+                stikk_core::NewTag {
+                    name: "tags/v1",
+                    target: &signed_block,
+                    message: "",
+                },
+            )
+            .map(|outcome| format!("{outcome:?}")),
+        ),
+    };
+    Fixture::clear_env();
+
+    let refs_after = rfc084_ref_record(&backend, &repo, bin.minor);
+    let queue_after = rfc084_queue_depth(&backend, &repo, bin.minor);
+
+    eprintln!(
+        "RFC 084 §3 RECORD  state=history signed by a key that no longer counts  version=0.{}\n  \
+         Seal:          {seal}\n  \
+         Merge:         {merge}\n  \
+         Branch create: {create}\n  \
+         Tag create:    {tag}\n  \
+         refs before: {refs_before}\n  \
+         refs after:  {refs_after}\n  \
+         queue before={queue_before} after={queue_after}",
+        bin.minor,
+    );
+
+    // **Nothing was written, and the queue is as it was.** Whatever prikk said, the repository is
+    // where it started -- which is the half of decision 3 a reader is owed.
+    assert_eq!(
+        refs_before, refs_after,
+        "0.{}: no ref moved over untrusted history",
+        bin.minor
+    );
+    assert_eq!(
+        queue_before, queue_after,
+        "0.{}: the queue is as it was",
+        bin.minor
+    );
+
+    if refusing_from {
+        // **prikk refused each of the three, and stikk showed its sentence.** `stikk blocked it`
+        // here would mean stikk had foreseen a trust decision, which decision 3 forbids.
+        for (what, said) in [
+            ("Seal", &seal),
+            ("Merge", &merge),
+            ("Branch create", &create),
+        ] {
+            assert!(
+                said.starts_with("prikk refused:"),
+                "0.{}: {what} must be prikk's refusal, got {said}",
+                bin.minor
+            );
+        }
+        // **Tag create refuses at 0.66 too, measured.** RFC 084 F2 has it joining the refusing
+        // writers at 0.67, from prikk's letters rather than from a run; at 0.66 this leg gets the
+        // same trust refusal, naming the block the tag would point at. It is asserted at both, and
+        // the request names the correction.
+        assert!(
+            tag.starts_with("prikk refused:"),
+            "0.{}: Tag create is refused too, got {tag}",
+            bin.minor
+        );
+    }
+}
+
+/// Every ref and the id it points at, as one comparable string.
+fn rfc084_ref_record(
+    backend: &impl stikk_prikk::Prikk,
+    repo: &std::path::Path,
+    minor: u32,
+) -> String {
+    let mut rows: Vec<String> = backend
+        .refs(repo)
+        .unwrap_or_else(|e| panic!("0.{minor}: refs: {e}"))
+        .refs
+        .into_iter()
+        .map(|entry| format!("{}={} closed={}", entry.name, entry.id, entry.closed))
+        .collect();
+    rows.sort();
+    rows.join(", ")
+}
+
+/// The queue's depth, from the orientation read.
+fn rfc084_queue_depth(
+    backend: &impl stikk_prikk::Prikk,
+    repo: &std::path::Path,
+    minor: u32,
+) -> u64 {
+    backend
+        .orientation(repo)
+        .unwrap_or_else(|e| panic!("0.{minor}: orientation: {e}"))
+        .queued_patches
+}
+
+/// What a write answered, in one line: prikk's refusal is marked as prikk's.
+fn rfc084_said(outcome: stikk_model::Result<String>) -> String {
+    match outcome {
+        Ok(done) => format!("it went through: {done}"),
+        Err(stikk_model::StikkError::Refusal { message }) => format!("prikk refused: {message}"),
+        Err(other) => format!("an error that is not a refusal: {other:?}"),
+    }
+}
+
+/// **RFC 084 §3's last measurement: the `note:` line a *successful* write prints** (F2's third
+/// bullet).
+///
+/// prikk prints *"note: judging the whole history this write builds on (the trusted keys changed
+/// since the last judgement); this takes a moment"* on **stderr** when it has to judge the history
+/// again. On the refusal path that line reaches the reader, because `CliBackend::run` keeps stderr
+/// for a refusal; on the **success** path it does not, because `run` keeps only stdout on exit 0
+/// (`cli_backend.rs`). This leg measures both halves of that: prikk's own stderr for a write that
+/// succeeds after a trust change, and what stikk's result holds for the same write.
+///
+/// **No change is made for it.** A note about how long prikk is taking, arriving after the work is
+/// done, is not a fact about the repository; the RFC records it and leaves it.
+#[test]
+#[ignore = "real binary"]
+fn rfc084_the_note_a_successful_write_prints_does_not_reach_the_reader() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if !rfc056_in_band(&bin) {
+        return;
+    }
+    let backend = CliBackend::with_program(&bin.path);
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+
+    // **Published history first.** prikk prints the note when it has history to judge; the first
+    // seal of a repository has none, which is why the first run of this leg measured no note at
+    // all (2026-12-14).
+    std::fs::write(repo.join("a.txt"), "alpha\n").expect("write a.txt");
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "a")
+        .unwrap_or_else(|e| panic!("0.{}: commit: {e}", bin.minor));
+    Fixture::clear_env();
+    fixture.set_maintainer_env();
+    let (first, first_said) = prikk_run(
+        &bin,
+        &repo,
+        &["seal", "--ref", "heads/main", "--allow-no-audit"],
+    );
+    Fixture::clear_env();
+    assert!(first, "0.{}: the first seal: {first_said}", bin.minor);
+
+    // **A trust change, so the next write has to judge that history again** -- and a key whose
+    // adoption takes nothing away, so the write succeeds.
+    let other = Fixture::build_with_maintainer_id(&bin, "second");
+    let others_public = rfc056_list(&backend, other.repo(), bin.minor)
+        .first()
+        .map(|row| row.public_key.clone())
+        .unwrap_or_else(|| panic!("0.{}: `setup` adopts its own key", bin.minor));
+    rfc056_adopt(&backend, &repo, bin.minor, "second", &others_public);
+    Fixture::clear_env();
+
+    // The seal prikk runs itself, so its stderr can be read whole.
+    std::fs::write(repo.join("b.txt"), "beta\n").expect("write b.txt");
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "b")
+        .unwrap_or_else(|e| panic!("0.{}: the second commit: {e}", bin.minor));
+    Fixture::clear_env();
+    fixture.set_maintainer_env();
+    let direct = std::process::Command::new(&bin.path)
+        .current_dir(&repo)
+        .args(["seal", "--ref", "heads/main", "--allow-no-audit"])
+        .output()
+        .expect("spawn prikk");
+    Fixture::clear_env();
+    let prikks_stderr = String::from_utf8_lossy(&direct.stderr).to_string();
+    let prikks_note: String = prikks_stderr
+        .lines()
+        .find(|line| line.starts_with("note:"))
+        .map_or_else(|| "(no note: line)".to_string(), ToString::to_string);
+
+    // **The same write through stikk**, on a second block, after another trust change so the
+    // judgement is due again. **Removing** the second key is that change: it signed nothing, so the
+    // history stays trusted and the seal succeeds. Adopting it twice would not do -- stikk's own
+    // card refuses an id this repository already trusts, which is where the first run of this leg
+    // stopped.
+    fixture.set_maintainer_env();
+    let _ = rfc056_remove(&backend, &repo, bin.minor, "second");
+    Fixture::clear_env();
+    std::fs::write(repo.join("c.txt"), "gamma\n").expect("write c.txt");
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "c")
+        .unwrap_or_else(|e| panic!("0.{}: the third commit: {e}", bin.minor));
+    Fixture::clear_env();
+    fixture.set_maintainer_env();
+    let readiness = backend
+        .readiness(&repo)
+        .unwrap_or_else(|e| panic!("0.{}: readiness: {e}", bin.minor))
+        .readiness;
+    let shown = match stikk_core::seal_preview(&backend, &repo, "heads/main")
+        .unwrap_or_else(|e| panic!("0.{}: seal_preview: {e}", bin.minor))
+    {
+        stikk_core::SealPreviewOutcome::Blocked(reason) => format!("stikk blocked it: {reason}"),
+        stikk_core::SealPreviewOutcome::Ready { token } => rfc084_said(
+            stikk_core::seal_confirm_and_execute(
+                &backend,
+                &repo,
+                *token,
+                readiness,
+                stikk_core::Evidence::ExplicitYes(stikk_core::Seen::WholeCard),
+                "heads/main",
+            )
+            .map(|outcome| format!("{outcome:?}")),
+        ),
+    };
+    Fixture::clear_env();
+
+    eprintln!(
+        "RFC 084 §3 RECORD  state=a write that judges the history and succeeds  version=0.{}\n  \
+         prikk's own seal: exit={} stderr note={prikks_note:?}\n  \
+         stikk's own seal, the whole result: {shown}",
+        bin.minor,
+        u8::from(!direct.status.success()),
+    );
+
+    assert!(
+        direct.status.success(),
+        "0.{}: the seal succeeds: {prikks_stderr}",
+        bin.minor
+    );
+    // **The judging note, and not any note.** Seal's own result carries whatever prikk writes to
+    // **stdout** as notes, and at 0.66 that still includes *"note: audit plugins remain later
+    // PRs"*, which 0.67 dropped (RFC 084 F8) -- the first run of this leg read that as a failure.
+    // What this measures is the **stderr** line about judging the history, which reaches no
+    // reader on a write that succeeds.
+    assert!(
+        !shown.contains("judging the whole history"),
+        "0.{}: stikk's result holds no judging note from a successful write: {shown}",
+        bin.minor
+    );
+}

@@ -280,7 +280,7 @@ prikk accepts it. Its notes to 048 call that a roadmap candidate, not a change.
 
 ## Letter
 
-**A short letter, approved by the owner with this RFC** (`.git-exclude/upstream/prikk/send/032-stikk-runs-verify-and-one-key-two-ids.md`):
+**A short letter, approved by the owner with this RFC** (`.git-exclude/upstream/prikk/send/draft/032-stikk-runs-verify-and-one-key-two-ids.md`):
 - **stikk does run `verify`.** Our 024 lists what we read from `verify-report-v1`. The notes to 046 and 048 cite our 019
   (*"we never run `verify`"*), which 024 superseded. Changes to `verify` reach us.
 - **`remove`'s result line over a key adopted under a second id says what doesn't happen.** It's measured at 0.67, with

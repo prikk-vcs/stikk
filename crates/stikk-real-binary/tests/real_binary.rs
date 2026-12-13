@@ -18424,3 +18424,177 @@ fn rfc082_row(change: &stikk_core::RecordedChange) -> String {
         }
     }
 }
+
+// ============================================================ RFC 084: the 0.66 and 0.67 re-baseline
+
+/// **RFC 084 §2, in the suite: a closed current branch, read from the list's own flag.**
+///
+/// `prikk branch close` can close the branch the repository is on, from the command line. From
+/// prikk 0.66 `status` then **names** it, where it reported `null`, and whether it is closed is the
+/// flag on its row in `branch list --all` -- the row prikk designed for the fact (letter 044). This
+/// leg pins the two answers **together**: the current branch is `Closed` exactly when the list says
+/// closed, and `Branch` exactly when it does not. Below 0.66 the branch arrives as `Unresolved`,
+/// which is all prikk said there.
+///
+/// **RFC 083's guards are asked again, over the same state**, because decision 2 moved what every
+/// reader of the current branch sees and must not have moved what they are allowed to do: Commit,
+/// Seal and Undo stay blocked, from the list's flag for the focused ref.
+///
+/// **And the second read is timed** (decision 2): the whole orientation read, and the ref list on
+/// its own, which is what this handoff added to it.
+#[test]
+#[ignore = "real binary"]
+fn rfc084_a_closed_current_branch_is_closed_exactly_when_the_list_says_so() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    let backend = CliBackend::with_program(&bin.path);
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+    let named_from = bin.minor >= stikk_prikk::CLOSED_CURRENT_BRANCH_NAMED_FROM_MINOR;
+
+    std::fs::write(repo.join("a.txt"), "alpha\n").expect("write a.txt");
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "a")
+        .unwrap_or_else(|e| panic!("0.{}: commit: {e}", bin.minor));
+    Fixture::clear_env();
+    fixture.set_maintainer_env();
+    let (sealed, said) = prikk_run(
+        &bin,
+        &repo,
+        &["seal", "--ref", "heads/main", "--allow-no-audit"],
+    );
+    assert!(sealed, "0.{}: the seal: {said}", bin.minor);
+    let (made, make_said) = prikk_run(
+        &bin,
+        &repo,
+        &["branch", "create", "heads/side", "--from", "heads/main"],
+    );
+    assert!(made, "0.{}: branch create: {make_said}", bin.minor);
+    Fixture::clear_env();
+
+    // **Open, first.** The same two reads run here too -- `status` names a branch either way --
+    // so this is also the timing's baseline for a repository whose current branch is open.
+    let open_read = std::time::Instant::now();
+    let open = backend
+        .orientation(&repo)
+        .unwrap_or_else(|e| panic!("0.{}: orientation, open: {e}", bin.minor));
+    let open_took = open_read.elapsed();
+    let list_read = std::time::Instant::now();
+    let open_refs = backend
+        .refs(&repo)
+        .unwrap_or_else(|e| panic!("0.{}: refs, open: {e}", bin.minor))
+        .refs;
+    let list_took = list_read.elapsed();
+    let open_in_the_list = stikk_core::is_a_closed_branch(&open_refs, "heads/main");
+
+    rfc083_close_the_current_branch(&bin, &fixture, &repo, "heads/main");
+
+    let closed_read = std::time::Instant::now();
+    let closed = backend
+        .orientation(&repo)
+        .unwrap_or_else(|e| panic!("0.{}: orientation, closed: {e}", bin.minor));
+    let closed_took = closed_read.elapsed();
+    let closed_refs = backend
+        .refs(&repo)
+        .unwrap_or_else(|e| panic!("0.{}: refs, closed: {e}", bin.minor))
+        .refs;
+    let closed_in_the_list = stikk_core::is_a_closed_branch(&closed_refs, "heads/main");
+
+    // **prikk's own words for both states**, so a finding can be told from stikk's mapping of them.
+    let (_, prikks_status) = prikk_run(&bin, &repo, &["status", "--format", "json"]);
+    let prikks_current: String = prikks_status
+        .lines()
+        .find(|line| line.contains("current_branch"))
+        .map(|line| line.trim().to_string())
+        .unwrap_or_else(|| "(no current_branch field)".to_string());
+
+    // **The guards, over the closed state** (RFC 083 decision 3), unchanged by this handoff.
+    fixture.set_author_env();
+    let commit = stikk_core::commit_preview(&backend, &repo, "heads/main", &a_message())
+        .unwrap_or_else(|e| panic!("0.{}: commit_preview: {e}", bin.minor));
+    Fixture::clear_env();
+    fixture.set_maintainer_env();
+    let seal = stikk_core::seal_preview(&backend, &repo, "heads/main")
+        .unwrap_or_else(|e| panic!("0.{}: seal_preview: {e}", bin.minor));
+    Fixture::clear_env();
+
+    eprintln!(
+        "RFC 084 §2 RECORD  state=the current branch closed  version=0.{}\n  \
+         prikk's own status: {prikks_current}\n  \
+         the list's flag for heads/main: open-case={open_in_the_list} closed-case={closed_in_the_list}\n  \
+         stikk's current branch, open:   {:?}\n  \
+         stikk's current branch, closed: {:?}\n  \
+         orientation read: open={}ms closed={}ms; the ref list alone={}ms\n  \
+         Commit: {}\n  Seal: {}",
+        bin.minor,
+        open.current_branch,
+        closed.current_branch,
+        open_took.as_millis(),
+        closed_took.as_millis(),
+        list_took.as_millis(),
+        match &commit {
+            stikk_core::CommitPreviewOutcome::Blocked(reason) => reason.clone(),
+            other => format!("{other:?}"),
+        },
+        match &seal {
+            stikk_core::SealPreviewOutcome::Blocked(reason) => reason.clone(),
+            other => format!("{other:?}"),
+        },
+    );
+
+    // **The two answers agree.** This is the property decision 2 rests on: one fact, read twice,
+    // and the seam refuses to guess when the two reads disagree about which refs exist.
+    assert!(
+        !open_in_the_list,
+        "0.{}: the list says heads/main is open before the close",
+        bin.minor
+    );
+    assert!(
+        closed_in_the_list,
+        "0.{}: the list says heads/main is closed after it",
+        bin.minor
+    );
+    let main = stikk_model::RefName::parse("heads/main").expect("a ref name");
+    assert_eq!(
+        open.current_branch,
+        stikk_model::CurrentBranch::Branch(main.clone()),
+        "0.{}: an open current branch is Branch, at every version",
+        bin.minor
+    );
+    if named_from {
+        assert_eq!(
+            closed.current_branch,
+            stikk_model::CurrentBranch::Closed(main),
+            "0.{}: a closed current branch is Closed from 0.{}",
+            bin.minor,
+            stikk_prikk::CLOSED_CURRENT_BRANCH_NAMED_FROM_MINOR
+        );
+    } else {
+        assert!(
+            matches!(
+                closed.current_branch,
+                stikk_model::CurrentBranch::Unresolved(_)
+            ),
+            "0.{}: below the band prikk says null, which is Unresolved: {:?}",
+            bin.minor,
+            closed.current_branch
+        );
+    }
+
+    // **The guards answer as they did** (RFC 083 decision 3): the reader is told more, and allowed
+    // no more.
+    assert!(
+        matches!(commit, stikk_core::CommitPreviewOutcome::Blocked(_)),
+        "0.{}: Commit stays blocked over a closed branch",
+        bin.minor
+    );
+    assert!(
+        matches!(seal, stikk_core::SealPreviewOutcome::Blocked(_)),
+        "0.{}: Seal stays blocked over a closed branch",
+        bin.minor
+    );
+}

@@ -1,8 +1,10 @@
 //! prikk version parsing and the validated-range gate (design SEAM-05, NFR-R03; RFC 009 decisions 6–7;
 //! RFC 012 F-e).
 //!
-//! stikk targets prikk `>= 0.28`, validated through `0.65.0` — **RFC 083**, the 0.65 re-baseline
-//! (and before it RFC 081 at 0.64, RFC 078 at 0.63, RFC 077 at 0.62, RFC 076 at 0.60 and RFC 074 at 0.59; each
+//! stikk targets prikk `>= 0.28`, validated through `0.67.0` — **RFC 084**, the 0.66 and 0.67
+//! re-baseline, one RFC for two releases because neither had started when 0.67.0 came out
+//! (and before it RFC 083 at 0.65, RFC 081 at 0.64, RFC 078 at 0.63, RFC 077 at 0.62, RFC 076 at 0.60 and
+//! RFC 074 at 0.59; each
 //! raise's own record is beside its constant below). The band below them is **RFC 063**, the 0.58 re-baseline,
 //! raised from 0.55 across three releases: 0.56 made the worktree follow the current branch, which
 //! is what stikk's own letter asked for, so a commit now goes to prikk's current branch and a merge
@@ -10,7 +12,7 @@
 //! and 0.58 reports the refusals an import would hit and names a seal that was interrupted after it
 //! published. It is the **first raise whose cost was not zero**: with only this constant moved, 8 of
 //! the suite's cases failed. Each change is banded by its own constant below, and the suite is green
-//! at 0.28.0 and 0.65.0.
+//! at 0.28.0, 0.66.0 and 0.67.0.
 //!
 //! Before it **RFC 055**, the 0.55 re-baseline:
 //! the two things 0.55 changed that come near stikk cost nothing — `extract` refuses a
@@ -117,7 +119,41 @@ const SUPPORTED_MIN_MINOR: u32 = 28;
 /// the order held for the same reason: the suite would not have run `show` at 0.51 at all until this
 /// constant named it.
 ///
-/// **65 means prikk 0.65.0** (RFC 083). **0.65's theme is that a closed branch stays closed**:
+/// **67 means prikk 0.67.0, and 0.66 is a suite binary too** (RFC 084): one re-baseline for two
+/// releases, because neither had started when 0.67.0 came out two days after 0.66.0. **Their two
+/// themes are *a closed current branch is a branch* and *nothing is built on history the
+/// repository no longer trusts*.** Neither breaks stikk, and between them they found six places
+/// where stikk said less than prikk does, or something untrue.
+///
+/// **0.66** makes `status --format json` **name a closed current branch** where it reported `null`,
+/// which is the row prikk designed for it (letter 044): stikk reads the ref list's `closed` flag
+/// beside it from this version (`CLOSED_CURRENT_BRANCH_NAMED_FROM_MINOR`) and says the branch is
+/// closed where it names it, rather than leaving a reader to find out by trying to write. **Its
+/// writers refuse history the repository no longer trusts**: `seal`, `merge` and
+/// `branch create --from` judge the whole history behind what they build on and refuse before
+/// writing when a record there is signed by a key that no longer counts
+/// (`WRITERS_REFUSE_UNTRUSTED_HISTORY_FROM_MINOR`, which is also what the remove card's
+/// consequence names). stikk does not foresee that one: trust is the decision stikk must not own,
+/// so prikk decides it and stikk shows the refusal whole, with nothing written. **`verify` sets
+/// aside what only closed branches reach**, signed by a key that does not count, in a new and
+/// always-present `closed_branch_set_aside[]`, and exits 0 — RFC 076 F2's shape exactly, so stikk
+/// reads the array and says what prikk says (`CLOSED_BRANCH_SET_ASIDE_FROM_MINOR`). And a
+/// `.prikk` **that is a regular file** gets its own words, as a symbolic link did at 0.65: the same
+/// fact about where the repository is, and so an environment fault at both versions.
+///
+/// **0.67** adds `tag create --target` to those writers, **reads a closed current branch without
+/// `--ref`** (the bare `diff` Changes runs exits 0, where 0.66 refuses it with prikk's sentence),
+/// lets a **second merge into one branch** succeed where 0.66 called it malformed evidence, refuses
+/// an import whose signature carries a non-zero `created_at`, and fixes the false *"the trust chain
+/// is damaged"* a reader saw while a trust change ran. None of those cost stikk a line: the
+/// refusals are prikk's words, carried verbatim.
+///
+/// **What cost stikk its own words is the trust card** (RFC 084 decisions 4 to 6), and the worst of
+/// it was true at every version, not only these: prikk accepts a key it already trusts **under a
+/// second id**, and removing one of the two left stikk saying the key was gone when it was still
+/// trusted under the other. stikk adopts a key under one id now, and says so.
+///
+/// The band before it: **65 means prikk 0.65.0** (RFC 083). **0.65's theme is that a closed branch stays closed**:
 /// every writer onto one now refuses before it writes, where up to 0.64 a seal onto a closed
 /// branch **published and reopened it without a word**. That is a refusal stikk can foresee, so
 /// stikk makes it itself, from the ref list's `closed` flag, before any token exists — and **at
@@ -258,7 +294,7 @@ const SUPPORTED_MIN_MINOR: u32 = 28;
 /// machines, so only 0.54.1 was ever run (RFC 052 F3). What 0.54 changed that stikk shows is prikk's
 /// own fix: `show <block-id>` no longer refuses after consecutive text edits of one file, so Block
 /// and Patch detail open where 0.53 showed prikk's refusal verbatim.
-const VALIDATED_MAX_MINOR: u32 = 65;
+const VALIDATED_MAX_MINOR: u32 = 67;
 
 /// The first prikk minor whose reports stikk reads as **JSON** (prikk 0.39, where `log`, `branch` and
 /// `tag` gained `--format json`; RFC 026 §6).

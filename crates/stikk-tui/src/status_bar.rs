@@ -195,7 +195,36 @@ fn focus_spans(app: &App) -> Focused {
     match app.ref_focus() {
         RefFocus::Pending => Focused::Nothing,
         RefFocus::Unfocused => Focused::Unfocused,
+        // **The word beside the name when the focus is the closed current branch** (RFC 084
+        // decision 2), which is the ordinary case: stikk opens on prikk's current branch. The word
+        // is core's, and sits outside the isolates the name is drawn between.
+        RefFocus::Ref(name) if closed_current_branch(app).as_deref() == Some(name) => {
+            Focused::Ref(format!(
+                "{} ({})",
+                identifier(name),
+                stikk_core::CLOSED_BESIDE_THE_NAME
+            ))
+        }
         RefFocus::Ref(name) => Focused::Ref(identifier(name)),
+    }
+}
+
+/// **The name of prikk's current branch when that branch is closed** (RFC 084 decision 2), and
+/// `None` in every other state.
+///
+/// **Every arm listed, with no `_`**, so a fifth state of
+/// [`stikk_model::CurrentBranch`] is a compile error here rather than a branch quietly drawn as any
+/// other. Below prikk 0.66 this is never `Some`: a closed current branch is reported as `null`
+/// there, which arrives as `Unresolved` and is drawn as the sentence prikk gave.
+fn closed_current_branch(app: &App) -> Option<String> {
+    let OrientationState::Loaded(view) = app.state() else {
+        return None;
+    };
+    match &view.current_branch {
+        CurrentBranch::Closed(branch) => Some(branch.as_str().to_string()),
+        CurrentBranch::Branch(_) | CurrentBranch::Unresolved(_) | CurrentBranch::NotReported => {
+            None
+        }
     }
 }
 
@@ -217,8 +246,17 @@ fn prikks_default(app: &App) -> Option<String> {
         CurrentBranch::Branch(branch) if branch.as_str() != focused => {
             Some(identifier(branch.as_str()))
         }
+        // **A closed current branch carries the word beside its name** (RFC 084 decision 2), from
+        // core, so the reader sees it on every screen and not only on Orientation. When it **is**
+        // the focus the word goes on the focus itself ([`focus_spans`]), which is where the name is
+        // drawn -- this segment exists to name a branch the focus is not.
+        CurrentBranch::Closed(branch) if branch.as_str() != focused => Some(format!(
+            "{} ({})",
+            identifier(branch.as_str()),
+            stikk_core::CLOSED_BESIDE_THE_NAME
+        )),
         CurrentBranch::Unresolved(text) => Some(inert(text)),
-        CurrentBranch::Branch(_) | CurrentBranch::NotReported => None,
+        CurrentBranch::Branch(_) | CurrentBranch::Closed(_) | CurrentBranch::NotReported => None,
     }
 }
 

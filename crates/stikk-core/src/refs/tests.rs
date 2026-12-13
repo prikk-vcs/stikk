@@ -551,3 +551,29 @@ fn branch_closes_card_names_the_way_back_at_0_65_and_not_below() {
         );
     }
 }
+
+// ------------------------------------- RFC 084 decision 2: the current branch, closed
+
+/// **The guard fires over a closed current branch too** (RFC 084 decision 2).
+///
+/// It is about the branch the reader is on, which both variants name. **The run that fails it:**
+/// the arm matching only `Branch`, which armed this card over the one state it exists for -- a
+/// reader on a closed branch would have been offered Close over it and met prikk's refusal after
+/// the typed confirmation instead of stikk's reason before it.
+#[test]
+fn rfc084_closing_a_closed_current_branch_is_blocked_by_the_same_guard() {
+    let backend = backend_on(CurrentBranch::Closed(
+        stikk_model::RefName::parse("heads/main").expect("a ref name"),
+    ));
+    let reason = blocked(close_branch_preview(&backend, repo(), "heads/main").expect("reads"));
+    assert!(reason.contains("this is the branch you are on"), "{reason}");
+}
+
+/// **And not over another branch**, closed current branch or not: the guard is about identity.
+#[test]
+fn rfc084_another_branch_is_still_not_blocked_by_that_guard() {
+    let backend = backend_on(CurrentBranch::Closed(
+        stikk_model::RefName::parse("heads/main").expect("a ref name"),
+    ));
+    summary(close_branch_preview(&backend, repo(), "heads/other").expect("reads"));
+}

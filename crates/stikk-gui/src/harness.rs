@@ -3334,6 +3334,18 @@ fn orientation_facts() -> Vec<String> {
     match &view.current_branch {
         stikk_model::CurrentBranch::Unresolved(said) => facts.push(said.clone()),
         stikk_model::CurrentBranch::Branch(branch) => facts.push(branch.as_str().to_string()),
+        // **The name and core's sentence** (RFC 084 decision 2): both are facts the screen draws,
+        // so rule 11's list holds the view to both. The fixture this reads never has a closed
+        // current branch, so this arm is the next one's to use; it is written out rather than
+        // folded into `Branch`, because a reader of a closed branch is shown a sentence that a
+        // reader of an open one is not.
+        stikk_model::CurrentBranch::Closed(branch) => {
+            facts.push(branch.as_str().to_string());
+            facts.push(stikk_core::no_write_onto_a_closed_branch(
+                branch.as_str(),
+                view.prikk_minor,
+            ));
+        }
         stikk_model::CurrentBranch::NotReported => {}
     }
     facts.extend(view.main_ref_state.clone());

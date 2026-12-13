@@ -39,8 +39,8 @@ impl ChangeToken {
     /// happens to do today would make an upstream ordering change indistinguishable from a real one.
     ///
     /// **The current branch is hashed with a discriminant per state**, so prikk's unresolved text
-    /// `heads/x` can never compose the same token as the branch `heads/x`, and "not reported" never
-    /// equals either. A terminal `prikk branch switch` at ≥ 0.42 moves no ref, tag or queue — this input
+    /// `heads/x` can never compose the same token as the branch `heads/x`, the **closed** branch
+    /// `heads/x` composes neither, and "not reported" equals none of them. A terminal `prikk branch switch` at ≥ 0.42 moves no ref, tag or queue — this input
     /// is the only one that sees it.
     #[must_use]
     pub fn compose<'a>(
@@ -68,6 +68,14 @@ impl ChangeToken {
             }
             CurrentBranch::Branch(name) => {
                 2u8.hash(&mut hasher);
+                name.as_str().hash(&mut hasher);
+            }
+            // **Closed hashes apart from `Branch` of the same name** (RFC 084 decision 2), so closing or
+            // reopening the branch the reader is on changes the token, and a card confirmed across that
+            // change goes stale rather than being acted on against a branch that is no longer the one the
+            // reader read about.
+            CurrentBranch::Closed(name) => {
+                3u8.hash(&mut hasher);
                 name.as_str().hash(&mut hasher);
             }
         }

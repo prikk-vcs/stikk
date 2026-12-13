@@ -447,3 +447,62 @@ fn the_signing_lines_three_conditions_are_in_order() {
         signing_row(unverifiable, true)
     );
 }
+
+// ------------------------------------- RFC 084 decision 2: the current branch, closed
+
+/// **The branch row names a closed branch and says it is closed, with core's sentence under it**
+/// (RFC 084 decision 2).
+///
+/// The row still names the branch: it is the branch the reader is on, and every read goes on
+/// reading it. The word beside the name is core's; so is the sentence below, the same one Commit,
+/// Seal and Undo answer with -- **one wording for one fact**, and no second sentence of this
+/// view's own. The reopen clause is banded, so it appears at 0.66 and not at 0.64.
+///
+/// **The run that fails it:** the arm that drew `Closed` through `Branch`, which named the branch
+/// and said nothing at all.
+#[test]
+fn rfc084_a_closed_current_branch_is_named_and_said_to_be_closed() {
+    let with = |current, minor| OrientationView {
+        interrupted_materialization: None,
+        current_branch: current,
+        prikk_minor: minor,
+        ..view(Readiness::none(), true, 0, 0)
+    };
+    let text = render_to_text(&with(
+        stikk_model::CurrentBranch::Closed(stikk_model::RefName::parse("heads/dev").unwrap()),
+        66,
+    ));
+    println!("--- Orientation, a closed current branch\n{text}");
+    assert!(
+        text.contains("branch      heads/dev (closed) — prikk's current branch"),
+        "{text}"
+    );
+    assert!(
+        text.contains("heads/dev is closed, and stikk writes nothing onto a closed branch"),
+        "{text}"
+    );
+    // The sentence wraps with the view, so the clause is read from the text with its line breaks
+    // folded -- a wrapped command is still the command, and this row is deliberately wrapped
+    // rather than clipped (RFC 024).
+    let folded = text.replace('\n', "");
+    assert!(folded.contains("branch reopen heads/dev"), "{text}");
+
+    // **Below the reopen band the clause is gone**, and the sentence is still there.
+    let old = render_to_text(&with(
+        stikk_model::CurrentBranch::Closed(stikk_model::RefName::parse("heads/dev").unwrap()),
+        64,
+    ));
+    assert!(old.contains("heads/dev is closed"), "{old}");
+    assert!(!old.contains("branch reopen"), "{old}");
+
+    // An open branch keeps today's row, with no sentence under it.
+    let open = render_to_text(&with(
+        stikk_model::CurrentBranch::Branch(stikk_model::RefName::parse("heads/dev").unwrap()),
+        66,
+    ));
+    assert!(
+        open.contains("branch      heads/dev — prikk's current branch"),
+        "{open}"
+    );
+    assert!(!open.contains("is closed"), "{open}");
+}

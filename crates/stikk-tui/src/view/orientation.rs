@@ -158,22 +158,40 @@ pub fn render(
             )],
         ));
     }
+    // **A closed current branch is named like any other, and said to be closed** (RFC 084
+    // decision 2). The row still names the branch -- it is the branch the reader is on, and every
+    // read goes on reading it -- and the word beside the name is core's, outside the isolates.
     let branch = match &view.current_branch {
-        CurrentBranch::Branch(branch) => Some(branch.as_str()),
+        CurrentBranch::Branch(branch) => Some((branch.as_str(), false)),
+        CurrentBranch::Closed(branch) => Some((branch.as_str(), true)),
         CurrentBranch::Unresolved(_) | CurrentBranch::NotReported => None,
     };
-    if let Some(branch) = branch {
-        lines.push(field(
-            palette,
-            "branch",
-            vec![
-                Span::styled(identifier(branch), Style::default().fg(palette.fg)),
-                Span::styled(
-                    " — prikk's current branch",
-                    Style::default().fg(palette.dim),
-                ),
-            ],
+    if let Some((branch, closed)) = branch {
+        let mut spans = vec![Span::styled(
+            identifier(branch),
+            Style::default().fg(palette.fg),
+        )];
+        if closed {
+            spans.push(Span::styled(
+                format!(" ({})", stikk_core::CLOSED_BESIDE_THE_NAME),
+                Style::default().fg(palette.warn),
+            ));
+        }
+        spans.push(Span::styled(
+            " — prikk's current branch",
+            Style::default().fg(palette.dim),
         ));
+        lines.push(field(palette, "branch", spans));
+        // **Core's one sentence, under the row that names the branch** (RFC 084 decision 2): the
+        // same words Commit, Seal and Undo answer with, so a reader meets one wording for one
+        // fact, with the reopen clause this prikk can honour. **No second sentence of this view's
+        // own** -- the row above says where the reader is, and this says what it costs them.
+        if closed {
+            lines.push(Line::from(Span::styled(
+                stikk_core::no_write_onto_a_closed_branch(branch, view.prikk_minor),
+                Style::default().fg(palette.warn),
+            )));
+        }
     }
 
     let main_ref = match &view.main_ref_state {

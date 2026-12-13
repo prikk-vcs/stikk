@@ -24,7 +24,7 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::OnceLock;
 
-use stikk_model::{Capability, ChangeToken, RequestCategory, Result, StikkError};
+use stikk_model::{Capability, ChangeToken, CurrentBranch, RequestCategory, Result, StikkError};
 
 use crate::env;
 use crate::version::Version;
@@ -466,6 +466,55 @@ impl CliBackend {
         }
         Ok(report)
     }
+
+    /// **The second read a closed current branch costs**, from prikk 0.66 (RFC 084 decision 2).
+    ///
+    /// `status` names the branch; whether it is closed is the `closed` flag on that branch's own
+    /// row in `prikk branch list --all --format json`, which is where prikk put the fact (letter
+    /// 044). So when `status` names a branch and this prikk is 0.66 or above, the ref list is read
+    /// too and the answer is [`CurrentBranch::Closed`] or [`CurrentBranch::Branch`] from the flag.
+    ///
+    /// **Below 0.66 this does nothing at all**, and must not: there a closed current branch is
+    /// reported as `null`, which [`parse_json::orientation`] has already carried as
+    /// [`CurrentBranch::Unresolved`] -- prikk had a pointer it would not resolve, which is what
+    /// that variant says. Only the three other states reach here unchanged at every version.
+    ///
+    /// **A branch `status` names that the list does not hold is an error naming both reads**, as a
+    /// malformed field is, and never a guess at [`CurrentBranch::Branch`]: the two reads are of one
+    /// repository a moment apart, and if they disagree about which branches exist then what the
+    /// screen would say about *where you are* is not known. A reader is owed that, not a default.
+    fn closed_if_the_list_says_so(
+        &self,
+        repo: &Path,
+        prikk_minor: u32,
+        orientation: Orientation,
+    ) -> Result<Orientation> {
+        if prikk_minor < crate::CLOSED_CURRENT_BRANCH_NAMED_FROM_MINOR {
+            return Ok(orientation);
+        }
+        let CurrentBranch::Branch(named) = &orientation.current_branch else {
+            return Ok(orientation);
+        };
+        let listed = self.refs(repo)?;
+        let Some(row) = listed
+            .refs
+            .iter()
+            .find(|entry| entry.name == named.as_str())
+        else {
+            return Err(StikkError::environment_msg(format!(
+                "prikk's `status` names `{named}` as the current branch, and its `branch list                  --all` does not hold that ref at all -- so whether that branch is closed, which                  prikk 0.{} and above report on its row, cannot be read",
+                crate::CLOSED_CURRENT_BRANCH_NAMED_FROM_MINOR
+            )));
+        };
+        if !row.closed {
+            return Ok(orientation);
+        }
+        let named = named.clone();
+        Ok(Orientation {
+            current_branch: CurrentBranch::Closed(named),
+            ..orientation
+        })
+    }
 }
 
 impl Prikk for CliBackend {
@@ -591,7 +640,8 @@ impl Prikk for CliBackend {
                 RequestCategory::ReadHistory,
                 ["status", "--format", "json"],
             )?;
-            return parse_json::orientation(&status);
+            let orientation = parse_json::orientation(&status)?;
+            return self.closed_if_the_list_says_so(repo, prikk_minor, orientation);
         }
         let status = self.run(Some(repo), RequestCategory::ReadHistory, ["status"])?;
         parse::orientation(&status, prikk_minor)

@@ -127,7 +127,7 @@ const SUPPORTED_MIN_MINOR: u32 = 28;
 ///
 /// **0.66** makes `status --format json` **name a closed current branch** where it reported `null`,
 /// which is the row prikk designed for it (letter 044): stikk reads the ref list's `closed` flag
-/// beside it from this version (`CLOSED_CURRENT_BRANCH_NAMED_FROM_MINOR`) and says the branch is
+/// beside it from this version ([`CLOSED_CURRENT_BRANCH_NAMED_FROM_MINOR`]) and says the branch is
 /// closed where it names it, rather than leaving a reader to find out by trying to write. **Its
 /// writers refuse history the repository no longer trusts**: `seal`, `merge` and
 /// `branch create --from` judge the whole history behind what they build on and refuse before
@@ -524,6 +524,27 @@ pub const WARNING_COUNTS_FROM_MINOR: u32 = 60;
 ///
 /// **The number lives here and nowhere else**, for the reason [`JSON_REPORTS_FROM_MINOR`] gives.
 pub const BRANCH_REOPEN_FROM_MINOR: u32 = 65;
+
+/// The first prikk minor whose `status` **names a closed current branch**: prikk 0.66 (RFC 084
+/// decision 2; prikk's letter 044).
+///
+/// Up to 0.65, `status --format json` reported a closed current branch as `null`, which stikk
+/// carries as [`stikk_model::CurrentBranch::Unresolved`] -- prikk had a pointer it would not
+/// resolve, which is exactly what that variant says. From 0.66 it names the branch, and whether
+/// that branch is closed is the `closed` flag on its own row in `prikk branch list --all --format
+/// json`, the row prikk designed for the fact. So **this bands a second read**: at or above it,
+/// [`crate::Prikk::orientation`] reads the ref list beside `status` whenever `status` names a
+/// branch, and answers [`stikk_model::CurrentBranch::Closed`] or
+/// [`stikk_model::CurrentBranch::Branch`] from the flag. Below it, one read, and a closed current
+/// branch stays `Unresolved` because that is all prikk said.
+///
+/// **It bands what the reader is told, not a guard.** Every write onto a closed branch is refused
+/// at every version stikk runs (RFC 083 decision 3), decided from the same list's flag for the
+/// **focused** ref, which needn't be the current branch. What this version decides is whether the
+/// screens that say *where you are* can also say *and it is closed*.
+///
+/// **The number lives here and nowhere else**, for the reason [`JSON_REPORTS_FROM_MINOR`] gives.
+pub const CLOSED_CURRENT_BRANCH_NAMED_FROM_MINOR: u32 = 66;
 
 /// The first prikk minor that **refuses an `ed25519-`-shaped key id that is not the key's own**:
 /// prikk 0.61 (RFC 077 §1.3, measured on the suite at 0.62).

@@ -98,11 +98,23 @@ pub const CURRENT_BRANCH_NOT_NAMED: &str =
 /// **The run that fails it**: the two arms swapped, which `fails-without.sh` does -- the program's
 /// own test then reads the circular sentence over a closed branch, the state RFC 083's review
 /// found.
+///
+/// **Every arm is listed, and `Closed` may never reach it** (RFC 084 Handoff A §0.3 and §2). Undo's
+/// own guards run RFC 083's closed-branch refusal first, so a reader on a closed current branch
+/// meets *stikk writes nothing onto a closed branch* and never this. It is answered anyway, and
+/// answered as `Branch` is: prikk **does** name the branch there, so the sentence that says prikk
+/// names none would be false -- which is the exact fault this function was written to remove. The
+/// `_` arm that used to stand here would have sent that false sentence to a reader the moment any
+/// guard order changed.
 #[must_use]
 pub fn not_on_this_branch(current: &stikk_model::CurrentBranch) -> &'static str {
     match current {
-        stikk_model::CurrentBranch::Branch(_) => NOT_THE_CURRENT_BRANCH,
-        _ => CURRENT_BRANCH_NOT_NAMED,
+        stikk_model::CurrentBranch::Branch(_) | stikk_model::CurrentBranch::Closed(_) => {
+            NOT_THE_CURRENT_BRANCH
+        }
+        stikk_model::CurrentBranch::NotReported | stikk_model::CurrentBranch::Unresolved(_) => {
+            CURRENT_BRANCH_NOT_NAMED
+        }
     }
 }
 
@@ -1012,7 +1024,12 @@ fn compute(
     // **Orientation and the lineage** (§3.1 step 1). The branch is prikk's own current branch,
     // never `.prikk/current-branch` read by stikk (`CON-1`).
     let orientation = prikk.orientation(repo)?;
-    let stikk_model::CurrentBranch::Branch(current) = &orientation.current_branch else {
+    // **A closed current branch is named, so Undo reads on** (RFC 084 decision 2) and meets guard
+    // 0's refusal below, which is about writing onto a closed branch and says so. Blocking here
+    // instead would answer *prikk doesn't say which branch that is* about a branch prikk named.
+    let current = match &orientation.current_branch {
+        stikk_model::CurrentBranch::Branch(current)
+        | stikk_model::CurrentBranch::Closed(current) => current,
         // **Not "switch to it first"** (§0.1): there is no branch named to switch to. The other
         // two uses of that sentence below are about a block belonging to another branch, which is
         // a different fact and keeps its own words.
@@ -1020,9 +1037,11 @@ fn compute(
         // **Through `not_on_this_branch`**, which is the one place the choice is made (review
         // §2.3): the program checks the same thing before this function is reached, and the two
         // must not be able to answer differently.
-        return Ok(blocked(
-            not_on_this_branch(&orientation.current_branch).to_string(),
-        ));
+        stikk_model::CurrentBranch::NotReported | stikk_model::CurrentBranch::Unresolved(_) => {
+            return Ok(blocked(
+                not_on_this_branch(&orientation.current_branch).to_string(),
+            ));
+        }
     };
 
     // **RFC 083 decision 3: no undo onto a closed branch, at every prikk version.**

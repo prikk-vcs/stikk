@@ -623,12 +623,23 @@ pub enum KeyClaim {
 pub fn branch_notice(target: &str, current: &stikk_model::CurrentBranch) -> Option<String> {
     match current {
         stikk_model::CurrentBranch::NotReported => None,
-        stikk_model::CurrentBranch::Branch(branch) if branch.as_str() == target => None,
-        stikk_model::CurrentBranch::Branch(branch) => Some(format!(
-            "This targets {target}. prikk's current branch is {}, the ref prikk uses when no --ref \
+        // **Closed or open, the sentence is the same one** (RFC 084 decision 2). What a closed
+        // current branch adds is said once, where the reader is told where they are -- Orientation's
+        // row and the status bar -- and this safeguard does not repeat it. A second sentence here
+        // would reach a reader who is being told which ref their commit targets, which is a
+        // different question from whether the branch they are on is open.
+        stikk_model::CurrentBranch::Branch(branch) | stikk_model::CurrentBranch::Closed(branch)
+            if branch.as_str() == target =>
+        {
+            None
+        }
+        stikk_model::CurrentBranch::Branch(branch) | stikk_model::CurrentBranch::Closed(branch) => {
+            Some(format!(
+                "This targets {target}. prikk's current branch is {}, the ref prikk uses when no --ref \
              is given.",
-            branch.as_str()
-        )),
+                branch.as_str()
+            ))
+        }
         // **Not *"prikk reports"*** (RFC 057 decision 3): at prikk ≥ 0.43 the report says only
         // `null`, and the sentence after it is stikk's own.
         stikk_model::CurrentBranch::Unresolved(text) => Some(format!(

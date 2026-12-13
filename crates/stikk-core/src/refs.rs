@@ -106,6 +106,16 @@ pub fn no_write_onto_a_closed_branch(name: &str, minor: u32) -> String {
     )
 }
 
+/// **The word that goes beside a closed branch's name** (RFC 084 decision 2).
+///
+/// Where a name is drawn and a sentence would not fit -- the terminal's status bar, the window's
+/// branch row -- this is what says it is closed. **One word, from core**, so the two front ends
+/// cannot word the same fact differently: the sentence a reader acts on is
+/// [`no_write_onto_a_closed_branch`], and this is only the mark beside the name that sends them to
+/// it. It goes **outside** the isolates a name is drawn between (`C-T2a`), because it is stikk's
+/// word and not repository text.
+pub const CLOSED_BESIDE_THE_NAME: &str = "closed";
+
 /// **stikk's reason for not creating a branch over a closed one's name** (RFC 083 decision 3).
 ///
 /// A closed branch still holds its name — prikk refuses the create, naming the closure from 0.65
@@ -270,9 +280,17 @@ pub fn close_branch_preview(
         if name.is_empty() {
             return Blocked("a branch needs a name.".to_string());
         }
-        if let CurrentBranch::Branch(current) = &facts.current_branch
-            && current.as_str() == name
-        {
+        // **Whether it is already closed or not** (RFC 084 decision 2). The sentence is about the
+        // branch the reader is on, which is what both variants name; a closed one would be refused
+        // by prikk as well, and stikk's own guards do not offer Close over it. Answering only for
+        // `Branch` would have let the card arm itself over the one state this clause exists for.
+        let current = match &facts.current_branch {
+            CurrentBranch::Branch(current) | CurrentBranch::Closed(current) => {
+                Some(current.as_str())
+            }
+            CurrentBranch::NotReported | CurrentBranch::Unresolved(_) => None,
+        };
+        if current == Some(name.as_str()) {
             return Blocked(CLOSING_THE_CURRENT_BRANCH.to_string());
         }
         Summary {

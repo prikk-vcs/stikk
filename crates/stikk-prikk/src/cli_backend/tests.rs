@@ -3899,6 +3899,154 @@ fn rfc057_orientation_reads_json_from_0_43_and_prose_below_it() {
     }
 }
 
+// ----------------------------------------------- RFC 084 decision 2: a closed current branch
+
+/// A fake prikk that answers `status --format json` with `current_branch` naming `heads/main`,
+/// and `branch list --all --format json` with the rows given.
+///
+/// **Two reads, one script**, because the seam's whole question is whether the second one happens
+/// and what it is asked. `rows` is the `branches` array's body, so a caller can give the branch as
+/// closed, as open, or leave it out of the list altogether.
+#[cfg(unix)]
+fn fake_closed_branch_prikk(
+    tag: &str,
+    version: &str,
+    rows: &str,
+) -> (std::path::PathBuf, std::path::PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = std::env::temp_dir().join(format!("stikk-closedcur-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+    let argv = dir.join("argv");
+    let script = dir.join("fake-prikk.sh");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\n\
+             if [ \"$1\" = \"--version\" ]; then echo 'prikk {version}'; exit 0; fi\n\
+             for a in \"$@\"; do printf '%s\\n' \"$a\" >> \"{argv}\"; done\n\
+             printf '\\n' >> \"{argv}\"\n\
+             if [ \"$1\" = \"branch\" ]; then\n\
+             printf '{{\"schema_version\": \"branch-list-v1\", \"branches\": [{rows}], \"received\": [], \"unpublished_current_branch\": null}}\\n'\n\
+             exit 0\n\
+             fi\n\
+             if [ \"$2\" = \"--format\" ]; then\n\
+             printf '{{\"schema_version\": \"status-report-v1\", \"repository\": \"/tmp/r/.prikk\", \"active_wal_records\": 0, \"trailing_partial_wal_bytes\": 0, \"heads_main_ref_state\": null, \"current_branch\": \"heads/main\", \"provisional_worktree\": null, \"interrupted_materialization\": null, \"queue\": {{\"count\": 0, \"target_ref\": null, \"target_ref_status\": null, \"threshold_status\": null, \"warn_threshold\": null, \"hard_limit\": null, \"patches\": []}}}}\\n'\n\
+             exit 0\n\
+             fi\n\
+             printf 'prikk repository: /tmp/r/.prikk\\n\
+             active WAL records: 0\\n\
+             trailing partial WAL bytes: 0\\n\
+             heads/main RefState: <not published>\\n\
+             queued patches: 0\\n'\n\
+             exit 0\n",
+            argv = argv.display(),
+        ),
+    )
+    .expect("write the fake prikk script");
+    let mut perms = std::fs::metadata(&script)
+        .expect("stat the script")
+        .permissions();
+    perms.set_mode(0o755);
+    std::fs::set_permissions(&script, perms).expect("make the script executable");
+    (script, argv)
+}
+
+/// One row of a `branch-list-v1` `branches` array.
+#[cfg(unix)]
+fn branch_row(name: &str, closed: bool) -> String {
+    format!(
+        "{{\"ref_name\": \"{name}\", \"ref_state_id\": \"{}\", \"closed\": {closed}}}",
+        "a".repeat(64)
+    )
+}
+
+/// **The two reads, and the answer each flag gives** (RFC 084 decision 2).
+///
+/// At 0.66 and 0.67 the seam reads `branch list --all` beside `status` whenever `status` names a
+/// branch, and the row's own `closed` decides between `Closed` and `Branch`. **Below 0.66 it reads
+/// once**, because there prikk reports a closed current branch as `null` and there is no flag to
+/// ask for: 0.65 is given a list that says *closed* and still answers `Branch`, which is what
+/// *below the band nothing changes* means.
+#[cfg(unix)]
+#[test]
+fn rfc084_a_closed_current_branch_is_read_from_the_lists_own_flag() {
+    let main = || stikk_model::RefName::parse("heads/main").expect("a ref name");
+    for (version, closed, want, reads) in [
+        (
+            "0.67.0",
+            true,
+            stikk_model::CurrentBranch::Closed(main()),
+            2,
+        ),
+        (
+            "0.67.0",
+            false,
+            stikk_model::CurrentBranch::Branch(main()),
+            2,
+        ),
+        (
+            "0.66.0",
+            true,
+            stikk_model::CurrentBranch::Closed(main()),
+            2,
+        ),
+        (
+            "0.66.0",
+            false,
+            stikk_model::CurrentBranch::Branch(main()),
+            2,
+        ),
+        // **The band, from below.** The same list, the same flag, and one read: 0.65's `status`
+        // would have said `null` for a closed branch, so a named branch there is an open one.
+        (
+            "0.65.0",
+            true,
+            stikk_model::CurrentBranch::Branch(main()),
+            1,
+        ),
+    ] {
+        let tag = format!("{}-{closed}", version.replace('.', "_"));
+        let (script, argv) =
+            fake_closed_branch_prikk(&tag, version, &branch_row("heads/main", closed));
+        let backend = CliBackend::with_program(&script);
+        let read = retrying_transient_exec_busy(|| backend.orientation(std::path::Path::new(".")))
+            .unwrap_or_else(|e| panic!("{version} closed={closed}: orientation: {e}"));
+        assert_eq!(
+            read.current_branch, want,
+            "{version}, the list says closed={closed}"
+        );
+        let spawns = std::fs::read_to_string(&argv)
+            .expect("the argv record")
+            .lines()
+            .filter(|line| line.is_empty())
+            .count();
+        assert_eq!(spawns, reads, "{version} closed={closed}: reads of prikk");
+    }
+}
+
+/// **A branch `status` names that the list does not hold is an error naming both reads** (RFC 084
+/// decision 2), and never a guess at `Branch`.
+///
+/// **The run that fails it:** an arm that answered `Branch` when the row is missing. The screen
+/// would then say *heads/main — prikk's current branch* about a repository whose own ref list has
+/// no such ref, which is the one thing the two reads together are meant to make impossible to say.
+#[cfg(unix)]
+#[test]
+fn rfc084_a_current_branch_the_list_does_not_hold_is_an_error() {
+    let (script, _argv) =
+        fake_closed_branch_prikk("missing", "0.67.0", &branch_row("heads/o", true));
+    let backend = CliBackend::with_program(&script);
+    let error = retrying_transient_exec_busy(|| backend.orientation(std::path::Path::new(".")))
+        .expect_err("a `status` branch missing from the list is an error");
+    let said = error.to_string();
+    assert!(
+        said.contains("heads/main") && said.contains("branch list"),
+        "the error names both reads: {said}"
+    );
+}
+
 // ---------------------------------------------------------------- RFC 058: the rename declaration
 
 /// **`mv`'s argv, exactly** (RFC 058 decision 2), and prikk's lines carried verbatim.

@@ -590,3 +590,41 @@ fn a_switch_to_an_open_branch_is_not_blocked_by_the_closed_guard() {
         );
     }
 }
+
+// ------------------------------------- RFC 084 decision 2: the current branch, closed
+
+/// **A closed current branch is a branch to switch away from** (RFC 084 decision 2): it is where
+/// the reader is, the worktree holds its files, and the `diff` that makes the plan reads it like
+/// any other ref. Switching away is the way **out** of a branch a reader has closed, so a stikk
+/// that could not plan it would strand them there.
+///
+/// **The run that fails it:** the `let ... else` that answered only for `Branch`, which blocked
+/// with *prikk reports no file plan* over a branch prikk had just named.
+#[test]
+fn rfc084_a_switch_away_from_a_closed_current_branch_has_a_plan() {
+    let backend = backend(
+        CurrentBranch::Closed(stikk_model::RefName::parse("heads/main").expect("a ref name")),
+        0,
+        None,
+    )
+    .with_diff(diff(vec![entry("a.txt", "modified", None)], Vec::new()));
+    let preview = switch_preview(&backend, repo(), "heads/other").expect("reads");
+    let card = summary(preview);
+    assert!(
+        !format!("{card:?}").contains("no file plan"),
+        "a closed current branch still plans: {card:?}"
+    );
+}
+
+/// **And `already the current branch` still answers for it**, which is the arm the plan comes
+/// after.
+#[test]
+fn rfc084_switching_to_the_closed_branch_you_are_on_still_says_so() {
+    let backend = backend(
+        CurrentBranch::Closed(stikk_model::RefName::parse("heads/main").expect("a ref name")),
+        0,
+        None,
+    );
+    let reason = blocked_reason(switch_preview(&backend, repo(), "heads/main").expect("reads"));
+    assert_eq!(reason, ALREADY_THE_CURRENT_BRANCH);
+}

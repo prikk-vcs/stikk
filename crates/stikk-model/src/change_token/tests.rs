@@ -139,3 +139,29 @@ fn a_branch_switch_changes_the_token() {
         with_branch(&branch("heads/dev"))
     );
 }
+
+// ------------------------------------- RFC 084 decision 2: the current branch, closed
+
+/// **Closing or reopening the branch the reader is on changes the token** (RFC 084 decision 2), so
+/// a card confirmed across that change goes stale instead of acting on a branch that is no longer
+/// the one the reader read about.
+///
+/// **The run that fails it:** `Closed` hashed through `Branch`'s own arm, with the same
+/// discriminant -- the two states would then compose one token, and a close that happened between
+/// a preview and its confirmation would be invisible to the one check meant to catch it.
+#[test]
+fn rfc084_a_closed_branch_composes_a_different_token_from_the_open_one() {
+    let open = branch("heads/main");
+    let closed = CurrentBranch::Closed(crate::RefName::parse("heads/main").expect("a ref name"));
+    assert_ne!(with_branch(&open), with_branch(&closed));
+    assert_ne!(
+        with_branch(&closed),
+        with_branch(&CurrentBranch::NotReported)
+    );
+    assert_ne!(
+        with_branch(&closed),
+        with_branch(&CurrentBranch::Unresolved("heads/main".to_string()))
+    );
+    // And the same state still composes the same token.
+    assert_eq!(with_branch(&closed), with_branch(&closed));
+}

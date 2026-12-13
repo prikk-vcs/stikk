@@ -122,11 +122,12 @@ pub use present::{
 };
 pub use queue::{QueueView, QueuedPatchView, already_sealed_line, queue_view};
 pub use refs::{
-    CLOSE_BRANCH_OPERATION, CLOSING_THE_CURRENT_BRANCH, CREATE_BRANCH_OPERATION,
-    CREATE_TAG_OPERATION, NewTag, PickerShape, REF_WRITES_FROM_MINOR, RefWritePreview,
-    a_closed_branch_already_has_this_name, close_branch_confirm_and_execute, close_branch_preview,
-    create_branch_confirm_and_execute, create_branch_preview, create_tag_confirm_and_execute,
-    create_tag_preview, is_a_closed_branch, no_write_onto_a_closed_branch, ref_writes_unavailable,
+    CLOSE_BRANCH_OPERATION, CLOSED_BESIDE_THE_NAME, CLOSING_THE_CURRENT_BRANCH,
+    CREATE_BRANCH_OPERATION, CREATE_TAG_OPERATION, NewTag, PickerShape, REF_WRITES_FROM_MINOR,
+    RefWritePreview, a_closed_branch_already_has_this_name, close_branch_confirm_and_execute,
+    close_branch_preview, create_branch_confirm_and_execute, create_branch_preview,
+    create_tag_confirm_and_execute, create_tag_preview, is_a_closed_branch,
+    no_write_onto_a_closed_branch, ref_writes_unavailable,
 };
 pub use refusal_history::{RefusalHistory, RefusalRecord};
 pub use seal::{

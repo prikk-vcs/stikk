@@ -64,6 +64,8 @@ pub enum Say {
     TornTail,
     /// prikk's current branch, named.
     CurrentBranch,
+    /// prikk's current branch, named, **and closed** (RFC 084 decision 2).
+    CurrentBranchClosed,
     /// `heads/main` has no published history yet.
     Unpublished,
     /// Which preset is drawing, and whether it followed the desktop.
@@ -617,6 +619,10 @@ impl Say {
                 "{bytes} trailing partial WAL byte(s) — an interrupted commit left a torn tail"
             }
             Self::CurrentBranch => "prikk's current branch",
+            // **The word is the catalog's, not this view's literal** (RFC 084 decision 2). The
+            // window has no status bar to put it beside the name in, so Orientation's own row is
+            // where it says it, and core's sentence goes under the row.
+            Self::CurrentBranchClosed => "prikk's current branch, closed",
             Self::Unpublished => "<unpublished>",
             Self::Drawing => "{preset}, {source}",
             Self::DrawingFollows => "following this desktop's own setting",
@@ -1065,6 +1071,7 @@ impl Say {
             Self::Interrupted,
             Self::TornTail,
             Self::CurrentBranch,
+            Self::CurrentBranchClosed,
             Self::Unpublished,
             Self::Drawing,
             Self::DrawingFollows,

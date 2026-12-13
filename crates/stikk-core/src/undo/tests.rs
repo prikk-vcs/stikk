@@ -1466,3 +1466,21 @@ fn an_undo_on_an_open_branch_is_still_offered() {
         other => panic!("an open branch undoes, got {other:?}"),
     }
 }
+
+// ------------------------------------- RFC 084 decision 2: the current branch, closed
+
+/// **`not_on_this_branch` answers for a closed branch as for an open one** (RFC 084 decision 2 and
+/// Handoff A §0.3), because prikk **does** name it.
+///
+/// RFC 083's closed-branch guard runs first among Undo's guards, so `Closed` may never reach this
+/// at all; it is answered anyway, and the `_` arm that used to stand here is gone. **The run that
+/// fails it:** that `_` arm, which sent *prikk doesn't say which branch that is* to a reader whose
+/// prikk had just named it -- the exact sentence RFC 082's review had this function written to
+/// stop.
+#[test]
+fn rfc084_a_closed_current_branch_is_a_branch_prikk_named() {
+    let closed =
+        CurrentBranch::Closed(stikk_model::RefName::parse("heads/main").expect("a ref name"));
+    assert_eq!(not_on_this_branch(&closed), NOT_THE_CURRENT_BRANCH);
+    assert_ne!(not_on_this_branch(&closed), CURRENT_BRANCH_NOT_NAMED);
+}

@@ -658,6 +658,22 @@ fn scene_orientation_interrupted(palette: Palette) -> Staged {
     with_orientation(palette, view)
 }
 
+/// **The branch the reader is on, closed** (RFC 084 decision 2).
+///
+/// From prikk 0.66 `status` names a closed current branch, where it reported `null`. This is the
+/// one frame where **both** places that say where the reader is say it is closed: Orientation's
+/// branch row, with core's sentence under it, and the status bar's focus, which is that same
+/// branch. The sentence's reopen clause is here because 0.67 has `prikk branch reopen`.
+fn scene_orientation_closed_branch(palette: Palette) -> Staged {
+    let mut view = orientation();
+    view.prikk_version = "prikk 0.67.0".to_string();
+    view.prikk_minor = 67;
+    view.validated_through = "0.67.0".to_string();
+    view.current_branch =
+        stikk_model::CurrentBranch::Closed(stikk_model::RefName::parse(MAIN).expect("a ref name"));
+    with_orientation(palette, view)
+}
+
 fn scene_loading(palette: Palette) -> Staged {
     // A pending screen, with no answer applied: `Focus::Loading`.
     with(palette, |app, _rx| app.open_history())
@@ -1349,6 +1365,7 @@ const SCENES: &[(&str, Build)] = &[
     // The twelve `Focus` variants.
     ("orientation", scene_orientation),
     ("orientation-interrupted", scene_orientation_interrupted),
+    ("orientation-closed-branch", scene_orientation_closed_branch),
     ("loading", scene_loading),
     ("history", scene_history),
     ("block-detail", scene_block_detail),

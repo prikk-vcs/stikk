@@ -596,3 +596,38 @@ fn confirm_declines_through_the_same_judgment() {
     );
     println!("§0.4: confirm's refusal is the judgment's own: {from_confirm:?}");
 }
+
+// ------------------------------------- RFC 084 decision 2: the current branch, closed
+
+/// **A closed current branch gets the same sentence, and the same silence** (RFC 084 decision 2).
+///
+/// The safeguard answers which ref the write targets, which is not the question *closed* answers.
+/// That one is said once, where the reader is told where they are -- Orientation's row and the
+/// status bar -- so there is nothing extra here. **The run that fails it:** an arm of its own with
+/// a second sentence, which would reach a reader twice for one fact.
+#[test]
+fn rfc084_a_closed_current_branch_says_what_an_open_one_says() {
+    let main = stikk_model::RefName::parse("heads/main").expect("a ref name");
+    assert_eq!(
+        branch_notice(
+            "heads/main",
+            &stikk_model::CurrentBranch::Closed(main.clone())
+        ),
+        None,
+        "the write targets the branch the reader is on: nothing to say"
+    );
+    let said = branch_notice("heads/other", &stikk_model::CurrentBranch::Closed(main))
+        .expect("a notice for another ref");
+    assert_eq!(
+        said,
+        branch_notice(
+            "heads/other",
+            &stikk_model::CurrentBranch::Branch(
+                stikk_model::RefName::parse("heads/main").expect("a ref name")
+            )
+        )
+        .expect("a notice for another ref"),
+        "one wording for one fact, closed or open"
+    );
+    assert!(!said.contains("closed"), "{said}");
+}

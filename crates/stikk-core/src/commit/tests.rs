@@ -1633,3 +1633,50 @@ fn a_commit_card_carries_records_and_a_message_and_no_counts() {
         "and the message is on it"
     );
 }
+
+// ------------------------------------- RFC 084 decision 2: the current branch, closed
+
+/// **A commit aimed away from a closed current branch is still aimed away from it** (RFC 084
+/// decision 2, RFC 063 decision 4).
+///
+/// **The run that fails it:** the `if let` that read only `Branch`, which let a commit onto
+/// another ref through over a closed current branch -- the state prikk refuses at 0.56 and above,
+/// after the reader has typed their message, and that silently mixed two branches' work below it.
+#[test]
+fn rfc084_a_commit_elsewhere_over_a_closed_current_branch_is_blocked() {
+    let closed = stikk_model::CurrentBranch::Closed(
+        stikk_model::RefName::parse("heads/main").expect("a ref name"),
+    );
+    let backend = NullBackend::supported()
+        .with_version(0, 66, 0)
+        .with_orientation(Orientation {
+            current_branch: closed.clone(),
+            ..orientation(0, None)
+        })
+        .with_worktree_status(dirty_worktree())
+        .with_change_token(ChangeToken::compose(
+            [("heads/main", "0".repeat(64).as_str())],
+            0,
+            None,
+            &closed,
+        ))
+        .with_readiness(stikk_prikk::ReadinessReport {
+            readiness: author_readiness(),
+            author: stikk_prikk::RoleDetail::default(),
+            maintainer: stikk_prikk::RoleDetail::default(),
+        });
+    match commit_preview(
+        &backend,
+        std::path::Path::new("/repo"),
+        "heads/other",
+        &a_message(),
+    )
+    .expect("reads")
+    {
+        CommitPreviewOutcome::Blocked(reason) => {
+            assert!(reason.contains("heads/main"), "{reason}");
+            assert!(reason.contains("heads/other"), "{reason}");
+        }
+        other => panic!("a commit away from the current branch is blocked: {other:?}"),
+    }
+}

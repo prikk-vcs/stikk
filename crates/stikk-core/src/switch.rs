@@ -162,11 +162,19 @@ pub fn switch_preview(prikk: &impl Prikk, repo: &Path, target: &str) -> Result<S
         if let Some(routes) = &orientation.interrupted_materialization {
             return Ok(blocked(&interrupted_sentence(routes)));
         }
-        let CurrentBranch::Branch(current) = &orientation.current_branch else {
+        // **A closed current branch is a branch to switch away from** (RFC 084 decision 2): it is
+        // where the reader is, the worktree holds its files, and the `diff` that makes the plan
+        // reads it like any other ref. Switching *to* a closed branch is what stikk refuses, three
+        // arms below, from the list's own flag.
+        let current = match &orientation.current_branch {
+            CurrentBranch::Branch(current) | CurrentBranch::Closed(current) => {
+                current.as_str().to_string()
+            }
             // prikk names no current branch, or one it cannot resolve: nothing to compare from.
-            return Ok(blocked(NO_FILE_PLAN));
+            CurrentBranch::NotReported | CurrentBranch::Unresolved(_) => {
+                return Ok(blocked(NO_FILE_PLAN));
+            }
         };
-        let current = current.as_str().to_string();
         if current == target {
             return Ok(blocked(ALREADY_THE_CURRENT_BRANCH));
         }

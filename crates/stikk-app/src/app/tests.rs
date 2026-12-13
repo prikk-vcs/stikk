@@ -6898,3 +6898,42 @@ fn end_does_not_mark_a_card_read_until_a_draw_says_so() {
         app.seen_whole_card()
     );
 }
+
+// ------------------------------------- RFC 084 decision 2: the current branch, closed
+
+/// **`s` on the closed branch you are already on says *already the current branch*** (RFC 084
+/// decision 2).
+///
+/// The program compared a whole `CurrentBranch::Branch` built from the row's name, which a
+/// `Closed` of that same name is not equal to. A reader asking to switch to the branch they are
+/// already on would have fallen through to the closed-row reason -- true, and not an answer to
+/// what they asked. The comparison is by name now, through the one `match` over the variants.
+///
+/// **The run that fails it:** the equality against a built `Branch`, which this replaces.
+#[test]
+fn rfc084_s_on_the_closed_branch_you_are_on_still_says_already() {
+    let mut view = switch_view(66, "heads/main");
+    view.current_branch = stikk_model::CurrentBranch::Closed(
+        stikk_model::RefName::parse("heads/main").expect("a ref name"),
+    );
+    // Row 0 is `heads/main`, and the list now says it is closed -- the two reads agree.
+    let (mut app, rx) = picker(
+        view,
+        vec![
+            entry("heads/main", true),
+            entry("heads/feature", false),
+            entry("heads/old", true),
+            entry("tags/v1", false),
+        ],
+        stikk_prikk::UnpublishedBranch::None,
+        0,
+    );
+    app.begin_switch_branch();
+    assert!(
+        app.banner()
+            .is_some_and(|b| b.contains("already the current branch")),
+        "got {:?}",
+        app.banner()
+    );
+    assert!(rx.try_recv().is_err(), "nothing dispatched");
+}

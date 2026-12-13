@@ -146,3 +146,23 @@ fn an_empty_ref_list_restores_nothing_remembered() {
     );
     assert_eq!(out.note.as_deref(), Some(REMEMBERED_REF_IS_GONE));
 }
+
+// ------------------------------------- RFC 084 decision 2: the current branch, closed
+
+/// **stikk opens on a closed current branch, where it does not open on a closed *stored* focus**
+/// (RFC 084 decision 2).
+///
+/// They are different facts. A stored focus is a memory of where the reader was, and a branch
+/// closed since is no reason to put them back; prikk's current branch is where the reader **is**,
+/// and `heads/main` instead of it would be stikk saying they are somewhere they are not -- often
+/// the very same ref, since the state this handoff measured has `heads/main` closed and current.
+///
+/// **The run that fails it:** the arm answering only for `Branch`, which fell through to the
+/// published-`heads/main` rule and opened the window somewhere the reader is not.
+#[test]
+fn rfc084_a_closed_current_branch_is_still_where_stikk_opens() {
+    let closed = CurrentBranch::Closed(RefName::parse("heads/feature").expect("a ref name"));
+    let restored = restore(None, &refs(), &closed, true);
+    assert_eq!(restored.focus.as_deref(), Some("heads/feature"));
+    assert_eq!(restored.note, None);
+}

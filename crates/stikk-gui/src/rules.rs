@@ -6515,3 +6515,53 @@ fn rfc082b_a_warm_event_costs_a_fraction_of_the_cold_one() {
         );
     }
 }
+
+// ------------------------------------- RFC 084 decision 2: the current branch, closed
+
+/// **The window names a closed current branch and says it is closed, with core's sentence under
+/// it** (RFC 084 decision 2).
+///
+/// The window has no status bar to put the word beside the name in -- its header names the screen
+/// and the repository, and the key line is below -- so Orientation's own branch row is where it
+/// says it, in the catalog's words, with core's sentence under the row. That sentence is the one
+/// Commit, Seal and Undo answer with, so a reader meets one wording for one fact in either front
+/// end. **No second sentence of the view's own.**
+///
+/// **The run that fails it:** the arm that drew `Closed` through `Branch`, which named the branch
+/// and said nothing at all -- the window's half of F1.
+#[test]
+fn rfc084_a_closed_current_branch_is_named_and_said_to_be_closed() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut view = harness::orientation_view();
+    view.prikk_minor = 67;
+    view.current_branch = stikk_model::CurrentBranch::Closed(
+        stikk_model::RefName::parse("heads/main").expect("a ref name"),
+    );
+    let (tx, _rx) = std::sync::mpsc::channel();
+    let app = stikk_app::App::from_state("/repo", stikk_app::OrientationState::Loaded(view), tx);
+    let screen = Screen::open(app, &settings, size);
+    let drawn: Vec<String> = screen
+        .texts()
+        .into_iter()
+        .map(|text| text.content)
+        .collect();
+    let joined = drawn.join("\n");
+    assert!(
+        joined.contains("\u{2066}heads/main\u{2069}"),
+        "the branch is named, between the isolates:\n{joined}"
+    );
+    assert!(
+        joined.contains("prikk's current branch, closed"),
+        "the catalog's words say it is closed:\n{joined}"
+    );
+    assert!(
+        joined.contains("heads/main is closed, and stikk writes nothing onto a closed branch"),
+        "core's sentence is under the row:\n{joined}"
+    );
+    assert!(
+        joined.contains("prikk branch reopen heads/main"),
+        "the reopen clause this prikk can honour:\n{joined}"
+    );
+    println!("RFC 084 §2: the window says the branch you are on is closed");
+}

@@ -2236,9 +2236,13 @@ impl App {
             return None;
         }
         let name = name?;
-        if stikk_model::CurrentBranch::Branch(stikk_model::RefName::parse(&name).ok()?)
-            == self.current_branch()
-        {
+        // **By the name, so a closed current branch still answers *already here*** (RFC 084
+        // decision 2). This compared a whole `CurrentBranch::Branch`, which a `Closed` of the same
+        // name is not equal to -- a reader asking to switch to the branch they are already on would
+        // have been told it is closed instead, which is true and not an answer to what they asked.
+        // The parse stays, and still ends the switch for a name no ref name could be.
+        let parsed = stikk_model::RefName::parse(&name).ok()?;
+        if self.current_branch_name().as_deref() == Some(parsed.as_str()) {
             self.banner = Some(Self::ALREADY_HERE.to_string());
             return None;
         }
@@ -2949,11 +2953,10 @@ impl App {
         // History is showing need not be that one. prikk's own `current branch`, from the
         // Orientation this session already read — never `.prikk/current-branch` (`CON-1`).
         let current = self.current_branch();
-        if stikk_model::RefName::parse(&reff)
-            .ok()
-            .map(stikk_model::CurrentBranch::Branch)
-            != Some(current.clone())
-        {
+        // **By the name** (RFC 084 decision 2), for the reason the switch key's own check gives:
+        // comparing a built `Branch` would have read a closed current branch as *not this ref* for
+        // the very ref it names, and sent the reader core's sentence about a branch nobody named.
+        if self.current_branch_name().as_deref() != Some(reff.as_str()) {
             // **Which of the two sentences is core's to decide** (review §2.3). This check is
             // reached before `undo_preview`, so core's sentence for an unnamed current branch
             // cannot be the one a reader meets unless this says it too -- a reader on a closed
@@ -3447,6 +3450,27 @@ impl App {
             OrientationState::Loaded(view) => view.current_branch.clone(),
             OrientationState::Loading | OrientationState::Failed(_) => {
                 stikk_model::CurrentBranch::NotReported
+            }
+        }
+    }
+
+    /// **The name prikk's current branch has, when prikk named one** (RFC 084 decision 2).
+    ///
+    /// `Closed` answers with its name, as `Branch` does: a closed current branch is still the branch
+    /// the reader is on, and every question the program asks of this one -- *is the ref I am looking
+    /// at the branch I am on?* -- has the same answer whether it is closed or not. What *closed*
+    /// adds is drawn where the reader is told where they are, not decided here.
+    ///
+    /// **It is the program's one `match` over the variants, with no `_`,** so a fifth state is a
+    /// compile error in this function instead of a silent *prikk named no branch* at each of the
+    /// two keys that ask. That is the same rule [`stikk_core::not_on_this_branch`] follows for the
+    /// sentence: one question, one place, and the two can never answer differently.
+    fn current_branch_name(&self) -> Option<String> {
+        match self.current_branch() {
+            stikk_model::CurrentBranch::Branch(branch)
+            | stikk_model::CurrentBranch::Closed(branch) => Some(branch.as_str().to_string()),
+            stikk_model::CurrentBranch::NotReported | stikk_model::CurrentBranch::Unresolved(_) => {
+                None
             }
         }
     }
@@ -4950,7 +4974,11 @@ impl App {
     /// fallback governs only when prikk names no branch.
     fn resolve_focus(&mut self, view: &stikk_core::OrientationView) {
         match (&view.current_branch, &view.main_ref_state) {
-            (CurrentBranch::Branch(branch), _) => {
+            // **A closed current branch is followed too** (RFC 084 decision 2): it is where prikk
+            // says the reader is, and the fallback's `heads/main` is often that same branch --
+            // closed and current is the state this handoff measured. Opening elsewhere would be
+            // stikk putting the reader somewhere they are not. The status bar says *closed*.
+            (CurrentBranch::Branch(branch) | CurrentBranch::Closed(branch), _) => {
                 self.ref_focus = RefFocus::Ref(branch.as_str().to_string());
             }
             (CurrentBranch::NotReported | CurrentBranch::Unresolved(_), Some(_)) => {

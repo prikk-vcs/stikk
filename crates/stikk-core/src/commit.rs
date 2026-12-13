@@ -328,12 +328,28 @@ fn compute(
     // **`Unresolved` and `NotReported` are allowed through**, with `branch_notice`'s own words:
     // stikk infers no current branch prikk did not name (`C-T2c′`), and below 0.42 prikk names
     // none at all.
+    //
+    // **A closed current branch is still the branch prikk commits to** (RFC 084 decision 2), so it
+    // answers here exactly as an open one does: a commit aimed anywhere else is still aimed away
+    // from where prikk would put it. The write onto the closed branch itself is refused by the
+    // next guard, which reads the list's flag for the focused ref -- so the reader meets *you are
+    // not on that branch* when that is the fact, and *stikk writes nothing onto a closed branch*
+    // when that is, and never one standing in for the other.
+    //
+    // **A `match` with every arm, and no `_`** (RFC 084 decision 2, for every reader of the current
+    // branch): a `let ... else` would send the next variant silently to *no current branch*, which
+    // is how `Closed` would have arrived here as *prikk named none* had this stayed as it was.
+    let names_a_branch = match &orientation.current_branch {
+        stikk_model::CurrentBranch::Branch(current)
+        | stikk_model::CurrentBranch::Closed(current) => Some(current.as_str()),
+        stikk_model::CurrentBranch::NotReported | stikk_model::CurrentBranch::Unresolved(_) => None,
+    };
     if handshake.version.minor >= stikk_prikk::CURRENT_BRANCH_FROM_MINOR
-        && let stikk_model::CurrentBranch::Branch(current) = &orientation.current_branch
-        && current.as_str() != reff
+        && let Some(current) = names_a_branch
+        && current != reff
     {
         return Ok((
-            CommitReadView::Blocked(commits_to_the_current_branch(current.as_str(), reff)),
+            CommitReadView::Blocked(commits_to_the_current_branch(current, reff)),
             placeholder_summary(),
         ));
     }

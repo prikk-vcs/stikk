@@ -191,8 +191,15 @@ pub enum IntoCurrentBranch {
 /// own current branch.
 #[must_use]
 pub fn into_current_branch(minor: u32, into: &str, current: &CurrentBranch) -> IntoCurrentBranch {
-    let CurrentBranch::Branch(name) = current else {
-        return IntoCurrentBranch::No;
+    // **A closed current branch is still the current branch** (RFC 084 decision 2). `No` would say
+    // *`into` is another branch*, which is the one thing it is not, and the card would then promise
+    // nothing about the worktree the merge would write. Merging into a closed branch is refused
+    // before this by RFC 083's guard, from the list's own flag for the focused ref.
+    let name = match current {
+        CurrentBranch::Branch(name) | CurrentBranch::Closed(name) => name,
+        CurrentBranch::NotReported | CurrentBranch::Unresolved(_) => {
+            return IntoCurrentBranch::No;
+        }
     };
     if name.as_str() != into {
         return IntoCurrentBranch::No;

@@ -220,6 +220,11 @@ fn queued<'a>(loaded: &'a OrientationView, tokens: &Tokens) -> Element<'a, Messa
 }
 
 /// prikk's current branch: an unresolved answer is a sentence, not a name (RFC 057 decision 3).
+///
+/// **A closed one is named like any other, and said to be closed** (RFC 084 decision 2): it is the
+/// branch the reader is on, and every read goes on reading it. The row's own words are the
+/// catalog's; the sentence under it is core's, the one Commit, Seal and Undo answer with, so the
+/// reader meets one wording for one fact. **No second sentence of this view's own.**
 fn branch<'a>(loaded: &'a OrientationView, tokens: &Tokens) -> Element<'a, Message> {
     match &loaded.current_branch {
         CurrentBranch::Unresolved(said) => view::row(
@@ -233,6 +238,20 @@ fn branch<'a>(loaded: &'a OrientationView, tokens: &Tokens) -> Element<'a, Messa
             iced::widget::column![
                 design::identifier(tokens, &identifier(branch.as_str())),
                 design::meta(tokens, Say::CurrentBranch.template()),
+            ]
+            .spacing(tokens.spacing.xs)
+            .into(),
+        ),
+        CurrentBranch::Closed(branch) => view::row(
+            tokens,
+            Label::Branch.word(),
+            iced::widget::column![
+                design::identifier(tokens, &identifier(branch.as_str())),
+                design::meta(tokens, Say::CurrentBranchClosed.template()),
+                design::body(
+                    tokens,
+                    stikk_core::no_write_onto_a_closed_branch(branch.as_str(), loaded.prikk_minor),
+                ),
             ]
             .spacing(tokens.spacing.xs)
             .into(),

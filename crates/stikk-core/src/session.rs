@@ -57,8 +57,17 @@ pub fn restore(
     current: &CurrentBranch,
     main_is_published: bool,
 ) -> Restored {
+    // **A closed current branch is focused, where a closed *stored* focus is not** (RFC 084
+    // decision 2). The two are different facts: a stored focus is a memory of where the reader
+    // was, and a branch closed since then is no reason to put them back; prikk's current branch is
+    // where the reader **is**, and `heads/main` instead of it would be stikk saying they are
+    // somewhere they are not. It is also the branch `heads/main` often *is* -- the state measured
+    // for this handoff has `heads/main` closed and current -- so falling back would land on the
+    // same closed ref by a longer road. The status bar says *closed* beside the name.
     let fallback = || match current {
-        CurrentBranch::Branch(branch) => Some(branch.as_str().to_string()),
+        CurrentBranch::Branch(branch) | CurrentBranch::Closed(branch) => {
+            Some(branch.as_str().to_string())
+        }
         CurrentBranch::NotReported | CurrentBranch::Unresolved(_) if main_is_published => {
             Some(DEFAULT_REF.to_string())
         }

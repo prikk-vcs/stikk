@@ -587,3 +587,46 @@ fn the_ref_is_only_shortened_when_nothing_else_is_left_to_give() {
     );
     assert!(!text.contains(":palette"), "the hint went first: {text:?}");
 }
+
+// ------------------------------------- RFC 084 decision 2: the current branch, closed
+
+fn closed(name: &str) -> stikk_model::CurrentBranch {
+    stikk_model::CurrentBranch::Closed(stikk_model::RefName::parse(name).unwrap())
+}
+
+/// **The word goes beside the name, wherever the name is** (RFC 084 decision 2).
+///
+/// When the closed current branch **is** the focus -- the ordinary case, since stikk opens on
+/// prikk's current branch -- it goes on the focus. When the focus is some other ref, the
+/// *prikk's default* segment names the branch and carries it there. Either way the reader is told
+/// on every screen, and not only on Orientation.
+///
+/// **The run that fails it:** the arms that drew `Closed` as `Branch`, which is what every reader
+/// of the current branch did before this handoff: the name alone, with nothing to say the branch
+/// the reader is on is closed until they tried to write onto it.
+#[test]
+fn rfc084_a_closed_current_branch_says_so_beside_its_name() {
+    // The focus is the closed branch itself.
+    let on_it = render_app(&focused_app("project", closed("heads/main"), 0));
+    println!("--- status bar, on the closed branch\n{on_it}");
+    assert!(on_it.contains("heads/main (closed)"), "{on_it:?}");
+    assert!(!on_it.contains("prikk's default"), "{on_it:?}");
+
+    // The focus is another ref, so the branch is named in the default segment.
+    let elsewhere = render_app(&focused_app("project", closed("heads/other"), 0));
+    println!("--- status bar, focused elsewhere\n{elsewhere}");
+    assert!(
+        elsewhere.contains("prikk's default: heads/other (closed)"),
+        "{elsewhere:?}"
+    );
+
+    // An open branch is unchanged, in both shapes.
+    let open = render_app(&focused_app("project", branch("heads/main"), 0));
+    assert!(!open.contains("closed"), "{open:?}");
+    let open_elsewhere = render_app(&focused_app("project", branch("heads/other"), 0));
+    assert!(
+        open_elsewhere.contains("prikk's default: heads/other"),
+        "{open_elsewhere:?}"
+    );
+    assert!(!open_elsewhere.contains("closed"), "{open_elsewhere:?}");
+}

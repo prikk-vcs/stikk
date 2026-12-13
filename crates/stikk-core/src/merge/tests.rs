@@ -865,3 +865,28 @@ fn rfc079_a_merge_with_no_stopped_run_is_unchanged() {
         MergePreview::Ready { .. }
     ));
 }
+
+// ------------------------------------- RFC 084 decision 2: the current branch, closed
+
+/// **A closed current branch is still the current branch** (RFC 084 decision 2).
+///
+/// **The run that fails it:** the `let ... else` that answered `No` for `Closed`. `No` says *into*
+/// is another branch, which is the one thing it is not, and the card would then have promised
+/// nothing about the worktree the merge writes.
+#[test]
+fn rfc084_a_closed_current_branch_is_the_current_branch_here_too() {
+    let closed =
+        CurrentBranch::Closed(stikk_model::RefName::parse("heads/main").expect("a ref name"));
+    assert_eq!(
+        into_current_branch(56, "heads/main", &closed),
+        IntoCurrentBranch::WritesTheWorktree
+    );
+    assert_eq!(
+        into_current_branch(55, "heads/main", &closed),
+        IntoCurrentBranch::LeavesTheWorktreeBehind
+    );
+    assert_eq!(
+        into_current_branch(56, "heads/other", &closed),
+        IntoCurrentBranch::No
+    );
+}

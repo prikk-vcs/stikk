@@ -218,6 +218,16 @@ orientation 80x24 high-contrast-dark base 4e99a36109718f3d
 orientation 80x24 high-contrast-light base 2020fda1ed2c7141
 orientation 80x24 light base 629c86ddfb81442f
 orientation 80x24 plain base 57049518ece823c3
+orientation-closed-branch 120x40 dark base c38f8d90c732bcc8
+orientation-closed-branch 200x60 dark base 0bef35ed5688d2c5
+orientation-closed-branch 60x15 dark base a3a4f9a12f7db7bf
+orientation-closed-branch 60x15 dark scrolled a3a4f9a12f7db7bf
+orientation-closed-branch 80x24 dark base f3107a287908f1af
+orientation-closed-branch 80x24 dark scrolled f3107a287908f1af
+orientation-closed-branch 80x24 high-contrast-dark base 846fc8edcc713df9
+orientation-closed-branch 80x24 high-contrast-light base 4f20d6473733cb75
+orientation-closed-branch 80x24 light base ef299f9a90c7cb59
+orientation-closed-branch 80x24 plain base a72cb8094e782d37
 orientation-interrupted 120x40 dark base 45e14d02ec0e17cb
 orientation-interrupted 200x60 dark base af0e17b07a7c80ce
 orientation-interrupted 60x15 dark base b1b038902639aa4b

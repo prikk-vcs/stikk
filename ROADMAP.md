@@ -677,10 +677,10 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   changed is a change, and stikk never runs `prikk init`, held by a test. The suite drove 130 cases at 0.28.0 and
   0.64.0;
 - **the prikk 0.65 re-baseline,** [RFC 083](rfcs/accepted/083-prikk-0-65-rebaseline.md): **done on `main`
-  2026-12-08, ships in 0.24.0.** The validated range is through `0.65.0` on `main`. The adopt-key card says what an
-  adopted key may do (seal onto and close this repository's branches), where since 0.18.0 it said the opposite;
-  Commit, Seal, Undo and Branch create aren't offered over a closed branch, at every prikk version. The suite drives
-  134 cases at 0.28.0 and 0.65.0;
+  2026-12-08, ships in 0.24.0.** The range **it** set was through `0.65.0`, raised again by RFC 084 below; the
+  adopt-key card says what an adopted key may do (seal onto and close this repository's branches), where since 0.18.0
+  it said the opposite; Commit, Seal, Undo and Branch create aren't offered over a closed branch, at every prikk
+  version. The suite drove 134 cases at 0.28.0 and 0.65.0;
 - **a commit's confirmation says what it records,** [RFC 082](rfcs/accepted/082-what-a-commit-records.md) (accepted
   2026-12-07, taken after RFC 083): every change, file by file (*new*, *changed*, *deleted*, *renamed*), and the
   message. Handoff A is done on main (2026-12-11), and **Handoff B is done on main (2026-12-12)**: Page Up, Page
@@ -795,7 +795,7 @@ issues for the prikk project (requirement `UD-01…UD-05`):
 ## Releases and versioning
 
 stikk versions independently of prikk and declares, per release, the prikk range it was validated
-against — currently **`>= 0.28`, validated through `0.65.0`** (`NFR-R03`; 0.27.x dropped by owner
+against — currently **`>= 0.28`, validated through `0.67.0`** (`NFR-R03`; 0.27.x dropped by owner
 ruling 2026-09-04, RFC 009). A prikk newer than the validated ceiling still runs, and stikk says the
 range is unvalidated rather than pretending to know it. Before a 1.0, the repository format and command surface of
 prikk are still moving, so stikk stays pre-1.0 too and treats its own APIs as unstable. Changes are

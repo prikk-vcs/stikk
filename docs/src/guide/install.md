@@ -73,8 +73,8 @@ stikk-install: extracting
 stikk-install: installed to ~/.local/bin/stikk
 stikk-install: added ~/.local/bin to PATH in ~/.bashrc
 stikk-install: open a new terminal, or run: . ~/.bashrc
-stikk-install: prikk is already installed: prikk 0.65.0
-stikk-install: that is inside the range this stikk was tested against (0.28 through 0.65)
+stikk-install: prikk is already installed: prikk 0.67.0
+stikk-install: that is inside the range this stikk was tested against (0.28 through 0.67)
 
 stikk-install: done. Next:
 stikk-install:   1. open a new terminal (PATH changed)

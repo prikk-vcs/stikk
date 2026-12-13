@@ -3408,7 +3408,7 @@ pub struct Scroll {
     ///
     /// **What a page is**, and the only place that can say: a page is the visible height less one
     /// row, and the visible height is a fact about the drawing. Written by the two calls a
-    /// renderer makes — [`Self::fit`] and [`Self::note_max`] — beside the max, because a surface
+    /// renderer makes — [`Self::fit`] and [`Self::note`] — beside the max, because a surface
     /// that knows how far it goes and not how much of it shows could not page.
     ///
     /// `0` until a renderer has drawn this surface, which is what
@@ -3416,7 +3416,7 @@ pub struct Scroll {
     viewport: std::cell::Cell<usize>,
     /// **Whether the last row is on screen, as the last draw measured it** (review v1 §2.1).
     ///
-    /// *The* answer, computed once per draw by [`Self::fit`] or [`Self::note_max`], and read by
+    /// *The* answer, computed once per draw by [`Self::fit`] or [`Self::note`], and read by
     /// both of the things that ask: the foot line the reader sees, and the
     /// [`stikk_app::Reading`] the program is handed. **They cannot disagree because there is one
     /// fact**, which is what §2.1 asked for: before this, the foot line computed the end from the
@@ -3425,7 +3425,7 @@ pub struct Scroll {
     at_end: std::cell::Cell<bool>,
     /// **Whether a renderer has actually laid this surface out** (Handoff C §2.1).
     ///
-    /// `Default` leaves it false, and only [`Self::fit`] and [`Self::note_max`] -- the two calls a
+    /// `Default` leaves it false, and only [`Self::fit`] and [`Self::note`] -- the two calls a
     /// renderer makes while drawing -- set it. So an entry that exists because
     /// [`crate::viewports::Viewports::apply`] carried out a scroll, or because `of` was asked for
     /// one, is **not** measured until it is drawn.

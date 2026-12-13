@@ -75,7 +75,7 @@ fn a_surface_a_renderer_measured_is_reported() {
 /// stays on screen and nothing is stepped over unread.
 ///
 /// The renderer is the only thing that knows the height, so it is the renderer's number this
-/// reads: `note_max(max, viewport)`, as every view calls it.
+/// reads: `note(offset, max, viewport)`, as every view calls it.
 ///
 /// **The run that fails it:** a page of the whole visible height. The assertion below is `9` for a
 /// ten-row viewport; a page of ten would pass every other test in this file and lose the reader a
@@ -120,7 +120,7 @@ fn a_page_is_the_visible_height_less_one_row() {
 /// past it. A draw between the key and the effect would then leave the card one page short of its
 /// end, and rule 8's gate would stay shut on a reader who pressed `End`.
 ///
-/// **The draws here are the renderer's own clamp** (`Scroll::fit`), not `note_max` standing in for
+/// **The draws here are the renderer's own clamp** (`Scroll::fit`), not `note` standing in for
 /// one: since review v1 §2.1 the report carries what a draw measured, so only a draw can settle
 /// it — which is the order the run loop runs in anyway (key, effect, draw, report).
 #[test]

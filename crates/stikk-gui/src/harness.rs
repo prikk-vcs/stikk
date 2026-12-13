@@ -1300,6 +1300,12 @@ fn spec_view(spec: &Spec) -> iced::Element<'_, ()> {
 /// **The rendered pixels of the specimen**, for a style that no screen draws.
 ///
 /// The same path as [`picture`] — `Emulator::screenshot`.
+///
+/// **It waits for the drawing, not for 200 ms of clock** (RFC 084 Handoff A §0.1). This gave the
+/// emulator a flat slice, which is the shape that failed `rfc082b_*` on a loaded macOS runner from
+/// the other direction: long enough here, and a promise about a machine this harness has never
+/// run on. [`pump_until_quiet`] ends on an emulator that has stopped asking for things, so the
+/// picture is of a specimen that finished being laid out, whatever the machine.
 #[must_use]
 pub fn picture_of_specimen(spec: Spec, size: Size) -> Picture {
     let _one_at_a_time = rendering();
@@ -1313,11 +1319,11 @@ pub fn picture_of_specimen(spec: Spec, size: Size) -> Picture {
     .theme(move |_: &Spec| for_program.clone());
     let (sender, mut receiver) = test_mpsc::channel(1);
     let mut emulator = emulator::Emulator::new(sender, &program, emulator::Mode::Immediate, size);
-    pump(
+    pump_until_quiet(
         &mut emulator,
         &program,
         &mut receiver,
-        Duration::from_millis(200),
+        Duration::from_secs(10),
     );
     let shot = emulator.screenshot(&program, &theme, 1.0);
     Picture {

@@ -598,7 +598,7 @@ fn an_ordinary_queue_has_no_head() {
 /// with 31 rows below, the drawing reported *at the end*. On a surface the program asks about,
 /// that is a card latched as read by a draw that went back to the first row.
 ///
-/// **The run that fails it:** today's order — `note_max(max_offset, viewport)` followed by
+/// **The run that fails it:** the order this replaced — `note_max(max_offset, viewport)` followed by
 /// `set_offset(scroll)`, in place of the single `note(scroll, max_offset, viewport)`.
 #[test]
 fn the_draw_that_comes_back_to_the_top_reports_it_in_that_same_draw() {

@@ -687,8 +687,8 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   Down, Home and End on every card that scrolls, in both front ends, the window answering each key within 100 ms on a
   10,000-row card, and the terminal reaching the last row of a text longer than 65,535 rows. **Complete for 0.24.0;**
 - **prikk 0.66.0 and 0.67.0 are out** (2026-12-10 and 2026-12-12; letters 046 and 048), so one re-baseline covers
-  both: [RFC 084](rfcs/proposed/084-prikk-0-67-rebaseline.md), **proposed 2026-12-13**, awaiting the owner's
-  acceptance. The ceiling goes to 0.67. Besides, stikk:
+  both: [RFC 084](rfcs/accepted/084-prikk-0-67-rebaseline.md), **accepted 2026-12-13**, with stikk adopting a
+  key under one id only; its Handoff A is issued. The ceiling goes to 0.67. Besides, stikk:
   - stops saying a key is gone when it is still trusted under a second id, and won't adopt one under two;
   - shows on the remove card what prikk says a removal stops;
   - accepts only the key ids prikk accepts;

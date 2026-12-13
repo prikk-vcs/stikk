@@ -24,13 +24,13 @@ _Open for review; an implementer should not start until an RFC moves to `accepte
 |----|-------|-----------|
 | 004 | [stikk-export report schema](./proposed/004-stikk-export-schema.md) | the versioned shape of stikk-authored report exports |
 | 005 | [Linked-library prikk backend](./proposed/005-linked-library-prikk-backend.md) | a second seam backend, for when prikk's crates stabilize |
-| 084 | [The prikk 0.66.0 and 0.67.0 re-baseline](./proposed/084-prikk-0-67-rebaseline.md) | the ceiling to 0.67; one key, one id; the remove card says what a removal stops; key ids prikk accepts; a closed current branch named; Verify's set-aside list; **0.24.0** |
 
 ## Accepted
 _Design settled; implementer may start; work has not yet shipped._
 
 | ID | Title | Addresses | Handoff |
 |----|-------|-----------|---------|
+| 084 | [The prikk 0.66.0 and 0.67.0 re-baseline](./accepted/084-prikk-0-67-rebaseline.md) | the ceiling to 0.67; one key, one id; the remove card says what a removal stops; key ids prikk accepts; a closed current branch named; Verify's set-aside list; **0.24.0** | [A](./handoffs/084-prikk-0-67-rebaseline/a-the-0-67-rebaseline-handoff-v1.md) |
 | 083 | [The prikk 0.65.0 re-baseline](./accepted/083-prikk-0-65-rebaseline.md) | the ceiling to 0.65; the adopt card says truly what an adopted key may do; no write onto a closed branch; **0.24.0** | [A](./handoffs/083-prikk-0-65-rebaseline/a-the-0-65-rebaseline-handoff-v1.md) |
 | 082 | [What a commit records, on its confirmation](./accepted/082-what-a-commit-records.md) | a commit's card says what it records, file by file in plain words, drawn whole, and its message; core owns the message; page and end keys; **0.24.0** | [A](./handoffs/082-what-a-commit-records/a-what-a-commit-records-handoff-v1.md), [B](./handoffs/082-what-a-commit-records/b-page-and-end-keys-handoff-v1.md) |
 | 081 | [The prikk 0.64.0 re-baseline](./accepted/081-prikk-0-64-rebaseline.md) | the ceiling to 0.64; the seam never runs `init`; 0.64's changes measured; **0.24.0** | [A](./handoffs/081-prikk-0-64-rebaseline/a-the-0-64-rebaseline-handoff-v1.md) |

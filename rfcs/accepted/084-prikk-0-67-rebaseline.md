@@ -1,6 +1,9 @@
 # RFC 084 — The prikk 0.66.0 and 0.67.0 re-baseline
 
-**Status.** **Proposed 2026-12-13** by the architect, after prikk 0.66.0 (released 2026-12-10, letter 046) and 0.67.0
+**Status.** **Accepted by the project owner 2026-12-13,** with **Q1 answered A: stikk adopts a key under one id**
+(*"Yes. Accepted."*; the recommendation was the architect's). The owner approved sending letter 032 with it.
+[Handoff A](../handoffs/084-prikk-0-67-rebaseline/a-the-0-67-rebaseline-handoff-v1.md), issued 2026-12-13.
+**Proposed 2026-12-13** by the architect, after prikk 0.66.0 (released 2026-12-10, letter 046) and 0.67.0
 (released 2026-12-12, letter 048; the owner installed it the same day). One RFC covers both: neither re-baseline had
 started when 0.67.0 came out.
 **Read** against:
@@ -277,7 +280,7 @@ prikk accepts it. Its notes to 048 call that a roadmap candidate, not a change.
 
 ## Letter
 
-**A short letter, drafted for the owner** (`.git-exclude/upstream/prikk/send/draft/032-stikk-runs-verify-and-one-key-two-ids.md`):
+**A short letter, approved by the owner with this RFC** (`.git-exclude/upstream/prikk/send/032-stikk-runs-verify-and-one-key-two-ids.md`):
 - **stikk does run `verify`.** Our 024 lists what we read from `verify-report-v1`. The notes to 046 and 048 cite our 019
   (*"we never run `verify`"*), which 024 superseded. Changes to `verify` reach us.
 - **`remove`'s result line over a key adopted under a second id says what doesn't happen.** It's measured at 0.67, with

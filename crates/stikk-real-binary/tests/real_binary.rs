@@ -18648,8 +18648,13 @@ fn rfc084_a_closed_current_branch_is_closed_exactly_when_the_list_says_so() {
             )
         });
         let before_took = before.elapsed();
-        // At 0.65 a closed current branch is `null`, which is `Unresolved` -- the figure is of the
-        // read, and the state it reports here is prikk 0.65's own answer, not a disagreement.
+        // **What the before answers, and what it does not claim.** The shim lies about the
+        // version alone and execs this binary for the data, so `status --format json` still names
+        // the closed branch: stikk below the band takes that name at face value and reports
+        // `Branch(heads/main)` where the band reports `Closed(heads/main)`. That difference is the
+        // band's whole effect on one repository, which is what the figure sits beside. What real
+        // prikk 0.65 would answer is not measured here and is not claimed; the record prints the
+        // state this read reported, whatever it is.
         let below_said = format!("{:?}", below_read.current_branch);
         let (through, through_argv) = rfc084_recording_shim(&bin, &root, "shim-at", None);
         let at_backend = CliBackend::with_program(&through);

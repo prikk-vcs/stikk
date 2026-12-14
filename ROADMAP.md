@@ -698,14 +698,16 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   - says on Orientation when the branch you're on is closed;
   - shows on Verify what prikk sets aside;
   - classes a `.prikk` that is a file as the environment.
-- **the Snora upgrade, to 0.72,** RFC 085 (to be written next). **Moved into 0.24.0 on 2026-12-15:** the owner asked
-  for it to be scheduled (*"Schedule it now or later. Recent update on snora must be useful to UI/UX of our app."*),
-  and the architect scheduled it now. It had been planned for the start of 0.25.0 (owner, 2026-12-07). It comes
+- **the Snora upgrade, to 0.72,** [RFC 085](rfcs/proposed/085-snora-0-72.md), **proposed 2026-12-15**, awaiting the
+  owner's acceptance. **Moved into 0.24.0 on 2026-12-15:** the owner asked for it to be scheduled (*"Schedule it now
+  or later. Recent update on snora must be useful to UI/UX of our app."*), and the architect scheduled it now. It
+  had been planned for the start of 0.25.0 (owner, 2026-12-07). It comes
   **before RFC 080's handoff**, so RFC 080's renderer measurement runs on the Snora that ships. The app stays
   unpublished through 0.24.0, so no user meets the change halfway. It goes from the pinned `=0.65.0` to 0.72 in one
   step. Snora 0.69.0's letter
   (`.git-exclude/upstream/snora/receive/0.69.0/snora-0.69.0-to-app-teams-release-news-2026-12-07.md`) sets the scope:
-  - **no compile break up to 0.69 for stikk.** At 0.70 the nine `design::button` calls need `.into()`;
+  - **no compile break up to 0.69 for stikk.** At 0.70 `design::button` returns a builder that needs `.into()`;
+    stikk builds its buttons with `design::control`, so the build says whether that reaches it (RFC 085 F1);
   - **re-measured in the window:** the focus ring's 2 px offset, Snora's own font for its tick, chevron and ×, and
     no shadow under the high-contrast presets;
   - **0.69's focus scrolling beside stikk's own** (`stikk-gui/src/cursor.rs`), which keeps a list's cursor in view.

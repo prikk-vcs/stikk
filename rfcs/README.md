@@ -25,6 +25,7 @@ _Open for review; an implementer should not start until an RFC moves to `accepte
 | 004 | [stikk-export report schema](./proposed/004-stikk-export-schema.md) | the versioned shape of stikk-authored report exports |
 | 005 | [Linked-library prikk backend](./proposed/005-linked-library-prikk-backend.md) | a second seam backend, for when prikk's crates stabilize |
 | 080 | [The desktop app never panics on start](./proposed/080-the-desktop-app-never-panics-on-start.md) | the window draws in software everywhere (Q1); a missing library named before the window opens; a fault at start in plain words; `libxkbcommon` under Wayland measured; aarch64 Linux starts; **0.24.0** |
+| 085 | [The desktop app on Snora 0.72](./proposed/085-snora-0-72.md) | Snora `=0.65.0` to `=0.72.0` in one step; the window follows the desktop's "more contrast" request where the configuration leaves it open; Snora's changes measured; `snora::list`, the text scale and the soft presets weighed; **0.24.0** |
 
 ## Accepted
 _Design settled; implementer may start; work has not yet shipped._

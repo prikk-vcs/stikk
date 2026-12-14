@@ -118,6 +118,9 @@ no keyboard, so it never opened the library.
 
 - **iced is built with `tiny-skia` and without `wgpu`,** in the workspace's iced dependency. Snora is taken without
   `iced-default`. Which of Snora's other features stikk needs is the handoff's to read from the build.
+  - **iced's defaults include `linux-theme-detection`,** which is how stikk hears the desktop's light or dark on Linux
+    today. **RFC 085 moves that read to Snora's `system-appearance`,** and this handoff follows RFC 085's, so dropping
+    iced's defaults loses nothing. The handoff shows the desktop's setting still reaches the window on Linux.
 - **One renderer on every machine, chosen at build time.** No environment variable, no probe, no second launch.
 - **The window tests draw with the same renderer,** because no other is built. F3 closes without a setting.
 - **No graphics driver can stop the app.** Nothing left in the build asks for `libvulkan` or `libEGL`. The handoff

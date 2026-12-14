@@ -3,6 +3,17 @@
 **Status.** **Accepted by the project owner 2026-12-13,** with **Q1 answered A: stikk adopts a key under one id**
 (*"Yes. Accepted."*; the recommendation was the architect's). The owner approved sending letter 032 with it.
 [Handoff A](../handoffs/084-prikk-0-67-rebaseline/a-the-0-67-rebaseline-handoff-v1.md), issued 2026-12-13.
+**Amended 2026-12-14** by the architect, from Handoff A v1's evidence
+(`.git-exclude/reports/084-prikk-0-67-rebaseline/`, the suite's `section 5 RECORD` at 0.66 and 0.67):
+- **F4 was wrong as written, and decision 5's second half with it.** A signature names the id it was made under, so
+  removing an id stops what was signed under it, even while the same key stays trusted under another id. My own
+  measurement removed an id that had signed nothing, and I read its `verify` exit 0 as the key staying trusted. F4,
+  decision 5 and the changelog now say what is true: **the key stays trusted under its other id and can go on
+  signing there; what was signed under the removed id stops counting.** Letter 032, sent 2026-12-13, reported F4 to
+  prikk; a correction is drafted as 033.
+- **F2:** `tag create --target` refuses at 0.66 too. The `note:` line reaches the reader on the refusal path, because
+  stikk keeps stderr there; only the success path drops it.
+- **Decision 7:** a set-aside row shows prikk's sentence, which already names the record, the key and the branch.
 **Proposed 2026-12-13** by the architect, after prikk 0.66.0 (released 2026-12-10, letter 046) and 0.67.0
 (released 2026-12-12, letter 048; the owner installed it the same day). One RFC covers both: neither re-baseline had
 started when 0.67.0 came out.
@@ -15,8 +26,8 @@ started when 0.67.0 came out.
 **Checked on the binary**, prikk 0.67.0 only, in a scratch repository with its own `HOME`. The script and its record are
 in `.git-exclude/reports/084-prikk-0-67-rebaseline/architect/`.
 - **One key adopted under a second id:** `trust maintainer add` exits 0, and the list then holds both ids.
-  - Removing one of the two prints *"everything it signed stops verifying"*. **`verify` then exits 0**, because the key
-    is still trusted under the other id.
+  - Removing one of the two prints *"everything it signed stops verifying"*. **`verify` then exits 0.** (Amended: the
+    removed id had signed nothing; the block was sealed under the id that stayed. See the status.)
 - **Ids prikk refuses** (`maintainer-key-id-malformed`): `a.b`, `café`, `CON`, and a 129-byte id.
 - **An id shaped like a fingerprint** that isn't the key's own is refused as `maintainer-key-id-not-the-keys`.
 - **`heads/main` closed and current:**
@@ -50,8 +61,8 @@ both versions.
 trusts*.** Neither breaks stikk. Reading what stikk does at both versions found six places where it says less than
 prikk does, or something untrue:
 
-- **A key removed under one of its two ids is still trusted. stikk's card says it isn't** (F4). This is the most
-  serious finding.
+- **A key removed under one of its two ids is still trusted, and can still sign. stikk's card says prikk will no
+  longer accept its signatures** (F4, amended). This is the most serious finding.
 - **A removal now stops writers too,** and the card mentions only Verify (F3).
 - **The adopt card lets through ids prikk refuses,** and calls one of them *"allowed"* (F5).
 - **Verify drops what prikk now sets aside** (F6).
@@ -75,8 +86,9 @@ prikk does, or something untrue:
 
 ### F2 — Writers refuse history the repository no longer trusts
 
-- **From 0.66,** `seal`, `merge` and `branch create --from` refuse, before writing, when a record behind what they build
-  on is signed by a key that no longer counts. **From 0.67,** `tag create --target` does too.
+- **From 0.66,** `seal`, `merge`, `branch create --from` and `tag create --target` refuse, before writing, when a
+  record behind what they build on is signed by a key that no longer counts. (Amended: this RFC first said `tag create`
+  joined at 0.67. Handoff A measured it refusing at 0.66.)
 - **All four are stikk actions.** Each is offered, confirmed, and then refused with prikk's sentence. Nothing is
   written.
 - **The `note:` line prikk prints on a write that judges the whole history never reaches the reader.** It goes to
@@ -94,16 +106,18 @@ prikk does, or something untrue:
   and names the branches writers will refuse to build on. It also names `retire` as the way that keeps what the key
   signed. stikk doesn't run it.
 
-### F4 — One key, two ids: a removal stikk says stops a key that it doesn't stop
+### F4 — One key, two ids: a removal stikk says stops a key that it doesn't stop (amended 2026-12-14)
 
 - **prikk accepts a public key it already trusts under another id** (measured at 0.67; prikk's notes to 048 say 0.66
   too). stikk's adopt preview checks the **id** against the list (`trust.rs:908`), but not the **key**.
-- **Removing either id leaves the key trusted under the other.** Measured: `verify` exits 0 with the block still
-  `trusted_by` the remaining id.
+- **Removing either id leaves the key trusted under the other.** A signature names the id it was made under, so
+  what was signed under the removed id stops verifying (Handoff A measured `verify` exiting 1 over it, at 0.66 and
+  0.67). **What the key signs under the other id still counts.**
 - **What a reader is told:**
-  - before: stikk's *"prikk will no longer accept this key's signatures"*;
-  - after: prikk's *"everything it signed stops verifying"*.
-  **Both are untrue here.**
+  - before: stikk's *"prikk will no longer accept this key's signatures"*. **That is untrue here:** prikk goes on
+    accepting them under the other id;
+  - after: prikk's *"everything it signed stops verifying"*. That is true of the removed id. It doesn't say the key
+    is still trusted.
 - **A reader who removed a key because they no longer trust its holder** is left believing the key is gone. That's the
   confusion this project exists to prevent, and here it touches security.
 - **Such a repository can come from prikk's command line, or from stikk itself today.**
@@ -209,11 +223,15 @@ prikk does, or something untrue:
 - **Adopting a key this repository already trusts under another id is unavailable.** The card names that id: *"This
   repository already trusts this key, as <id>. stikk adopts a key under one id: under two, removing one would leave it
   trusted under the other."* That is Q1's option A.
-- **The remove card, for an id whose key is also trusted under another id,** says so and drops the false consequence:
-  *"This key is also trusted here as <other id>, and stays trusted: removing this id does not stop its signatures
-  counting."* The plan in decision 4 agrees, since prikk says *"stops nothing verifying"*.
-- **The result screen puts the same sentence above prikk's lines,** which say otherwise (F4). prikk's lines stay
-  whole (`ER-02`). The letter tells prikk.
+- **The remove card, for an id whose key is also trusted under another id** (amended 2026-12-14):
+  - **the consequence is about the id,** not the key: *"prikk will no longer accept what was signed under this id
+    here"*, with decision 4's clause at 0.66 and above: *", and will refuse to build on history signed under it."*
+  - **a notice names the other id:** *"This key is also trusted here as <other id>, and stays trusted: what it signs
+    under <other id> still counts."* prikk's plan (decision 4) counts what stops verifying, as for any removal.
+- **The result screen puts the notice's sentence above prikk's lines,** decided from the list re-read after the
+  write. prikk's lines stay whole (`ER-02`), and they are true of the removed id.
+- **What the notice states is measured first:** after the removal, a seal made with the key under the other id
+  verifies.
 - **At every version:** the list stikk already reads holds both keys.
 
 ### 6. The ids stikk accepts are the ids prikk accepts
@@ -235,9 +253,10 @@ prikk does, or something untrue:
 
 - **At 0.66 and above,** stikk reads `closed_branch_set_aside[]` as required (the band decides, never absence). Below,
   it's empty.
-- **Each item is drawn as information,** as `received_unadopted[]` is: the closed branch, the object, the key, and
-  prikk's message. It goes under a heading that says what the list is: records only closed branches reach, signed by a
-  key that doesn't count here. **The verdict is prikk's, unchanged.**
+- **Each item is drawn as information,** as `received_unadopted[]` is: **prikk's sentence**, which names the record,
+  the key that signed it and the closed branch that reaches it (amended 2026-12-14: the first text drew those three
+  again beside it, so a 64-character id appeared twice). It goes under a heading that says what the list is: records
+  only closed branches reach, signed by a key that doesn't count here. **The verdict is prikk's, unchanged.**
 
 ### 8. A `.prikk` that is not a directory is an environment fault
 
@@ -280,11 +299,14 @@ prikk accepts it. Its notes to 048 call that a roadmap candidate, not a change.
 
 ## Letter
 
-**A short letter, approved by the owner with this RFC** (`.git-exclude/upstream/prikk/send/draft/032-stikk-runs-verify-and-one-key-two-ids.md`):
+**A short letter, approved by the owner with this RFC and sent 2026-12-13**
+(`.git-exclude/upstream/prikk/send/032-stikk-runs-verify-and-one-key-two-ids.md`). **Amended 2026-12-14:** its second
+item was F4's error. A correction is drafted (`.git-exclude/upstream/prikk/send/draft/033-a-correction-to-032.md`).
+The first item stands.
 - **stikk does run `verify`.** Our 024 lists what we read from `verify-report-v1`. The notes to 046 and 048 cite our 019
   (*"we never run `verify`"*), which 024 superseded. Changes to `verify` reach us.
-- **`remove`'s result line over a key adopted under a second id says what doesn't happen.** It's measured at 0.67, with
-  the same evidence as F4. stikk won't adopt a second id, and its remove card says the key stays trusted.
+- ~~**`remove`'s result line over a key adopted under a second id says what doesn't happen.**~~ Wrong: the line is
+  true of the removed id (F4, amended). Letter 033 says so.
 
 **No question.** No answer is due.
 
@@ -304,8 +326,9 @@ prikk accepts it. Its notes to 048 call that a roadmap candidate, not a change.
 
 **For 0.24.0:**
 - the validated ceiling is 0.67;
-- **fixed: removing one of two ids a key is trusted under no longer claims to stop the key.** stikk now says it stays
-  trusted, and won't adopt a key under a second id;
+- **fixed: removing one of two ids a key is trusted under no longer claims to stop the key.** stikk now says what
+  stops (what was signed under that id), that the key stays trusted under the other, and won't adopt a key under a
+  second id;
 - **the remove card says what a removal stops,** in prikk's words, including the branches prikk will refuse to build on;
 - **the adopt card accepts only ids prikk accepts,** and says so before you confirm;
 - **Orientation says when the branch you're on is closed;**

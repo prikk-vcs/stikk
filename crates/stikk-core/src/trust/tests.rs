@@ -1244,75 +1244,59 @@ fn rfc084_the_two_older_key_id_answers_are_unchanged() {
     }
 }
 
-/// **The remove card says the key stays trusted** (RFC 084 decision 5), in place of the
-/// consequence the version would otherwise give -- and **with no hedge beside it**, because nothing
-/// stops verifying.
+/// **RFC 084 decision 5's second half is not built, and this records why** (see
+/// `remove_preview`'s own comment and the request).
 ///
-/// **The run that fails it:** the same card for a key held under one id only, which is
-/// `the_remove_card_warns_about_verify_and_marks_your_own_key`.
+/// The decision has the remove card, for one of two ids one key is held under, say that the key
+/// stays trusted and its signatures keep counting. **The suite measured otherwise at both
+/// ceilings** (`rfc084_one_key_under_two_ids_is_said_to_stay_trusted`): an id travels in every
+/// signature, so what the removed id signed stops verifying, prikk's own plan counts those objects,
+/// and `prikk verify` then fails the verdict with three `PRIKK-TRUST-PUBLICATION-UNTRUSTED`
+/// findings.
+///
+/// So the card keeps the consequence its version gives, which is true, and carries no sentence
+/// stikk cannot stand behind. **This test is what would fail if one were added back** without the
+/// measurement changing.
 #[test]
-fn rfc084_removing_one_of_two_ids_says_the_key_stays_trusted() {
+fn rfc084_the_remove_card_makes_no_claim_about_a_second_id() {
     let backend = two_ids_for_one_key();
     let token = armed_remove(&backend, THEIRS_ID);
     let summary = token.summary();
     assert_eq!(
-        summary.consequence,
-        crate::also_trusted_as(THEIRS_SECOND_ID),
-        "the consequence is the fact, not the version's sentence"
+        summary.consequence, REMOVE_CONSEQUENCE,
+        "the version's own consequence (0.55 here), unchanged by the second id"
     );
     assert!(
-        summary.notices.is_empty(),
-        "no warning that Verify may fail, because it will not: {:?}",
-        summary.notices
+        !summary.consequence.contains("stays trusted"),
+        "no claim the measurement contradicts: {}",
+        summary.consequence
     );
 }
 
-/// **And after the write, the same sentence, decided from the list as it is then** (RFC 084
-/// decision 5).
-///
-/// prikk's own lines stay whole though they say the key was revoked (`ER-02`); stikk's correction
-/// is carried beside them, for the front ends to draw above them.
+/// **No removal carries the second-id sentence**, because nothing sets it (RFC 084 decision 5; the
+/// field's own doc says why).
 #[test]
-fn rfc084_the_result_says_the_key_is_still_trusted_under_the_other_id() {
-    let backend = two_ids_for_one_key();
-    let token = armed_remove(&backend, THEIRS_ID);
-    let outcome = crate::remove_confirm_and_execute(
-        &backend,
-        Path::new("/repo"),
-        token,
-        operator(),
-        // **Tier Three Typed**: the id, typed back.
-        Evidence::TypedName(THEIRS_ID.to_string(), Seen::WholeCard),
-        THEIRS_ID,
-    )
-    .expect("the removal answers");
-    assert_eq!(
-        outcome.result.also_trusted_as.as_deref(),
-        Some(crate::also_trusted_as(THEIRS_SECOND_ID).as_str()),
-        "the sentence the front ends draw above prikk's lines"
-    );
-    assert!(
-        !outcome.result.printed.is_empty(),
-        "prikk's own lines stay whole"
-    );
-}
-
-/// **A removal of the only id a key is held under carries no such sentence** (RFC 084 decision 5):
-/// the key really is gone from this repository, and prikk's lines say so truly.
-#[test]
-fn rfc084_an_ordinary_removal_carries_no_second_id_sentence() {
-    let backend = writing(vec![key(MINE_ID, MINE_KEY), key(THEIRS_ID, THEIRS_KEY)]);
-    let token = armed_remove(&backend, THEIRS_ID);
-    let outcome = crate::remove_confirm_and_execute(
-        &backend,
-        Path::new("/repo"),
-        token,
-        operator(),
-        Evidence::TypedName(THEIRS_ID.to_string(), Seen::WholeCard),
-        THEIRS_ID,
-    )
-    .expect("the removal answers");
-    assert_eq!(outcome.result.also_trusted_as, None);
+fn rfc084_a_removal_carries_no_second_id_sentence() {
+    for backend in [
+        two_ids_for_one_key(),
+        writing(vec![key(MINE_ID, MINE_KEY), key(THEIRS_ID, THEIRS_KEY)]),
+    ] {
+        let token = armed_remove(&backend, THEIRS_ID);
+        let outcome = crate::remove_confirm_and_execute(
+            &backend,
+            Path::new("/repo"),
+            token,
+            operator(),
+            Evidence::TypedName(THEIRS_ID.to_string(), Seen::WholeCard),
+            THEIRS_ID,
+        )
+        .expect("the removal answers");
+        assert_eq!(outcome.result.also_trusted_as, None);
+        assert!(
+            !outcome.result.printed.is_empty(),
+            "prikk's own lines stay whole"
+        );
+    }
 }
 
 // ----------------------------------- RFC 084 §6: the ids stikk takes are the ids prikk takes
@@ -1369,7 +1353,8 @@ fn rfc084_the_adopt_check_refuses_what_prikk_refuses() {
         "COM0",
         "COM10",
         "LPT",
-        &"a".repeat(129),
+        // **128 bytes exactly**, which is prikk's own limit and inside it.
+        &"a".repeat(128),
     ] {
         assert_eq!(
             crate::check_key_id_to_adopt(id).as_deref(),
@@ -1436,4 +1421,36 @@ fn rfc084_a_fingerprint_shaped_id_must_be_this_keys_own() {
         ),
         other => panic!("the key's own id is accepted, got {other:?}"),
     }
+}
+
+/// **prikk's 128-byte limit, which the suite found and the first source read missed** (RFC 084
+/// decision 6; see [`crate::KEY_ID_LENGTH`]'s own doc).
+///
+/// **The run that fails it:** a 129-byte id through `check_key_id_to_adopt` before this check,
+/// which stikk offered and prikk then refused.
+#[test]
+fn rfc084_an_id_longer_than_prikk_takes_is_refused_before_prikk_sees_it() {
+    let longest = "a".repeat(128);
+    assert_eq!(
+        crate::check_key_id_to_adopt(&longest).as_deref(),
+        Ok(longest.as_str()),
+        "128 bytes is prikk's own limit, and is allowed"
+    );
+    let over = "a".repeat(129);
+    assert_eq!(
+        crate::check_key_id_to_adopt(&over),
+        Err(crate::KEY_ID_LENGTH.to_string()),
+        "129 is one too many"
+    );
+    // **And the sentence is about length, not about the bytes**, which are fine.
+    assert!(
+        crate::KEY_ID_LENGTH.contains("at most 128 bytes"),
+        "prikk's own number: {}",
+        crate::KEY_ID_LENGTH
+    );
+    // **A removal is not held to it** (RFC 084 decision 6): an id already adopted stays removable.
+    assert!(
+        crate::check_key_id(&over).is_ok(),
+        "a long id that is somehow adopted can still be removed"
+    );
 }

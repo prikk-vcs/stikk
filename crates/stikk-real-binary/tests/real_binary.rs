@@ -19370,7 +19370,7 @@ fn rfc084_one_key_under_two_ids_is_said_to_stay_trusted() {
          after the removal, prikk said: {:?}\n  \
          the sentence above prikk's lines: {:?}\n  \
          the ids left: {:?}\n  \
-         `prikk verify` exit=0 is {verified}  said={}",
+         `prikk verify` exit=0 is {verified}\n{}",
         bin.minor,
         summary.consequence,
         summary.notices,
@@ -19384,7 +19384,11 @@ fn rfc084_one_key_under_two_ids_is_said_to_stay_trusted() {
             .iter()
             .map(|row| row.key_id.clone())
             .collect::<Vec<_>>(),
-        verify_said.lines().next().unwrap_or("").trim(),
+        verify_said
+            .lines()
+            .map(|line| format!("    | {}", line.trim()))
+            .collect::<Vec<_>>()
+            .join("\n"),
     );
 
     assert_eq!(
@@ -19400,26 +19404,34 @@ fn rfc084_one_key_under_two_ids_is_said_to_stay_trusted() {
     );
     assert_eq!(
         summary.consequence,
-        stikk_core::also_trusted_as("sealer-again"),
-        "0.{}: the card says the key stays trusted",
+        stikk_core::REMOVE_REFUSES_HISTORY,
+        "0.{}: the version's own consequence, which the measurement below says is the true one",
         bin.minor
     );
     assert!(
         summary.notices.is_empty(),
-        "0.{}: no hedge, because nothing stops verifying: {:?}",
+        "0.{}: prikk's plan is on the card, so stikk's hedge is not: {:?}",
         bin.minor,
         summary.notices
     );
+    // **What this leg found, and what it therefore does not assert.** RFC 084 §5 has prikk's plan
+    // saying *"stops nothing verifying"* for this removal, and `verify` exiting 0 after it. Neither
+    // is so at either ceiling: **an id travels in every signature**, so a signature made under the
+    // removed id no longer names a key this repository trusts, even though the same public key is
+    // still adopted under the other id. The plan counts those objects, prikk's own line after the
+    // removal says *everything it signed stops verifying*, and `verify` fails the verdict.
+    //
+    // The two sentences that state otherwise are **not shipped** -- see the request -- and what
+    // this leg asserts is what it measured.
     assert!(
         plan.iter()
-            .any(|line| line.contains("stops nothing verifying")),
-        "0.{}: prikk's own plan agrees: {plan:?}",
+            .any(|line| line.contains("stops 3 object(s) verifying")),
+        "0.{}: prikk's plan counts what the removed id signed: {plan:?}",
         bin.minor
     );
     assert_eq!(
-        written.also_trusted_as.as_deref(),
-        Some(stikk_core::also_trusted_as("sealer-again").as_str()),
-        "0.{}: and the result says it too",
+        written.also_trusted_as, None,
+        "0.{}: stikk makes no claim the measurement contradicts",
         bin.minor
     );
     assert!(
@@ -19432,8 +19444,9 @@ fn rfc084_one_key_under_two_ids_is_said_to_stay_trusted() {
         written.printed
     );
     assert!(
-        verified,
-        "0.{}: `verify` exits 0, which is what the sentence claims: {verify_said}",
+        !verified,
+        "0.{}: `verify` does not pass after it, measured -- if a later prikk makes it pass, RFC \
+         084 decision 5's second half can be built as written: {verify_said}",
         bin.minor
     );
 }
@@ -19441,11 +19454,14 @@ fn rfc084_one_key_under_two_ids_is_said_to_stay_trusted() {
 /// **RFC 084 §6: the ids stikk accepts are the ids prikk accepts.**
 ///
 /// Every shape stikk's adopt check refuses is offered to **prikk directly** and refused there too,
-/// and every shape stikk accepts is accepted by prikk -- **including a 129-byte id**, because prikk
-/// caps a key id's length nowhere, at 0.67.0 or earlier.
+/// and every shape stikk accepts is accepted by prikk -- including an id of **exactly** 128 bytes,
+/// which is prikk's own limit.
 ///
 /// **A prikk that loosens the rule fails this test**, which is the point of asking prikk rather than
-/// trusting the reading.
+/// trusting the reading -- and it is what found the one the reading got wrong: **prikk caps a key id
+/// at 128 bytes**, in `Signature::key_id_problem`, since 0.55.0 at least. The first reading looked
+/// only at `validate_maintainer_key_id_storage_safety`, found no cap, and this leg's 129-byte id was
+/// then refused by prikk and offered by stikk. The handoff's *at most 128 bytes* was right.
 ///
 /// **The run that fails it:** `stikk_core::check_key_id`, which a removal still asks and which
 /// accepts every refused shape below.
@@ -19585,6 +19601,170 @@ fn rfc084_the_ids_stikk_takes_are_the_ids_prikk_takes() {
         stikk_core::check_key_id_to_adopt(&accepted_id).as_deref(),
         Ok(accepted_id.as_str()),
         "0.{}: so stikk must not refuse it either",
+        bin.minor
+    );
+}
+
+/// **RFC 084 §7: a record only a closed branch reaches is set aside, and stikk shows it.**
+///
+/// From prikk 0.66 a record a closed branch holds, signed by a key this repository no longer
+/// trusts, does not fail the verdict: prikk reports it in `closed_branch_set_aside[]`, exits 0, and
+/// says it is still readable. §5's leg is the other half of the same fact -- the **open** branch's
+/// records fail the verdict with `PRIKK-TRUST-PUBLICATION-UNTRUSTED`, measured there -- so what this
+/// leg measures is the difference the closing makes.
+///
+/// **The fixture, in prikk's own terms:** a branch is created, sealed by a second key, closed, and
+/// that key is then removed. Nothing on `heads/main` was signed by it.
+///
+/// **The run that fails it:** the same report read below
+/// [`stikk_prikk::CLOSED_BRANCH_SET_ASIDE_FROM_MINOR`], where stikk does not look for the array and
+/// shows the verdict alone -- `rfc084_below_the_band_the_array_is_not_looked_for` in the reader.
+#[test]
+#[ignore = "real binary"]
+fn rfc084_a_closed_branchs_record_is_set_aside_and_shown() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if !rfc056_in_band(&bin) || bin.minor < stikk_prikk::CLOSED_BRANCH_SET_ASIDE_FROM_MINOR {
+        return;
+    }
+    let backend = CliBackend::with_program(&bin.path);
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+
+    // A second key, adopted here, which will sign the closed branch and nothing else.
+    let sealer = Fixture::build_with_maintainer_id(&bin, "sealer");
+    let sealers_public = rfc056_list(&backend, sealer.repo(), bin.minor)
+        .first()
+        .map(|row| row.public_key.clone())
+        .unwrap_or_else(|| panic!("0.{}: `setup` adopts its own key", bin.minor));
+    rfc056_adopt(&backend, &repo, bin.minor, "sealer", &sealers_public);
+    Fixture::clear_env();
+
+    // `heads/main`, sealed by the repository's own key: this is the history that must stay sound.
+    std::fs::write(repo.join("main.txt"), "main\n").expect("write main.txt");
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "what heads/main holds")
+        .unwrap_or_else(|e| panic!("0.{}: commit on heads/main: {e}", bin.minor));
+    Fixture::clear_env();
+    fixture.set_maintainer_env();
+    let (sealed, said) = prikk_run(
+        &bin,
+        &repo,
+        &["seal", "--ref", "heads/main", "--allow-no-audit"],
+    );
+    Fixture::clear_env();
+    assert!(sealed, "0.{}: heads/main's seal: {said}", bin.minor);
+
+    // The branch only the removed key signs. **A branch is a write**, so it is made under this
+    // repository's own maintainer key, which stays trusted throughout.
+    fixture.set_maintainer_env();
+    prikk_ok(&bin, &repo, &["branch", "create", "heads/old"]);
+    Fixture::clear_env();
+    std::fs::write(repo.join("old.txt"), "old\n").expect("write old.txt");
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/old", "what only heads/old holds")
+        .unwrap_or_else(|e| panic!("0.{}: commit on heads/old: {e}", bin.minor));
+    Fixture::clear_env();
+    sealer.set_maintainer_env();
+    let (sealed, said) = prikk_run(
+        &bin,
+        &repo,
+        &["seal", "--ref", "heads/old", "--allow-no-audit"],
+    );
+    Fixture::clear_env();
+    assert!(sealed, "0.{}: heads/old's seal: {said}", bin.minor);
+
+    // **Closed, and only then is the key removed**: that order is the whole measurement.
+    fixture.set_maintainer_env();
+    prikk_ok(&bin, &repo, &["branch", "close", "heads/old"]);
+    let (removed, removal_said) = prikk_run(
+        &bin,
+        &repo,
+        &["trust", "maintainer", "remove", "--key-id", "sealer"],
+    );
+    Fixture::clear_env();
+    assert!(removed, "0.{}: the removal: {removal_said}", bin.minor);
+
+    // **prikk's own answer, and then stikk's reading of the same run.**
+    let (verified, verify_said) = prikk_run(&bin, &repo, &["verify"]);
+    let report = match backend
+        .verify(&repo)
+        .unwrap_or_else(|e| panic!("0.{}: stikk's verify: {e}", bin.minor))
+    {
+        stikk_prikk::VerifyReport::Listed(report) => *report,
+        other => panic!("0.{}: this prikk writes a report: {other:?}", bin.minor),
+    };
+    let checked = stikk_core::checked(report);
+
+    eprintln!(
+        "RFC 084 §7 RECORD  state=a closed branch signed by a key since removed  version=0.{}\n  \
+         `prikk verify` exit=0 is {verified}\n  \
+         prikk's own set-aside lines:\n{}\n  \
+         stikk: ok={}  set_aside={} row(s)\n  \
+         stikk's heading: {:?}\n  \
+         stikk's rows:\n{}",
+        bin.minor,
+        verify_said
+            .lines()
+            .filter(|line| line.contains("set aside") || line.contains("closed"))
+            .map(|line| format!("    | {}", line.trim()))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        checked.ok,
+        checked.set_aside.len(),
+        checked.set_aside_claim(),
+        checked
+            .set_aside
+            .iter()
+            .map(|row| format!(
+                "    | {} -- {} {} -- signed by {} -- {}",
+                row.reff, row.object_type, row.object_id, row.key_id, row.message
+            ))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    );
+
+    // **prikk does not fail the verdict over it**, which is what makes a list rather than a finding
+    // the right thing to draw.
+    assert!(
+        verified,
+        "0.{}: `verify` exits 0 over a closed branch's records: {verify_said}",
+        bin.minor
+    );
+    assert!(checked.ok, "0.{}: and stikk says so too", bin.minor);
+    assert!(
+        !checked.set_aside.is_empty(),
+        "0.{}: prikk set something aside, and stikk read it: {verify_said}",
+        bin.minor
+    );
+    for row in &checked.set_aside {
+        assert_eq!(
+            row.key_id, "sealer",
+            "0.{}: the key that signed it, as prikk names it",
+            bin.minor
+        );
+        assert_eq!(
+            row.reff, "heads/old",
+            "0.{}: the closed branch that reaches it",
+            bin.minor
+        );
+        assert!(
+            !row.object_id.is_empty() && !row.message.is_empty(),
+            "0.{}: and the object and prikk's sentence: {row:?}",
+            bin.minor
+        );
+    }
+    let said = checked
+        .set_aside_claim()
+        .unwrap_or_else(|| panic!("0.{}: a heading, since there are rows", bin.minor));
+    assert!(
+        said.contains("set aside, still readable"),
+        "0.{}: what the list is: {said}",
         bin.minor
     );
 }

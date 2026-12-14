@@ -617,26 +617,6 @@ pub fn already_trusted_as(other_id: &str) -> String {
     )
 }
 
-/// **What removing one of two ids for one key really does** (RFC 084 decision 5), as the remove
-/// card's consequence in place of [`REMOVE_CONSEQUENCE`] or [`REMOVE_REFUSES_HISTORY`].
-///
-/// The key keeps counting here, because the other id still carries it: nothing stops verifying and
-/// no writer begins to refuse. **[`REMOVE_MAY_FAIL_VERIFY`] is not shown beside it either** -- it
-/// would be untrue -- and prikk's own plan agrees, saying *"stops nothing verifying"* (measured at
-/// both ceilings).
-///
-/// **The same sentence after the write** (RFC 084 decision 5), where the list re-read still holds
-/// the key: it goes **above** prikk's own lines, which stay whole (`ER-02`) though they say the key
-/// was removed. prikk's lines are true about the id; they are not true about the key, and the key is
-/// what the id was removed for. One sentence for one fact, before and after.
-#[must_use]
-pub fn also_trusted_as(other_id: &str) -> String {
-    format!(
-        "This key is also trusted here as {other_id}, and stays trusted: removing this id does not \
-         stop its signatures counting."
-    )
-}
-
 /// stikk's heading over prikk's own words when an adopt is refused (decision 5).
 pub const PRIKK_REFUSED_ADOPT: &str = "prikk refused to adopt this key";
 
@@ -648,8 +628,8 @@ pub const PUBLIC_KEY_SHAPE: &str =
 ///
 /// **The check every id must pass, including one being removed** (RFC 084 decision 6): an id stikk
 /// cannot read at all is one it cannot pass to prikk either. [`KEY_ID_CHARACTERS`] and
-/// [`KEY_ID_DEVICE_NAME`] are the adopt-only half, because an id adopted before a rule existed must
-/// stay removable.
+/// [`KEY_ID_LENGTH`] and [`KEY_ID_DEVICE_NAME`] are the adopt-only half, because an id adopted
+/// before a rule existed must stay removable.
 pub const KEY_ID_SHAPE: &str =
     "A key id cannot be empty and cannot contain spaces or control characters.";
 
@@ -660,12 +640,25 @@ pub const KEY_ID_SHAPE: &str =
 /// be ASCII alphanumeric, `-` or `_`. prikk refuses the rest as *"maintainer key id is not
 /// storage-safe"*, and stikk refuses it before asking, in a sentence a reader can act on.
 ///
-/// **No length limit, because prikk has none.** RFC 084 Handoff A §6 gives the rule as *at most 128
-/// bytes*; prikk's source caps a key id's length nowhere, at 0.67.0 or earlier, and the suite adopts
-/// a 129-byte id through prikk to show it. A limit stikk invented would refuse an id prikk accepts,
-/// which is the defect this decision exists to remove, pointing the other way.
+/// The same bytes are [`KEY_ID_LENGTH`]'s rule's, which prikk asks first.
 pub const KEY_ID_CHARACTERS: &str = "A key id can hold only letters a-z and A-Z, digits, `-` and `_`. prikk refuses anything else, \
      because it stores the id as a name.";
+
+/// **prikk's length limit for a key id**, said in stikk's words (RFC 084 decision 6).
+///
+/// Read at the `0.67.0` tag, in `Signature::key_id_problem`
+/// (`crates/prikk-object/src/signature.rs`), against `SIGNATURE_KEY_ID_MAX_LEN = 128` -- **present
+/// since 0.55.0 at least**, and asked of every signature, not only of an argument: a longer id
+/// could not be signed under even if it were stored. prikk's own words are *"a key id must be at
+/// most 128 bytes"*.
+///
+/// **The suite is what found it.** The first reading of prikk's source for this decision looked only
+/// at `validate_maintainer_key_id_storage_safety`, found no cap there, and concluded prikk had none
+/// -- so stikk offered a 129-byte id that prikk then refused
+/// (`rfc084_the_ids_stikk_takes_are_the_ids_prikk_takes`, which is the run that failed it). The
+/// handoff's *at most 128 bytes* was right.
+pub const KEY_ID_LENGTH: &str = "A key id can be at most 128 bytes. prikk refuses a longer one, because the id travels inside \
+     every signature made under it.";
 
 /// **prikk's device-name rule for a key id**, said in stikk's words (RFC 084 decision 6).
 ///
@@ -785,9 +778,16 @@ pub fn check_key_id(typed: &str) -> std::result::Result<String, String> {
 /// typed without running anything.
 ///
 /// # Errors
-/// The sentence to show: [`KEY_ID_SHAPE`], [`KEY_ID_CHARACTERS`] or [`KEY_ID_DEVICE_NAME`].
+/// The sentence to show: [`KEY_ID_SHAPE`], [`KEY_ID_LENGTH`], [`KEY_ID_CHARACTERS`] or
+/// [`KEY_ID_DEVICE_NAME`].
 pub fn check_key_id_to_adopt(typed: &str) -> std::result::Result<String, String> {
     let id = check_key_id(typed)?;
+    // **In prikk's own order** (`Signature::key_id_problem`, then
+    // `validate_maintainer_key_id_storage_safety`): length before bytes, so that a long id gets the
+    // sentence prikk's own refusal would give it rather than a character complaint.
+    if id.len() > 128 {
+        return Err(KEY_ID_LENGTH.to_string());
+    }
     if !id
         .bytes()
         .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
@@ -1224,21 +1224,23 @@ pub fn remove_preview(
                     }
                 }
             };
-            // **One key under two ids** (RFC 084 decision 5): what the removal does is told from
-            // the list stikk has just read, not from the version. The key keeps counting here, so
-            // neither the version's consequence nor the *if* beside it would be true.
-            let also_as = keys
-                .iter()
-                .find(|other| other.key_id != key_id && other.public_key == row.public_key)
-                .map(|other| also_trusted_as(&other.key_id));
-            let consequence = match &also_as {
-                Some(said) => said.clone(),
-                None if minor < stikk_prikk::WRITERS_REFUSE_UNTRUSTED_HISTORY_FROM_MINOR => {
-                    REMOVE_CONSEQUENCE.to_string()
-                }
-                None => REMOVE_REFUSES_HISTORY.to_string(),
+            // **RFC 084 decision 5's second half is not built here, and the request says why.**
+            // The decision has this card say, where one key is held under two ids, that removing
+            // one does not stop its signatures counting -- and prikk's own plan agreeing with it.
+            // Measured at both ceilings
+            // (`rfc084_one_key_under_two_ids_is_said_to_stay_trusted`): **an id travels in every
+            // signature**, so a signature made under the removed id no longer names a key this
+            // repository trusts, even though the same public key is still adopted under the other.
+            // prikk's plan counts those objects, prikk's own line after the removal says
+            // *everything it signed stops verifying*, and `prikk verify` then fails the verdict
+            // with three `PRIKK-TRUST-PUBLICATION-UNTRUSTED` findings. A card saying otherwise
+            // would be the one thing this decision exists to stop.
+            let consequence = if minor < stikk_prikk::WRITERS_REFUSE_UNTRUSTED_HISTORY_FROM_MINOR {
+                REMOVE_CONSEQUENCE
+            } else {
+                REMOVE_REFUSES_HISTORY
             };
-            let mut summary = summary(REMOVE_OPERATION, &consequence);
+            let mut summary = summary(REMOVE_OPERATION, consequence);
             // As the adopt card: the id is the target row, the key is an aside's body, which
             // is the only one of the two that wraps a 64-character value.
             summary.target_ids = vec![confirm::TargetId::named("key id", key_id.clone())];
@@ -1259,10 +1261,6 @@ pub fn remove_preview(
                     after: "",
                     body: lines,
                 });
-                summary.notices = Vec::new();
-            } else if also_as.is_some() {
-                // **Nor beside the two-ids sentence** (RFC 084 decision 5): nothing stops
-                // verifying, so a warning that Verify may fail would be untrue.
                 summary.notices = Vec::new();
             } else {
                 summary.notices = vec![REMOVE_MAY_FAIL_VERIFY.to_string()];
@@ -1316,11 +1314,15 @@ pub struct TrustWriteResult {
     /// finds nothing and prikk is the only one who knows (F7). Where this is `Some`, nothing was
     /// written and the list beneath is unchanged.
     pub warning: Option<Box<SecurityWarning>>,
-    /// **What the list says that prikk's lines do not** (RFC 084 decision 5): after removing one of
-    /// two ids one key was trusted under, [`also_trusted_as`]'s sentence, **drawn above** `printed`.
+    /// **Where a removed id's key is still adopted under another id**, the sentence to draw
+    /// **above** `printed` -- which stays whole either way (`ER-02`).
     ///
-    /// Decided from `view`, which is the list **re-read after the write**. `None` for every other
-    /// removal, and for every adopt.
+    /// **Always `None` today** (RFC 084 decision 5, and the request says why): the decision has a
+    /// removal of one of two ids say the key stays trusted and its signatures keep counting, and
+    /// the suite measured otherwise at both ceilings -- an id travels in every signature, so what
+    /// the removed id signed stops verifying and `prikk verify` fails the verdict. The field is
+    /// here because both front ends draw it, in the one place such a correction belongs; nothing
+    /// sets it until there is a true sentence to put in it.
     pub also_trusted_as: Option<String>,
 }
 
@@ -1393,37 +1395,9 @@ pub fn remove_confirm_and_execute(
     evidence: Evidence,
     key_id: &str,
 ) -> Result<Outcome<TrustWriteResult>> {
-    // **The key behind the id, read before the write** (RFC 084 decision 5). After it, the row is
-    // gone and the key it carried cannot be read from the list at all -- so whether the key is
-    // still trusted under another id could not be decided from the list afterwards without it.
-    let removed_key = match prikk.trusted_keys(repo)? {
-        TrustedKeys::Listed(keys) => keys
-            .iter()
-            .find(|key| key.key_id == key_id)
-            .map(|key| key.public_key.clone()),
-        TrustedKeys::Unavailable => None,
-    };
     let confirmed = confirm::confirm(prikk, repo, token, readiness, evidence)?;
     let outcome = confirm::execute(prikk, repo, confirmed, || prikk.trust_remove(repo, key_id))?;
-    let mut shaped = written(prikk, repo, outcome, Some(REMOVED_SEE_VERIFY))?;
-    // **Decided from the list as it is now, not from the preview's** (RFC 084 decision 5): a key
-    // adopted under a second id between the preview and the write would make the preview's answer
-    // stale, and this sentence is about what is true after the removal.
-    if let Some(public_key) = removed_key {
-        if let TrustView::Listed { rows, .. } = &shaped.result.view {
-            // **Another id, never the one just removed.** The list is re-read, so the removed row
-            // is gone from it -- but a reader is owed a sentence about a *second* id either way,
-            // and comparing the id as well as the key is what makes that true of the sentence
-            // rather than of the read that produced it.
-            if let Some(other) = rows
-                .iter()
-                .find(|row| row.key_id != key_id && row.public_key == public_key)
-            {
-                shaped.result.also_trusted_as = Some(also_trusted_as(&other.key_id));
-            }
-        }
-    }
-    Ok(shaped)
+    written(prikk, repo, outcome, Some(REMOVED_SEE_VERIFY))
 }
 
 /// Shape what a write left behind: prikk's lines, the list re-read, and the pointer a removal
@@ -1460,8 +1434,7 @@ fn written(
             // The conflict is answered before this is reached (RFC 063 decision 7), and a
             // removal cannot produce one.
             warning: None,
-            // **Filled in by the caller that knows what was removed** (RFC 084 decision 5): an
-            // adopt never carries it, and a removal's own function decides it from the list here.
+            // **Nothing sets this yet** (RFC 084 decision 5; see the field's own doc).
             also_trusted_as: None,
         },
     })

@@ -10420,18 +10420,15 @@ fn rfc056_removing_shrinks_the_list_and_a_removed_id_is_prikks_refusal_at_the_ce
         bin.minor
     );
 
-    // **Leg 4.** Re-adopting that id with another key. **From prikk 0.61 stikk refuses this
-    // before prikk is asked** (RFC 084 decision 6): `their_id` is a derived `ed25519-` id of
-    // another key, the shape 0.61 accepts only for the key it was derived from, and asking
-    // prikk only to be refused is a round trip a reader waits through for nothing.
+    // **Leg 4a.** Re-adopting the removed id with **a key this repository already trusts under
+    // another id**: *one key, one id* (RFC 084 decision 5) is the answer, at every version, and it
+    // names the id that already carries the key. Until RFC 084 this leg read *stikk cannot see
+    // this one coming* (RFC 056 F2) and went all the way to prikk for a refusal.
     //
-    // **This leg is what measured the order of stikk's four adopt guards.** Until RFC 084 it
-    // read *stikk cannot see this one coming* (RFC 056 F2) and measured prikk's refusal here;
-    // prikk's own words for it are now measured where they are prikk's, through the real
-    // binary, in `rfc084_the_ids_stikk_takes_are_the_ids_prikk_takes`. **Leg 3 above is the
-    // case that must not take this path**: there the id is in the list, and *Two keys, one id*
-    // is the answer the reader is owed -- which is why decision 6's check is the last of the
-    // four and not the first.
+    // **This leg is what measured the order of stikk's four adopt guards.** It failed twice while
+    // RFC 084 was built: once with decision 6's shape check asked first, which told a reader
+    // which label to pick where leg 3 above is owed *Two keys, one id*, and once more here, where
+    // the key offered is already trusted and the sentence about it is this one.
     // As above: by id, because the environment is cleared and nothing is marked *yours*.
     let mine = rfc056_list(&counting, &repo, bin.minor)
         .into_iter()
@@ -10448,6 +10445,54 @@ fn rfc056_removing_shrinks_the_list_and_a_removed_id_is_prikks_refusal_at_the_ce
         &mine.public_key,
     )
     .unwrap_or_else(|e| panic!("0.{}: adopt_preview: {e}", bin.minor));
+    let stikk_core::AdoptPreview::Blocked(said) = preview else {
+        panic!(
+            "0.{}: a key already trusted here is not adopted again (RFC 084 decision 5), got \
+             {preview:?}",
+            bin.minor
+        );
+    };
+    assert_eq!(
+        said,
+        stikk_core::already_trusted_as(&mine.key_id),
+        "0.{}: and the sentence names the id that already carries it",
+        bin.minor
+    );
+    // **prikk was never asked**: the answer came from the trust list this leg had already read,
+    // and no write was spawned for prikk to refuse.
+    assert_eq!(
+        counting
+            .trust_writes
+            .load(std::sync::atomic::Ordering::SeqCst),
+        writes,
+        "0.{}: nothing was written",
+        bin.minor
+    );
+    let rows = rfc056_list(&counting, &repo, bin.minor);
+    assert!(
+        !rows.iter().any(|row| row.key_id == their_id),
+        "0.{}: the removed id is still not adopted: {rows:?}",
+        bin.minor
+    );
+
+    // **Leg 4b.** The same removed id, with **a key this repository has never trusted**. Decision
+    // 5 has nothing to say about it, so the question reaches the id's own shape: `their_id` is the
+    // first key's derived `ed25519-` id, which from prikk 0.61 is accepted only for the key it was
+    // derived from (RFC 077 §1.3), and **stikk refuses it before prikk is asked** (RFC 084
+    // decision 6). Below that band prikk accepts the shape, and the two refusals it gives for a
+    // *removed* id instead -- which is what this leg measured before -- are below.
+    let (thirds_public, _third) = rfc056_another_key(&bin, &counting);
+    let writes = counting
+        .trust_writes
+        .load(std::sync::atomic::Ordering::SeqCst);
+    let preview = stikk_core::adopt_preview(
+        &counting,
+        &repo,
+        rfc056_operator(),
+        &their_id,
+        &thirds_public,
+    )
+    .unwrap_or_else(|e| panic!("0.{}: adopt_preview: {e}", bin.minor));
     if bin.minor >= stikk_prikk::KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR {
         let stikk_core::AdoptPreview::Blocked(said) = preview else {
             panic!(
@@ -10457,12 +10502,10 @@ fn rfc056_removing_shrinks_the_list_and_a_removed_id_is_prikks_refusal_at_the_ce
         };
         assert_eq!(
             said,
-            stikk_core::not_this_keys_fingerprint(&mine.public_key),
+            stikk_core::not_this_keys_fingerprint(&thirds_public),
             "0.{}: and the sentence names the id prikk would accept",
             bin.minor
         );
-        // **prikk was never asked**: the answer came from the trust list this leg had already
-        // read, and no write was spawned for prikk to refuse.
         assert_eq!(
             counting
                 .trust_writes
@@ -10492,7 +10535,7 @@ fn rfc056_removing_shrinks_the_list_and_a_removed_id_is_prikks_refusal_at_the_ce
             rfc056_operator(),
             stikk_core::Evidence::TypedName(their_id.clone(), stikk_core::Seen::WholeCard),
             &their_id,
-            &mine.public_key,
+            &thirds_public,
         );
         // **prikk's own words, and they changed at 0.56** as stikk's letter asked (RFC 063 F7): the
         // refusal now says the id was *removed* and stays bound to the key it was first adopted

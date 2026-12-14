@@ -687,9 +687,10 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   Down, Home and End on every card that scrolls, in both front ends, the window answering each key within 100 ms on a
   10,000-row card, and the terminal reaching the last row of a text longer than 65,535 rows. **Complete for 0.24.0;**
 - **prikk 0.66.0 and 0.67.0 are out** (2026-12-10 and 2026-12-12; letters 046 and 048), so one re-baseline covers
-  both: [RFC 084](rfcs/accepted/084-prikk-0-67-rebaseline.md), **accepted 2026-12-13**, with stikk adopting a
-  key under one id only; its Handoff A is issued. The ceiling goes to 0.67. Besides, stikk:
-  - stops saying a key is gone when it is still trusted under a second id, and won't adopt one under two;
+  both: [RFC 084](rfcs/accepted/084-prikk-0-67-rebaseline.md), accepted 2026-12-13. **Handoff A is done on main
+  (2026-12-14), and RFC 084 is complete for 0.24.0.** The validated range is through `0.67.0`. Besides, stikk:
+  - won't adopt a key under a second id, and where a repository already holds one twice, its remove card says what
+    is true: what was signed under the removed id stops counting, and the key stays trusted under the other;
   - shows on the remove card what prikk says a removal stops;
   - accepts only the key ids prikk accepts;
   - says on Orientation when the branch you're on is closed;
@@ -790,6 +791,7 @@ issues for the prikk project (requirement `UD-01…UD-05`):
 | `UD-09` | **narrowed at prikk 0.32** (a messaged patch's *id* became enumerable via `log`), and its **content half retired at 0.36** — `prikk show <block-id\|patch-id> [--format json]` renders a patch's operations and content (RFC 021 F1; `FR-034`) | History shows block lineage + a block's state file list; Block detail lists every block's patches; **Patch detail is built** (0.9.0, RFC 035), rendering each operation from `show-report-v1` at prikk ≥ 0.39 |
 | RFC 174 (prikk's JSON design) | **built in prikk 0.60.0** (letter 037): `merge-plan-v1` with `action_message`, `bundle-verify-v1`, `refusal-v1` from every JSON command with `details`, `log --after`, `--paths` and `truncated`, and additions to `verify-report-v1` | **RFC 076 (0.23.0) adopts `merge-plan-v1` and `bundle-verify-v1`** and measures the refusals. `log --after`, `--paths`, `truncated` and `details` wait for the features batch after 0.23.0 |
 | RFC 172 (prikk's trust design) | **§2, D and E built in prikk 0.60.0**: `received_unadopted[]` (verify exits 0 over received history signed by an unadopted key), each patch's `author`, `recognized_by[]`. 0.61.0 builds the chain and `trust statement`, and tightens `trust maintainer add` (letter 038) | **RFC 076 (0.23.0) shows `received_unadopted[]`** in prikk's words on Verify. `author` and `recognized_by` wait for the features batch; 0.61's refusals are shown verbatim and measured by its re-baseline. **0.61.0 built the chain, `retire`, `rotate`, statements, `export` and `import`, and format 9; RFC 077 (0.23.0) adopts `keys[].defect` on the Trust screen and measures the chain's failures.** The chain, statements and the new commands wait for the features batch |
+| which block a merge joined | `merge` and `log` don't report the block a merge joined, and `merge-plan --baseline-block` needs that id for a second merge from the same branch (RFC 084 Handoff A, measured at 0.66 and 0.67) | stikk declines a second merge from one branch rather than guess a baseline (RFC 047), and names `prikk merge-plan --baseline-block <id>` |
 | a supported way to hold a lock in a consumer's tests | prikk's own tests use an internal helper | RFC 074 tested prikk 0.59's lock wait from stikk's side only; the live test stays open, and stikk asks prikk in its next letter |
 
 ## Releases and versioning

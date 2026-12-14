@@ -3,6 +3,9 @@
 **Status.** **Accepted by the project owner 2026-12-13,** with **Q1 answered A: stikk adopts a key under one id**
 (*"Yes. Accepted."*; the recommendation was the architect's). The owner approved sending letter 032 with it.
 [Handoff A](../handoffs/084-prikk-0-67-rebaseline/a-the-0-67-rebaseline-handoff-v1.md), issued 2026-12-13.
+**Handoff A approved 2026-12-14 (v2): RFC 084 is complete for 0.24.0,** and moves to `done/` with it. Decision 5 is
+built as amended. Both of its sentences were measured at 0.66 and 0.67 before they shipped: what the removed id
+signed fails the verdict, and a block sealed afterwards under the surviving id counts.
 **Amended 2026-12-14** by the architect, from Handoff A v1's evidence
 (`.git-exclude/reports/084-prikk-0-67-rebaseline/`, the suite's `section 5 RECORD` at 0.66 and 0.67):
 - **F4 was wrong as written, and decision 5's second half with it.** A signature names the id it was made under, so
@@ -10,7 +13,7 @@
   measurement removed an id that had signed nothing, and I read its `verify` exit 0 as the key staying trusted. F4,
   decision 5 and the changelog now say what is true: **the key stays trusted under its other id and can go on
   signing there; what was signed under the removed id stops counting.** Letter 032, sent 2026-12-13, reported F4 to
-  prikk; a correction is drafted as 033.
+  prikk; the correction, 033, was sent 2026-12-14.
 - **F2:** `tag create --target` refuses at 0.66 too. The `note:` line reaches the reader on the refusal path, because
   stikk keeps stderr there; only the success path drops it.
 - **Decision 7:** a set-aside row shows prikk's sentence, which already names the record, the key and the branch.
@@ -301,7 +304,7 @@ prikk accepts it. Its notes to 048 call that a roadmap candidate, not a change.
 
 **A short letter, approved by the owner with this RFC and sent 2026-12-13**
 (`.git-exclude/upstream/prikk/send/032-stikk-runs-verify-and-one-key-two-ids.md`). **Amended 2026-12-14:** its second
-item was F4's error. A correction is drafted (`.git-exclude/upstream/prikk/send/draft/033-a-correction-to-032.md`).
+item was F4's error. The correction was sent 2026-12-14 (`.git-exclude/upstream/prikk/send/033-a-correction-to-032.md`).
 The first item stands.
 - **stikk does run `verify`.** Our 024 lists what we read from `verify-report-v1`. The notes to 046 and 048 cite our 019
   (*"we never run `verify`"*), which 024 superseded. Changes to `verify` reach us.

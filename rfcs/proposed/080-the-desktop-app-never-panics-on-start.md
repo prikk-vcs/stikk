@@ -4,7 +4,18 @@
 and that the aarch64 Linux desktop app waits for it (RFC 071, *Delivery*). The 0.24.0 scope puts it there, measured on
 runners beside the cards.
 **Letter 001 to Snora, sent 2026-12-15** (`.git-exclude/upstream/snora/send/`), asks whether Snora tests and supports
-a build without iced's GPU renderer, which is Q1's option A. Nothing here waits on the answer.
+a build without iced's GPU renderer, which is Q1's option A. **Snora answered the same day**
+(`.git-exclude/upstream/snora/receive/0.72.0/snora-0.72.0-to-stikk-answers-2026-12-15.md`):
+- **the build is supported.** Every drawn test in Snora's CI runs on `tiny-skia` as well as `wgpu`, and a job checks
+  that both draw the same elements;
+- **Snora built and ran it on 0.72.0:** Snora with `default-features = false`, `["widgets", "design"]`; iced with
+  `default-features = false`, `["tiny-skia", "thread-pool", "x11", "wayland"]`. No `wgpu` in the tree, and its
+  workbench drew normally on an X server;
+- **from 0.73, Snora's CI builds that combination on every change,** and its book will list it as supported;
+- **they agree with F1's reading of iced,** and say a report to iced would reach the people who can fix it;
+- **`ICED_BACKEND=tiny-skia` may choose software drawing on a default build.** They read this in the source and
+  didn't try it. stikk can't set the variable for itself (F1), so it would only help through Q1's option B's
+  relaunch.
 **Read** against:
 - RFC 071 Handoff A's records (`.git-exclude/reports/071-delivering-the-desktop-app/`, runs `46997929536` and
   `46999162224`);
@@ -119,7 +130,9 @@ no keyboard, so it never opened the library.
 ### 1. The window draws in software, on every platform (Q1, A)
 
 - **iced is built with `tiny-skia` and without `wgpu`,** in the workspace's iced dependency. Snora is taken without
-  `iced-default`. Which of Snora's other features stikk needs is the handoff's to read from the build.
+  `iced-default`. Which of Snora's other features stikk needs is the handoff's to read from the build. **It starts
+  from the combination Snora built and ran** (status), plus what stikk already asks of iced (`tokio`, `advanced`) and
+  RFC 085's `system-appearance`.
   - **iced's defaults include `linux-theme-detection`,** which is how stikk hears the desktop's light or dark on Linux
     today. **RFC 085 moves that read to Snora's `system-appearance`,** and this handoff follows RFC 085's, so dropping
     iced's defaults loses nothing. The handoff shows the desktop's setting still reaches the window on Linux.
@@ -180,7 +193,7 @@ no keyboard, so it never opened the library.
 
 ## Q1 — How the window draws
 
-- **A. In software, always (recommended).**
+- **A. In software, always (recommended).** A path Snora supports and tests, by its answer of 2026-12-15 (status).
   - One renderer, built in, the same in the tests and on every machine.
   - Nothing a graphics driver does can stop the app.
   - It costs CPU where a GPU would have drawn. stikk draws text and boxes, which is what software drawing does

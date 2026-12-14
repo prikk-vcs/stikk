@@ -667,9 +667,11 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   too: a mistyped name keeps the confirmation open and says why, and a count says *1 patch*. **Merge refuses over a
   checkout or switch that stopped part-way, at every prikk version,** as Commit, Undo and Switch do, decided in core
   so both front ends get it;
-- **the desktop app never panics on start,** RFC 080 (to be written), measured on runners beside the cards: a renderer
-  that can't draw falls back, a missing library is said in plain words, and whether `libxkbcommon` is needed under
-  Wayland is settled. The aarch64 Linux build waits for it;
+- **the desktop app never panics on start,** [RFC 080](rfcs/proposed/080-the-desktop-app-never-panics-on-start.md),
+  **proposed 2026-12-15**, awaiting the owner's acceptance and Q1. It recommends that the window draw in software on
+  every machine, so no graphics driver can stop it, measured against RFC 082's bound first. A missing library is named
+  before the window opens, and `libxkbcommon` under Wayland is settled by a key press. The aarch64 Linux build waits
+  for it;
 - **the multilingual RFC is written during 0.24.0** (Japanese first, right-to-left later), so its unknowns are
   measured before 0.25.0 is scoped;
 - **the prikk 0.64 re-baseline,** [RFC 081](rfcs/accepted/081-prikk-0-64-rebaseline.md): **done on `main` 2026-12-08,

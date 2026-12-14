@@ -92,7 +92,16 @@ pub fn render(
         Overlay::TrustResult {
             printed,
             see_verify,
-        } => render_trust_result(printed, *see_verify, palette, scroll, frame, area),
+            also_trusted_as,
+        } => render_trust_result(
+            printed,
+            *see_verify,
+            also_trusted_as.as_deref(),
+            palette,
+            scroll,
+            frame,
+            area,
+        ),
         Overlay::SavePath {
             what,
             heading,
@@ -2891,15 +2900,25 @@ fn render_trust_conflict(
 }
 
 /// RFC 056 decision 1: prikk's own lines, then the pointer a removal carries.
+///
+/// **RFC 084 decision 5 puts one sentence above them**: where the key is still trusted under another
+/// id, prikk's lines are true about the id and untrue about the key, and a reader meets stikk's
+/// correction before the lines it corrects -- not after, where it would read as an afterthought to
+/// news they have already taken in.
 fn render_trust_result(
     printed: &[String],
     see_verify: Option<&'static str>,
+    also_trusted_as: Option<&str>,
     palette: &Palette,
     scroll: &Scroll,
     frame: &mut Frame,
     area: Rect,
 ) {
     let mut prose = Body::new();
+    if let Some(said) = also_trusted_as {
+        prose.prose(Style::default().fg(palette.warn), "  ", said);
+        prose.blank();
+    }
     if !printed.is_empty() {
         prose.row(Line::from(Span::styled(
             "  prikk reported \u{2014}",

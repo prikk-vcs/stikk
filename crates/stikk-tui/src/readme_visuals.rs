@@ -333,6 +333,7 @@ fn verification() -> stikk_prikk::Verification {
             })
             .collect(),
         received_unadopted: Vec::new(),
+        closed_branch_set_aside: Vec::new(),
         publication_trust_issues: Vec::new(),
         temp_files: stikk_prikk::TempFiles::default(),
         warning_counts: stikk_prikk::WarningCounts::not_reported(),

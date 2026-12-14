@@ -8145,6 +8145,16 @@ impl Prikk for CountingWrites {
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.inner.trust_remove(repo, key_id)
     }
+    /// **Not counted as a trust write**, because it is not one: `--plan-only` writes nothing and
+    /// takes no lock (RFC 084 decision 4), and a leg that asserts on `trust_writes` is asserting
+    /// about writes.
+    fn trust_remove_plan(
+        &self,
+        repo: &std::path::Path,
+        key_id: &str,
+    ) -> stikk_model::Result<stikk_prikk::RemovalPlan> {
+        self.inner.trust_remove_plan(repo, key_id)
+    }
     fn rename_path(
         &self,
         repo: &std::path::Path,
@@ -19068,6 +19078,513 @@ fn rfc084_the_note_a_successful_write_prints_does_not_reach_the_reader() {
     assert!(
         !shown.contains("judging the whole history"),
         "0.{}: stikk's result holds no judging note from a successful write: {shown}",
+        bin.minor
+    );
+}
+
+/// **RFC 084 §4: the remove card says what the removal stops, in prikk's words.**
+///
+/// A key that sealed `heads/main` is removed. Before the card asks, stikk runs
+/// `trust maintainer remove --key-id <id> --plan-only`, which writes nothing, and shows what prikk
+/// printed: how many objects would stop verifying and of what kind, the refs that hold them, and --
+/// from 0.66 -- **which branches writers will then refuse to build on**. Those lines go on the card
+/// verbatim, and `REMOVE_MAY_FAIL_VERIFY`, stikk's old *if*, is not shown beside them.
+///
+/// **What this leg checks against the real binary:** that the plan runs at all, that it writes
+/// nothing (the key is still adopted and the ref list is as it was), that the branches line is
+/// there at both ceilings, and **what the preview costs** (RFC 084 §4's *Cost*).
+///
+/// **The run that fails it:** the same card below [`stikk_prikk::REMOVAL_PLAN_FROM_MINOR`], which
+/// is `rfc084_below_0_61_the_card_hedges_and_asks_for_no_plan` in core -- the hedge, and no plan.
+#[test]
+#[ignore = "real binary"]
+fn rfc084_the_remove_card_carries_prikks_own_removal_plan() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if !rfc056_in_band(&bin) {
+        return;
+    }
+    let backend = CliBackend::with_program(&bin.path);
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+
+    // The key that seals, adopted here under the id its own repository signs with.
+    let sealer = Fixture::build_with_maintainer_id(&bin, "sealer");
+    let sealers_public = rfc056_list(&backend, sealer.repo(), bin.minor)
+        .first()
+        .map(|row| row.public_key.clone())
+        .unwrap_or_else(|| panic!("0.{}: `setup` adopts its own key", bin.minor));
+    rfc056_adopt(&backend, &repo, bin.minor, "sealer", &sealers_public);
+    Fixture::clear_env();
+
+    // Published work it signed, so the plan has something to count.
+    std::fs::write(repo.join("a.txt"), "alpha\n").expect("write a.txt");
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "the block the sealer signs")
+        .unwrap_or_else(|e| panic!("0.{}: commit: {e}", bin.minor));
+    Fixture::clear_env();
+    sealer.set_maintainer_env();
+    let (sealed, said) = prikk_run(
+        &bin,
+        &repo,
+        &["seal", "--ref", "heads/main", "--allow-no-audit"],
+    );
+    Fixture::clear_env();
+    assert!(sealed, "0.{}: the seal: {said}", bin.minor);
+
+    let refs_before = rfc084_ref_record(&backend, &repo, bin.minor);
+    let keys_before = rfc056_list(&backend, &repo, bin.minor).len();
+
+    // **The card, timed** (§4's *Cost*): what a reader waits for between asking to remove a key and
+    // being told what it would cost.
+    fixture.set_maintainer_env();
+    let started = std::time::Instant::now();
+    let preview = stikk_core::remove_preview(
+        &backend,
+        &repo,
+        backend
+            .readiness(&repo)
+            .unwrap_or_else(|e| panic!("0.{}: readiness: {e}", bin.minor))
+            .readiness,
+        "sealer",
+    )
+    .unwrap_or_else(|e| panic!("0.{}: remove_preview: {e}", bin.minor));
+    let took = started.elapsed();
+    Fixture::clear_env();
+
+    let summary = match &preview {
+        stikk_core::RemovePreview::Ready { token } => token.summary(),
+        other => panic!("0.{}: expected an armed removal, got {other:?}", bin.minor),
+    };
+    let plan: Vec<String> = summary
+        .asides
+        .iter()
+        .find(|aside| aside.before == stikk_core::REMOVE_PLAN_LABEL)
+        .map(|aside| aside.body.clone())
+        .unwrap_or_default();
+
+    let keys_after = rfc056_list(&backend, &repo, bin.minor).len();
+    let refs_after = rfc084_ref_record(&backend, &repo, bin.minor);
+
+    eprintln!(
+        "RFC 084 §4 RECORD  state=a key that sealed heads/main  version=0.{}\n  \
+         the card's consequence: {:?}\n  \
+         stikk's own notices beside it: {:?}\n  \
+         prikk's plan, line by line:\n{}\n  \
+         the preview took: {:?}\n  \
+         adopted keys before={keys_before} after={keys_after}  (the plan writes nothing)\n  \
+         refs before: {refs_before}\n  \
+         refs after:  {refs_after}",
+        bin.minor,
+        summary.consequence,
+        summary.notices,
+        plan.iter()
+            .map(|line| format!("    | {line}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        took,
+    );
+
+    assert!(
+        !plan.is_empty(),
+        "0.{}: the card carries prikk's plan",
+        bin.minor
+    );
+    assert!(
+        plan.last()
+            .is_some_and(|line| line == "nothing was written"),
+        "0.{}: prikk's own last line, whole: {plan:?}",
+        bin.minor
+    );
+    assert!(
+        plan.iter()
+            .any(|line| line.starts_with("plan: removing sealer")),
+        "0.{}: the plan names the key and what it stops: {plan:?}",
+        bin.minor
+    );
+    assert!(
+        plan.iter()
+            .any(|line| line.contains("writers will then refuse to build on")
+                && line.contains("heads/main")),
+        "0.{}: from 0.66 the plan names the branches writers refuse: {plan:?}",
+        bin.minor
+    );
+    assert!(
+        summary.notices.is_empty(),
+        "0.{}: no hedge beside a count: {:?}",
+        bin.minor,
+        summary.notices
+    );
+    assert_eq!(
+        summary.consequence,
+        stikk_core::REMOVE_REFUSES_HISTORY,
+        "0.{}: at and above 0.66 the consequence says writers refuse",
+        bin.minor
+    );
+    assert_eq!(
+        keys_before, keys_after,
+        "0.{}: the plan removed nothing",
+        bin.minor
+    );
+    assert_eq!(
+        refs_before, refs_after,
+        "0.{}: the plan wrote nothing",
+        bin.minor
+    );
+}
+
+/// **RFC 084 §5: one key has one id in stikk.**
+///
+/// prikk accepts one public key under **two** ids. Up to now stikk did too, and removing one of the
+/// two told the reader the key was gone -- while `verify` still passed on everything it signed,
+/// because the other id still carried it. That is the worst of what RFC 084 found, and it was true
+/// at every version, not only these two.
+///
+/// **The two ids are made through prikk directly**, so the repository really is in that state and
+/// not in one stikk built for itself. Then:
+/// - stikk's adopt of a **third** id for the same key is blocked, naming an id it is trusted as;
+/// - the remove card for one of the two says the key **stays** trusted, with no hedge beside it;
+/// - prikk's own plan for that removal says it stops nothing verifying;
+/// - after the removal, stikk's result carries the same sentence -- and **`verify` exits 0**, which
+///   is the fact the sentence states, so the suite asks prikk for it.
+///
+/// **The run that fails it:** stikk's own adopt of the second id, which armed its card and went
+/// through at every version in band.
+#[test]
+#[ignore = "real binary"]
+fn rfc084_one_key_under_two_ids_is_said_to_stay_trusted() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if !rfc056_in_band(&bin) {
+        return;
+    }
+    let backend = CliBackend::with_program(&bin.path);
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+
+    // The key that seals, so the removal has something that could stop verifying.
+    let sealer = Fixture::build_with_maintainer_id(&bin, "sealer");
+    let sealers_public = rfc056_list(&backend, sealer.repo(), bin.minor)
+        .first()
+        .map(|row| row.public_key.clone())
+        .unwrap_or_else(|| panic!("0.{}: `setup` adopts its own key", bin.minor));
+
+    // **Both ids through prikk itself** -- the second is the adopt stikk now refuses.
+    fixture.set_maintainer_env();
+    for id in ["sealer", "sealer-again"] {
+        let (added, said) = prikk_run(
+            &bin,
+            &repo,
+            &[
+                "trust",
+                "maintainer",
+                "add",
+                "--key-id",
+                id,
+                "--public-key",
+                &sealers_public,
+            ],
+        );
+        assert!(added, "0.{}: prikk adopts {id}: {said}", bin.minor);
+    }
+    Fixture::clear_env();
+    let listed = rfc056_list(&backend, &repo, bin.minor);
+    let ids_for_that_key: Vec<String> = listed
+        .iter()
+        .filter(|row| row.public_key == sealers_public)
+        .map(|row| row.key_id.clone())
+        .collect();
+
+    // Work it signed, so a removal is not a no-op.
+    std::fs::write(repo.join("a.txt"), "alpha\n").expect("write a.txt");
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "the block the sealer signs")
+        .unwrap_or_else(|e| panic!("0.{}: commit: {e}", bin.minor));
+    Fixture::clear_env();
+    sealer.set_maintainer_env();
+    let (sealed, seal_said) = prikk_run(
+        &bin,
+        &repo,
+        &["seal", "--ref", "heads/main", "--allow-no-audit"],
+    );
+    Fixture::clear_env();
+    assert!(sealed, "0.{}: the seal: {seal_said}", bin.minor);
+
+    // 1. **A third id for the same key**, through stikk.
+    fixture.set_maintainer_env();
+    let readiness = backend
+        .readiness(&repo)
+        .unwrap_or_else(|e| panic!("0.{}: readiness: {e}", bin.minor))
+        .readiness;
+    let third = match stikk_core::adopt_preview(
+        &backend,
+        &repo,
+        readiness,
+        "sealer-third",
+        &sealers_public,
+    )
+    .unwrap_or_else(|e| panic!("0.{}: adopt_preview: {e}", bin.minor))
+    {
+        stikk_core::AdoptPreview::Blocked(said) => format!("blocked: {said}"),
+        stikk_core::AdoptPreview::Ready { .. } => "stikk offered it".to_string(),
+        stikk_core::AdoptPreview::TwoKeys(_) => "the security event".to_string(),
+    };
+
+    // 2. **The remove card** for one of the two.
+    let preview = stikk_core::remove_preview(&backend, &repo, readiness, "sealer")
+        .unwrap_or_else(|e| panic!("0.{}: remove_preview: {e}", bin.minor));
+    let summary = match &preview {
+        stikk_core::RemovePreview::Ready { token } => token.summary(),
+        other => panic!("0.{}: expected an armed removal, got {other:?}", bin.minor),
+    };
+    let plan: Vec<String> = summary
+        .asides
+        .iter()
+        .find(|aside| aside.before == stikk_core::REMOVE_PLAN_LABEL)
+        .map(|aside| aside.body.clone())
+        .unwrap_or_default();
+
+    // 3. **The removal, and the result.**
+    let written = rfc056_remove(&backend, &repo, bin.minor, "sealer");
+    Fixture::clear_env();
+    let listed_after = rfc056_list(&backend, &repo, bin.minor);
+
+    // 4. **`verify`'s own exit**, which is what the sentence claims.
+    let (verified, verify_said) = prikk_run(&bin, &repo, &["verify"]);
+
+    eprintln!(
+        "RFC 084 §5 RECORD  state=one key under two ids, made through prikk  version=0.{}\n  \
+         prikk adopted both: {ids_for_that_key:?}\n  \
+         stikk's adopt of a third id: {third}\n  \
+         the remove card's consequence: {:?}\n  \
+         stikk's notices beside it: {:?}\n  \
+         prikk's plan for that removal:\n{}\n  \
+         after the removal, prikk said: {:?}\n  \
+         the sentence above prikk's lines: {:?}\n  \
+         the ids left: {:?}\n  \
+         `prikk verify` exit=0 is {verified}  said={}",
+        bin.minor,
+        summary.consequence,
+        summary.notices,
+        plan.iter()
+            .map(|line| format!("    | {line}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        written.printed,
+        written.also_trusted_as,
+        listed_after
+            .iter()
+            .map(|row| row.key_id.clone())
+            .collect::<Vec<_>>(),
+        verify_said.lines().next().unwrap_or("").trim(),
+    );
+
+    assert_eq!(
+        ids_for_that_key.len(),
+        2,
+        "0.{}: prikk really did take the second id",
+        bin.minor
+    );
+    assert!(
+        third.starts_with("blocked: This repository already trusts this key, as "),
+        "0.{}: stikk adopts a key under one id: {third}",
+        bin.minor
+    );
+    assert_eq!(
+        summary.consequence,
+        stikk_core::also_trusted_as("sealer-again"),
+        "0.{}: the card says the key stays trusted",
+        bin.minor
+    );
+    assert!(
+        summary.notices.is_empty(),
+        "0.{}: no hedge, because nothing stops verifying: {:?}",
+        bin.minor,
+        summary.notices
+    );
+    assert!(
+        plan.iter()
+            .any(|line| line.contains("stops nothing verifying")),
+        "0.{}: prikk's own plan agrees: {plan:?}",
+        bin.minor
+    );
+    assert_eq!(
+        written.also_trusted_as.as_deref(),
+        Some(stikk_core::also_trusted_as("sealer-again").as_str()),
+        "0.{}: and the result says it too",
+        bin.minor
+    );
+    assert!(
+        written
+            .printed
+            .iter()
+            .any(|line| line.contains("sealer") || line.contains("maintainer")),
+        "0.{}: prikk's own lines stay whole: {:?}",
+        bin.minor,
+        written.printed
+    );
+    assert!(
+        verified,
+        "0.{}: `verify` exits 0, which is what the sentence claims: {verify_said}",
+        bin.minor
+    );
+}
+
+/// **RFC 084 §6: the ids stikk accepts are the ids prikk accepts.**
+///
+/// Every shape stikk's adopt check refuses is offered to **prikk directly** and refused there too,
+/// and every shape stikk accepts is accepted by prikk -- **including a 129-byte id**, because prikk
+/// caps a key id's length nowhere, at 0.67.0 or earlier.
+///
+/// **A prikk that loosens the rule fails this test**, which is the point of asking prikk rather than
+/// trusting the reading.
+///
+/// **The run that fails it:** `stikk_core::check_key_id`, which a removal still asks and which
+/// accepts every refused shape below.
+#[test]
+#[ignore = "real binary"]
+fn rfc084_the_ids_stikk_takes_are_the_ids_prikk_takes() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if !rfc056_in_band(&bin) {
+        return;
+    }
+    let backend = CliBackend::with_program(&bin.path);
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+
+    let another = Fixture::build_with_maintainer_id(&bin, "another");
+    let anothers_public = rfc056_list(&backend, another.repo(), bin.minor)
+        .first()
+        .map(|row| row.public_key.clone())
+        .unwrap_or_else(|| panic!("0.{}: `setup` adopts its own key", bin.minor));
+    let a_third = Fixture::build_with_maintainer_id(&bin, "third");
+    let thirds_public = rfc056_list(&backend, a_third.repo(), bin.minor)
+        .first()
+        .map(|row| row.public_key.clone())
+        .unwrap_or_else(|| panic!("0.{}: `setup` adopts its own key", bin.minor));
+    let long_id = "a".repeat(129);
+    let not_this_keys = stikk_core::default_key_id(&thirds_public);
+
+    // Every shape, and the key offered under it. The fingerprint-shaped one is **another key's**
+    // derived id, which is the only one of these that depends on the key.
+    let shapes: Vec<(&str, &str)> = vec![
+        ("a.b", anothers_public.as_str()),
+        ("caf\u{e9}", anothers_public.as_str()),
+        ("CON", anothers_public.as_str()),
+        ("com1", anothers_public.as_str()),
+        ("LPT9", anothers_public.as_str()),
+        (long_id.as_str(), anothers_public.as_str()),
+        (not_this_keys.as_str(), anothers_public.as_str()),
+    ];
+
+    let mut rows: Vec<String> = Vec::new();
+    fixture.set_maintainer_env();
+    for (id, public) in &shapes {
+        // **prikk's own answer**, asked directly.
+        let (accepted, said) = prikk_run(
+            &bin,
+            &repo,
+            &[
+                "trust",
+                "maintainer",
+                "add",
+                "--key-id",
+                id,
+                "--public-key",
+                public,
+            ],
+        );
+        // **stikk's own answer**, before prikk is asked.
+        let stikks = match stikk_core::check_key_id_to_adopt(id) {
+            Err(sentence) => format!("refused: {sentence}"),
+            Ok(_) => match stikk_core::adopt_preview(
+                &backend,
+                &repo,
+                backend
+                    .readiness(&repo)
+                    .unwrap_or_else(|e| panic!("0.{}: readiness: {e}", bin.minor))
+                    .readiness,
+                id,
+                public,
+            ) {
+                Ok(stikk_core::AdoptPreview::Blocked(said)) => format!("the card blocked: {said}"),
+                Ok(stikk_core::AdoptPreview::Ready { .. }) => "stikk offered it".to_string(),
+                Ok(stikk_core::AdoptPreview::TwoKeys(_)) => "the security event".to_string(),
+                Err(error) => format!("an error: {error}"),
+            },
+        };
+        let shown = if id.len() > 24 {
+            format!("{}... ({} bytes)", &id[..16], id.len())
+        } else {
+            (*id).to_string()
+        };
+        rows.push(format!(
+            "    | {shown:<28} prikk accepted={accepted:<5} prikk said={:?}\n      {:<30} stikk: {stikks}",
+            said.lines()
+                .find(|line| line.contains("maintainer-key-id") || line.starts_with("error"))
+                .unwrap_or("")
+                .trim(),
+            "",
+        ));
+        assert!(
+            !accepted,
+            "0.{}: prikk refuses {shown}; if it stopped, this rule must be re-read: {said}",
+            bin.minor
+        );
+        assert!(
+            stikks.starts_with("refused: ") || stikks.starts_with("the card blocked: "),
+            "0.{}: stikk refuses {shown} too, got {stikks}",
+            bin.minor
+        );
+    }
+
+    // **And the other side of the limit that is not there**: a 128-byte id, which prikk takes.
+    let accepted_id = "b".repeat(128);
+    let (took, took_said) = prikk_run(
+        &bin,
+        &repo,
+        &[
+            "trust",
+            "maintainer",
+            "add",
+            "--key-id",
+            &accepted_id,
+            "--public-key",
+            &anothers_public,
+        ],
+    );
+    Fixture::clear_env();
+
+    eprintln!(
+        "RFC 084 §6 RECORD  state=a key id of each refused shape  version=0.{}\n{}\n  \
+         a 128-byte id: prikk accepted={took}  said={:?}  stikk's own check={:?}",
+        bin.minor,
+        rows.join("\n"),
+        took_said.lines().next().unwrap_or("").trim(),
+        stikk_core::check_key_id_to_adopt(&accepted_id).map(|id| id.len()),
+    );
+
+    assert!(
+        took,
+        "0.{}: prikk caps a key id's length nowhere: {took_said}",
+        bin.minor
+    );
+    assert_eq!(
+        stikk_core::check_key_id_to_adopt(&accepted_id).as_deref(),
+        Ok(accepted_id.as_str()),
+        "0.{}: so stikk must not refuse it either",
         bin.minor
     );
 }

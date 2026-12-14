@@ -424,6 +424,12 @@ pub enum Say {
     VerifyPublicationsInFlight,
     /// Both of them, with a count each.
     VerifyReceivedAndPublications,
+    /// **What prikk set aside** (RFC 084 decision 7), headed by its count: records only closed
+    /// branches reach, signed by a key that does not count here. The same sentence
+    /// `stikk_core::Checked::set_aside_claim` gives the terminal.
+    VerifySetAside,
+    /// One set-aside record: the closed branch, what the object is, and the key that signed it.
+    VerifySetAsideRow,
     /// **One publication-trust finding** (RFC 077 §4, F-A): prikk's code, and prikk's sentence.
     VerifyTrustIssue,
     /// The same, with the object or the key prikk named it about.
@@ -908,6 +914,14 @@ impl Say {
                 "{received} object(s) of received history signed by keys this repository has not \
                  adopted — not verified, and {publications} ref publication(s) still in flight"
             }
+            // **Set aside, not failed** (RFC 084 decision 7): from prikk 0.66 a record only closed
+            // branches reach, signed by a key that does not count here, is reported beside a
+            // verdict prikk did not fail. The verdict above it stays prikk's.
+            Self::VerifySetAside => {
+                "{count} record(s) only closed branches reach, signed by a key that does not count \
+                 here — set aside, still readable"
+            }
+            Self::VerifySetAsideRow => "{reff} — {kind} {object} — signed by {key}",
             // **What prikk found wrong with publication trust** (RFC 077 §4, F-A): prikk's
             // condition says only *"repository has publication-trust issues"*, so the finding
             // itself -- a damaged chain, a block signed after its signer was retired -- reaches
@@ -1237,6 +1251,8 @@ impl Say {
             Self::VerifyReceivedHistory,
             Self::VerifyPublicationsInFlight,
             Self::VerifyReceivedAndPublications,
+            Self::VerifySetAside,
+            Self::VerifySetAsideRow,
             Self::VerifyTrustIssue,
             Self::VerifyTrustIssueAbout,
             Self::VerifyStaleTemps,
@@ -1344,6 +1360,8 @@ pub enum Label {
     Conditions,
     /// **What prikk attached to the verdict without failing it** (RFC 076 decision 3).
     Attached,
+    /// **What prikk set aside** (RFC 084 decision 7).
+    SetAside,
     /// **prikk's own next step for a merge plan** (RFC 076 decision 4).
     NextStep,
     /// **The temporary files prikk warned about** (RFC 077 decision 3).
@@ -1423,6 +1441,7 @@ impl Label {
             Self::SecurityWarning => "security warning",
             Self::Conditions => "conditions",
             Self::Attached => "also reported",
+            Self::SetAside => "set aside",
             Self::NextStep => "prikk's next step",
             Self::TempFiles => "temporary files",
             Self::OtherWarnings => "other warnings",

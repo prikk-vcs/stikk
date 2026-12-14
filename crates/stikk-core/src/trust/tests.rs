@@ -1048,3 +1048,392 @@ fn the_adopt_sentence_says_what_adopting_grants() {
         "names belong to the rows, not the consequence: {sentence}"
     );
 }
+
+// ------------------------------------------- RFC 084 §4: the card says what prikk says it stops
+
+/// prikk's plan, as `trust maintainer remove --plan-only` prints it at 0.66 and above.
+fn a_plan() -> Vec<String> {
+    vec![
+        "plan: removing ed25519-1111111111111111 (its signatures never count) stops 7 object(s) \
+         verifying, by kind:"
+            .to_string(),
+        "  block: 3".to_string(),
+        "  ref-state: 2".to_string(),
+        "  ref-update: 2".to_string(),
+        "of these, 2 only closed branches reach: `prikk verify` will list them as set aside and \
+         not fail on them"
+            .to_string(),
+        "refs that hold them: heads/main, heads/old".to_string(),
+        "writers will then refuse to build on: heads/main, heads/old".to_string(),
+        "`prikk trust maintainer retire --key-id ed25519-1111111111111111` instead keeps what \
+         ed25519-1111111111111111 signed and refuses what it signs next"
+            .to_string(),
+        "nothing was written".to_string(),
+    ]
+}
+
+/// A repository whose prikk is `minor` and whose removal plan is `plan`.
+fn planning(
+    minor: u32,
+    plan: std::result::Result<stikk_prikk::RemovalPlan, String>,
+) -> NullBackend {
+    writing(vec![key(MINE_ID, MINE_KEY), key(THEIRS_ID, THEIRS_KEY)])
+        .with_version(0, minor, 0)
+        .with_trust_remove_plan(plan)
+}
+
+/// **The card shows prikk's lines verbatim, and drops stikk's hedge** (RFC 084 decision 4).
+///
+/// Every line prikk printed is on the card, in prikk's order, under
+/// [`stikk_core::REMOVE_PLAN_LABEL`] -- and [`REMOVE_MAY_FAIL_VERIFY`] is **not**, because a count
+/// and an *if* about the same blocks would say less about more.
+///
+/// **The run that fails it:** the same card below the band, which is
+/// `the_remove_card_warns_about_verify_and_marks_your_own_key` -- still green, still hedging.
+#[test]
+fn rfc084_the_remove_card_shows_prikks_own_plan_from_0_61() {
+    let backend = planning(67, Ok(stikk_prikk::RemovalPlan::Read(a_plan())));
+    let token = armed_remove(&backend, THEIRS_ID);
+    let summary = token.summary();
+    let plan_aside = summary
+        .asides
+        .iter()
+        .find(|aside| aside.before == stikk_core_remove_plan_label())
+        .expect("the card carries prikk's plan");
+    assert_eq!(plan_aside.body, a_plan(), "verbatim, and in prikk's order");
+    assert!(
+        summary.notices.is_empty(),
+        "the hedge is not shown beside a count: {:?}",
+        summary.notices
+    );
+    assert_eq!(backend.trust_remove_plan_calls(), 1, "one plan, one spawn");
+    assert_eq!(backend.trust_remove_calls(), 0, "nothing was removed");
+}
+
+/// The label, so the test reads it from the one place it is written.
+fn stikk_core_remove_plan_label() -> &'static str {
+    crate::REMOVE_PLAN_LABEL
+}
+
+/// **A removal prikk cannot plan is one stikk will not describe** (RFC 084 decision 4): prikk's
+/// words under stikk's heading, and **no Confirm**.
+#[test]
+fn rfc084_a_refused_plan_leaves_no_confirm() {
+    // A refusal as the seam delivers one: prikk's own words, whole.
+    let backend = planning(
+        67,
+        Err("error: the trust policy could not be read".to_string()),
+    );
+    match remove(&backend, THEIRS_ID) {
+        RemovePreview::Blocked(said) => {
+            assert!(
+                said.starts_with(crate::PRIKK_REFUSED_REMOVE_PLAN),
+                "stikk's heading first: {said}"
+            );
+            assert!(
+                said.contains("the trust policy could not be read"),
+                "prikk's own words, whole: {said}"
+            );
+        }
+        other => panic!("expected a block, got {other:?}"),
+    }
+    assert_eq!(backend.trust_remove_calls(), 0, "nothing was removed");
+}
+
+/// **Below 0.61 nothing is spawned for a plan, and the card is exactly today's** (RFC 084
+/// decision 4): the hedge, and no plan aside.
+#[test]
+fn rfc084_below_0_61_the_card_hedges_and_asks_for_no_plan() {
+    let backend = planning(60, Ok(stikk_prikk::RemovalPlan::Read(a_plan())));
+    let token = armed_remove(&backend, THEIRS_ID);
+    let summary = token.summary();
+    assert_eq!(
+        summary.notices,
+        vec![REMOVE_MAY_FAIL_VERIFY.to_string()],
+        "the sentence that is still the whole of what stikk can say there"
+    );
+    assert!(
+        !summary
+            .asides
+            .iter()
+            .any(|aside| aside.before == stikk_core_remove_plan_label()),
+        "no plan on the card"
+    );
+    assert_eq!(
+        backend.trust_remove_plan_calls(),
+        0,
+        "below the band nothing is spawned"
+    );
+}
+
+/// **The consequence turns at 0.66** (RFC 084 decision 4), because from there removing a key does a
+/// second thing: every writer refuses to build on what it signed.
+///
+/// **Both sides of the band**, and the words checked against the constants rather than retyped.
+#[test]
+fn rfc084_the_removes_consequence_says_writers_refuse_from_0_66() {
+    for (minor, expected) in [
+        (65_u32, REMOVE_CONSEQUENCE),
+        (66, crate::REMOVE_REFUSES_HISTORY),
+        (67, crate::REMOVE_REFUSES_HISTORY),
+    ] {
+        let backend = planning(minor, Ok(stikk_prikk::RemovalPlan::Read(a_plan())));
+        let token = armed_remove(&backend, THEIRS_ID);
+        assert_eq!(
+            token.summary().consequence,
+            expected,
+            "the consequence at 0.{minor}"
+        );
+    }
+    assert!(
+        crate::REMOVE_REFUSES_HISTORY.contains("refuse to build on history it signed"),
+        "the clause the band is about"
+    );
+}
+
+// --------------------------------------------- RFC 084 §5: one key has one id in stikk
+
+/// The same public key as `THEIRS_KEY`, adopted here under a second id.
+const THEIRS_SECOND_ID: &str = "their-other-name";
+
+/// A repository that already trusts one key under **two** ids, which prikk allows.
+fn two_ids_for_one_key() -> NullBackend {
+    writing(vec![
+        key(MINE_ID, MINE_KEY),
+        key(THEIRS_ID, THEIRS_KEY),
+        key(THEIRS_SECOND_ID, THEIRS_KEY),
+    ])
+}
+
+/// **A key this repository already trusts is not adopted again under a second id** (RFC 084
+/// decision 5).
+///
+/// prikk accepts it; stikk does not, and says why, naming the id it is already trusted as.
+///
+/// **The run that fails it:** the same preview before this guard, which armed the card and let the
+/// second id through -- `adopting_a_key_under_a_new_id_is_offered` is that path, over a key the
+/// list does not hold.
+#[test]
+fn rfc084_a_key_already_trusted_is_not_adopted_under_a_second_id() {
+    let backend = writing(vec![key(MINE_ID, MINE_KEY), key(THEIRS_ID, THEIRS_KEY)]);
+    match adopt(&backend, "a-second-name", THEIRS_KEY) {
+        AdoptPreview::Blocked(said) => {
+            assert_eq!(said, crate::already_trusted_as(THEIRS_ID));
+            assert!(
+                said.contains(THEIRS_ID),
+                "the id it is already trusted as is in the sentence: {said}"
+            );
+        }
+        other => panic!("expected a block, got {other:?}"),
+    }
+    assert_eq!(backend.trust_add_calls(), 0, "nothing was adopted");
+}
+
+/// **The same id with the same key is still *already trusted*, and a different key is still the
+/// security event** (RFC 056 decisions 2 and 4): the new guard sits beside those, not over them.
+#[test]
+fn rfc084_the_two_older_key_id_answers_are_unchanged() {
+    let backend = writing(vec![key(MINE_ID, MINE_KEY), key(THEIRS_ID, THEIRS_KEY)]);
+    match adopt(&backend, THEIRS_ID, THEIRS_KEY) {
+        AdoptPreview::Blocked(said) => assert_eq!(said, ALREADY_TRUSTED),
+        other => panic!("expected the already-trusted block, got {other:?}"),
+    }
+    match adopt(&backend, THEIRS_ID, NEW_KEY) {
+        AdoptPreview::TwoKeys(_) => {}
+        other => panic!("expected the security event, got {other:?}"),
+    }
+}
+
+/// **The remove card says the key stays trusted** (RFC 084 decision 5), in place of the
+/// consequence the version would otherwise give -- and **with no hedge beside it**, because nothing
+/// stops verifying.
+///
+/// **The run that fails it:** the same card for a key held under one id only, which is
+/// `the_remove_card_warns_about_verify_and_marks_your_own_key`.
+#[test]
+fn rfc084_removing_one_of_two_ids_says_the_key_stays_trusted() {
+    let backend = two_ids_for_one_key();
+    let token = armed_remove(&backend, THEIRS_ID);
+    let summary = token.summary();
+    assert_eq!(
+        summary.consequence,
+        crate::also_trusted_as(THEIRS_SECOND_ID),
+        "the consequence is the fact, not the version's sentence"
+    );
+    assert!(
+        summary.notices.is_empty(),
+        "no warning that Verify may fail, because it will not: {:?}",
+        summary.notices
+    );
+}
+
+/// **And after the write, the same sentence, decided from the list as it is then** (RFC 084
+/// decision 5).
+///
+/// prikk's own lines stay whole though they say the key was revoked (`ER-02`); stikk's correction
+/// is carried beside them, for the front ends to draw above them.
+#[test]
+fn rfc084_the_result_says_the_key_is_still_trusted_under_the_other_id() {
+    let backend = two_ids_for_one_key();
+    let token = armed_remove(&backend, THEIRS_ID);
+    let outcome = crate::remove_confirm_and_execute(
+        &backend,
+        Path::new("/repo"),
+        token,
+        operator(),
+        // **Tier Three Typed**: the id, typed back.
+        Evidence::TypedName(THEIRS_ID.to_string(), Seen::WholeCard),
+        THEIRS_ID,
+    )
+    .expect("the removal answers");
+    assert_eq!(
+        outcome.result.also_trusted_as.as_deref(),
+        Some(crate::also_trusted_as(THEIRS_SECOND_ID).as_str()),
+        "the sentence the front ends draw above prikk's lines"
+    );
+    assert!(
+        !outcome.result.printed.is_empty(),
+        "prikk's own lines stay whole"
+    );
+}
+
+/// **A removal of the only id a key is held under carries no such sentence** (RFC 084 decision 5):
+/// the key really is gone from this repository, and prikk's lines say so truly.
+#[test]
+fn rfc084_an_ordinary_removal_carries_no_second_id_sentence() {
+    let backend = writing(vec![key(MINE_ID, MINE_KEY), key(THEIRS_ID, THEIRS_KEY)]);
+    let token = armed_remove(&backend, THEIRS_ID);
+    let outcome = crate::remove_confirm_and_execute(
+        &backend,
+        Path::new("/repo"),
+        token,
+        operator(),
+        Evidence::TypedName(THEIRS_ID.to_string(), Seen::WholeCard),
+        THEIRS_ID,
+    )
+    .expect("the removal answers");
+    assert_eq!(outcome.result.also_trusted_as, None);
+}
+
+// ----------------------------------- RFC 084 §6: the ids stikk takes are the ids prikk takes
+
+/// **Every shape prikk refuses, refused before prikk is asked** (RFC 084 decision 6), each with its
+/// own sentence -- and every shape prikk accepts, accepted.
+///
+/// The refused set is section B of the architect's record, with one id per device-name row of
+/// prikk's own list (`CON`, `PRN`, `AUX`, `NUL`, `COM1`..`COM9`, `LPT1`..`LPT9`, read at the
+/// `0.67.0` tag), and the accepted set holds **a 129-byte id**, because prikk caps a key id's
+/// length nowhere -- a limit of stikk's would refuse an id prikk takes.
+///
+/// **The run that fails it:** `check_key_id` over the same set, which accepts every one of them
+/// (and is still what a removal asks, by design).
+#[test]
+fn rfc084_the_adopt_check_refuses_what_prikk_refuses() {
+    for (id, expected) in [
+        ("", crate::KEY_ID_SHAPE),
+        ("  ", crate::KEY_ID_SHAPE),
+        ("two words", crate::KEY_ID_SHAPE),
+        ("a.b", crate::KEY_ID_CHARACTERS),
+        ("caf\u{e9}", crate::KEY_ID_CHARACTERS),
+        ("a/b", crate::KEY_ID_CHARACTERS),
+        ("a:b", crate::KEY_ID_CHARACTERS),
+        ("CON", crate::KEY_ID_DEVICE_NAME),
+        ("con", crate::KEY_ID_DEVICE_NAME),
+        ("PRN", crate::KEY_ID_DEVICE_NAME),
+        ("aux", crate::KEY_ID_DEVICE_NAME),
+        ("NUL", crate::KEY_ID_DEVICE_NAME),
+        ("com1", crate::KEY_ID_DEVICE_NAME),
+        ("COM9", crate::KEY_ID_DEVICE_NAME),
+        ("lpt1", crate::KEY_ID_DEVICE_NAME),
+        ("LPT9", crate::KEY_ID_DEVICE_NAME),
+    ] {
+        assert_eq!(
+            crate::check_key_id_to_adopt(id).unwrap_err(),
+            expected,
+            "the sentence for {id:?}"
+        );
+        // **A removal keeps taking it where it is readable at all**: the two checks are split so
+        // that an id adopted before a rule existed stays removable.
+        if !id.trim().is_empty() && !id.contains(' ') {
+            assert!(
+                crate::check_key_id(id).is_ok(),
+                "a removal can still name {id:?}"
+            );
+        }
+    }
+    for id in [
+        "sealer",
+        "a",
+        "A-b_C9",
+        "CONS",
+        "COM0",
+        "COM10",
+        "LPT",
+        &"a".repeat(129),
+    ] {
+        assert_eq!(
+            crate::check_key_id_to_adopt(id).as_deref(),
+            Ok(id),
+            "prikk takes {id:?}, so stikk does"
+        );
+    }
+}
+
+/// **A fingerprint-shaped id must be the key's own, from prikk 0.61** (RFC 084 decision 6).
+///
+/// Below the band prikk accepts another key's derived id, and stikk says *"That is allowed"* --
+/// which it is, there. At and above it prikk refuses, so stikk refuses first and names the id this
+/// key's own would be.
+#[test]
+fn rfc084_a_fingerprint_shaped_id_must_be_this_keys_own() {
+    // **A third key's derived id**, so the list holds neither it nor the key offered under it: the
+    // two key-id conflicts refuse first, and this is about the shape alone.
+    let anothers = crate::default_key_id(THEIRS_KEY);
+    assert!(
+        crate::looks_like_a_fingerprint(&anothers),
+        "the default id is of that shape: {anothers}"
+    );
+    assert!(!crate::looks_like_a_fingerprint("sealer"), "a label is not");
+    assert!(
+        !crate::looks_like_a_fingerprint("ed25519-zzzzzzzzzzzzzzzz"),
+        "sixteen characters that are not hex are not"
+    );
+
+    for (minor, allowed) in [(60_u32, true), (61, false), (67, false)] {
+        let backend = writing(vec![key(MINE_ID, MINE_KEY)]).with_version(0, minor, 0);
+        match adopt(&backend, &anothers, NEW_KEY) {
+            AdoptPreview::Ready { token } => {
+                assert!(allowed, "0.{minor} refuses this id");
+                assert!(
+                    token
+                        .summary()
+                        .notices
+                        .iter()
+                        .any(|notice| notice.contains("That is allowed")),
+                    "below the band prikk allows it, and the card says so"
+                );
+            }
+            AdoptPreview::Blocked(said) => {
+                assert!(!allowed, "0.{minor} allows this id, got {said}");
+                assert_eq!(said, crate::not_this_keys_fingerprint(NEW_KEY));
+                assert!(
+                    said.contains(&crate::default_key_id(NEW_KEY)),
+                    "the id prikk would accept is named: {said}"
+                );
+            }
+            other => panic!("0.{minor}: unexpected {other:?}"),
+        }
+    }
+
+    // **The key's own derived id is accepted at every version**, which is the whole point of the
+    // shape.
+    let backend = writing(vec![key(MINE_ID, MINE_KEY)]).with_version(0, 67, 0);
+    match adopt(&backend, &crate::default_key_id(NEW_KEY), NEW_KEY) {
+        AdoptPreview::Ready { token } => assert!(
+            token.summary().notices.is_empty(),
+            "its own id needs no notice: {:?}",
+            token.summary().notices
+        ),
+        other => panic!("the key's own id is accepted, got {other:?}"),
+    }
+}

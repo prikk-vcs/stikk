@@ -3670,6 +3670,13 @@ fn cards() -> Vec<Scene> {
             harness::on_the_remove_key_confirmation,
             None,
         ),
+        // **The same card with prikk's own removal plan on it** (RFC 084 decision 4): the scene
+        // above is at prikk 0.59, below the plan's band, so both cards a reader can meet are here.
+        (
+            "the remove-key confirmation with a plan",
+            harness::on_the_remove_key_confirmation_with_a_plan,
+            None,
+        ),
         ("the seal's consent", harness::on_the_seal_consent, None),
         ("the trust conflict", harness::on_the_trust_conflict, None),
         // **The eleven result cards.**
@@ -6564,4 +6571,116 @@ fn rfc084_a_closed_current_branch_is_named_and_said_to_be_closed() {
         "the reopen clause this prikk can honour:\n{joined}"
     );
     println!("RFC 084 §2: the window says the branch you are on is closed");
+}
+
+/// **RFC 084 decision 7, H: the window says what prikk set aside.**
+///
+/// From prikk 0.66 a record only closed branches reach, signed by a key that does not count here,
+/// is reported and the verdict stays sound. A screen that drew only the verdict would say
+/// *"prikk reports this repository sound"* over records prikk had just named -- true, and together
+/// misleading, which is RFC 076 decision 3's lesson applied to a new array.
+///
+/// **The verdict is prikk's, unchanged**, and this guard asserts that too: the list is information,
+/// not a finding of stikk's.
+///
+/// **The run that fails it:** the same report before the reader read the array, where
+/// `checked.set_aside` is empty and the screen draws the verdict alone.
+#[test]
+fn rfc084_verify_says_what_prikk_set_aside() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let screen = Screen::opened_knowing(
+        harness::on_verify_with_a_set_aside_record(),
+        &settings,
+        size,
+        iced::theme::Mode::Light,
+    );
+    let drawn: Vec<String> = screen
+        .survey()
+        .texts
+        .iter()
+        .map(|text| text.content.clone())
+        .collect();
+    let said = |needle: &str| drawn.iter().any(|text| text.contains(needle));
+
+    assert!(
+        said("prikk reports this repository sound"),
+        "the verdict is prikk's, unchanged: {drawn:?}"
+    );
+    assert!(
+        said("1 record(s) only closed branches reach"),
+        "a count heads the rows: {drawn:?}"
+    );
+    assert!(
+        said("set aside, still readable"),
+        "and says what the list is: {drawn:?}"
+    );
+    assert!(
+        said("heads/old"),
+        "the closed branch that reaches it: {drawn:?}"
+    );
+    assert!(
+        said("ed25519-0f1e2d3c4b5a6978"),
+        "the key that signed it: {drawn:?}"
+    );
+    assert!(
+        said("prikk extract --ref heads/old"),
+        "prikk's own sentence, whole: {drawn:?}"
+    );
+    println!("RFC 084 §7: the window says what prikk set aside, and leaves the verdict alone");
+}
+
+/// **RFC 084 decision 4, H: the window shows prikk's own removal plan.**
+///
+/// Before the card asks, stikk runs `trust maintainer remove --plan-only`, which writes nothing, and
+/// draws what prikk printed: how many objects would stop verifying and of what kind, the refs that
+/// hold them, and -- from prikk 0.66 -- which branches writers will then refuse to build on. **Every
+/// line, whole**, and stikk's old *if* is not drawn beside them.
+///
+/// **The run that fails it:** the same card at prikk 0.59, which is `the remove-key confirmation`
+/// among the card scenes: the hedge, and no plan.
+#[test]
+fn rfc084_the_remove_card_draws_prikks_own_plan() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let screen = Screen::opened_knowing(
+        harness::on_the_remove_key_confirmation_with_a_plan(),
+        &settings,
+        size,
+        iced::theme::Mode::Light,
+    );
+    let drawn: Vec<String> = screen
+        .survey()
+        .texts
+        .iter()
+        .map(|text| text.content.clone())
+        .collect();
+    let joined = drawn.join("\n").replace('\n', " ");
+    let said = |needle: &str| joined.contains(needle);
+
+    assert!(
+        said("What prikk says this would stop"),
+        "stikk's label over prikk's prose: {drawn:?}"
+    );
+    assert!(
+        said("stops 3 object(s) verifying"),
+        "prikk's own count: {drawn:?}"
+    );
+    assert!(
+        said("writers will then refuse to build on"),
+        "and what 0.66 added to it: {drawn:?}"
+    );
+    assert!(
+        said("nothing was written"),
+        "prikk's own last line: {drawn:?}"
+    );
+    assert!(
+        said("will refuse to build on history it signed"),
+        "the consequence this version's removal really has: {drawn:?}"
+    );
+    assert!(
+        !said("If this key sealed blocks in this repository"),
+        "no hedge beside a count: {drawn:?}"
+    );
+    println!("RFC 084 §4: the window shows prikk's removal plan, and drops stikk's if");
 }

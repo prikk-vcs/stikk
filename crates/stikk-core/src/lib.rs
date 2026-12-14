@@ -141,17 +141,19 @@ pub use switch::{
 };
 pub use trust::{
     ADOPT_CONSEQUENCE, ADOPT_OPERATION, ALREADY_TRUSTED, AdoptPreview, HOW_TO_ADOPT,
-    ID_REMOVED_BUT_BOUND, INVALID_SEAL, INVALID_SEAL_HEADING, KEY_ID_SHAPE,
-    KEY_TRUSTED_HERE_UNREAD, KeyIdTyped, KeySoundness, LAST_KEY, NAMES_BUT_DOES_NOT_PROVE,
-    NO_LONGER_TRUSTED, NONE_ADOPTED, OWN_KEY_UNKNOWN, PRIKK_REFUSED_ADOPT, PUBLIC_KEY_SHAPE,
-    REMOVE_CONSEQUENCE, REMOVE_MAY_FAIL_VERIFY, REMOVE_OPERATION, REMOVE_YOUR_OWN,
-    REMOVED_SEE_VERIFY, RemovePreview, Sealer, SealerTrust, SealerTrustRead, SecurityWarning,
-    THE_DEFAULT_ID, TRUST_FROM_MINOR, TWO_KEYS_ONE_ID, TWO_KEYS_ONE_ID_HEADING, TrustRow,
-    TrustView, TrustWriteResult, TrustWriting, TwoKeysOneId, WHAT_TRUST_MEANS,
+    ID_REMOVED_BUT_BOUND, INVALID_SEAL, INVALID_SEAL_HEADING, KEY_ID_CHARACTERS,
+    KEY_ID_DEVICE_NAME, KEY_ID_SHAPE, KEY_TRUSTED_HERE_UNREAD, KeyIdTyped, KeySoundness, LAST_KEY,
+    NAMES_BUT_DOES_NOT_PROVE, NO_LONGER_TRUSTED, NONE_ADOPTED, OWN_KEY_UNKNOWN,
+    PRIKK_REFUSED_ADOPT, PRIKK_REFUSED_REMOVE_PLAN, PUBLIC_KEY_SHAPE, REMOVE_CONSEQUENCE,
+    REMOVE_MAY_FAIL_VERIFY, REMOVE_OPERATION, REMOVE_PLAN_LABEL, REMOVE_REFUSES_HISTORY,
+    REMOVE_YOUR_OWN, REMOVED_SEE_VERIFY, RemovePreview, Sealer, SealerTrust, SealerTrustRead,
+    SecurityWarning, THE_DEFAULT_ID, TRUST_FROM_MINOR, TWO_KEYS_ONE_ID, TWO_KEYS_ONE_ID_HEADING,
+    TrustRow, TrustView, TrustWriteResult, TrustWriting, TwoKeysOneId, WHAT_TRUST_MEANS,
     WHERE_TO_GET_THE_KEY, WarningRow, adopt_confirm_and_execute, adopt_preview, adopted_line,
-    check_key_id, check_public_key, default_key_id, invalid_seal_warning, key_id_conflict_warning,
-    key_id_typed, not_the_default_id, remove_confirm_and_execute, remove_preview, sealers,
-    trust_unavailable, two_keys_warning,
+    already_trusted_as, also_trusted_as, check_key_id, check_key_id_to_adopt, check_public_key,
+    default_key_id, invalid_seal_warning, key_id_conflict_warning, key_id_typed,
+    looks_like_a_fingerprint, not_the_default_id, not_this_keys_fingerprint,
+    remove_confirm_and_execute, remove_preview, sealers, trust_unavailable, two_keys_warning,
 };
 pub use undo::{
     A_MERGE_BLOCK, CURRENT_BRANCH_NOT_NAMED, ChangedBeforeTheStop, DEEPER_THAN_STIKK_LOOKED,
@@ -165,6 +167,6 @@ pub use undo::{
 };
 pub use verify::{
     Attached, Checked, ConditionRow, Conditions, JSON_OMITS, OtherWarnings, PublicationRow,
-    REMOVE_STALE_TEMPS, REMOVE_STALE_TEMPS_PLAN, ReceivedRow, SHOW_PRIKK_WARNINGS, Showing,
-    StageRow, TempsFound, TrustIssueRow, VERIFY_FROM_MINOR, VerifyView, checked, verify,
+    REMOVE_STALE_TEMPS, REMOVE_STALE_TEMPS_PLAN, ReceivedRow, SHOW_PRIKK_WARNINGS, SetAsideRow,
+    Showing, StageRow, TempsFound, TrustIssueRow, VERIFY_FROM_MINOR, VerifyView, checked, verify,
 };

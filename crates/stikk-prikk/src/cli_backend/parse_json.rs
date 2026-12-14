@@ -42,15 +42,15 @@ use stikk_model::{CurrentBranch, ObjectId, RefName, StikkError};
 use crate::json::{self, Json};
 use crate::{
     ActiveSessions, Authoring, BinaryBlob, BlockRow, BundleConflict, BundleEffect,
-    BundlePreviewRead, Comparison, Connectivity, DeclarationResolution, Diff, DiffEntry, DiffFile,
-    DiffSide, DiffTarget, EffectKind, ExtractReport, FailedCondition, FileContent, FileMeta,
-    History, ImportRefusal, OperationContent, Orientation, PatchMessage, PatchOperation,
-    PublicationTrustIssue, Queue, QueueTarget, QueueThreshold, QueuedElsewhere, QueuedMessage,
-    QueuedOnSide, QueuedOperation, QueuedPatch, QueuedPath, ReceivedUnadopted, RefEntry,
-    RefPublicationIssue, RenameDeclaration, SealOutcome, SealVerdict, ShownPatch, StageStatus,
-    StaleTemp, StateFile, StateFiles, TempFiles, ThresholdStatus, TrustAdded, TrustedKey,
-    UnjudgeableReason, UnjudgeableTemp, UnpublishedBranch, UnsupportedPath, Verdict, Verification,
-    VerifyStage, WarningCounts, WorktreeEntry, WorktreeStatus,
+    BundlePreviewRead, ClosedBranchSetAside, Comparison, Connectivity, DeclarationResolution, Diff,
+    DiffEntry, DiffFile, DiffSide, DiffTarget, EffectKind, ExtractReport, FailedCondition,
+    FileContent, FileMeta, History, ImportRefusal, OperationContent, Orientation, PatchMessage,
+    PatchOperation, PublicationTrustIssue, Queue, QueueTarget, QueueThreshold, QueuedElsewhere,
+    QueuedMessage, QueuedOnSide, QueuedOperation, QueuedPatch, QueuedPath, ReceivedUnadopted,
+    RefEntry, RefPublicationIssue, RenameDeclaration, SealOutcome, SealVerdict, ShownPatch,
+    StageStatus, StaleTemp, StateFile, StateFiles, TempFiles, ThresholdStatus, TrustAdded,
+    TrustedKey, UnjudgeableReason, UnjudgeableTemp, UnpublishedBranch, UnsupportedPath, Verdict,
+    Verification, VerifyStage, WarningCounts, WorktreeEntry, WorktreeStatus,
 };
 
 type Result<T> = std::result::Result<T, StikkError>;
@@ -422,7 +422,7 @@ pub(super) fn diff(text: &str, comparison: &Comparison) -> Result<Diff> {
 ///
 /// # Errors
 /// As [`history`], plus every rule above.
-pub(super) fn verify(text: &str) -> Result<Verification> {
+pub(super) fn verify(text: &str, prikk_minor: u32) -> Result<Verification> {
     let value = report(text, VERIFY_SCHEMA)?;
 
     let verdict_value = value
@@ -483,6 +483,33 @@ pub(super) fn verify(text: &str) -> Result<Verification> {
             })
             .collect::<Result<Vec<_>>>()?,
     };
+    // **What prikk set aside** (prikk >= `CLOSED_BRANCH_SET_ASIDE_FROM_MINOR`, RFC 084 decision 7):
+    // records only closed branches reach, signed by a key that does not count here. prikk reports
+    // them and exits 0.
+    //
+    // **The band decides, never absence.** Every field is written from 0.66, and the array with
+    // them, so a 0.66 report that does not carry it is a report stikk does not understand. Absence
+    // would otherwise read as *none set aside*, which is a claim about the repository rather than
+    // about the version -- the one mistake RFC 040 decision 2's strictness exists to prevent.
+    let closed_branch_set_aside =
+        if prikk_minor < crate::version::CLOSED_BRANCH_SET_ASIDE_FROM_MINOR {
+            Vec::new()
+        } else {
+            value
+                .array_field("closed_branch_set_aside")?
+                .iter()
+                .map(|item| {
+                    Ok(ClosedBranchSetAside {
+                        code: item.str_field("code")?.to_string(),
+                        object_type: item.str_field("object_type")?.to_string(),
+                        object_id: item.str_field("object_id")?.to_string(),
+                        key_id: item.str_field("key_id")?.to_string(),
+                        ref_name: item.str_field("ref_name")?.to_string(),
+                        message: item.str_field("message")?.to_string(),
+                    })
+                })
+                .collect::<Result<Vec<_>>>()?
+        };
     // **The detail behind the `publication-trust` condition** (RFC 077 §4, F-A). Absent means
     // none, as above; `code` and `message` are required, because each is something a row states as
     // fact, and the three that name what the finding is about are optional -- prikk writes `null`
@@ -597,6 +624,7 @@ pub(super) fn verify(text: &str) -> Result<Verification> {
         active_sessions,
         stages,
         received_unadopted,
+        closed_branch_set_aside,
         publication_trust_issues,
         ref_publication_issues,
         temp_files,

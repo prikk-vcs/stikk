@@ -34,6 +34,7 @@ fn report(ok: bool, conditions: Vec<(&str, &str)>, stages: Vec<VerifyStage>) -> 
         }),
         stages,
         received_unadopted: Vec::new(),
+        closed_branch_set_aside: Vec::new(),
         publication_trust_issues: Vec::new(),
         temp_files: stikk_prikk::TempFiles::default(),
         warning_counts: stikk_prikk::WarningCounts::not_reported(),
@@ -263,6 +264,7 @@ fn a_run_with_nothing_failing_claims_so() {
         stages: Vec::new(),
         sessions: None,
         received: Vec::new(),
+        set_aside: Vec::new(),
         publications: Vec::new(),
         temps: stikk_prikk::TempFiles::default(),
         warnings: stikk_prikk::WarningCounts::not_reported(),
@@ -290,6 +292,7 @@ fn a_run_with_conditions_claims_their_count() {
         stages: Vec::new(),
         sessions: None,
         received: Vec::new(),
+        set_aside: Vec::new(),
         publications: Vec::new(),
         temps: stikk_prikk::TempFiles::default(),
         warnings: stikk_prikk::WarningCounts::not_reported(),
@@ -341,6 +344,7 @@ fn what_prikk_attached_to_the_verdict_is_one_of_four_claims() {
         stages: Vec::new(),
         sessions: None,
         received: r,
+        set_aside: Vec::new(),
         publications: p,
         temps: stikk_prikk::TempFiles::default(),
         warnings: stikk_prikk::WarningCounts::not_reported(),
@@ -387,6 +391,7 @@ fn prikks_publication_trust_findings_reach_the_view() {
         active_sessions: None,
         stages: Vec::new(),
         received_unadopted: Vec::new(),
+        closed_branch_set_aside: Vec::new(),
         publication_trust_issues: vec![
             stikk_prikk::PublicationTrustIssue {
                 code: "PRIKK-TRUST-CHAIN-BROKEN".to_string(),
@@ -457,6 +462,7 @@ fn the_temporary_files_prikk_warned_about_are_one_of_four_claims() {
         stages: Vec::new(),
         sessions: None,
         received: Vec::new(),
+        set_aside: Vec::new(),
         publications: Vec::new(),
         temps: stikk_prikk::TempFiles {
             stale: s,
@@ -506,6 +512,7 @@ fn the_temporary_files_are_claimed_beside_the_verdict_whichever_way_it_went() {
         stages: Vec::new(),
         sessions: None,
         received: Vec::new(),
+        set_aside: Vec::new(),
         publications: Vec::new(),
         temps: temps.clone(),
         warnings: stikk_prikk::WarningCounts::not_reported(),
@@ -562,6 +569,7 @@ fn a_blocking_publication_is_a_failed_condition_and_not_also_an_attachment() {
         active_sessions: None,
         stages: Vec::new(),
         received_unadopted: Vec::new(),
+        closed_branch_set_aside: Vec::new(),
         publication_trust_issues: Vec::new(),
         temp_files: stikk_prikk::TempFiles::default(),
         warning_counts: stikk_prikk::WarningCounts::not_reported(),
@@ -616,6 +624,7 @@ fn rfc078_verify_says_how_many_warnings_it_does_not_draw() {
         stages: Vec::new(),
         sessions: None,
         received: Vec::new(),
+        set_aside: Vec::new(),
         publications: Vec::new(),
         temps: stikk_prikk::TempFiles::default(),
         trust_issues: Vec::new(),
@@ -687,4 +696,70 @@ fn rfc078_verify_says_how_many_warnings_it_does_not_draw() {
     // with no warning — so a missing key and a zero key cannot say different things.
     assert_eq!(both.warnings.of("object_temp_files"), 0);
     assert_eq!(both.warnings.kinds(), 3);
+}
+
+// --------------------------------------- RFC 084 §7: what prikk set aside becomes rows
+
+/// One record only a closed branch reaches, as prikk 0.66 reports it.
+fn rfc084_set_aside_item() -> stikk_prikk::ClosedBranchSetAside {
+    stikk_prikk::ClosedBranchSetAside {
+        code: "PRIKK-TRUST-CLOSED-BRANCH-SET-ASIDE".to_string(),
+        object_type: "block".to_string(),
+        object_id: "c".repeat(64),
+        key_id: "ed25519-0f1e2d3c4b5a6978".to_string(),
+        ref_name: "heads/old".to_string(),
+        message: "set aside, still readable: `prikk extract --ref heads/old <dir>` reads it"
+            .to_string(),
+    }
+}
+
+/// **Every item becomes a row, in prikk's order, and nothing is filtered** (RFC 084 decision 7):
+/// prikk already decided that only closed branches reach each of these, and that is not a
+/// judgement stikk makes again.
+///
+/// **The run that fails it:** the same report through the reader before this handoff, where the
+/// array was not read at all and the screen said *sound* with nothing beside it -- which is what
+/// `a_sound_verdict_says_what_prikk_attached_to_it` still draws, over the other two arrays.
+#[test]
+fn rfc084_what_prikk_set_aside_becomes_rows() {
+    let mut report = report(true, Vec::new(), Vec::new());
+    report.closed_branch_set_aside = vec![rfc084_set_aside_item()];
+    let checked = checked(report);
+    assert_eq!(checked.set_aside.len(), 1);
+    let row = &checked.set_aside[0];
+    assert_eq!(row.reff, "heads/old");
+    assert_eq!(row.object_type, "block");
+    assert_eq!(row.object_id, "c".repeat(64));
+    assert_eq!(row.key_id, "ed25519-0f1e2d3c4b5a6978");
+    assert!(row.message.starts_with("set aside, still readable"));
+    // **The verdict is prikk's, unchanged.**
+    assert!(
+        checked.ok,
+        "prikk did not fail this verdict, and stikk does not"
+    );
+}
+
+/// **The heading is core's, and says what the list is** (RFC 084 decision 7) -- *set aside, still
+/// readable*, with prikk's own count, and nothing about soundness.
+#[test]
+fn rfc084_the_set_aside_heading_counts_and_claims_nothing_about_soundness() {
+    let mut report = report(true, Vec::new(), Vec::new());
+    assert_eq!(
+        checked(report.clone()).set_aside_claim(),
+        None,
+        "nothing set aside, nothing said"
+    );
+    report.closed_branch_set_aside = vec![rfc084_set_aside_item(), rfc084_set_aside_item()];
+    let said = checked(report)
+        .set_aside_claim()
+        .expect("two set aside, so a heading");
+    assert!(
+        said.starts_with("2 record(s) only closed branches reach"),
+        "{said}"
+    );
+    assert!(said.contains("set aside, still readable"), "{said}");
+    assert!(
+        !said.contains("sound") && !said.contains("problem"),
+        "the verdict is prikk's, and this heading does not touch it: {said}"
+    );
 }

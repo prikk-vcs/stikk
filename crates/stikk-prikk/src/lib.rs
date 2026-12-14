@@ -29,10 +29,10 @@ pub use version::{
     CLOSED_CURRENT_BRANCH_NAMED_FROM_MINOR, CURRENT_BRANCH_FROM_MINOR, DIFF_FROM_MINOR,
     EXCHANGE_FROM_MINOR, FILES_FROM_MINOR, IMPORT_REFUSALS_FROM_MINOR, JSON_REPORTS_FROM_MINOR,
     KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR, MERGE_INTO_CURRENT_FROM_MINOR, MERGE_PLAN_JSON_FROM_MINOR,
-    ORIENTATION_JSON_FROM_MINOR, PATCH_PATH_AT_PATCH_FROM_MINOR, SEAL_OUTCOMES_FROM_MINOR,
-    TREE_FROM_MINOR, TRUST_ADD_JSON_FROM_MINOR, UNPUBLISHED_BRANCH_FROM_MINOR, Version,
-    WARNING_COUNTS_FROM_MINOR, WRITERS_REFUSE_UNTRUSTED_HISTORY_FROM_MINOR,
-    validated_ceiling_display,
+    ORIENTATION_JSON_FROM_MINOR, PATCH_PATH_AT_PATCH_FROM_MINOR, REMOVAL_PLAN_FROM_MINOR,
+    SEAL_OUTCOMES_FROM_MINOR, TREE_FROM_MINOR, TRUST_ADD_JSON_FROM_MINOR,
+    UNPUBLISHED_BRANCH_FROM_MINOR, Version, WARNING_COUNTS_FROM_MINOR,
+    WRITERS_REFUSE_UNTRUSTED_HISTORY_FROM_MINOR, validated_ceiling_display,
 };
 
 use std::path::Path;
@@ -1302,6 +1302,27 @@ pub enum Renamed {
     Unavailable,
 }
 
+/// What `trust maintainer remove --key-id <id> --plan-only` said (RFC 084 decision 4).
+///
+/// **A read with a write's name.** The flag makes prikk judge what the removal would stop and print
+/// it; nothing is written, no lock is taken, and its last line says so. stikk shows the lines as
+/// they came, under the remove card's consequence.
+///
+/// **Not `#[non_exhaustive]`**, as the seam's other two-state read answers are not (`TrustedKeys`,
+/// `Renamed`): these two states are the whole of the answer, and a caller deciding what a card says
+/// should be made to handle both rather than given a wildcard arm to fall through.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RemovalPlan {
+    /// prikk read the plan and exited 0. **Its printed lines, verbatim and in order** -- prose, by
+    /// design: there is no `--format json` for this (RFC 084's record, section F).
+    Read(Vec<String>),
+    /// Below [`crate::REMOVAL_PLAN_FROM_MINOR`]: this prikk has no such flag, and the card falls
+    /// back to the sentence it carried before (`REMOVE_MAY_FAIL_VERIFY`).
+    ///
+    /// **Never an empty [`Self::Read`]** -- a prikk that cannot plan has not planned "nothing".
+    Unavailable,
+}
+
 /// What a trust write printed, or why stikk did not run it (RFC 056 decision 1).
 ///
 /// **prikk's lines, verbatim, and stikk parses none of them.** Neither `trust maintainer add`
@@ -1452,6 +1473,10 @@ pub struct Verification {
     /// `received_unadopted[]`): information attached to a verdict, never a failure, and empty
     /// below 0.60, where prikk failed the verdict instead.
     pub received_unadopted: Vec<ReceivedUnadopted>,
+    /// **What prikk set aside** (prikk >= [`CLOSED_BRANCH_SET_ASIDE_FROM_MINOR`]; RFC 084
+    /// decision 7): records only closed branches reach, signed by a key that does not count here.
+    /// Empty below the band, and empty at or above it when prikk reported none.
+    pub closed_branch_set_aside: Vec<ClosedBranchSetAside>,
     /// **Every ref-publication finding, blocking or not** (prikk ≥ 0.60,
     /// `ref_publication_issues[]`). A publication still in flight is `blocking: false` and the
     /// verdict stays sound; empty below 0.60.
@@ -1569,6 +1594,37 @@ pub struct ReceivedUnadopted {
     pub object_id: String,
     /// What that object is (`block` or `ref-state` at 0.60; stikk routes on neither).
     pub object_type: String,
+}
+
+/// One record **only closed branches reach**, signed by a key that does not count here (prikk >=
+/// [`CLOSED_BRANCH_SET_ASIDE_FROM_MINOR`]; RFC 084 decision 7).
+///
+/// **Set aside, not failed.** prikk reports these and still exits 0: nothing open builds on them,
+/// so there is nothing to stop. A record an open branch, a tag or a received ref also reaches is a
+/// [`PublicationTrustIssue`] instead, and blocks, as it always did.
+///
+/// **Every field is required from 0.66** -- prikk's own JSON reference gives all seven as always
+/// present since `0.66.0` -- and the array itself is required at that version too, decided from the
+/// band rather than from absence.
+///
+/// **No repair and no `argv`**, as [`ReceivedUnadopted`] has none: what to do about a key that no
+/// longer counts is a person's decision, in prikk's own words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClosedBranchSetAside {
+    /// prikk's code for the finding (`PRIKK-TRUST-CLOSED-BRANCH-SET-ASIDE` at 0.66; open, not
+    /// matched on).
+    pub code: String,
+    /// What the object is (`block`, `ref-state` or `ref-update`: a closed set on prikk's own page,
+    /// and stikk routes on none of them).
+    pub object_type: String,
+    /// The block, ref state or ref update the finding is about.
+    pub object_id: String,
+    /// The signing key that does not count here.
+    pub key_id: String,
+    /// **A closed branch that reaches it.**
+    pub ref_name: String,
+    /// **prikk's own sentence**, shown verbatim under the prose rule and never parsed.
+    pub message: String,
 }
 
 /// One thing prikk found wrong with publication trust (`publication_trust_issues[]`).
@@ -2872,6 +2928,28 @@ pub trait Prikk: Send + Sync {
     /// # Errors
     /// [`stikk_model::StikkError`]: prikk's refusal verbatim, or whatever stopped prikk running.
     fn trust_remove(&self, repo: &Path, key_id: &str) -> Result<TrustWritten>;
+
+    /// **What removing `key_id` would stop verifying** (`trust maintainer remove --key-id ID
+    /// --plan-only`; RFC 084 decision 4).
+    ///
+    /// **It writes nothing and takes no lock.** prikk judges the removal and prints, by object
+    /// kind, what would stop verifying, the refs that hold those objects, from 0.66 how many of
+    /// them only closed branches reach and which branches writers would then refuse to build on,
+    /// and *"nothing was written"* last. The card shows those lines verbatim: **stikk reads no
+    /// field out of them** and promises nothing about their wording, which is prikk's.
+    ///
+    /// **No `--format json`, and none asked for** (RFC 084's record, section F): the answer is
+    /// prose, and prose shown whole is what this is for.
+    ///
+    /// **Banded at [`crate::REMOVAL_PLAN_FROM_MINOR`]**: below it nothing is spawned and the
+    /// answer is [`RemovalPlan::Unavailable`].
+    ///
+    /// # Errors
+    /// [`stikk_model::StikkError`]: prikk's refusal verbatim -- an id that is not adopted, the
+    /// last adopted key, a repository it cannot read -- or whatever stopped prikk running. **A
+    /// removal prikk cannot plan is one stikk will not describe**, so the caller shows the refusal
+    /// and offers no Confirm.
+    fn trust_remove_plan(&self, repo: &Path, key_id: &str) -> Result<RemovalPlan>;
 
     /// Declare a rename in the worktree (`prikk mv <from> <to>`; RFC 058 decision 2).
     ///

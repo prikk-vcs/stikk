@@ -64,6 +64,7 @@ fn view(ok: bool, conditions: Vec<(&str, &str)>, stages: Vec<VerifyStage>) -> Ve
         }),
         stages,
         received_unadopted: Vec::new(),
+        closed_branch_set_aside: Vec::new(),
         publication_trust_issues: Vec::new(),
         temp_files: stikk_prikk::TempFiles::default(),
         warning_counts: stikk_prikk::WarningCounts::not_reported(),
@@ -317,6 +318,7 @@ fn the_raw_view_is_bounded_and_says_what_it_withheld() {
         active_sessions: None,
         stages: Vec::new(),
         received_unadopted: Vec::new(),
+        closed_branch_set_aside: Vec::new(),
         publication_trust_issues: Vec::new(),
         temp_files: stikk_prikk::TempFiles::default(),
         warning_counts: stikk_prikk::WarningCounts::not_reported(),
@@ -442,6 +444,7 @@ fn a_sound_verdict_says_what_prikk_attached_to_it() {
             object_id: "b".repeat(64),
             object_type: "block".to_string(),
         }],
+        closed_branch_set_aside: Vec::new(),
         publication_trust_issues: Vec::new(),
         ref_publication_issues: vec![stikk_prikk::RefPublicationIssue {
             code: "PRIKK-VERIFY-REF-PUBLICATION-IN-FLIGHT".to_string(),
@@ -539,6 +542,7 @@ fn with_temps(ok: bool, temps: stikk_prikk::TempFiles) -> VerifyView {
         }),
         stages: all_evaluated(),
         received_unadopted: Vec::new(),
+        closed_branch_set_aside: Vec::new(),
         publication_trust_issues: Vec::new(),
         temp_files: temps,
         warning_counts: stikk_prikk::WarningCounts::not_reported(),
@@ -718,6 +722,7 @@ fn a_publication_trust_failure_says_what_prikk_found() {
         }),
         stages: all_evaluated(),
         received_unadopted: Vec::new(),
+        closed_branch_set_aside: Vec::new(),
         publication_trust_issues: vec![stikk_prikk::PublicationTrustIssue {
             code: "PRIKK-TRUST-CHAIN-BROKEN".to_string(),
             message: "the trust chain is damaged (the chain holds 0 record(s) and its witness \
@@ -773,6 +778,7 @@ fn a_per_object_publication_trust_failure_names_the_object_and_the_key() {
         active_sessions: None,
         stages: all_evaluated(),
         received_unadopted: Vec::new(),
+        closed_branch_set_aside: Vec::new(),
         publication_trust_issues: vec![stikk_prikk::PublicationTrustIssue {
             code: "PRIKK-TRUST-SIGNED-AFTER-RETIREMENT".to_string(),
             message: "a block was signed after its signer was retired".to_string(),
@@ -876,4 +882,67 @@ fn rfc078_verify_says_how_many_warnings_it_does_not_draw() {
     // **And nothing below prikk 0.60**, where the object does not exist: not reported is not zero.
     let unreported = prose(&draw(&with_temps(true, prikks_three()), false));
     assert!(!unreported.contains("other warning(s)"), "{unreported}");
+}
+
+/// **RFC 084 §7: what prikk set aside is drawn as information, under a heading that says what the
+/// list is** -- and the verdict above it stays prikk's.
+///
+/// Four facts per row, in the order a reader needs them: the closed branch that reaches the record,
+/// what the record is, the key that signed it, and prikk's own sentence whole.
+///
+/// **The run that fails it:** a report whose array stikk did not read, which is every test above --
+/// `a_sound_verdict_with_nothing_attached_says_nothing_more` draws *sound* and nothing else.
+#[test]
+fn rfc084_a_sound_verdict_says_what_prikk_set_aside() {
+    let mut report = Verification {
+        verdict: Verdict {
+            ok: true,
+            failed_conditions: Vec::new(),
+        },
+        active_sessions: None,
+        stages: all_evaluated(),
+        received_unadopted: Vec::new(),
+        closed_branch_set_aside: Vec::new(),
+        publication_trust_issues: Vec::new(),
+        temp_files: stikk_prikk::TempFiles::default(),
+        warning_counts: stikk_prikk::WarningCounts::not_reported(),
+        ref_publication_issues: Vec::new(),
+        raw: "{}".to_string(),
+    };
+    report.closed_branch_set_aside = vec![stikk_prikk::ClosedBranchSetAside {
+        code: "PRIKK-TRUST-CLOSED-BRANCH-SET-ASIDE".to_string(),
+        object_type: "block".to_string(),
+        object_id: "c".repeat(64),
+        key_id: "ed25519-0f1e2d3c4b5a6978".to_string(),
+        ref_name: "heads/old".to_string(),
+        message: "set aside, still readable: `prikk extract --ref heads/old <dir>` reads it"
+            .to_string(),
+    }];
+    let text = draw(&VerifyView::Checked(Box::new(checked(report))), false);
+    assert!(
+        text.contains("prikk reports this repository sound"),
+        "the verdict is prikk's, unchanged:\n{text}"
+    );
+    assert!(
+        text.contains("1 record(s) only closed branches reach"),
+        "the heading counts them:\n{text}"
+    );
+    assert!(
+        text.contains("set aside, still readable"),
+        "and says what the list is:\n{text}"
+    );
+    let folded = text.replace('\n', "");
+    assert!(folded.contains("heads/old"), "the closed branch:\n{text}");
+    assert!(
+        folded.contains("ed25519-0f1e2d3c4b5a6978"),
+        "the key that signed it:\n{text}"
+    );
+    assert!(
+        folded.contains(&"c".repeat(32)),
+        "the object itself:\n{text}"
+    );
+    assert!(
+        folded.contains("prikk extract --ref heads/old"),
+        "prikk's own sentence, whole:\n{text}"
+    );
 }

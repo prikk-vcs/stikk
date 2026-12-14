@@ -137,7 +137,7 @@ const SUPPORTED_MIN_MINOR: u32 = 28;
 /// so prikk decides it and stikk shows the refusal whole, with nothing written. **`verify` sets
 /// aside what only closed branches reach**, signed by a key that does not count, in a new and
 /// always-present `closed_branch_set_aside[]`, and exits 0 — RFC 076 F2's shape exactly, so stikk
-/// reads the array and says what prikk says (`CLOSED_BRANCH_SET_ASIDE_FROM_MINOR`). And a
+/// reads the array and says what prikk says ([`CLOSED_BRANCH_SET_ASIDE_FROM_MINOR`]). And a
 /// `.prikk` **that is a regular file** gets its own words, as a symbolic link did at 0.65: the same
 /// fact about where the repository is, and so an environment fault at both versions.
 ///
@@ -147,6 +147,11 @@ const SUPPORTED_MIN_MINOR: u32 = 28;
 /// an import whose signature carries a non-zero `created_at`, and fixes the false *"the trust chain
 /// is damaged"* a reader saw while a trust change ran. None of those cost stikk a line: the
 /// refusals are prikk's words, carried verbatim.
+///
+/// **The remove card gains prikk's own count** ([`REMOVAL_PLAN_FROM_MINOR`]): `trust maintainer
+/// remove --plan-only` has said since 0.61 what a removal would stop verifying, by object kind and
+/// by ref, and from 0.66 it also names the branches writers will then refuse to build on. stikk
+/// showed a hedge in its place for five releases.
 ///
 /// **What cost stikk its own words is the trust card** (RFC 084 decisions 4 to 6), and the worst of
 /// it was true at every version, not only these: prikk accepts a key it already trusts **under a
@@ -549,10 +554,15 @@ pub const CLOSED_CURRENT_BRANCH_NAMED_FROM_MINOR: u32 = 66;
 /// The first prikk minor whose **writers refuse to build on history the repository no longer
 /// trusts**: prikk 0.66 (RFC 084 decision 3; prikk's letter 046).
 ///
-/// From 0.66, `seal`, `merge` and `branch create --from` judge the whole history behind what they
-/// build on and refuse **before writing** when a record there is signed by a key that no longer
-/// counts here. **From 0.67 `tag create --target` does too.** All four are stikk actions: each is
-/// offered, confirmed, and then refused with prikk's own sentence, and nothing is written.
+/// From 0.66, `seal`, `merge`, `branch create --from` **and `tag create --target`** judge the whole
+/// history behind what they build on and refuse **before writing** when a record there is signed by
+/// a key that no longer counts here. All four are stikk actions: each is offered, confirmed, and
+/// then refused with prikk's own sentence, and nothing is written.
+///
+/// **The tag is in from 0.66, measured.** RFC 084 F2 has `tag create --target` joining the three at
+/// 0.67, from prikk's letters rather than from a run; the suite asks for one at both ceilings
+/// (`rfc084_a_write_over_untrusted_history_is_prikks_refusal`) and meets the same trust refusal at
+/// both, naming the block the tag would point at. One band, four writers.
 ///
 /// **stikk does not foresee this one** (RFC 084 decision 3), though RFC 079 decision 9 says a
 /// refusal stikk can foresee is decided in core. prikk decides it by judging the whole history and
@@ -566,6 +576,52 @@ pub const CLOSED_CURRENT_BRANCH_NAMED_FROM_MINOR: u32 = 66;
 ///
 /// **The number lives here and nowhere else**, for the reason [`JSON_REPORTS_FROM_MINOR`] gives.
 pub const WRITERS_REFUSE_UNTRUSTED_HISTORY_FROM_MINOR: u32 = 66;
+
+/// The first prikk minor that will **say what removing a maintainer key would stop**, before it is
+/// removed: prikk 0.61 (`trust maintainer remove --key-id <id> --plan-only`; RFC 084 decision 4).
+///
+/// **It writes nothing and takes no lock.** prikk prints, by object kind, what the removal would
+/// stop verifying, the refs that hold those objects, and *"nothing was written"* as its last line.
+/// Read in prikk's own source at the `0.61.0` tag, where `commands.rs` documents the flag and
+/// `trust_retire.rs`'s `print_plan` writes those lines
+/// (`.git-exclude/reports/084-prikk-0-67-rebaseline/evidence/prikk-source.txt`).
+///
+/// **What this bands is the remove card's own aside**, and with it a notice stikk no longer needs.
+/// Below this, stikk could not count the blocks a removal would un-verify -- `log-report-v1` does
+/// not say which key sealed each block (RFC 056 F4) -- so the card said *if*
+/// ([`crate::REMOVE_MAY_FAIL_VERIFY`]'s sentence, which stays below the band). At or above it,
+/// prikk counts them and the card shows prikk's lines verbatim instead of stikk's hedge.
+///
+/// **0.66 adds two lines to those same lines**, not a band of its own: the plan says how many of
+/// what it would stop only closed branches reach, and which branches writers will then refuse to
+/// build on ([`WRITERS_REFUSE_UNTRUSTED_HISTORY_FROM_MINOR`]). They arrive inside the verbatim
+/// aside, so stikk reads no field and bands no sentence for them -- the card shows whatever the
+/// plan says, at every version from here up.
+///
+/// **The number lives here and nowhere else**, for the reason [`JSON_REPORTS_FROM_MINOR`] gives.
+pub const REMOVAL_PLAN_FROM_MINOR: u32 = 61;
+
+/// The first prikk minor whose `verify` **sets aside what only closed branches reach**: prikk 0.66
+/// (`closed_branch_set_aside[]` in `verify-report-v1`; RFC 084 decision 7).
+///
+/// A record signed by a key that does not count here -- removed, or retired past its point -- used
+/// to fail the whole verdict wherever it was. From 0.66, when **only closed branches** reach it,
+/// prikk reports it in its own array and **exits 0**: set aside, still readable. One that an open
+/// branch, a tag or a received ref also reaches is a `publication_trust_issues[]` item and blocks,
+/// as before.
+///
+/// **The band decides the read, never absence.** Every field of the array is *always written* from
+/// 0.66 (prikk's own JSON reference, read at the `0.67.0` tag: seven rows, all `P`, all
+/// `since 0.66.0`), so a 0.66 report that does not carry it is a report stikk does not understand
+/// -- an environment error, not an empty list. Below the band it is absent, and there is nothing
+/// to read. This is RFC 040 decision 2's rule applied to a field whose absence would otherwise
+/// read as *none set aside*, which is a claim about the repository and not about the version.
+///
+/// **The verdict stays prikk's.** stikk draws the items as information, under a heading that says
+/// what the list is, and says nothing about whether the repository is sound: prikk already did.
+///
+/// **The number lives here and nowhere else**, for the reason [`JSON_REPORTS_FROM_MINOR`] gives.
+pub const CLOSED_BRANCH_SET_ASIDE_FROM_MINOR: u32 = 66;
 
 /// The first prikk minor that **refuses an `ed25519-`-shaped key id that is not the key's own**:
 /// prikk 0.61 (RFC 077 §1.3, measured on the suite at 0.62).

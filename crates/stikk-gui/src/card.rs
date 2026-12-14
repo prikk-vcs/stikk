@@ -282,7 +282,8 @@ fn body<'a>(overlay: &'a Overlay, stikk: &'a Stikk, tokens: &Tokens) -> Element<
         Overlay::TrustResult {
             printed,
             see_verify,
-        } => trust_result(printed, *see_verify, tokens),
+            also_trusted_as,
+        } => trust_result(printed, *see_verify, also_trusted_as.as_deref(), tokens),
         Overlay::ExportResult { printed } => {
             prikks_result(Say::ResultExport, printed, None, tokens)
         }
@@ -1063,12 +1064,20 @@ fn switch_result<'a>(
 }
 
 /// **A trust write's result** (decision 8): prikk's lines, and the pointer a removal carries.
+///
+/// **RFC 084 decision 5 puts one sentence above them**, in the terminal's order and for its reason:
+/// prikk's lines are true about the id and untrue about the key, and the correction comes before
+/// what it corrects.
 fn trust_result<'a>(
     printed: &[String],
     see_verify: Option<&'static str>,
+    also_trusted_as: Option<&'a str>,
     tokens: &Tokens,
 ) -> Element<'a, Message> {
     let mut rows = Column::new().spacing(tokens.spacing.sm);
+    if let Some(said) = also_trusted_as {
+        rows = rows.push(design::body(tokens, said));
+    }
     if let Some(lines) = prikks_lines(tokens, Label::PrikkReported, printed) {
         rows = rows.push(lines);
     }

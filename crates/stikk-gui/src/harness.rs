@@ -2742,6 +2742,7 @@ pub fn verify_view() -> stikk_core::VerifyView {
             verified_count: 1,
         }),
         received: Vec::new(),
+        set_aside: Vec::new(),
         publications: Vec::new(),
         temps: stikk_prikk::TempFiles::default(),
         warnings: stikk_prikk::WarningCounts::not_reported(),
@@ -2780,6 +2781,34 @@ pub fn on_verify_with_received_history() -> App {
     checked.publications = vec![stikk_core::PublicationRow {
         message: "publication of heads/main is still in flight".to_string(),
         reff: Some("heads/main".to_string()),
+    }];
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Verify(Ok(stikk_core::VerifyView::Checked(checked))),
+    );
+    app
+}
+
+/// **A sound verdict with what prikk set aside beside it** (RFC 084 decision 7): from prikk 0.66 a
+/// record only closed branches reach, signed by a key that does not count here, is reported and the
+/// verdict stays sound. Drawn as information, with **the verdict above it prikk's, unchanged**.
+#[must_use]
+pub fn on_verify_with_a_set_aside_record() -> App {
+    let (mut app, rx) = loaded();
+    app.open_verify();
+    let stikk_core::VerifyView::Checked(mut checked) = verify_view() else {
+        panic!("the fixture is a run prikk answered");
+    };
+    checked.ok = true;
+    checked.conditions = Vec::new();
+    checked.set_aside = vec![stikk_core::SetAsideRow {
+        reff: "heads/old".to_string(),
+        object_type: "block".to_string(),
+        object_id: "c".repeat(64),
+        key_id: "ed25519-0f1e2d3c4b5a6978".to_string(),
+        message: "set aside, still readable: `prikk extract --ref heads/old <dir>` reads it"
+            .to_string(),
     }];
     answer(
         &mut app,
@@ -3999,6 +4028,78 @@ pub fn on_a_remove_key_confirmation() -> (App, mpsc::Receiver<Request>) {
     (app, rx)
 }
 
+/// **The remove-a-key confirmation carrying prikk's own removal plan** (RFC 084 decision 4).
+///
+/// Its own scene beside [`on_a_remove_key_confirmation`], because the card draws something no other
+/// card does: **an aside whose body is many lines of prikk's prose**, under stikk's label and with
+/// no notice beside it. The other scene's prikk is 0.59, below
+/// [`stikk_prikk::REMOVAL_PLAN_FROM_MINOR`], so it keeps the card a reader met before the plan
+/// existed -- both are real cards, at versions stikk supports.
+///
+/// The lines are the ones the suite measured at both ceilings
+/// (`rfc084_the_remove_card_carries_prikks_own_removal_plan`).
+#[must_use]
+pub fn on_a_remove_key_confirmation_with_a_plan() -> (App, mpsc::Receiver<Request>) {
+    let (mut app, rx) = loaded_with(writing_orientation_view());
+    app.open_trust();
+    answer(&mut app, &rx, ResponseKind::TrustRead(Ok(trust_view())));
+    app.nav_down();
+    assert!(
+        app.run_action("trust.remove"),
+        "the catalog removes the key"
+    );
+    let stikk_core::TrustView::Listed { rows, .. } = trust_view() else {
+        unreachable!("the fixture lists keys")
+    };
+    let backend = writing_backend()
+        .with_version(0, 67, 0)
+        .with_trusted_keys(
+            rows.iter()
+                .map(|row| stikk_prikk::TrustedKey {
+                    key_id: row.key_id.clone(),
+                    public_key: row.public_key.clone(),
+                    defect: None,
+                    defect_message: None,
+                })
+                .collect(),
+        )
+        .with_trust_remove_plan(Ok(stikk_prikk::RemovalPlan::Read(vec![
+            "plan: removing someone-else (its signatures never count) stops 3 object(s) \
+             verifying, by kind:"
+                .to_string(),
+            "  block: 1".to_string(),
+            "  ref-state: 1".to_string(),
+            "  ref-update: 1".to_string(),
+            "refs that hold them: heads/main".to_string(),
+            "writers will then refuse to build on: heads/main".to_string(),
+            "`prikk trust maintainer retire --key-id someone-else` instead keeps what \
+             someone-else signed and refuses what it signs next"
+                .to_string(),
+            "nothing was written".to_string(),
+        ])));
+    let preview = reads(
+        "remove preview",
+        stikk_core::remove_preview(
+            &backend,
+            writing_repo(),
+            writing_orientation_view().readiness,
+            "someone-else",
+        ),
+    );
+    assert!(
+        matches!(preview, stikk_core::RemovePreview::Ready { .. }),
+        "the fixture arms the card"
+    );
+    answer(&mut app, &rx, ResponseKind::TrustRemovePreview(Ok(preview)));
+    (app, rx)
+}
+
+/// The program on the remove-a-key confirmation **with prikk's plan on it** (RFC 084 decision 4).
+#[must_use]
+pub fn on_the_remove_key_confirmation_with_a_plan() -> App {
+    on_a_remove_key_confirmation_with_a_plan().0
+}
+
 /// The program on **the commit-message prompt** (RFC 079 decision 7, drawn in Handoff C §1).
 #[must_use]
 pub fn on_the_commit_message_prompt() -> App {
@@ -4425,6 +4526,7 @@ pub fn writing_cards() -> Vec<(&'static str, stikk_app::Overlay)> {
             stikk_app::Overlay::TrustResult {
                 printed: vec!["adopted maintainer key: ed25519-9c0a44b1d2e3f501".to_string()],
                 see_verify: None,
+                also_trusted_as: None,
             },
         ),
         (

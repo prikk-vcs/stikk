@@ -776,11 +776,15 @@ impl Prikk for CliBackend {
         // flipped container byte and a torn WAL record: exit 1, `ok: false`, and every stage still
         // reported). The rule is deliberately narrow -- only exit 1, and only when stdout really is
         // a `verify-report-v1`.
+        // **The reader takes the version** (RFC 084 decision 7): one array of `verify-report-v1` is
+        // required from prikk 0.66 and absent below it, and absence is not the same as *none set
+        // aside*.
+        let minor = Prikk::handshake(self)?.version.minor;
         match code {
-            Some(0) => parse_json::verify(&stdout)
+            Some(0) => parse_json::verify(&stdout, minor)
                 .and_then(|report| self.with_warning_counts(report))
                 .map(|report| crate::VerifyReport::Listed(Box::new(report))),
-            Some(1) => match parse_json::verify(&stdout)
+            Some(1) => match parse_json::verify(&stdout, minor)
                 .and_then(|report| self.with_warning_counts(report))
             {
                 // A report. stderr only repeats the failing condition, so it is not read.
@@ -1507,6 +1511,34 @@ impl Prikk for CliBackend {
             ],
             "removing a maintainer key",
         )
+    }
+
+    fn trust_remove_plan(&self, repo: &Path, key_id: &str) -> Result<crate::RemovalPlan> {
+        // **Banded before anything else** (RFC 045 decision 4): below the band nothing is spawned,
+        // not even the readiness read.
+        if Prikk::handshake(self)?.version.minor < crate::REMOVAL_PLAN_FROM_MINOR {
+            return Ok(crate::RemovalPlan::Unavailable);
+        }
+        // **No readiness gate, because this writes nothing.** `--plan-only` judges and prints; its
+        // own last line is *"nothing was written"*. A repository opened read-only can still be
+        // asked what a removal would stop, and a reader weighing one is owed the answer.
+        //
+        // **The category is `Trust` all the same** (CT-03's table): it is a trust request, as `key
+        // status` is, and `Trust` mutating there costs this call only its automatic retry -- which
+        // a judgement of the whole history should not have anyway.
+        let out = self.run(
+            Some(repo),
+            RequestCategory::Trust,
+            [
+                OsStr::new("trust"),
+                OsStr::new("maintainer"),
+                OsStr::new("remove"),
+                OsStr::new("--key-id"),
+                OsStr::new(key_id),
+                OsStr::new("--plan-only"),
+            ],
+        )?;
+        Ok(crate::RemovalPlan::Read(printed_lines(&out)))
     }
 
     fn switch_branch(&self, repo: &Path, name: &str) -> Result<crate::SwitchResult> {

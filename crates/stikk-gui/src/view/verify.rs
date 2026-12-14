@@ -135,6 +135,35 @@ pub fn view<'a>(
         rows = rows.push(fact(tokens, Label::Attached, attached.into()));
     }
 
+    // **And what prikk set aside** (RFC 084 decision 7): from prikk 0.66 a record only closed
+    // branches reach, signed by a key that does not count here, is reported and the verdict stays
+    // sound -- so this screen would have drawn *sound* over records prikk had just named. The count
+    // is core's, the sentence under each row is prikk's own, and **the verdict is prikk's,
+    // unchanged**.
+    if !checked.set_aside.is_empty() {
+        let mut aside = lines(tokens);
+        aside = aside.push(design::body(
+            tokens,
+            Say::VerifySetAside.fill(&[(
+                "count",
+                &stikk_core::text::inert(&checked.set_aside.len().to_string()),
+            )]),
+        ));
+        for row in &checked.set_aside {
+            aside = aside.push(design::body(
+                tokens,
+                Say::VerifySetAsideRow.fill(&[
+                    ("reff", &inside(&row.reff)),
+                    ("kind", &inside(&row.object_type)),
+                    ("object", &inside(&row.object_id)),
+                    ("key", &inside(&row.key_id)),
+                ]),
+            ));
+            aside = aside.push(said(tokens, &row.message));
+        }
+        rows = rows.push(fact(tokens, Label::SetAside, aside.into()));
+    }
+
     // **And the temporary files prikk warned about** (RFC 077 decision 3): prikk 0.61 reports the
     // debris an atomic replace left and leaves the verdict sound, so this screen would have drawn
     // *sound* over files prikk had just named. The claim is core's, the paths are prikk's, and

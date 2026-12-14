@@ -1764,6 +1764,7 @@ impl App {
                         None => Overlay::TrustResult {
                             printed: outcome.result.printed.clone(),
                             see_verify: outcome.result.see_verify,
+                            also_trusted_as: outcome.result.also_trusted_as.clone(),
                         },
                     },
                 );

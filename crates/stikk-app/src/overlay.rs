@@ -357,6 +357,10 @@ pub enum Overlay {
         printed: Vec<String>,
         /// After a removal, `REMOVED_SEE_VERIFY`; after an adopt, `None`.
         see_verify: Option<&'static str>,
+        /// **RFC 084 decision 5**: where the removed id's key is still trusted under another id,
+        /// `stikk_core::also_trusted_as`'s sentence. Drawn **above** `printed`, which stays whole
+        /// though it says the key was removed. `None` for every other result.
+        also_trusted_as: Option<String>,
     },
     /// RFC 050 decision 3: the path of a bundle file to open.
     ///

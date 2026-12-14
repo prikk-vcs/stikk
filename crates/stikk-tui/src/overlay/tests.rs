@@ -2002,6 +2002,7 @@ fn cases() -> Vec<Case> {
                     .chain(std::iter::once("adopted maintainer keys: 1".to_string()))
                     .collect(),
                 see_verify: Some(stikk_core::REMOVED_SEE_VERIFY),
+                also_trusted_as: None,
             }),
             last_row: "Esc to dismiss".to_string(),
             entry: None,

@@ -10,6 +10,16 @@
 
 use super::*;
 
+/// **The reader, at a version below the one array it bands** (RFC 084 decision 7).
+///
+/// Every fixture in this file was captured from prikk 0.39 to 0.62, which wrote no
+/// `closed_branch_set_aside[]`, and reading one as though it came from 0.66 would be an error about
+/// the version rather than about the fixture. The tests that are *about* the band call
+/// `super::verify` with the minor they mean.
+fn verify(text: &str) -> Result<Verification> {
+    super::verify(text, 65)
+}
+
 /// Real 64-hex object ids for the hand-written fixtures below.
 ///
 /// **Not placeholders.** `"a"` used to do here, and the JSON readers accepted it — which is precisely
@@ -5778,4 +5788,130 @@ fn a_refused_merge_plan_is_prikks_refusal() {
         message.contains("does not exist in this repository"),
         "{message}"
     );
+}
+
+// ------------------------------- RFC 084 §7: what prikk sets aside, read from the band
+
+/// prikk 0.66's `closed_branch_set_aside[]`, in the shape prikk's own JSON reference gives: seven
+/// rows, every one always present since `0.66.0` (read at the `0.67.0` tag).
+///
+/// Built field by field so that a test can leave **one** of them out without touching the rest of
+/// the document, where the same names appear in other arrays.
+fn rfc084_set_aside_item(without: Option<&str>) -> String {
+    let fields: Vec<(&str, String)> = vec![
+        (
+            "code",
+            "\"PRIKK-TRUST-CLOSED-BRANCH-SET-ASIDE\"".to_string(),
+        ),
+        ("object_type", "\"block\"".to_string()),
+        ("object_id", format!("\"{}\"", "c".repeat(64))),
+        ("key_id", "\"ed25519-0f1e2d3c4b5a6978\"".to_string()),
+        ("ref_name", "\"heads/old\"".to_string()),
+        (
+            "message",
+            "\"set aside, still readable: `prikk extract --ref heads/old <dir>` reads it\""
+                .to_string(),
+        ),
+    ];
+    let body = fields
+        .iter()
+        .filter(|(name, _)| Some(*name) != without)
+        .map(|(name, value)| format!("      \"{name}\": {value}"))
+        .collect::<Vec<_>>()
+        .join(",\n");
+    format!("{{\n{body}\n    }}")
+}
+
+/// A 0.66 report: the captured 0.51 one with prikk 0.66's array put in before `stages`.
+fn rfc084_with_set_aside(items: &str) -> String {
+    VERIFY_SOUND_0_51.replacen(
+        r#""stages":"#,
+        &format!("\"closed_branch_set_aside\": [\n    {items}\n  ],\n  \"stages\":"),
+        1,
+    )
+}
+
+/// **The array is read at 0.66 and above, item for item** (RFC 084 decision 7).
+#[test]
+fn rfc084_a_0_66_report_carries_what_prikk_set_aside() {
+    let text = rfc084_with_set_aside(&rfc084_set_aside_item(None));
+    let report = super::verify(&text, 66).expect("a 0.66 report reads");
+    assert_eq!(report.closed_branch_set_aside.len(), 1);
+    let item = &report.closed_branch_set_aside[0];
+    assert_eq!(item.code, "PRIKK-TRUST-CLOSED-BRANCH-SET-ASIDE");
+    assert_eq!(item.object_type, "block");
+    assert_eq!(item.object_id, "c".repeat(64));
+    assert_eq!(item.key_id, "ed25519-0f1e2d3c4b5a6978");
+    assert_eq!(item.ref_name, "heads/old");
+    assert!(
+        item.message.starts_with("set aside, still readable"),
+        "prikk's own sentence, whole: {}",
+        item.message
+    );
+    // **The verdict is prikk's, unchanged**: a report whose only trust findings are here exits 0.
+    assert!(report.verdict.ok, "prikk did not fail this verdict");
+}
+
+/// **An empty array at 0.66 is none set aside** -- which is what prikk writes for most
+/// repositories.
+#[test]
+fn rfc084_a_0_66_report_with_an_empty_array_has_none() {
+    let text = VERIFY_SOUND_0_51.replacen(
+        r#""stages":"#,
+        "\"closed_branch_set_aside\": [],\n  \"stages\":",
+        1,
+    );
+    let report = super::verify(&text, 66).expect("an empty array reads");
+    assert!(report.closed_branch_set_aside.is_empty());
+}
+
+/// **The band decides, never absence** (RFC 084 decision 7): a 0.66 report without the array is a
+/// report stikk does not understand, because absence there would read as *none set aside* -- a
+/// claim about the repository rather than about the version.
+///
+/// **The run that fails it:** the same document read at 0.65, in the test below.
+#[test]
+fn rfc084_a_0_66_report_without_the_array_is_an_error() {
+    let err = super::verify(VERIFY_SOUND_0_51, 66)
+        .expect_err("a 0.66 report must carry the array prikk 0.66 always writes");
+    assert_eq!(err.class(), "environment", "{err}");
+    assert!(
+        format!("{err}").contains("closed_branch_set_aside"),
+        "the error names the field: {err}"
+    );
+}
+
+/// **Below the band there is nothing to read**, and nothing is read: a 0.65 report carries no such
+/// array, and that is what 0.65 means.
+#[test]
+fn rfc084_below_the_band_the_array_is_not_looked_for() {
+    let report = super::verify(VERIFY_SOUND_0_51, 65).expect("a 0.65 report reads");
+    assert!(report.closed_branch_set_aside.is_empty());
+    // **And a 0.65 prikk that somehow wrote one is still not read**: the version decides.
+    let text = rfc084_with_set_aside(&rfc084_set_aside_item(None));
+    let report = super::verify(&text, 65).expect("still reads");
+    assert!(
+        report.closed_branch_set_aside.is_empty(),
+        "the band decides, not the document"
+    );
+}
+
+/// **Every field is required** (RFC 084 decision 7), because each is something a row states as
+/// fact -- the closed branch, the object, the key, prikk's sentence, and prikk's own code for it.
+#[test]
+fn rfc084_a_set_aside_item_missing_a_field_is_an_error() {
+    for field in [
+        "code",
+        "object_type",
+        "object_id",
+        "key_id",
+        "ref_name",
+        "message",
+    ] {
+        let text = rfc084_with_set_aside(&rfc084_set_aside_item(Some(field)));
+        let err = super::verify(&text, 66)
+            .err()
+            .unwrap_or_else(|| panic!("without `{field}` the report must be refused"));
+        assert_eq!(err.class(), "environment", "without `{field}`: {err}");
+    }
 }

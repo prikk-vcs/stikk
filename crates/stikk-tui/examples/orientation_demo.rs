@@ -143,6 +143,10 @@ impl Prikk for SlowOrientation {
         self.0.trust_remove(repo, key_id)
     }
 
+    fn trust_remove_plan(&self, repo: &Path, key_id: &str) -> Result<stikk_prikk::RemovalPlan> {
+        self.0.trust_remove_plan(repo, key_id)
+    }
+
     fn rename_path(&self, repo: &Path, from: &str, to: &str) -> Result<stikk_prikk::Renamed> {
         self.0.rename_path(repo, from, to)
     }

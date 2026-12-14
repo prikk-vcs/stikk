@@ -440,6 +440,7 @@ fn verify() -> stikk_core::VerifyView {
             verified_count: 1,
         }),
         received: Vec::new(),
+        set_aside: Vec::new(),
         publications: Vec::new(),
         temps: stikk_prikk::TempFiles::default(),
         warnings: stikk_prikk::WarningCounts::not_reported(),
@@ -473,6 +474,23 @@ fn verify_with_received() -> stikk_core::VerifyView {
     checked.publications = vec![stikk_core::PublicationRow {
         message: "publication of heads/main is still in flight".to_string(),
         reff: Some("heads/main".to_string()),
+    }];
+    stikk_core::VerifyView::Checked(checked)
+}
+
+/// **A sound verdict with what prikk set aside beside it** (RFC 084 decision 7), as prikk 0.66
+/// reports one: a block only a closed branch reaches, signed by a key that does not count here.
+fn verify_with_a_set_aside_record() -> stikk_core::VerifyView {
+    let stikk_core::VerifyView::Checked(mut checked) = verify() else {
+        unreachable!("the fixture above is a checked verdict")
+    };
+    checked.set_aside = vec![stikk_core::SetAsideRow {
+        reff: "heads/old".to_string(),
+        object_type: "block".to_string(),
+        object_id: id('c'),
+        key_id: "ed25519-0f1e2d3c4b5a6978".to_string(),
+        message: "set aside, still readable: `prikk extract --ref heads/old <dir>` reads it"
+            .to_string(),
     }];
     stikk_core::VerifyView::Checked(checked)
 }
@@ -844,6 +862,18 @@ fn scene_verify_received(palette: Palette) -> Staged {
     })
 }
 
+/// **Verify with a record prikk set aside** (RFC 084 decision 7). Its own scene beside
+/// `verify-received`, for the same reason that one has one: a sound verdict with something drawn
+/// under it is a screen the sound frames do not hold.
+fn scene_verify_set_aside(palette: Palette) -> Staged {
+    with(palette, |app, rx| {
+        app.open_verify();
+        answer(app, rx, |_| {
+            ResponseKind::Verify(Ok(verify_with_a_set_aside_record()))
+        });
+    })
+}
+
 fn scene_trust(palette: Palette) -> Staged {
     with(palette, |app, rx| {
         app.open_trust();
@@ -1126,6 +1156,76 @@ fn scene_confirmation(palette: Palette) -> Staged {
         },
     )
 }
+/// **The remove card carrying prikk's own removal plan** (RFC 084 decision 4).
+///
+/// Its own scene beside `confirmation`, because the card draws something none of the others do:
+/// **an aside whose body is prikk's prose, many lines of it**, under stikk's label and with no
+/// notice beside it. The frames are what hold the claim that those lines reach the screen whole and
+/// in prikk's order -- every one of them, including the line that says nothing was written.
+fn scene_remove_with_a_plan(palette: Palette) -> Staged {
+    over(
+        palette,
+        Overlay::Confirmation {
+            summary: Box::new(ConfirmationSummary {
+                operation: stikk_core::REMOVE_OPERATION.to_string(),
+                preamble: None,
+                target_ids: vec![stikk_core::TargetId::named("key id", "sealer".to_string())],
+                counts: Vec::new(),
+                // **Neither trust write consumes a key** -- the card's ceremony is the typed id.
+                capability: None,
+                consequence: stikk_core::REMOVE_REFUSES_HISTORY.to_string(),
+                target_name: Some("sealer".to_string()),
+                signing_key_id: None,
+                signing_key_claim: stikk_core::KeyClaim::None,
+                signing_key_is_published_example: false,
+                branch_notice: None,
+                freezes: None,
+                history_notice: None,
+                declaration_notices: Vec::new(),
+                // **Empty, and that is the claim**: prikk's count replaces stikk's *if*.
+                notices: Vec::new(),
+                message_note: None,
+                materializes: None,
+                merge_plan: None,
+                undo_plan: None,
+                records: None,
+                asides: vec![
+                    stikk_core::Aside {
+                        before: "the public key",
+                        name: String::new(),
+                        after: "",
+                        body: vec![id('a')],
+                    },
+                    stikk_core::Aside {
+                        before: stikk_core::REMOVE_PLAN_LABEL,
+                        name: String::new(),
+                        after: "",
+                        // prikk's own lines, as the suite measured them at both ceilings
+                        // (`rfc084_the_remove_card_carries_prikks_own_removal_plan`).
+                        body: vec![
+                            "plan: removing sealer (its signatures never count) stops 3 object(s) \
+                             verifying, by kind:"
+                                .to_string(),
+                            "  block: 1".to_string(),
+                            "  ref-state: 1".to_string(),
+                            "  ref-update: 1".to_string(),
+                            "refs that hold them: heads/main".to_string(),
+                            "writers will then refuse to build on: heads/main".to_string(),
+                            "`prikk trust maintainer retire --key-id sealer` instead keeps what \
+                             sealer signed and refuses what it signs next"
+                                .to_string(),
+                            "nothing was written".to_string(),
+                        ],
+                    },
+                ],
+            }),
+            tier: Tier::Three,
+            typed: String::new(),
+            error: None,
+        },
+    )
+}
+
 fn scene_commit_message(palette: Palette) -> Staged {
     over(
         palette,
@@ -1293,6 +1393,7 @@ fn scene_trust_result(palette: Palette) -> Staged {
         Overlay::TrustResult {
             printed: vec!["maintainer key trusted: maintainer-3".to_string()],
             see_verify: None,
+            also_trusted_as: None,
         },
     )
 }
@@ -1377,6 +1478,7 @@ const SCENES: &[(&str, Build)] = &[
     ("bundle", scene_bundle),
     ("verify", scene_verify),
     ("verify-received", scene_verify_received),
+    ("verify-set-aside", scene_verify_set_aside),
     ("verify-temps", scene_verify_temps),
     ("verify-other-warnings", scene_verify_other_warnings),
     ("verify-trust-issue", scene_verify_trust_issue),
@@ -1398,6 +1500,7 @@ const SCENES: &[(&str, Build)] = &[
     ("palette", scene_palette),
     ("refusals", scene_refusals),
     ("confirmation", scene_confirmation),
+    ("confirmation-remove-with-a-plan", scene_remove_with_a_plan),
     ("commit-message", scene_commit_message),
     ("undo-message", scene_undo_message),
     ("undo-recorded", scene_undo_recorded),

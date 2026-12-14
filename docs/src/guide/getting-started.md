@@ -402,11 +402,23 @@ new key, they must sign under a new id and you adopt it under that one. If they 
 they changed keys, treat the key you were given as someone else's.
 
 **Removing** is the one to read slowly. If the key you remove sealed blocks in this repository,
-**Verify will fail them** until the same key is adopted again under the same id — stikk cannot
-say how many blocks that is, because prikk does not report which key sealed each one, so the card
-says *if*. Nothing is lost: adopt the key again, under the same id, and Verify passes again. And
+**Verify will fail them** until the same key is adopted again under the same id. **With prikk 0.61
+and above the card tells you how many, in prikk's own words**: before it asks, stikk runs prikk's
+removal plan, which writes nothing, and shows what it says — how many objects would stop verifying
+and of what kind, which refs hold them, and from prikk 0.66 which branches writers would then refuse
+to build on, and how many of those objects only closed branches reach (those Verify sets aside
+rather than fails). With older prikk there is no plan to run, and the card says *if* instead, because
+prikk does not report which key sealed each block.
+
+**From prikk 0.66 a removal also closes that history to new work**: every writer judges the whole
+history behind what it builds on, and refuses before writing when a record there was signed by a key
+this repository no longer trusts. That is why the card's sentence changes there.
+
+Nothing is lost either way: adopt the key again, under the same id, and Verify passes again. And
 removing **your own** key means you cannot seal here until it is adopted back. prikk keeps at
-least one trusted key, so the last one cannot be removed at all.
+least one trusted key, so the last one cannot be removed at all. **If prikk cannot work out the
+plan, stikk shows you why and does not ask** — a removal prikk cannot describe is not one to
+confirm blind.
 
 After either, stikk shows prikk's own words and the list as it now stands. After a removal, press
 **`v`** to see what Verify says.

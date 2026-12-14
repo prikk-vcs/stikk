@@ -112,6 +112,12 @@ pub struct NullBackend {
     trust_add_calls: Arc<AtomicUsize>,
     /// How many times [`Prikk::trust_remove`] has been asked, for the same reason.
     trust_remove_calls: Arc<AtomicUsize>,
+    /// What [`Prikk::trust_remove_plan`] answers (RFC 084 decision 4). **`Unavailable` by
+    /// default**, so a test written before the plan existed meets the card it always met.
+    trust_remove_plan: Scripted<crate::RemovalPlan>,
+    /// How many times [`Prikk::trust_remove_plan`] has been asked -- **a plan is a spawn**, and a
+    /// card that shows no plan must not have paid for one.
+    trust_remove_plan_calls: Arc<AtomicUsize>,
     /// What [`Prikk::file_meta`] answers (RFC 053).
     file_meta: Scripted<crate::FileMetaRead>,
     /// What [`Prikk::save_file`] answers (RFC 053).
@@ -246,6 +252,8 @@ impl NullBackend {
             rename_path_calls: Arc::new(std::sync::Mutex::new(Vec::new())),
             trust_add_calls: Arc::new(AtomicUsize::new(0)),
             trust_remove_calls: Arc::new(AtomicUsize::new(0)),
+            trust_remove_plan: Ok(crate::RemovalPlan::Unavailable),
+            trust_remove_plan_calls: Arc::new(AtomicUsize::new(0)),
             file_meta: Ok(crate::FileMetaRead::Unavailable),
             save_file: Ok(crate::FileSaved::Unavailable),
             save_file_writes: false,
@@ -756,6 +764,19 @@ impl NullBackend {
         self.trust_remove_calls.load(Ordering::SeqCst)
     }
 
+    /// Script what [`Prikk::trust_remove_plan`] answers (RFC 084 decision 4).
+    #[must_use]
+    pub fn with_trust_remove_plan(mut self, plan: Scripted<crate::RemovalPlan>) -> Self {
+        self.trust_remove_plan = plan;
+        self
+    }
+
+    /// How many times [`Prikk::trust_remove_plan`] has been asked of this backend (and its clones).
+    #[must_use]
+    pub fn trust_remove_plan_calls(&self) -> usize {
+        self.trust_remove_plan_calls.load(Ordering::SeqCst)
+    }
+
     /// Answer [`Prikk::rename_path`] with prikk's printed lines (RFC 058).
     #[must_use]
     pub fn with_rename_path(mut self, lines: Vec<String>) -> Self {
@@ -1199,6 +1220,11 @@ impl Prikk for NullBackend {
     fn trust_remove(&self, _repo: &Path, _key_id: &str) -> Result<crate::TrustWritten> {
         self.trust_remove_calls.fetch_add(1, Ordering::SeqCst);
         deliver(&self.trust_write)
+    }
+
+    fn trust_remove_plan(&self, _repo: &Path, _key_id: &str) -> Result<crate::RemovalPlan> {
+        self.trust_remove_plan_calls.fetch_add(1, Ordering::SeqCst);
+        deliver(&self.trust_remove_plan)
     }
 
     fn rename_path(&self, _repo: &Path, from: &str, to: &str) -> Result<crate::Renamed> {

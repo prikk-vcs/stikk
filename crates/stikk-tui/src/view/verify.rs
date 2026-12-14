@@ -176,6 +176,39 @@ fn verify_lines<'a>(
         }
     }
 
+    // **And what prikk set aside** (RFC 084 decision 7): from prikk 0.66 a record only closed
+    // branches reach, signed by a key that does not count here, is reported and the verdict stays
+    // sound. Drawn as information, as received history above is -- the claim and its count are
+    // core's, each sentence under it prikk's own, and **the verdict is prikk's, unchanged**.
+    if let Some(heading) = checked.set_aside_claim() {
+        lines.push(Line::from(""));
+        say(&mut lines, &heading, TOP, Style::default().fg(palette.warn));
+        for row in &checked.set_aside {
+            let text = compose(&[
+                stikk_core::Piece::name(&row.reff),
+                stikk_core::Piece::said("  \u{2014}  "),
+                stikk_core::Piece::said(&row.object_type),
+                stikk_core::Piece::said(" "),
+                stikk_core::Piece::name(&row.object_id),
+                stikk_core::Piece::said("  \u{2014}  signed by "),
+                stikk_core::Piece::name(&row.key_id),
+            ]);
+            for line in crate::view::wrap_hanging(&text, width, &format!("{ROW}\u{b7} "), DETAIL) {
+                lines.push(Line::from(Span::styled(
+                    line,
+                    Style::default().fg(palette.fg),
+                )));
+            }
+            let said = compose(&[stikk_core::Piece::said(&row.message)]);
+            for line in crate::view::wrap_hanging(&said, width, DETAIL, DETAIL) {
+                lines.push(Line::from(Span::styled(
+                    line,
+                    Style::default().fg(palette.dim),
+                )));
+            }
+        }
+    }
+
     // **And the temporary files prikk warned about** (RFC 077 decision 3): prikk 0.61 reports the
     // debris an atomic replace left and leaves the verdict sound, so this view would have said
     // *sound* over files prikk had just named. The claim is core's; the paths are prikk's. **No

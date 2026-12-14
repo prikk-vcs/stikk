@@ -94,6 +94,11 @@ pub struct Checked {
     /// prikk's order. Information attached to a verdict, never a failure — and empty below 0.60,
     /// where prikk failed the verdict instead.
     pub received: Vec<ReceivedRow>,
+    /// **What prikk set aside** (prikk ≥ `CLOSED_BRANCH_SET_ASIDE_FROM_MINOR`; RFC 084
+    /// decision 7), in prikk's order: records only closed branches reach, signed by a key that does
+    /// not count here. Information attached to a verdict prikk did **not** fail -- and empty below
+    /// 0.66, where such a record failed the verdict instead and is a `trust_issues` row.
+    pub set_aside: Vec<SetAsideRow>,
     /// **A ref publication prikk did not fail the verdict over** (prikk ≥ 0.60): in flight, not
     /// broken. A blocking one is already a failed condition and is not repeated here.
     pub publications: Vec<PublicationRow>,
@@ -147,6 +152,29 @@ pub struct ReceivedRow {
     pub key_id: String,
 }
 
+/// **One record only closed branches reach, signed by a key that does not count here** (RFC 084
+/// decision 7).
+///
+/// **Set aside, not failed.** prikk reports these and still exits 0, so stikk draws them as
+/// information under [`SET_ASIDE_HEADING`] and says nothing about soundness: the verdict is prikk's,
+/// unchanged.
+///
+/// Four facts, in the order a reader needs them: **which closed branch** reaches the record, **what
+/// the record is**, **which key** signed it, and **prikk's own sentence** whole.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SetAsideRow {
+    /// A closed branch that reaches it.
+    pub reff: String,
+    /// What the object is (`block`, `ref-state` or `ref-update`), as prikk named it.
+    pub object_type: String,
+    /// The object itself.
+    pub object_id: String,
+    /// The signing key that does not count here.
+    pub key_id: String,
+    /// **prikk's own sentence**, drawn verbatim under the prose rule.
+    pub message: String,
+}
+
 /// One ref publication prikk reported without failing the verdict over it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PublicationRow {
@@ -167,6 +195,24 @@ impl Checked {
             return "prikk reports this repository sound".to_string();
         }
         format!("prikk reports {} problem(s)", self.conditions.len())
+    }
+
+    /// **What prikk set aside, as the heading over the list** (RFC 084 decision 7), or `None`
+    /// where prikk set nothing aside.
+    ///
+    /// **The whole sentence is core's**, not an enum for each front end to compose: the terminal
+    /// and the window must say the same thing about a verdict prikk did not fail, and a count
+    /// assembled twice drifts. It says *set aside, still readable*, which is prikk's own framing,
+    /// and claims nothing about soundness -- the verdict above it is prikk's and unchanged.
+    #[must_use]
+    pub fn set_aside_claim(&self) -> Option<String> {
+        (!self.set_aside.is_empty()).then(|| {
+            format!(
+                "{} record(s) only closed branches reach, signed by a key that does not count \
+                 here \u{2014} set aside, still readable",
+                self.set_aside.len()
+            )
+        })
     }
 
     /// **What the condition list says** (Handoff C §3, B1) — never nothing.
@@ -479,6 +525,20 @@ pub fn checked(report: Verification) -> Checked {
             .map(|item| ReceivedRow {
                 message: item.message.clone(),
                 key_id: item.key_id.clone(),
+            })
+            .collect(),
+        // **What prikk set aside** (RFC 084 decision 7). Nothing is filtered: prikk already
+        // decided that only closed branches reach each of these, which is the whole of why it did
+        // not fail the verdict over them, and that is not a judgement stikk makes again.
+        set_aside: report
+            .closed_branch_set_aside
+            .iter()
+            .map(|item| SetAsideRow {
+                reff: item.ref_name.clone(),
+                object_type: item.object_type.clone(),
+                object_id: item.object_id.clone(),
+                key_id: item.key_id.clone(),
+                message: item.message.clone(),
             })
             .collect(),
         // **Only the ones prikk did not fail the verdict over.** A blocking item is already a

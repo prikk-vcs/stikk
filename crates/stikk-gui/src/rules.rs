@@ -3677,15 +3677,27 @@ fn cards() -> Vec<Scene> {
             harness::on_the_remove_key_confirmation_with_a_plan,
             None,
         ),
+        // **And the same card where the key is held under two ids** (RFC 084 decision 5, amended
+        // 2026-12-14): the consequence is about the id, and core's notice names the id that stays.
+        (
+            "the remove-key confirmation with two ids",
+            harness::on_the_remove_key_confirmation_with_two_ids,
+            None,
+        ),
         ("the seal's consent", harness::on_the_seal_consent, None),
         ("the trust conflict", harness::on_the_trust_conflict, None),
-        // **The eleven result cards.**
+        // **The twelve result cards.**
         ("a commit's result", harness::on_a_commit_result, None),
         ("an undo recorded", harness::on_an_undo_recorded, None),
         ("an undo stopped", harness::on_an_undo_stopped, None),
         ("a seal's result", harness::on_a_seal_result, None),
         ("a save's result", harness::on_a_saved_file, None),
         ("a trust write's result", harness::on_a_trust_result, None),
+        (
+            "a trust write's result with a second id",
+            harness::on_a_trust_result_with_a_second_id,
+            None,
+        ),
         ("an export's result", harness::on_an_export_result, None),
         ("an import's result", harness::on_an_import_result, None),
         ("a ref write's result", harness::on_a_ref_write_result, None),
@@ -5385,12 +5397,15 @@ fn rfc083s_sentences_are_drawn_whole_in_the_window() {
     );
 }
 
-/// **RFC 084's two new sentences, in the same cells** (decisions 4 and 7).
+/// **RFC 084's four new sentences, in the same cells** (decisions 4, 5 and 7).
 ///
 /// What a removal does from prikk 0.66 -- that every writer will refuse to build on history the
-/// removed key signed -- and the heading over the records prikk set aside on closed branches.
-/// Both are text a reader acts on: one is the consequence they are agreeing to, the other says
-/// that a *sound* verdict has records under it that were not counted.
+/// removed key signed -- the heading over the records prikk set aside on closed branches, and
+/// **decision 5's two, added when the decision was amended**: the same consequence narrowed to the
+/// id where this repository holds the key twice, and the notice naming the id that stays trusted.
+/// Each is text a reader acts on: two are the consequence they are agreeing to, one says that a
+/// *sound* verdict has records under it that were not counted, and one is the whole of what keeps a
+/// reader from believing a key they still trust is gone.
 ///
 /// **Why these two and not decision 6's refusal**: that one is a blocked preview, which the window
 /// draws as a banner and not a card, as this rule's neighbour above records.
@@ -5408,6 +5423,16 @@ fn rfc084_sentences_are_drawn_whole_in_the_window() {
                 name: "what a removal does from 0.66",
                 fixture: harness::on_the_remove_key_confirmation_with_a_plan,
                 words: stikk_core::REMOVE_REFUSES_HISTORY.to_string(),
+            },
+            Sentence {
+                name: "what a removal of one of two ids does from 0.66",
+                fixture: harness::on_the_remove_key_confirmation_with_two_ids,
+                words: stikk_core::REMOVE_REFUSES_HISTORY_THIS_ID.to_string(),
+            },
+            Sentence {
+                name: "the id that stays, on the card",
+                fixture: harness::on_the_remove_key_confirmation_with_two_ids,
+                words: stikk_core::stays_trusted_as("someone-else-again"),
             },
             Sentence {
                 name: "the set-aside heading",

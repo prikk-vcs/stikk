@@ -1,5 +1,5 @@
 //! **RFC 079 Handoff B's cards, held** — the confirmation, the seal's consent, the trust conflict
-//! and the eleven result cards.
+//! and the twelve result cards.
 //!
 //! **Why these are a module of their own.** Every rule in the parent file reaches them already:
 //! they are entries in `cards()`, so the matrix's four tree rules, rule 3's contrast and rule 6's
@@ -740,13 +740,14 @@ fn the_trust_conflict_takes_no_enter_until_its_close_is_reached() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// §5 — the eleven result cards
+// §5 — the twelve result cards
 // ---------------------------------------------------------------------------------------------
 
-/// **§5, H: every result card is read, so its entry is its way out** — all eleven.
+/// **§5, H: every result card is read, so its entry is its way out** — all twelve.
 ///
-/// The list is `harness::writing_cards` less the three that are not results, so a twelfth result
-/// card added to the program and not here would leave this count short and say so.
+/// The list is `harness::writing_cards` less the three that are not results, so a result card added
+/// to the program and not here would leave this count short and say so. The twelfth is RFC 084
+/// decision 5's: a trust write's result that names the id a removed key is still trusted under.
 #[test]
 fn every_result_cards_entry_is_its_way_out() {
     let mut measured = 0;
@@ -768,8 +769,8 @@ fn every_result_cards_entry_is_its_way_out() {
         measured += 1;
     }
     assert_eq!(
-        measured, 12,
-        "the eleven result cards and the trust conflict"
+        measured, 13,
+        "the twelve result cards and the trust conflict"
     );
     println!("§5: {measured} cards that are read, each with its way out as its entry");
 }
@@ -1056,7 +1057,7 @@ fn every_writing_cards_entry_and_focus_return() {
         );
         measured += 1;
     }
-    assert_eq!(measured, 14, "the fourteen cards this handoff draws");
+    assert_eq!(measured, 15, "the fifteen cards this handoff draws");
     println!("§7: rule 6 held on {measured} cards — entry, control and focus return");
 }
 

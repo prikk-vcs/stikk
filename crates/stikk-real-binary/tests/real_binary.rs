@@ -18478,6 +18478,70 @@ fn rfc082_row(change: &stikk_core::RecordedChange) -> String {
 
 // ============================================================ RFC 084: the 0.66 and 0.67 re-baseline
 
+/// **A shim that records the argv of every prikk it is asked to run** and execs the real binary,
+/// one `== run` line per spawn (RFC 084 decision 2, review of Handoff A §2.3).
+///
+/// The same device `rfc030_the_floor_is_read_with_one_command` uses, kept beside the leg that needs
+/// to say **how many processes** a read ran. `answer_version` lets the shim answer `--version`
+/// itself: everything else still execs the real binary, so a read measured through it is stikk's
+/// own code against this very repository with the band out of reach -- not a different prikk.
+///
+/// Returns the shim's path and the file it appends to. Unix only, as the original is.
+#[cfg(unix)]
+fn rfc084_recording_shim(
+    bin: &PrikkBin,
+    root: &std::path::Path,
+    name: &str,
+    answer_version: Option<&str>,
+) -> (std::path::PathBuf, std::path::PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = root.join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir {name}: {e}"));
+    let argv = dir.join("argv");
+    let shim = dir.join("prikk");
+    let version = match answer_version {
+        Some(line) => {
+            format!("if [ \"$1\" = \"--version\" ]; then printf '%s\\n' \"{line}\"; exit 0; fi\n")
+        }
+        None => String::new(),
+    };
+    std::fs::write(
+        &shim,
+        format!(
+            "#!/bin/sh\n{version}printf '== run\\n' >> \"{}\"\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> \"{}\"; done\nexec \"{}\" \"$@\"\n",
+            argv.display(),
+            argv.display(),
+            bin.path.display()
+        ),
+    )
+    .unwrap_or_else(|e| panic!("write the shim: {e}"));
+    let mut perms = std::fs::metadata(&shim)
+        .unwrap_or_else(|e| panic!("stat the shim: {e}"))
+        .permissions();
+    perms.set_mode(0o755);
+    std::fs::set_permissions(&shim, perms).unwrap_or_else(|e| panic!("chmod the shim: {e}"));
+    (shim, argv)
+}
+
+/// One line per spawn the shim saw, its arguments joined by a space.
+#[cfg(unix)]
+fn rfc084_runs(argv: &std::path::Path) -> Vec<String> {
+    let recorded = std::fs::read_to_string(argv).unwrap_or_default();
+    recorded
+        .split("== run")
+        .filter(|chunk| !chunk.trim().is_empty())
+        .map(|chunk| {
+            chunk
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect()
+}
+
 /// **RFC 084 §2, in the suite: a closed current branch, read from the list's own flag.**
 ///
 /// `prikk branch close` can close the branch the repository is on, from the command line. From
@@ -18492,7 +18556,11 @@ fn rfc082_row(change: &stikk_core::RecordedChange) -> String {
 /// Seal and Undo stay blocked, from the list's flag for the focused ref.
 ///
 /// **And the second read is timed** (decision 2): the whole orientation read, and the ref list on
-/// its own, which is what this handoff added to it.
+/// its own, which is what this handoff added to it. **In microseconds, with the before beside it**
+/// (review of Handoff A §2.3): at whole milliseconds both reads print `0` and the figure measures
+/// nothing. The *before* is the same read on the same repository with the band out of reach, which
+/// is one process -- a shim answers `--version` as 0.65 and execs the real binary for everything
+/// else -- and the argv a recording shim saw says how many processes each read really ran.
 #[test]
 #[ignore = "real binary"]
 fn rfc084_a_closed_current_branch_is_closed_exactly_when_the_list_says_so() {
@@ -18555,6 +18623,61 @@ fn rfc084_a_closed_current_branch_is_closed_exactly_when_the_list_says_so() {
         .refs;
     let closed_in_the_list = stikk_core::is_a_closed_branch(&closed_refs, "heads/main");
 
+    // **The before, and the process count** (review of Handoff A §2.3). Both are taken through a
+    // shim so that nothing here is inferred: the first answers `--version` as 0.65, which puts
+    // `closed_if_the_list_says_so`'s band out of reach and leaves the read at one process; the
+    // second is the real version and records what the read actually spawned. Each handshake is
+    // warmed before the timing, so neither figure carries the `--version` spawn.
+    #[cfg(unix)]
+    let (before_took, one_process_runs, closed_runs) = {
+        let root = repo
+            .parent()
+            .unwrap_or_else(|| panic!("0.{}: the fixture root", bin.minor))
+            .to_path_buf();
+        let (below, below_argv) =
+            rfc084_recording_shim(&bin, &root, "shim-below", Some("prikk 0.65.0"));
+        let below_backend = CliBackend::with_program(&below);
+        stikk_prikk::Prikk::handshake(&below_backend)
+            .unwrap_or_else(|e| panic!("0.{}: the shim's handshake: {e}", bin.minor));
+        let _ = std::fs::write(&below_argv, "");
+        let before = std::time::Instant::now();
+        let below_read = below_backend.orientation(&repo).unwrap_or_else(|e| {
+            panic!(
+                "0.{}: orientation with the band out of reach: {e}",
+                bin.minor
+            )
+        });
+        let before_took = before.elapsed();
+        // At 0.65 a closed current branch is `null`, which is `Unresolved` -- the figure is of the
+        // read, and the state it reports here is prikk 0.65's own answer, not a disagreement.
+        let below_said = format!("{:?}", below_read.current_branch);
+        let (through, through_argv) = rfc084_recording_shim(&bin, &root, "shim-at", None);
+        let at_backend = CliBackend::with_program(&through);
+        stikk_prikk::Prikk::handshake(&at_backend)
+            .unwrap_or_else(|e| panic!("0.{}: the shim's handshake: {e}", bin.minor));
+        let _ = std::fs::write(&through_argv, "");
+        at_backend
+            .orientation(&repo)
+            .unwrap_or_else(|e| panic!("0.{}: orientation through the shim: {e}", bin.minor));
+        (
+            before_took,
+            format!("{} ({below_said})", rfc084_runs(&below_argv).join(" | ")),
+            rfc084_runs(&through_argv),
+        )
+    };
+    // The shim is a shell script, so the two figures above are Unix's. Said rather than silently
+    // absent, as the floor's own argv leg says it.
+    #[cfg(not(unix))]
+    let (before_took, one_process_runs, closed_runs): (
+        std::time::Duration,
+        String,
+        Vec<String>,
+    ) = (
+        std::time::Duration::ZERO,
+        "not measured: the recording shim is a shell script".to_string(),
+        Vec::new(),
+    );
+
     // **prikk's own words for both states**, so a finding can be told from stikk's mapping of them.
     let (_, prikks_status) = prikk_run(&bin, &repo, &["status", "--format", "json"]);
     let prikks_current: String = prikks_status
@@ -18579,14 +18702,19 @@ fn rfc084_a_closed_current_branch_is_closed_exactly_when_the_list_says_so() {
          the list's flag for heads/main: open-case={open_in_the_list} closed-case={closed_in_the_list}\n  \
          stikk's current branch, open:   {:?}\n  \
          stikk's current branch, closed: {:?}\n  \
-         orientation read: open={}ms closed={}ms; the ref list alone={}ms\n  \
+         orientation read: open={}us closed={}us; the ref list alone={}us\n  \
+         the same read with the band out of reach: {}us -- {}\n  \
+         what the closed read spawned: {:?}\n  \
          Commit: {}\n  Seal: {}",
         bin.minor,
         open.current_branch,
         closed.current_branch,
-        open_took.as_millis(),
-        closed_took.as_millis(),
-        list_took.as_millis(),
+        open_took.as_micros(),
+        closed_took.as_micros(),
+        list_took.as_micros(),
+        before_took.as_micros(),
+        one_process_runs,
+        closed_runs,
         match &commit {
             stikk_core::CommitPreviewOutcome::Blocked(reason) => reason.clone(),
             other => format!("{other:?}"),
@@ -19288,10 +19416,19 @@ fn rfc084_the_remove_card_carries_prikks_own_removal_plan() {
 /// **The two ids are made through prikk directly**, so the repository really is in that state and
 /// not in one stikk built for itself. Then:
 /// - stikk's adopt of a **third** id for the same key is blocked, naming an id it is trusted as;
-/// - the remove card for one of the two says the key **stays** trusted, with no hedge beside it;
-/// - prikk's own plan for that removal says it stops nothing verifying;
-/// - after the removal, stikk's result carries the same sentence -- and **`verify` exits 0**, which
-///   is the fact the sentence states, so the suite asks prikk for it.
+/// - the remove card's consequence is about **the id**, not the key, and a notice names the id that
+///   stays;
+/// - prikk's own plan counts what the removed id signed, which is what that consequence says;
+/// - after the removal, stikk's result carries the notice's sentence above prikk's lines;
+/// - **and prikk is asked for the fact the notice states**: the same key, under the surviving id,
+///   seals a branch forked before the removed id's own seal, and prikk's report counts that block
+///   as sealed under the surviving id with no publication-trust finding against it.
+///
+/// **Measured before either sentence shipped** (RFC 084 decision 5 was amended on the strength of
+/// this leg, 2026-12-14): the first text had the card say the removal stopped *nothing* verifying,
+/// and prikk says the opposite -- an id travels in every signature, so what the removed id signed
+/// stops counting. What stays is what the surviving id signs **next**, which is what the notice
+/// claims and all it claims.
 ///
 /// **The run that fails it:** stikk's own adopt of the second id, which armed its card and went
 /// through at every version in band.
@@ -19343,8 +19480,42 @@ fn rfc084_one_key_under_two_ids_is_said_to_stay_trusted() {
         .map(|row| row.key_id.clone())
         .collect();
 
-    // Work it signed, so a removal is not a no-op.
+    // **A first block this repository's own key seals, and a branch forked from it.** The last
+    // measurement in this leg needs a branch whose history holds nothing the *sealer* signed: from
+    // 0.66 a writer judges the whole history behind what it builds on and refuses when a record
+    // there carries a key the repository no longer trusts (RFC 084 §3), and that refusal is a
+    // different fact from the one measured here. `heads/main` does not exist until something is
+    // sealed onto it, so the fork is taken after this first seal and before the sealer's.
     std::fs::write(repo.join("a.txt"), "alpha\n").expect("write a.txt");
+    fixture.set_author_env();
+    backend
+        .commit(
+            &repo,
+            "heads/main",
+            "the block this repository's own key seals",
+        )
+        .unwrap_or_else(|e| panic!("0.{}: the first commit: {e}", bin.minor));
+    Fixture::clear_env();
+    fixture.set_maintainer_env();
+    let (own_sealed, own_seal_said) = prikk_run(
+        &bin,
+        &repo,
+        &["seal", "--ref", "heads/main", "--allow-no-audit"],
+    );
+    assert!(
+        own_sealed,
+        "0.{}: this repository's own key seals the first block: {own_seal_said}",
+        bin.minor
+    );
+    prikk_ok(
+        &bin,
+        &repo,
+        &["branch", "create", "heads/fresh", "--from", "heads/main"],
+    );
+    Fixture::clear_env();
+
+    // Work the sealer signed, so removing its id is not a no-op.
+    std::fs::write(repo.join("a-again.txt"), "alpha again\n").expect("write a-again.txt");
     fixture.set_author_env();
     backend
         .commit(&repo, "heads/main", "the block the sealer signs")
@@ -19398,8 +19569,68 @@ fn rfc084_one_key_under_two_ids_is_said_to_stay_trusted() {
     Fixture::clear_env();
     let listed_after = rfc056_list(&backend, &repo, bin.minor);
 
-    // 4. **`verify`'s own exit**, which is what the sentence claims.
+    // 4. **`verify`'s own exit** after the removal.
     let (verified, verify_said) = prikk_run(&bin, &repo, &["verify"]);
+
+    // 5. **What the surviving id still signs** (RFC 084 decision 5, amended 2026-12-14). The card's
+    //    notice says the key *stays trusted* under the other id and that what it signs under that id
+    //    still counts. That is a claim about prikk, so prikk is asked: the same key, under
+    //    `sealer-again`, seals the branch forked above, and prikk's own report is read for the seal
+    //    it then counts. **If prikk does not count it, this leg stops the sentence from shipping.**
+    // The worktree is brought onto the forked branch first: prikk refuses to author from a
+    // worktree written from another branch's state, and says so in exactly those words.
+    fixture.set_maintainer_env();
+    let (switched, switch_said) = prikk_run(&bin, &repo, &["branch", "switch", "heads/fresh"]);
+    Fixture::clear_env();
+    assert!(
+        switched,
+        "0.{}: the worktree moves onto the branch forked before the sealer's seal: {switch_said}",
+        bin.minor
+    );
+    std::fs::write(repo.join("b.txt"), "beta\n").expect("write b.txt");
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/fresh", "the block the surviving id signs")
+        .unwrap_or_else(|e| panic!("0.{}: commit onto heads/fresh: {e}", bin.minor));
+    Fixture::clear_env();
+    // The seed is the sealer's; the id is the one this repository still trusts for it.
+    sealer.set_maintainer_env_as("sealer-again");
+    let (sealed_again, sealed_again_said) = prikk_run(
+        &bin,
+        &repo,
+        &["seal", "--ref", "heads/fresh", "--allow-no-audit"],
+    );
+    Fixture::clear_env();
+    let (_, verify_after) = prikk_run(&bin, &repo, &["verify"]);
+    // prikk prints one `sealed-block <block id>: <key id>` line per checked block it found a
+    // trusted MAINTAINER signature for. The ids under which it counted them are the whole of what
+    // this measures -- stikk reads none of this, and nothing here is a seam.
+    let sealed_under: Vec<String> = verify_after
+        .lines()
+        .filter_map(|line| {
+            line.trim()
+                .strip_prefix("sealed-block ")
+                .map(str::to_string)
+        })
+        .collect();
+    let by_the_other_id: Vec<&String> = sealed_under
+        .iter()
+        .filter(|line| line.ends_with(": sealer-again"))
+        .collect();
+    let blocks_it_counted: Vec<&str> = by_the_other_id
+        .iter()
+        .filter_map(|line| line.split(':').next())
+        .collect();
+    // **Sound for those blocks**: no publication-trust finding names one of them. The verdict
+    // itself is about the whole repository, and heads/main still holds what the removed id signed.
+    let faulted: Vec<&str> = verify_after
+        .lines()
+        .map(str::trim)
+        .filter(|line| {
+            line.starts_with("publication-trust ")
+                && blocks_it_counted.iter().any(|id| line.contains(id))
+        })
+        .collect();
 
     eprintln!(
         "RFC 084 §5 RECORD  state=one key under two ids, made through prikk  version=0.{}\n  \
@@ -19411,7 +19642,11 @@ fn rfc084_one_key_under_two_ids_is_said_to_stay_trusted() {
          after the removal, prikk said: {:?}\n  \
          the sentence above prikk's lines: {:?}\n  \
          the ids left: {:?}\n  \
-         `prikk verify` exit=0 is {verified}\n{}",
+         `prikk verify` exit=0 is {verified}\n{}\n  \
+         then, under the surviving id: the seal exit=0 is {sealed_again}\n  \
+         prikk's sealed-block lines after it:\n{}\n  \
+         blocks prikk counted under the other id: {}\n  \
+         publication-trust findings naming one of them: {faulted:?}",
         bin.minor,
         summary.consequence,
         summary.notices,
@@ -19430,6 +19665,12 @@ fn rfc084_one_key_under_two_ids_is_said_to_stay_trusted() {
             .map(|line| format!("    | {}", line.trim()))
             .collect::<Vec<_>>()
             .join("\n"),
+        sealed_under
+            .iter()
+            .map(|line| format!("    | sealed-block {line}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        by_the_other_id.len(),
     );
 
     assert_eq!(
@@ -19443,27 +19684,30 @@ fn rfc084_one_key_under_two_ids_is_said_to_stay_trusted() {
         "0.{}: stikk adopts a key under one id: {third}",
         bin.minor
     );
+    // **The consequence is about the id**, in the version's own words (RFC 084 decision 5,
+    // amended): the key is held twice here, so *this key's signatures* would be false.
+    let expected = if bin.minor < stikk_prikk::WRITERS_REFUSE_UNTRUSTED_HISTORY_FROM_MINOR {
+        stikk_core::REMOVE_CONSEQUENCE_THIS_ID
+    } else {
+        stikk_core::REMOVE_REFUSES_HISTORY_THIS_ID
+    };
     assert_eq!(
-        summary.consequence,
-        stikk_core::REMOVE_REFUSES_HISTORY,
-        "0.{}: the version's own consequence, which the measurement below says is the true one",
+        summary.consequence, expected,
+        "0.{}: the consequence names the id, not the key",
         bin.minor
     );
-    assert!(
-        summary.notices.is_empty(),
-        "0.{}: prikk's plan is on the card, so stikk's hedge is not: {:?}",
-        bin.minor,
-        summary.notices
+    assert_eq!(
+        summary.notices,
+        vec![stikk_core::stays_trusted_as("sealer-again")],
+        "0.{}: prikk's plan is on the card, so stikk's hedge is not -- and the notice names the id \
+         that stays",
+        bin.minor
     );
-    // **What this leg found, and what it therefore does not assert.** RFC 084 §5 has prikk's plan
-    // saying *"stops nothing verifying"* for this removal, and `verify` exiting 0 after it. Neither
-    // is so at either ceiling: **an id travels in every signature**, so a signature made under the
-    // removed id no longer names a key this repository trusts, even though the same public key is
-    // still adopted under the other id. The plan counts those objects, prikk's own line after the
-    // removal says *everything it signed stops verifying*, and `verify` fails the verdict.
-    //
-    // The two sentences that state otherwise are **not shipped** -- see the request -- and what
-    // this leg asserts is what it measured.
+    // **What this leg found.** RFC 084 §5's first text had prikk's plan say *"stops nothing
+    // verifying"* for this removal, and `verify` exit 0 after it. Neither is so at either ceiling:
+    // **an id travels in every signature**, so a signature made under the removed id no longer
+    // names a key this repository trusts, even though the same public key is still adopted under
+    // the other id. The plan counts those objects and `verify` faults exactly them.
     assert!(
         plan.iter()
             .any(|line| line.contains("stops 3 object(s) verifying")),
@@ -19471,8 +19715,10 @@ fn rfc084_one_key_under_two_ids_is_said_to_stay_trusted() {
         bin.minor
     );
     assert_eq!(
-        written.also_trusted_as, None,
-        "0.{}: stikk makes no claim the measurement contradicts",
+        written.also_trusted_as,
+        Some(stikk_core::stays_trusted_as("sealer-again")),
+        "0.{}: the result says what prikk's lines do not -- the id that stays, from the list \
+         re-read after the write",
         bin.minor
     );
     assert!(
@@ -19486,8 +19732,27 @@ fn rfc084_one_key_under_two_ids_is_said_to_stay_trusted() {
     );
     assert!(
         !verified,
-        "0.{}: `verify` does not pass after it, measured -- if a later prikk makes it pass, RFC \
-         084 decision 5's second half can be built as written: {verify_said}",
+        "0.{}: `verify` does not pass after it, measured -- the removed id's own signatures stop \
+         counting, which is what the card's consequence now says: {verify_said}",
+        bin.minor
+    );
+    // **What the notice claims, measured.** Each of these is a reason not to ship the sentence, so
+    // each says what a reader would have been told if it were shipped anyway.
+    assert!(
+        sealed_again,
+        "0.{}: prikk refuses the seal made under the surviving id -- the notice would claim the key \
+         stays usable when it does not, so it must not ship: {sealed_again_said}",
+        bin.minor
+    );
+    assert!(
+        !by_the_other_id.is_empty(),
+        "0.{}: prikk counts no seal under the surviving id -- the notice would claim too much: \
+         {sealed_under:?}",
+        bin.minor
+    );
+    assert!(
+        faulted.is_empty(),
+        "0.{}: prikk faults what the surviving id signed, so it does not *still count*: {faulted:?}",
         bin.minor
     );
 }
@@ -19740,6 +20005,10 @@ fn rfc084_a_closed_branchs_record_is_set_aside_and_shown() {
         stikk_prikk::VerifyReport::Listed(report) => *report,
         other => panic!("0.{}: this prikk writes a report: {other:?}", bin.minor),
     };
+    // **The shape prikk promised, kept** (RFC 084 decision 7, amended 2026-12-14): the seam reads
+    // every field of each item, and what the screens draw is prikk's sentence. The fields are
+    // asserted here, on the seam's own items.
+    let items = report.closed_branch_set_aside.clone();
     let checked = stikk_core::checked(report);
 
     eprintln!(
@@ -19762,10 +20031,7 @@ fn rfc084_a_closed_branchs_record_is_set_aside_and_shown() {
         checked
             .set_aside
             .iter()
-            .map(|row| format!(
-                "    | {} -- {} {} -- signed by {} -- {}",
-                row.reff, row.object_type, row.object_id, row.key_id, row.message
-            ))
+            .map(|row| format!("    | {}", row.message))
             .collect::<Vec<_>>()
             .join("\n"),
     );
@@ -19783,21 +20049,46 @@ fn rfc084_a_closed_branchs_record_is_set_aside_and_shown() {
         "0.{}: prikk set something aside, and stikk read it: {verify_said}",
         bin.minor
     );
-    for row in &checked.set_aside {
+    // **What the seam read**, field by field, from prikk's own array.
+    for item in &items {
         assert_eq!(
-            row.key_id, "sealer",
+            item.key_id, "sealer",
             "0.{}: the key that signed it, as prikk names it",
             bin.minor
         );
         assert_eq!(
-            row.reff, "heads/old",
+            item.ref_name, "heads/old",
             "0.{}: the closed branch that reaches it",
             bin.minor
         );
         assert!(
-            !row.object_id.is_empty() && !row.message.is_empty(),
-            "0.{}: and the object and prikk's sentence: {row:?}",
+            !item.object_id.is_empty() && !item.object_type.is_empty(),
+            "0.{}: and the object prikk named: {item:?}",
             bin.minor
+        );
+    }
+    // **What a reader sees: prikk's sentence, once** (amended 2026-12-14). It names the record, the
+    // key and the closed branch itself, which is why stikk draws no row of its own beside it -- the
+    // first text drew those three again, so the object id appeared twice.
+    assert_eq!(
+        checked.set_aside.len(),
+        items.len(),
+        "0.{}: one row per item, nothing filtered",
+        bin.minor
+    );
+    for (row, item) in checked.set_aside.iter().zip(&items) {
+        assert_eq!(
+            row.message, item.message,
+            "0.{}: the row is prikk's sentence, verbatim",
+            bin.minor
+        );
+        assert!(
+            row.message.contains(&item.object_id)
+                && row.message.contains(&item.key_id)
+                && row.message.contains(&item.ref_name),
+            "0.{}: prikk's sentence names all three, measured: {}",
+            bin.minor,
+            row.message
         );
     }
     let said = checked

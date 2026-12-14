@@ -163,15 +163,15 @@ pub struct ReceivedRow {
 /// the record is**, **which key** signed it, and **prikk's own sentence** whole.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SetAsideRow {
-    /// A closed branch that reaches it.
-    pub reff: String,
-    /// What the object is (`block`, `ref-state` or `ref-update`), as prikk named it.
-    pub object_type: String,
-    /// The object itself.
-    pub object_id: String,
-    /// The signing key that does not count here.
-    pub key_id: String,
-    /// **prikk's own sentence**, drawn verbatim under the prose rule.
+    /// **prikk's own sentence**, drawn verbatim under the prose rule — and the whole of the row
+    /// (RFC 084 decision 7, amended 2026-12-14).
+    ///
+    /// **It already names the three things the first text drew beside it**: the record, the key
+    /// that signed it and the closed branch that reaches it, because stikk's row and prikk's
+    /// sentence were built from the same JSON fields. On an 80-column screen a reader met the
+    /// 64-character object id twice. The shape prikk promised is still checked --
+    /// [`stikk_prikk::ClosedBranchSetAside`] keeps every field, and the seam reads them -- but what
+    /// is **drawn** is the sentence, as `received_unadopted[]`'s is.
     pub message: String,
 }
 
@@ -534,10 +534,6 @@ pub fn checked(report: Verification) -> Checked {
             .closed_branch_set_aside
             .iter()
             .map(|item| SetAsideRow {
-                reff: item.ref_name.clone(),
-                object_type: item.object_type.clone(),
-                object_id: item.object_id.clone(),
-                key_id: item.key_id.clone(),
                 message: item.message.clone(),
             })
             .collect(),

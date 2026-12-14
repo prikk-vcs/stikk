@@ -700,6 +700,19 @@ fn rfc078_verify_says_how_many_warnings_it_does_not_draw() {
 
 // --------------------------------------- RFC 084 §7: what prikk set aside becomes rows
 
+/// **prikk's own sentence for such a record**, in the shape the suite measured at 0.66 and 0.67
+/// (`rfc084_a_closed_branchs_record_is_set_aside_and_shown`): it names the record, the key that
+/// signed it and the closed branch that reaches it, which is why the row drawn beside it was
+/// dropped (RFC 084 decision 7, amended 2026-12-14).
+fn rfc084_set_aside_sentence() -> String {
+    format!(
+        "block {}, signed by ed25519-0f1e2d3c4b5a6978, which does not count here, is reached only \
+         by closed branches (heads/old): set aside, still readable (`prikk extract --ref heads/old \
+         <dir>`); writers refuse to build on it",
+        "c".repeat(64)
+    )
+}
+
 /// One record only a closed branch reaches, as prikk 0.66 reports it.
 fn rfc084_set_aside_item() -> stikk_prikk::ClosedBranchSetAside {
     stikk_prikk::ClosedBranchSetAside {
@@ -708,8 +721,7 @@ fn rfc084_set_aside_item() -> stikk_prikk::ClosedBranchSetAside {
         object_id: "c".repeat(64),
         key_id: "ed25519-0f1e2d3c4b5a6978".to_string(),
         ref_name: "heads/old".to_string(),
-        message: "set aside, still readable: `prikk extract --ref heads/old <dir>` reads it"
-            .to_string(),
+        message: rfc084_set_aside_sentence(),
     }
 }
 
@@ -727,11 +739,22 @@ fn rfc084_what_prikk_set_aside_becomes_rows() {
     let checked = checked(report);
     assert_eq!(checked.set_aside.len(), 1);
     let row = &checked.set_aside[0];
-    assert_eq!(row.reff, "heads/old");
-    assert_eq!(row.object_type, "block");
-    assert_eq!(row.object_id, "c".repeat(64));
-    assert_eq!(row.key_id, "ed25519-0f1e2d3c4b5a6978");
-    assert!(row.message.starts_with("set aside, still readable"));
+    // **The row is prikk's sentence, and nothing of stikk's** (amended 2026-12-14).
+    assert_eq!(row.message, rfc084_set_aside_sentence());
+    // **The shape prikk promised is still read**, which is what keeps the seam honest: every field
+    // of the item is carried, and the one that is drawn is the sentence.
+    let item = rfc084_set_aside_item();
+    assert_eq!(item.ref_name, "heads/old");
+    assert_eq!(item.object_type, "block");
+    assert_eq!(item.object_id, "c".repeat(64));
+    assert_eq!(item.key_id, "ed25519-0f1e2d3c4b5a6978");
+    assert_eq!(item.code, "PRIKK-TRUST-CLOSED-BRANCH-SET-ASIDE");
+    assert!(
+        row.message.contains(&item.object_id) && row.message.contains(&item.key_id),
+        "prikk's sentence names the record and the key, which is why stikk draws no row beside \
+         it: {}",
+        row.message
+    );
     // **The verdict is prikk's, unchanged.**
     assert!(
         checked.ok,

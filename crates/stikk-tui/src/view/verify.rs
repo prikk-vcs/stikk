@@ -183,27 +183,16 @@ fn verify_lines<'a>(
     if let Some(heading) = checked.set_aside_claim() {
         lines.push(Line::from(""));
         say(&mut lines, &heading, TOP, Style::default().fg(palette.warn));
+        // **prikk's sentence alone** (amended 2026-12-14): it already names the record, the key
+        // and the closed branch, so the row stikk drew above it said the same three things again
+        // -- a 64-character id twice on an 80-column screen. Drawn as `received_unadopted[]`'s
+        // sentence is, which is the shape this list was always meant to follow.
         for row in &checked.set_aside {
-            let text = compose(&[
-                stikk_core::Piece::name(&row.reff),
-                stikk_core::Piece::said("  \u{2014}  "),
-                stikk_core::Piece::said(&row.object_type),
-                stikk_core::Piece::said(" "),
-                stikk_core::Piece::name(&row.object_id),
-                stikk_core::Piece::said("  \u{2014}  signed by "),
-                stikk_core::Piece::name(&row.key_id),
-            ]);
+            let text = compose(&[stikk_core::Piece::said(&row.message)]);
             for line in crate::view::wrap_hanging(&text, width, &format!("{ROW}\u{b7} "), DETAIL) {
                 lines.push(Line::from(Span::styled(
                     line,
                     Style::default().fg(palette.fg),
-                )));
-            }
-            let said = compose(&[stikk_core::Piece::said(&row.message)]);
-            for line in crate::view::wrap_hanging(&said, width, DETAIL, DETAIL) {
-                lines.push(Line::from(Span::styled(
-                    line,
-                    Style::default().fg(palette.dim),
                 )));
             }
         }

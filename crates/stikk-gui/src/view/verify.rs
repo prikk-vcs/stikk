@@ -149,16 +149,10 @@ pub fn view<'a>(
                 &stikk_core::text::inert(&checked.set_aside.len().to_string()),
             )]),
         ));
+        // **prikk's sentence alone** (amended 2026-12-14), as received history's is above: the
+        // row this screen drew beside it named the record, the key and the closed branch a second
+        // time, because prikk's own sentence names all three.
         for row in &checked.set_aside {
-            aside = aside.push(design::body(
-                tokens,
-                Say::VerifySetAsideRow.fill(&[
-                    ("reff", &inside(&row.reff)),
-                    ("kind", &inside(&row.object_type)),
-                    ("object", &inside(&row.object_id)),
-                    ("key", &inside(&row.key_id)),
-                ]),
-            ));
             aside = aside.push(said(tokens, &row.message));
         }
         rows = rows.push(fact(tokens, Label::SetAside, aside.into()));

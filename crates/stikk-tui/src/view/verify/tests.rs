@@ -909,14 +909,21 @@ fn rfc084_a_sound_verdict_says_what_prikk_set_aside() {
         ref_publication_issues: Vec::new(),
         raw: "{}".to_string(),
     };
+    // **prikk's own sentence, in the shape the suite measured** (RFC 084 decision 7, amended
+    // 2026-12-14): it names the record, the key that signed it and the closed branch that reaches
+    // it, which is why the row stikk drew beside it was dropped -- the three were on screen twice.
     report.closed_branch_set_aside = vec![stikk_prikk::ClosedBranchSetAside {
         code: "PRIKK-TRUST-CLOSED-BRANCH-SET-ASIDE".to_string(),
         object_type: "block".to_string(),
         object_id: "c".repeat(64),
         key_id: "ed25519-0f1e2d3c4b5a6978".to_string(),
         ref_name: "heads/old".to_string(),
-        message: "set aside, still readable: `prikk extract --ref heads/old <dir>` reads it"
-            .to_string(),
+        message: format!(
+            "block {}, signed by ed25519-0f1e2d3c4b5a6978, which does not count here, is reached \
+             only by closed branches (heads/old): set aside, still readable (`prikk extract --ref \
+             heads/old <dir>`); writers refuse to build on it",
+            "c".repeat(64)
+        ),
     }];
     let text = draw(&VerifyView::Checked(Box::new(checked(report))), false);
     assert!(
@@ -944,5 +951,13 @@ fn rfc084_a_sound_verdict_says_what_prikk_set_aside() {
     assert!(
         folded.contains("prikk extract --ref heads/old"),
         "prikk's own sentence, whole:\n{text}"
+    );
+    // **Once, not twice** (amended 2026-12-14): the row stikk drew above prikk's sentence named
+    // the same three things, so the object id was on screen twice. The sentence is now the row.
+    let squeezed: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    assert_eq!(
+        squeezed.matches(&"c".repeat(64)).count(),
+        1,
+        "the 64-character id appears once:\n{text}"
     );
 }

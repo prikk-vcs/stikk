@@ -675,10 +675,25 @@ impl Fixture {
     /// Set this process's environment to MAINTAINER signing readiness. See [`Fixture::set_author_env`]
     /// for the two eras and the safety discipline this holds to.
     pub fn set_maintainer_env(&self) {
+        self.set_maintainer_env_as(&self.maintainer_key_id);
+    }
+
+    /// Set MAINTAINER signing readiness with **this fixture's key under an id of the caller's**
+    /// (RFC 084 decision 5, amended).
+    ///
+    /// prikk accepts one public key under two key ids, and **a signature names the id it was made
+    /// under**. Measuring what the surviving id still signs after the other is removed needs exactly
+    /// this: the same seed, a different `PRIKK_MAINTAINER_KEY_ID`. Nothing here assumes the
+    /// repository adopted that id -- a seal under an id it does not trust is a measurement too, and
+    /// the caller says which it is asking for.
+    ///
+    /// The id is the caller's own literal; the seed is this fixture's and is never read back. Same
+    /// safety discipline as [`Fixture::set_author_env`].
+    pub fn set_maintainer_env_as(&self, maintainer_key_id: &str) {
         // SAFETY: the caller holds `ENV_LOCK`, the same discipline as `set_author_env`.
         #[allow(unsafe_code)]
         unsafe {
-            env::set_var("PRIKK_MAINTAINER_KEY_ID", &self.maintainer_key_id);
+            env::set_var("PRIKK_MAINTAINER_KEY_ID", maintainer_key_id);
             if self.minor >= Self::KEY_DIRECTORY_ERA {
                 env::set_var("PRIKK_MAINTAINER_SEED_FILE", &self.maintainer_seed_file);
             } else {

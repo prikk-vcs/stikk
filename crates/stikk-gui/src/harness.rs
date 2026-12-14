@@ -2814,13 +2814,14 @@ pub fn verify_view_with_a_set_aside_record() -> stikk_core::VerifyView {
     };
     checked.ok = true;
     checked.conditions = Vec::new();
+    // **prikk's own sentence, which is the whole row** (RFC 084 decision 7, amended 2026-12-14).
     checked.set_aside = vec![stikk_core::SetAsideRow {
-        reff: "heads/old".to_string(),
-        object_type: "block".to_string(),
-        object_id: "c".repeat(64),
-        key_id: "ed25519-0f1e2d3c4b5a6978".to_string(),
-        message: "set aside, still readable: `prikk extract --ref heads/old <dir>` reads it"
-            .to_string(),
+        message: format!(
+            "block {}, signed by ed25519-0f1e2d3c4b5a6978, which does not count here, is reached \
+             only by closed branches (heads/old): set aside, still readable (`prikk extract --ref \
+             heads/old <dir>`); writers refuse to build on it",
+            "c".repeat(64)
+        ),
     }];
     stikk_core::VerifyView::Checked(checked)
 }
@@ -3108,6 +3109,9 @@ pub fn facts_of_card(card: &str) -> Vec<String> {
         "the remove-key confirmation with a plan" => {
             confirmation_facts(on_the_remove_key_confirmation_with_a_plan())
         }
+        "the remove-key confirmation with two ids" => {
+            confirmation_facts(on_the_remove_key_confirmation_with_two_ids())
+        }
         "the seal's consent" => {
             let app = on_the_seal_consent();
             let Some((stikk_app::Overlay::SealConsent { reff, .. }, _)) = app.top_card() else {
@@ -3181,6 +3185,9 @@ pub fn facts_of_card(card: &str) -> Vec<String> {
                 .collect()
         }
         "a trust write's result" => lines_of_card(on_a_trust_result()),
+        "a trust write's result with a second id" => {
+            lines_of_card(on_a_trust_result_with_a_second_id())
+        }
         "an export's result" => lines_of_card(on_an_export_result()),
         "an import's result" => lines_of_card(on_an_import_result()),
         "a ref write's result" => lines_of_card(on_a_ref_write_result()),
@@ -4053,6 +4060,23 @@ pub fn on_a_remove_key_confirmation() -> (App, mpsc::Receiver<Request>) {
 /// (`rfc084_the_remove_card_carries_prikks_own_removal_plan`).
 #[must_use]
 pub fn on_a_remove_key_confirmation_with_a_plan() -> (App, mpsc::Receiver<Request>) {
+    a_remove_card_with_a_plan(None)
+}
+
+/// **The same card where this repository holds that key under a second id** (RFC 084 decision 5,
+/// amended 2026-12-14).
+///
+/// The trust list gets one more row: the key `someone-else` carries, under `someone-else-again`.
+/// That is the state prikk allows and stikk no longer creates, and the card it draws is the one F4
+/// was about -- the consequence narrowed to the id, and core's notice naming the id that stays.
+#[must_use]
+pub fn on_a_remove_key_confirmation_with_two_ids() -> (App, mpsc::Receiver<Request>) {
+    a_remove_card_with_a_plan(Some("someone-else-again"))
+}
+
+/// The remove card both fixtures above build. `second_id`, where given, holds the same public key
+/// as `someone-else` -- which is the whole of what makes the two cards differ.
+fn a_remove_card_with_a_plan(second_id: Option<&str>) -> (App, mpsc::Receiver<Request>) {
     let (mut app, rx) = loaded_with(writing_orientation_view());
     app.open_trust();
     answer(&mut app, &rx, ResponseKind::TrustRead(Ok(trust_view())));
@@ -4064,18 +4088,31 @@ pub fn on_a_remove_key_confirmation_with_a_plan() -> (App, mpsc::Receiver<Reques
     let stikk_core::TrustView::Listed { rows, .. } = trust_view() else {
         unreachable!("the fixture lists keys")
     };
+    let mut keys: Vec<stikk_prikk::TrustedKey> = rows
+        .iter()
+        .map(|row| stikk_prikk::TrustedKey {
+            key_id: row.key_id.clone(),
+            public_key: row.public_key.clone(),
+            defect: None,
+            defect_message: None,
+        })
+        .collect();
+    if let Some(id) = second_id {
+        let held = keys
+            .iter()
+            .find(|key| key.key_id == "someone-else")
+            .map(|key| key.public_key.clone())
+            .unwrap_or_else(|| panic!("the fixture lists the key this card removes"));
+        keys.push(stikk_prikk::TrustedKey {
+            key_id: id.to_string(),
+            public_key: held,
+            defect: None,
+            defect_message: None,
+        });
+    }
     let backend = writing_backend()
         .with_version(0, 67, 0)
-        .with_trusted_keys(
-            rows.iter()
-                .map(|row| stikk_prikk::TrustedKey {
-                    key_id: row.key_id.clone(),
-                    public_key: row.public_key.clone(),
-                    defect: None,
-                    defect_message: None,
-                })
-                .collect(),
-        )
+        .with_trusted_keys(keys)
         .with_trust_remove_plan(Ok(stikk_prikk::RemovalPlan::Read(vec![
             "plan: removing someone-else (its signatures never count) stops 3 object(s) \
              verifying, by kind:"
@@ -4111,6 +4148,20 @@ pub fn on_a_remove_key_confirmation_with_a_plan() -> (App, mpsc::Receiver<Reques
 #[must_use]
 pub fn on_the_remove_key_confirmation_with_a_plan() -> App {
     on_a_remove_key_confirmation_with_a_plan().0
+}
+
+/// The program on the remove-a-key confirmation **where the key is held under two ids** (RFC 084
+/// decision 5, amended 2026-12-14).
+#[must_use]
+pub fn on_the_remove_key_confirmation_with_two_ids() -> App {
+    on_a_remove_key_confirmation_with_two_ids().0
+}
+
+/// The program showing **a trust write's result that names the id a removed key is still trusted
+/// under** (RFC 084 decision 5, amended 2026-12-14).
+#[must_use]
+pub fn on_a_trust_result_with_a_second_id() -> App {
+    a_writing_card("a trust write's result with a second id")
 }
 
 /// The program on **the commit-message prompt** (RFC 079 decision 7, drawn in Handoff C §1).
@@ -4362,7 +4413,7 @@ fn commit_result_fixture() -> stikk_prikk::CommitResult {
 ///
 /// **This list was `cards_not_drawn_yet`**, and each handoff took entries out of it as a card was
 /// drawn: Handoff B took fourteen (the confirmation, the consent, the trust conflict and the
-/// eleven result cards, which are [`writing_cards`]), and these nine were what was left. **They
+/// twelve result cards, which are [`writing_cards`]), and these nine were what was left. **They
 /// are drawn now**, so the list is no longer *what has no reading sensors* — it is the subject of
 /// §1's and §3's measurements: the matrix over the nine, rule 6 for each, and rules 11, 12 and 13.
 #[must_use]
@@ -4442,7 +4493,7 @@ pub fn the_nine_prompts() -> Vec<(&'static str, stikk_app::Overlay)> {
 }
 
 /// **The cards RFC 079 Handoff B draws**, each with the data the program would carry: the
-/// confirmation, the seal's consent, the trust conflict, and the eleven result cards.
+/// confirmation, the seal's consent, the trust conflict, and the twelve result cards.
 ///
 /// **One list, for every test that must cover all of them**: the matrix, rules 3, 4, 5, 11, 12
 /// and 13, and rule 6's entry and focus return. A card added to the app and not to this list
@@ -4540,6 +4591,21 @@ pub fn writing_cards() -> Vec<(&'static str, stikk_app::Overlay)> {
                 printed: vec!["adopted maintainer key: ed25519-9c0a44b1d2e3f501".to_string()],
                 see_verify: None,
                 also_trusted_as: None,
+            },
+        ),
+        // **What a removal of one of two ids leaves on screen** (RFC 084 decision 5, amended
+        // 2026-12-14): core's sentence above prikk's own lines, which stay whole. prikk's lines
+        // here are the ones the suite recorded after removing a key held under two ids.
+        (
+            "a trust write's result with a second id",
+            stikk_app::Overlay::TrustResult {
+                printed: vec![
+                    "revoked maintainer key: someone-else".to_string(),
+                    "everything it signed stops verifying (`prikk verify` lists it)".to_string(),
+                    "writers will now refuse to build on: heads/main".to_string(),
+                ],
+                see_verify: Some(stikk_core::REMOVED_SEE_VERIFY),
+                also_trusted_as: Some(stikk_core::stays_trusted_as("someone-else-again")),
             },
         ),
         (

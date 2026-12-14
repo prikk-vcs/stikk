@@ -429,7 +429,6 @@ pub enum Say {
     /// `stikk_core::Checked::set_aside_claim` gives the terminal.
     VerifySetAside,
     /// One set-aside record: the closed branch, what the object is, and the key that signed it.
-    VerifySetAsideRow,
     /// **One publication-trust finding** (RFC 077 §4, F-A): prikk's code, and prikk's sentence.
     VerifyTrustIssue,
     /// The same, with the object or the key prikk named it about.
@@ -921,7 +920,6 @@ impl Say {
                 "{count} record(s) only closed branches reach, signed by a key that does not count \
                  here — set aside, still readable"
             }
-            Self::VerifySetAsideRow => "{reff} — {kind} {object} — signed by {key}",
             // **What prikk found wrong with publication trust** (RFC 077 §4, F-A): prikk's
             // condition says only *"repository has publication-trust issues"*, so the finding
             // itself -- a damaged chain, a block signed after its signer was retired -- reaches
@@ -1252,7 +1250,6 @@ impl Say {
             Self::VerifyPublicationsInFlight,
             Self::VerifyReceivedAndPublications,
             Self::VerifySetAside,
-            Self::VerifySetAsideRow,
             Self::VerifyTrustIssue,
             Self::VerifyTrustIssueAbout,
             Self::VerifyStaleTemps,

@@ -14,7 +14,7 @@
 //! Q1 answered A, and rule 6 as amended).
 //!
 //! **Every card the program can open is drawn here** (RFC 079 decision 1, completed in Handoff C):
-//! the confirmation, the seal's consent, the trust conflict and the eleven result cards from
+//! the confirmation, the seal's consent, the trust conflict and the twelve result cards from
 //! Handoff B, and Handoff C's nine text prompts. This module's own `body` matches `Overlay` with
 //! **no `_` arm**, so a variant added to it does not build until someone draws it — which is what
 //! replaced the `drawn` flag that used to tell the frame which cards had no reading sensors.
@@ -270,7 +270,7 @@ fn body<'a>(overlay: &'a Overlay, stikk: &'a Stikk, tokens: &Tokens) -> Element<
         }
         // **The security event** (decision 6): nothing on it to approve.
         Overlay::TrustConflict { warning } => trust_conflict(warning, tokens),
-        // **The eleven result cards** (decision 8): each is read, prikk's lines are verbatim and
+        // **The twelve result cards** (decision 8): each is read, prikk's lines are verbatim and
         // each its own isolated piece, and a switch's two streams stay apart.
         Overlay::CommitResult { result } => commit_result(result, None, tokens),
         Overlay::UndoRecorded { result } => {

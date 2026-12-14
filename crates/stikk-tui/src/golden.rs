@@ -484,13 +484,16 @@ fn verify_with_a_set_aside_record() -> stikk_core::VerifyView {
     let stikk_core::VerifyView::Checked(mut checked) = verify() else {
         unreachable!("the fixture above is a checked verdict")
     };
+    // **prikk's own sentence, which is the whole row** (RFC 084 decision 7, amended 2026-12-14):
+    // it names the record, the key and the closed branch, so the frame shows a reader exactly one
+    // copy of the 64-character id.
     checked.set_aside = vec![stikk_core::SetAsideRow {
-        reff: "heads/old".to_string(),
-        object_type: "block".to_string(),
-        object_id: id('c'),
-        key_id: "ed25519-0f1e2d3c4b5a6978".to_string(),
-        message: "set aside, still readable: `prikk extract --ref heads/old <dir>` reads it"
-            .to_string(),
+        message: format!(
+            "block {}, signed by ed25519-0f1e2d3c4b5a6978, which does not count here, is reached \
+             only by closed branches (heads/old): set aside, still readable (`prikk extract --ref \
+             heads/old <dir>`); writers refuse to build on it",
+            id('c')
+        ),
     }];
     stikk_core::VerifyView::Checked(checked)
 }
@@ -1163,6 +1166,26 @@ fn scene_confirmation(palette: Palette) -> Staged {
 /// notice beside it. The frames are what hold the claim that those lines reach the screen whole and
 /// in prikk's order -- every one of them, including the line that says nothing was written.
 fn scene_remove_with_a_plan(palette: Palette) -> Staged {
+    remove_card(palette, stikk_core::REMOVE_REFUSES_HISTORY, Vec::new())
+}
+
+/// **The remove card where this repository holds the key under two ids** (RFC 084 decision 5,
+/// amended 2026-12-14).
+///
+/// Its own scene beside the one above, because what it draws is the whole of what F4 was about: the
+/// consequence narrowed to **the id**, and core's notice naming the id that stays trusted. Nothing
+/// else on the card moves, which is what makes a second frame worth keeping -- a reader can see
+/// exactly which two lines a two-id list changes.
+fn scene_remove_two_ids(palette: Palette) -> Staged {
+    remove_card(
+        palette,
+        stikk_core::REMOVE_REFUSES_HISTORY_THIS_ID,
+        vec![stikk_core::stays_trusted_as("sealer-again")],
+    )
+}
+
+/// The remove card both scenes above draw, with the two lines that differ as arguments.
+fn remove_card(palette: Palette, consequence: &str, notices: Vec<String>) -> Staged {
     over(
         palette,
         Overlay::Confirmation {
@@ -1173,7 +1196,7 @@ fn scene_remove_with_a_plan(palette: Palette) -> Staged {
                 counts: Vec::new(),
                 // **Neither trust write consumes a key** -- the card's ceremony is the typed id.
                 capability: None,
-                consequence: stikk_core::REMOVE_REFUSES_HISTORY.to_string(),
+                consequence: consequence.to_string(),
                 target_name: Some("sealer".to_string()),
                 signing_key_id: None,
                 signing_key_claim: stikk_core::KeyClaim::None,
@@ -1182,8 +1205,9 @@ fn scene_remove_with_a_plan(palette: Palette) -> Staged {
                 freezes: None,
                 history_notice: None,
                 declaration_notices: Vec::new(),
-                // **Empty, and that is the claim**: prikk's count replaces stikk's *if*.
-                notices: Vec::new(),
+                // **Empty where the key is held once, and that is the claim**: prikk's count
+                // replaces stikk's *if*. Where it is held twice, the one notice decision 5 adds.
+                notices,
                 message_note: None,
                 materializes: None,
                 merge_plan: None,
@@ -1397,6 +1421,29 @@ fn scene_trust_result(palette: Palette) -> Staged {
         },
     )
 }
+/// **What a removal of one of two ids leaves on screen** (RFC 084 decision 5, amended
+/// 2026-12-14): core's sentence **above** prikk's own lines, which stay whole (`ER-02`).
+///
+/// prikk's lines here are the ones the suite recorded at both ceilings after removing `sealer`.
+/// They are true of the removed id and say nothing about the key that is still trusted, which is
+/// what the sentence above them is for.
+fn scene_trust_result_two_ids(palette: Palette) -> Staged {
+    over(
+        palette,
+        Overlay::TrustResult {
+            printed: vec![
+                "revoked maintainer key: sealer".to_string(),
+                "everything it signed stops verifying (`prikk verify` lists it); `prikk trust \
+                 maintainer add --key-id sealer --public-key <hex>` with its original public key \
+                 restores it"
+                    .to_string(),
+                "writers will now refuse to build on: heads/main".to_string(),
+            ],
+            see_verify: Some(stikk_core::REMOVED_SEE_VERIFY),
+            also_trusted_as: Some(stikk_core::stays_trusted_as("sealer-again")),
+        },
+    )
+}
 fn scene_bundle_path(palette: Palette) -> Staged {
     over(
         palette,
@@ -1501,6 +1548,7 @@ const SCENES: &[(&str, Build)] = &[
     ("refusals", scene_refusals),
     ("confirmation", scene_confirmation),
     ("confirmation-remove-with-a-plan", scene_remove_with_a_plan),
+    ("confirmation-remove-two-ids", scene_remove_two_ids),
     ("commit-message", scene_commit_message),
     ("undo-message", scene_undo_message),
     ("undo-recorded", scene_undo_recorded),
@@ -1517,6 +1565,7 @@ const SCENES: &[(&str, Build)] = &[
     ("trust-key-id-declined", scene_trust_key_id_declined),
     ("trust-conflict", scene_trust_conflict),
     ("trust-result", scene_trust_result),
+    ("trust-result-two-ids", scene_trust_result_two_ids),
     ("bundle-path", scene_bundle_path),
     ("tag-message", scene_tag_message),
     ("export-result", scene_export_result),

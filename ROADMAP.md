@@ -670,8 +670,8 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
 - **the desktop app never panics on start,** [RFC 080](rfcs/proposed/080-the-desktop-app-never-panics-on-start.md),
   **proposed 2026-12-15**, awaiting the owner's acceptance and Q1. It recommends that the window draw in software on
   every machine, so no graphics driver can stop it, measured against RFC 082's bound first. A missing library is named
-  before the window opens, and `libxkbcommon` under Wayland is settled by a key press. The aarch64 Linux build waits
-  for it;
+  before the window opens, and `libxkbcommon` under Wayland is settled by a key press. **Its handoff follows the
+  Snora upgrade below.** The aarch64 Linux build waits for it;
 - **the multilingual RFC is written during 0.24.0** (Japanese first, right-to-left later), so its unknowns are
   measured before 0.25.0 is scoped;
 - **the prikk 0.64 re-baseline,** [RFC 081](rfcs/accepted/081-prikk-0-64-rebaseline.md): **done on `main` 2026-12-08,
@@ -698,12 +698,12 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   - says on Orientation when the branch you're on is closed;
   - shows on Verify what prikk sets aside;
   - classes a `.prikk` that is a file as the environment.
-
-## After 0.24.0 — 0.25.0 publishes the desktop app
-
-- **first, the Snora upgrade,** in an RFC of its own (decided by the owner 2026-12-07, as the architect recommended):
-  from the pinned `=0.65.0` to the current Snora, **0.70 or later**, in one step, so the delivery work below measures
-  the Snora that ships. Snora 0.69.0's letter
+- **the Snora upgrade, to 0.72,** RFC 085 (to be written next). **Moved into 0.24.0 on 2026-12-15:** the owner asked
+  for it to be scheduled (*"Schedule it now or later. Recent update on snora must be useful to UI/UX of our app."*),
+  and the architect scheduled it now. It had been planned for the start of 0.25.0 (owner, 2026-12-07). It comes
+  **before RFC 080's handoff**, so RFC 080's renderer measurement runs on the Snora that ships. The app stays
+  unpublished through 0.24.0, so no user meets the change halfway. It goes from the pinned `=0.65.0` to 0.72 in one
+  step. Snora 0.69.0's letter
   (`.git-exclude/upstream/snora/receive/0.69.0/snora-0.69.0-to-app-teams-release-news-2026-12-07.md`) sets the scope:
   - **no compile break up to 0.69 for stikk.** At 0.70 the nine `design::button` calls need `.into()`;
   - **re-measured in the window:** the focus ring's 2 px offset, Snora's own font for its tick, chevron and ×, and
@@ -712,9 +712,9 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
     The two must agree;
   - **whether to offer 0.69's soft presets** and its light/dark and contrast choice, beside the four system-following
     presets stikk draws today;
-  - **Snora 0.72.0 is out** (letter received 2026-12-15:
-    `.git-exclude/upstream/snora/receive/0.72.0/snora-0.72.0-to-app-teams-release-news.md`). The upgrade goes to
-    the current Snora when its RFC is written. 0.72 adds four things for that RFC to weigh:
+  - **Snora 0.72.0's letter** (received 2026-12-15:
+    `.git-exclude/upstream/snora/receive/0.72.0/snora-0.72.0-to-app-teams-release-news.md`) adds four things for the
+    RFC to weigh:
     - **`system-appearance`** tells the app whether the person asked their desktop for more contrast. stikk reads only
       light or dark today (`stikk-gui/src/theme.rs`), so a desktop's high-contrast request can't reach its
       high-contrast presets unless the configuration names them;
@@ -724,7 +724,12 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   - **Nothing in 0.70 to 0.73 removes what stikk uses:** it has no toast and no `header_menu`, and the one form
     control it draws, the consent checkbox, is never disabled, so 0.73's new disabled look doesn't reach it. **0.74
     restyles disabled buttons.** stikk draws its own disabled style (`stikk-gui-design/src/style.rs`, rule 3)
-    because Snora 0.65's fails contrast. The RFC decides whether 0.74's makes stikk's redundant;
+    because Snora 0.65's fails contrast. **A later step to 0.74** decides whether Snora's makes stikk's redundant.
+
+## After 0.24.0 — 0.25.0 publishes the desktop app
+
+- **the Snora upgrade moved into 0.24.0** (2026-12-15, above), so 0.25.0's delivery work measures the Snora that
+  ships;
 - **RFC 071's build and delivery,** as [RFC 071](rfcs/accepted/071-delivering-the-desktop-app.md) designs and
   measured, **with the Japanese interface**;
 - **then the stores** (Flathub, the Microsoft Store) in RFC 075;

@@ -236,7 +236,10 @@ output shapes have not been checked against it.
   anything but ASCII letters, digits, `-` and `_`; longer than 128 bytes; a Windows device name such
   as `CON` or `COM1`; or, from prikk 0.61, a fingerprint-shaped id belonging to another key — was
   carried through to prikk and came back as prikk's refusal. Each is now refused before the write,
-  in one sentence, with the prompt left open to correct.
+  in one sentence, with the prompt left open to correct. The fingerprint-shaped refusal is the
+  *last* of them: where that id is one this repository already trusts for **another** key, the
+  reader is owed the security event and not a remark about the id's shape, so *Two keys, one id* —
+  which names both public keys — is what the card says instead.
 - **A `.prikk` that is a regular file now reads as a fault about where the repository is**, as a
   symbolic-link `.prikk` already did. prikk 0.66 began saying so in words — naming what it found,
   and telling you to move the file, never to delete it — and stikk showed that under the heading

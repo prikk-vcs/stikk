@@ -589,7 +589,7 @@ pub const WRITERS_REFUSE_UNTRUSTED_HISTORY_FROM_MINOR: u32 = 66;
 /// **What this bands is the remove card's own aside**, and with it a notice stikk no longer needs.
 /// Below this, stikk could not count the blocks a removal would un-verify -- `log-report-v1` does
 /// not say which key sealed each block (RFC 056 F4) -- so the card said *if*
-/// ([`crate::REMOVE_MAY_FAIL_VERIFY`]'s sentence, which stays below the band). At or above it,
+/// (stikk-core's `REMOVE_MAY_FAIL_VERIFY` sentence, which stays below the band). At or above it,
 /// prikk counts them and the card shows prikk's lines verbatim instead of stikk's hedge.
 ///
 /// **0.66 adds two lines to those same lines**, not a band of its own: the plan says how many of

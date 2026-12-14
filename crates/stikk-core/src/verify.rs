@@ -156,8 +156,8 @@ pub struct ReceivedRow {
 /// decision 7).
 ///
 /// **Set aside, not failed.** prikk reports these and still exits 0, so stikk draws them as
-/// information under [`SET_ASIDE_HEADING`] and says nothing about soundness: the verdict is prikk's,
-/// unchanged.
+/// information under [`Checked::set_aside_claim`] and says nothing about soundness: the verdict is
+/// prikk's, unchanged.
 ///
 /// Four facts, in the order a reader needs them: **which closed branch** reaches the record, **what
 /// the record is**, **which key** signed it, and **prikk's own sentence** whole.

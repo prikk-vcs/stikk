@@ -1084,20 +1084,6 @@ pub fn adopt_preview(
                     return Ok(blocked(&trust_unavailable(minor), ADOPT_OPERATION));
                 }
             };
-            // **A fingerprint-shaped id must be this key's own** (RFC 084 decision 6), from the
-            // version prikk began refusing anything else. Decided here rather than in
-            // `check_key_id_to_adopt`, because it is the only part of the rule that depends on the
-            // key and on prikk's version, and neither reaches a check on what was typed.
-            let minor = prikk.handshake()?.version.minor;
-            if minor >= stikk_prikk::KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR
-                && looks_like_a_fingerprint(&key_id)
-                && key_id != default_key_id(&public_key)
-            {
-                return Ok(blocked(
-                    &not_this_keys_fingerprint(&public_key),
-                    ADOPT_OPERATION,
-                ));
-            }
             // **One key, one id** (RFC 084 decision 5). Checked before the id's own row, because
             // an id that is not adopted at all is the case this catches: prikk would accept the
             // second id, and removing either would then leave stikk saying the key was gone.
@@ -1118,6 +1104,26 @@ pub fn adopt_preview(
                     given: public_key.clone(),
                 });
                 return Ok(blocked(TWO_KEYS_ONE_ID, ADOPT_OPERATION));
+            }
+            // **A fingerprint-shaped id must be this key's own** (RFC 084 decision 6), from the
+            // version prikk began refusing anything else. Decided here rather than in
+            // `check_key_id_to_adopt`, because it is the only part of the rule that depends on the
+            // key and on prikk's version, and neither reaches a check on what was typed.
+            //
+            // **Last of the four, and the suite is what put it here.** An id of another key's
+            // shape may also be an id this repository already trusts, and then the reader is owed
+            // the security event above and not this: *Two keys, one id* names both public keys,
+            // where this sentence names only the label to pick instead. RFC 056's adopt leg
+            // measures that case, and failed when this check ran first.
+            let minor = prikk.handshake()?.version.minor;
+            if minor >= stikk_prikk::KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR
+                && looks_like_a_fingerprint(&key_id)
+                && key_id != default_key_id(&public_key)
+            {
+                return Ok(blocked(
+                    &not_this_keys_fingerprint(&public_key),
+                    ADOPT_OPERATION,
+                ));
             }
             let mut summary = summary(ADOPT_OPERATION, ADOPT_CONSEQUENCE);
             // **The id is the target row; the key is an aside's body.** Measured at 80

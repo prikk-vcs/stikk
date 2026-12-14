@@ -10420,14 +10420,26 @@ fn rfc056_removing_shrinks_the_list_and_a_removed_id_is_prikks_refusal_at_the_ce
         bin.minor
     );
 
-    // **Leg 4.** Re-adopting that id with another key: stikk's guards see nothing wrong, because
-    // the id is no longer in the list — and prikk refuses it anyway, in words that say exactly
-    // what happened (decision 5).
+    // **Leg 4.** Re-adopting that id with another key. **From prikk 0.61 stikk refuses this
+    // before prikk is asked** (RFC 084 decision 6): `their_id` is a derived `ed25519-` id of
+    // another key, the shape 0.61 accepts only for the key it was derived from, and asking
+    // prikk only to be refused is a round trip a reader waits through for nothing.
+    //
+    // **This leg is what measured the order of stikk's four adopt guards.** Until RFC 084 it
+    // read *stikk cannot see this one coming* (RFC 056 F2) and measured prikk's refusal here;
+    // prikk's own words for it are now measured where they are prikk's, through the real
+    // binary, in `rfc084_the_ids_stikk_takes_are_the_ids_prikk_takes`. **Leg 3 above is the
+    // case that must not take this path**: there the id is in the list, and *Two keys, one id*
+    // is the answer the reader is owed -- which is why decision 6's check is the last of the
+    // four and not the first.
     // As above: by id, because the environment is cleared and nothing is marked *yours*.
     let mine = rfc056_list(&counting, &repo, bin.minor)
         .into_iter()
         .find(|row| row.key_id != their_id)
         .unwrap_or_else(|| panic!("0.{}: `setup` adopted this repository's own key", bin.minor));
+    let writes = counting
+        .trust_writes
+        .load(std::sync::atomic::Ordering::SeqCst);
     let preview = stikk_core::adopt_preview(
         &counting,
         &repo,
@@ -10436,100 +10448,29 @@ fn rfc056_removing_shrinks_the_list_and_a_removed_id_is_prikks_refusal_at_the_ce
         &mine.public_key,
     )
     .unwrap_or_else(|e| panic!("0.{}: adopt_preview: {e}", bin.minor));
-    let stikk_core::AdoptPreview::Ready { token } = preview else {
-        panic!(
-            "0.{}: stikk cannot see this one coming (F2), got {preview:?}",
-            bin.minor
-        );
-    };
-    let adopted = stikk_core::adopt_confirm_and_execute(
-        &counting,
-        &repo,
-        *token,
-        rfc056_operator(),
-        stikk_core::Evidence::TypedName(their_id.clone(), stikk_core::Seen::WholeCard),
-        &their_id,
-        &mine.public_key,
-    );
-    // **And from 0.61 prikk refuses it earlier, on the shape of the id alone** (RFC 077 §1.3):
-    // `their_id` is a derived `ed25519-` id, and 0.61 accepts that shape only for the key it was
-    // derived from. The removed-id conflict is never reached, so there is **no *Two keys, one
-    // id* card here** -- stikk shows prikk's refusal, verbatim, and
-    // `KeyIdConflict::parse` does not know this refusal's id. Telling a reader *two keys, one
-    // id* about a refusal that is about neither would be stikk wording prikk's words for it.
     if bin.minor >= stikk_prikk::KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR {
-        let err = adopted.unwrap_err();
-        let refusal = err.to_string();
-        assert!(
-            refusal.contains("has the shape of a fingerprint"),
-            "0.{}: prikk's words, verbatim: {refusal}",
-            bin.minor
-        );
-        assert!(
-            refusal.contains("is not this key's own id"),
-            "0.{}: and what is wrong with it: {refusal}",
-            bin.minor
-        );
-        // prikk names the id it would accept, and the labels that are always allowed -- both
-        // reach the reader because stikk carries the refusal whole.
-        assert!(
-            refusal.contains("--key-id ed25519-") && refusal.contains("legacy-maintainer"),
-            "0.{}: prikk's way out, carried whole: {refusal}",
-            bin.minor
-        );
-        // **The refusal is not one of the two key-id conflicts**, by prikk's own id for it.
+        let stikk_core::AdoptPreview::Blocked(said) = preview else {
+            panic!(
+                "0.{}: stikk asks what prikk asks (RFC 084 decision 6), got {preview:?}",
+                bin.minor
+            );
+        };
         assert_eq!(
-            stikk_prikk::KeyIdConflict::parse("maintainer-key-id-not-the-keys"),
-            None,
-            "0.{}: this is prikk's refusal to show, not stikk's security card",
+            said,
+            stikk_core::not_this_keys_fingerprint(&mine.public_key),
+            "0.{}: and the sentence names the id prikk would accept",
             bin.minor
         );
-        assert!(
-            !refusal.contains(stikk_core::TWO_KEYS_ONE_ID_HEADING),
-            "0.{}: and stikk's card's heading is nowhere in it: {refusal}",
+        // **prikk was never asked**: the answer came from the trust list this leg had already
+        // read, and no write was spawned for prikk to refuse.
+        assert_eq!(
+            counting
+                .trust_writes
+                .load(std::sync::atomic::Ordering::SeqCst),
+            writes,
+            "0.{}: nothing was written",
             bin.minor
         );
-        // **And the list is unchanged**: nothing was adopted.
-        let rows = rfc056_list(&counting, &repo, bin.minor);
-        assert!(
-            !rows.iter().any(|row| row.key_id == their_id),
-            "0.{}: the removed id is still not adopted: {rows:?}",
-            bin.minor
-        );
-    }
-    // **prikk's own words, and they changed at 0.56** as stikk's letter asked (RFC 063 F7): the
-    // refusal now says the id was *removed* and stays bound to the key it was first adopted
-    // with. **From 0.56 stikk reads prikk's typed `refusal-v1` id** and answers with the *Two
-    // keys, one id* card instead of an error, which is why the two bands are read differently
-    // here (RFC 063 decision 7).
-    else if bin.minor >= stikk_prikk::TRUST_ADD_JSON_FROM_MINOR {
-        let outcome = adopted
-            .unwrap_or_else(|e| panic!("0.{}: a typed refusal is an answer: {e}", bin.minor));
-        let warning = outcome
-            .result
-            .warning
-            .as_deref()
-            .unwrap_or_else(|| panic!("0.{}: the security warning", bin.minor));
-        assert_eq!(warning.heading, stikk_core::TWO_KEYS_ONE_ID_HEADING);
-        // **The removed-id line, which is the whole difference between prikk's two conflicts**:
-        // this id is not in the list the reader just looked at.
-        assert!(
-            warning.body.contains(&stikk_core::ID_REMOVED_BUT_BOUND),
-            "0.{}: the removed-id line: {:?}",
-            bin.minor,
-            warning.body
-        );
-        // prikk's own sentence travels as the card's detail, verbatim.
-        let detail = warning
-            .detail
-            .as_deref()
-            .unwrap_or_else(|| panic!("0.{}: prikk's own sentence", bin.minor));
-        assert!(
-            detail.contains("is not currently adopted (it was removed)"),
-            "0.{}: prikk's words, verbatim: {detail}",
-            bin.minor
-        );
-        // **And the list is unchanged**: nothing was adopted.
         let rows = rfc056_list(&counting, &repo, bin.minor);
         assert!(
             !rows.iter().any(|row| row.key_id == their_id),
@@ -10537,13 +10478,70 @@ fn rfc056_removing_shrinks_the_list_and_a_removed_id_is_prikks_refusal_at_the_ce
             bin.minor
         );
     } else {
-        let err = adopted.expect_err("prikk refuses a removed id under a different key");
-        assert!(
-            err.to_string()
-                .contains("already adopted with a different public key"),
-            "0.{}: prikk's words, verbatim: {err}",
-            bin.minor
+        let stikk_core::AdoptPreview::Ready { token } = preview else {
+            panic!(
+                "0.{}: below the band prikk accepts the shape, so stikk must not refuse it: \
+                 {preview:?}",
+                bin.minor
+            );
+        };
+        let adopted = stikk_core::adopt_confirm_and_execute(
+            &counting,
+            &repo,
+            *token,
+            rfc056_operator(),
+            stikk_core::Evidence::TypedName(their_id.clone(), stikk_core::Seen::WholeCard),
+            &their_id,
+            &mine.public_key,
         );
+        // **prikk's own words, and they changed at 0.56** as stikk's letter asked (RFC 063 F7): the
+        // refusal now says the id was *removed* and stays bound to the key it was first adopted
+        // with. **From 0.56 stikk reads prikk's typed `refusal-v1` id** and answers with the *Two
+        // keys, one id* card instead of an error, which is why the two bands are read differently
+        // here (RFC 063 decision 7).
+        if bin.minor >= stikk_prikk::TRUST_ADD_JSON_FROM_MINOR {
+            let outcome = adopted
+                .unwrap_or_else(|e| panic!("0.{}: a typed refusal is an answer: {e}", bin.minor));
+            let warning = outcome
+                .result
+                .warning
+                .as_deref()
+                .unwrap_or_else(|| panic!("0.{}: the security warning", bin.minor));
+            assert_eq!(warning.heading, stikk_core::TWO_KEYS_ONE_ID_HEADING);
+            // **The removed-id line, which is the whole difference between prikk's two conflicts**:
+            // this id is not in the list the reader just looked at.
+            assert!(
+                warning.body.contains(&stikk_core::ID_REMOVED_BUT_BOUND),
+                "0.{}: the removed-id line: {:?}",
+                bin.minor,
+                warning.body
+            );
+            // prikk's own sentence travels as the card's detail, verbatim.
+            let detail = warning
+                .detail
+                .as_deref()
+                .unwrap_or_else(|| panic!("0.{}: prikk's own sentence", bin.minor));
+            assert!(
+                detail.contains("is not currently adopted (it was removed)"),
+                "0.{}: prikk's words, verbatim: {detail}",
+                bin.minor
+            );
+            // **And the list is unchanged**: nothing was adopted.
+            let rows = rfc056_list(&counting, &repo, bin.minor);
+            assert!(
+                !rows.iter().any(|row| row.key_id == their_id),
+                "0.{}: the removed id is still not adopted: {rows:?}",
+                bin.minor
+            );
+        } else {
+            let err = adopted.expect_err("prikk refuses a removed id under a different key");
+            assert!(
+                err.to_string()
+                    .contains("already adopted with a different public key"),
+                "0.{}: prikk's words, verbatim: {err}",
+                bin.minor
+            );
+        }
     }
 
     // **Leg 6.** A list of one: stikk declines before prikk is asked, and says what to do.

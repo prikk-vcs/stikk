@@ -3,6 +3,8 @@
 **Status.** **Proposed 2026-12-15** by the architect. The owner ruled on 2026-12-03 that this needed an RFC of its own,
 and that the aarch64 Linux desktop app waits for it (RFC 071, *Delivery*). The 0.24.0 scope puts it there, measured on
 runners beside the cards.
+**Letter 001 to Snora, sent 2026-12-15** (`.git-exclude/upstream/snora/send/`), asks whether Snora tests and supports
+a build without iced's GPU renderer, which is Q1's option A. Nothing here waits on the answer.
 **Read** against:
 - RFC 071 Handoff A's records (`.git-exclude/reports/071-delivering-the-desktop-app/`, runs `46997929536` and
   `46999162224`);

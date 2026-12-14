@@ -5365,21 +5365,71 @@ struct Sentence {
 
 #[test]
 fn rfc083s_sentences_are_drawn_whole_in_the_window() {
-    let sentences = [
-        Sentence {
-            name: "the adopt card",
-            fixture: harness::on_the_adopt_card,
-            words: stikk_core::ADOPT_CONSEQUENCE.to_string(),
-        },
-        Sentence {
-            name: "a closed branch's refusal",
-            fixture: harness::on_a_closed_branch_block,
-            words: stikk_core::no_write_onto_a_closed_branch(
-                "heads/main",
-                stikk_prikk::BRANCH_REOPEN_FROM_MINOR,
-            ),
-        },
-    ];
+    drawn_whole(
+        "RFC 083",
+        vec![
+            Sentence {
+                name: "the adopt card",
+                fixture: harness::on_the_adopt_card,
+                words: stikk_core::ADOPT_CONSEQUENCE.to_string(),
+            },
+            Sentence {
+                name: "a closed branch's refusal",
+                fixture: harness::on_a_closed_branch_block,
+                words: stikk_core::no_write_onto_a_closed_branch(
+                    "heads/main",
+                    stikk_prikk::BRANCH_REOPEN_FROM_MINOR,
+                ),
+            },
+        ],
+    );
+}
+
+/// **RFC 084's two new sentences, in the same cells** (decisions 4 and 7).
+///
+/// What a removal does from prikk 0.66 -- that every writer will refuse to build on history the
+/// removed key signed -- and the heading over the records prikk set aside on closed branches.
+/// Both are text a reader acts on: one is the consequence they are agreeing to, the other says
+/// that a *sound* verdict has records under it that were not counted.
+///
+/// **Why these two and not decision 6's refusal**: that one is a blocked preview, which the window
+/// draws as a banner and not a card, as this rule's neighbour above records.
+///
+/// **The run that fails it** is the same one as RFC 083's: a sentence that fits the window as it
+/// opens and not the tightest cell of the matrix, in either font. `fonts.sh` runs this rule in
+/// DejaVu Sans and in Noto Sans, because CI's Linux runner resolves `sans-serif` to the first
+/// where this machine resolves the second.
+#[test]
+fn rfc084_sentences_are_drawn_whole_in_the_window() {
+    drawn_whole(
+        "RFC 084",
+        vec![
+            Sentence {
+                name: "what a removal does from 0.66",
+                fixture: harness::on_the_remove_key_confirmation_with_a_plan,
+                words: stikk_core::REMOVE_REFUSES_HISTORY.to_string(),
+            },
+            Sentence {
+                name: "the set-aside heading",
+                fixture: harness::on_verify_with_a_set_aside_record,
+                words: {
+                    let stikk_core::VerifyView::Checked(checked) =
+                        harness::verify_view_with_a_set_aside_record()
+                    else {
+                        panic!("the fixture is a run prikk answered");
+                    };
+                    checked
+                        .set_aside_claim()
+                        .expect("the fixture sets one record aside")
+                },
+            },
+        ],
+    );
+}
+
+/// The cells, the words and the findings, for one rule's worth of sentences.
+fn drawn_whole(label: &str, sentences: Vec<Sentence>) {
+    let how_many = sentences.len();
     let mut findings: Vec<String> = Vec::new();
     let mut checked = 0;
     for Sentence {
@@ -5438,7 +5488,7 @@ fn rfc083s_sentences_are_drawn_whole_in_the_window() {
         findings.len(),
         findings.join("\n")
     );
-    println!("RFC 083: both sentences drawn whole in {checked} cells");
+    println!("{label}: {how_many} sentence(s) drawn whole in {checked} cells");
 }
 
 // ============================================================ RFC 082: what a commit records

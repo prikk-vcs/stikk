@@ -2797,6 +2797,18 @@ pub fn on_verify_with_received_history() -> App {
 pub fn on_verify_with_a_set_aside_record() -> App {
     let (mut app, rx) = loaded();
     app.open_verify();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Verify(Ok(verify_view_with_a_set_aside_record())),
+    );
+    app
+}
+
+/// **The view that fixture answers with**, so a rule can ask core for the sentence it draws rather
+/// than retype it (RFC 084 decision 7).
+#[must_use]
+pub fn verify_view_with_a_set_aside_record() -> stikk_core::VerifyView {
     let stikk_core::VerifyView::Checked(mut checked) = verify_view() else {
         panic!("the fixture is a run prikk answered");
     };
@@ -2810,12 +2822,7 @@ pub fn on_verify_with_a_set_aside_record() -> App {
         message: "set aside, still readable: `prikk extract --ref heads/old <dir>` reads it"
             .to_string(),
     }];
-    answer(
-        &mut app,
-        &rx,
-        ResponseKind::Verify(Ok(stikk_core::VerifyView::Checked(checked))),
-    );
-    app
+    stikk_core::VerifyView::Checked(checked)
 }
 
 /// **The three temporary files prikk 0.62.0 warned about** (RFC 077 decision 3), measured in

@@ -1101,10 +1101,10 @@ pub fn adopt_preview(
             // **One key, one id** (RFC 084 decision 5). Checked before the id's own row, because
             // an id that is not adopted at all is the case this catches: prikk would accept the
             // second id, and removing either would then leave stikk saying the key was gone.
-            if !keys.iter().any(|key| key.key_id == key_id) {
-                if let Some(other) = keys.iter().find(|key| key.public_key == public_key) {
-                    return Ok(blocked(&already_trusted_as(&other.key_id), ADOPT_OPERATION));
-                }
+            if !keys.iter().any(|key| key.key_id == key_id)
+                && let Some(other) = keys.iter().find(|key| key.public_key == public_key)
+            {
+                return Ok(blocked(&already_trusted_as(&other.key_id), ADOPT_OPERATION));
             }
             if let Some(adopted) = keys.iter().find(|key| key.key_id == key_id) {
                 if adopted.public_key == public_key {

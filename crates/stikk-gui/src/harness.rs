@@ -3095,6 +3095,12 @@ pub fn facts_of_card(card: &str) -> Vec<String> {
         "the seal confirmation" => confirmation_facts(on_the_seal_confirmation()),
         "the close-branch confirmation" => confirmation_facts(on_the_close_branch_confirmation()),
         "the remove-key confirmation" => confirmation_facts(on_the_remove_key_confirmation()),
+        // **The same card with prikk's own removal plan on it** (RFC 084 decision 4): the plan is
+        // an aside, which `confirmation_facts` already walks, so the facts are the same shape --
+        // what differs is that there are more of them, and that is what the check is for.
+        "the remove-key confirmation with a plan" => {
+            confirmation_facts(on_the_remove_key_confirmation_with_a_plan())
+        }
         "the seal's consent" => {
             let app = on_the_seal_consent();
             let Some((stikk_app::Overlay::SealConsent { reff, .. }, _)) = app.top_card() else {

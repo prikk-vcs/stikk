@@ -114,6 +114,13 @@ with its status. `f` shows prikk's own JSON report and `r` re-runs it — a verd
 moment it was taken, so stikk never shows you a cached one. **Verify changes nothing**: it repairs
 nothing, clears no lock, and never runs on its own, because it scans the whole repository.
 
+**What prikk sets aside** (prikk 0.66 and above). A record only a closed branch reaches, signed by a
+key that does not count here, does not fail prikk's verdict: prikk reports it and exits 0, because
+closing a branch is how you say its history is finished. Verify lists each one under the verdict —
+the closed branch that reaches it, what the record is, the key that signed it, and prikk's own
+sentence, which names the `prikk extract --ref` that still reads it. **The verdict above the list is
+prikk's, unchanged**: nothing there is a finding of stikk's.
+
 prikk's JSON report does not say *which* objects or refs failed, or how many signatures could not be
 verified — those live only in prikk's prose output. Verify says so on every report, sound or not,
 and names the command to run for them. stikk does not parse that prose. Below prikk 0.39 stikk has
@@ -400,6 +407,18 @@ nothing, which is the whole reason this page says so twice.
 Two keys cannot share an id, because an id travels in every signature. If its owner really has a
 new key, they must sign under a new id and you adopt it under that one. If they did not tell you
 they changed keys, treat the key you were given as someone else's.
+
+**And one key is adopted under one id.** prikk will accept the same public key under a second id, and
+a repository holding one that way is a trap: remove one of the two and you are told the key is gone,
+while everything it signed under the other id still verifies. stikk stops instead and says which id
+already carries that key. The reverse is true too, and measured: **removing one of two ids does stop
+what that id signed verifying**, because the id is in the signature.
+
+**An id stikk will not take is one prikk would refuse.** A key id holds ASCII letters, digits, `-`
+and `_`, is at most 128 bytes, and is not a Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`
+to `COM9`, `LPT1` to `LPT9`) — prikk refuses those on every system, so that a repository stays
+portable. From prikk 0.61 an id shaped like a key's fingerprint must be that key's own. Each is said
+in one sentence with the prompt left open, so you can correct it rather than start again.
 
 **Removing** is the one to read slowly. If the key you remove sealed blocks in this repository,
 **Verify will fail them** until the same key is adopted again under the same id. **With prikk 0.61

@@ -4,7 +4,7 @@ All notable changes to stikk are recorded here. Dates are ISO-8601.
 
 ## Unreleased
 
-**The desktop app writes, a closed branch stays closed, and stikk now works with prikk 0.65.**
+**The desktop app writes, a closed branch stays closed, and stikk now works with prikk 0.67.**
 In the window, every operation that needs no text typed into it now runs: a branch switch, a
 merge, a seal, closing a branch and removing a trusted key, each behind the same confirmation the
 terminal draws and none of them confirmable until the card has been read. **Commit, Seal, Undo
@@ -12,7 +12,7 @@ and Branch create are no longer offered over a branch you have closed** — on a
 runs, not only the newest, because up to 0.64 a seal onto a closed branch published and reopened
 it without a word. And **the adopt-key card now says what adopting a key really allows**: a
 sentence stikk had shown since 0.18.0 said the opposite, and it was never true. The version
-stikk has checked its output against is 0.65; a newer prikk still runs, and stikk says its
+stikk has checked its output against is 0.67; a newer prikk still runs, and stikk says its
 output shapes have not been checked against it.
 
 ### Breaking
@@ -61,6 +61,19 @@ output shapes have not been checked against it.
   the four changes instead; `CountKind` keeps `Patches`, `Written` and `Deleted`, which seal and
   other cards still use.
 
+- **`stikk_model::CurrentBranch` has a fifth variant, `Closed(RefName)`.** prikk 0.66 names a closed
+  branch on its `branch list --all` row, so the current branch's state is read rather than inferred.
+  A caller matching the enum exhaustively adds an arm; it is a branch, with a name, that is closed —
+  for most questions it is answered as `Branch` is.
+- **`stikk_prikk::Prikk` gained a required method, `trust_remove_plan`.** It runs
+  `trust maintainer remove --key-id <id> --plan-only`, which writes nothing, and returns
+  `stikk_prikk::RemovalPlan` — `Read(Vec<String>)` with prikk's own lines, or `Unavailable` below
+  prikk 0.61. An implementor of the seam writes it; `NullBackend::with_trust_remove_plan` scripts it
+  in tests.
+- **Three structs gained a field each**, so a caller that builds one from a literal names them:
+  `stikk_prikk::Verification::closed_branch_set_aside`, `stikk_core::verify::Checked::set_aside`
+  (both carrying what prikk set aside on a closed branch, from prikk 0.66) and
+  `stikk_core::trust::TrustWriteResult::also_trusted_as`.
 - **`stikk_app::Effect::Scroll` carries how far, and the catalog has two more keys.**
   `Effect::Scroll` gained `by: stikk_app::Step` — `Row`, `Page` or `Edge` — so a front end that
   moved one row per effect now asks the step what to move. `Step::Page` is *as much as the reader
@@ -116,6 +129,20 @@ output shapes have not been checked against it.
   (the temporary files an interrupted write left); for the rest it now says how many there were
   and names prikk's own command for reading them, instead of showing a sound verdict with nothing
   beside it.
+- **The remove-key card says what prikk says the removal would stop** (prikk 0.61 and above). prikk
+  has been able to print a removal's plan since 0.61 — how many objects would stop verifying and of
+  what kind, the refs that hold them, and from 0.66 **which branches writers will then refuse to
+  build on** — and stikk showed a hedge in its place for five releases. The plan is run before the
+  card asks, writes nothing, takes no lock, and its lines are drawn verbatim; the old *"If this key
+  sealed blocks in this repository, Verify may begin to fail"* is not drawn beside a count, and
+  stays word for word below 0.61. **A plan prikk refuses leaves the card with prikk's words and no
+  way to confirm**: a removal prikk cannot describe is not one to confirm blind. The preview cost
+  8 ms at prikk 0.67 and 6 ms at 0.66, measured.
+- **What prikk sets aside is listed under a sound verdict** (prikk 0.66 and above). A record only a
+  closed branch reaches, signed by a key that does not count here, does not fail prikk's verdict:
+  from 0.66 prikk reports it and exits 0. Verify now lists each one — the closed branch that reaches
+  it, what the record is, the key that signed it, and prikk's own sentence — under a heading that
+  says what the list is. **The verdict above it is prikk's, unchanged.**
 
 ### Changed
 
@@ -156,9 +183,9 @@ output shapes have not been checked against it.
   refusal of what you asked for. prikk 0.65 says so in words stikk can read — *".prikk is a
   symbolic link … use the directory itself"* — and `extract`, which reads prikk's refusal
   documents directly, now agrees with every other screen about the same folder at 0.64 too.
-- **The validated prikk range is now 0.28 through 0.65**, checked against the released binaries rather than
-  their changelogs. Of 0.65's changes, the ones that reach what you see are above; **three of 0.64's reach it
-  too, and stikk needed no new screen or sentence for any of them.** **A file whose mode you changed is a
+- **The validated prikk range is now 0.28 through 0.67**, checked against the released binaries rather than
+  their changelogs. Of 0.66's and 0.67's changes, the ones that reach what you see are above; **three of
+  0.64's reach it too, and stikk needed no new screen or sentence for any of them.** **A file whose mode you changed is a
   change**: make a committed file executable and the Changes view lists it, with prikk's own words for why —
   *"tracked file mode differs from the baseline (now executable)"* — and Commit records it. prikk 0.63 called
   that same worktree clean. **A declared rename of a file you have made private no longer claims its mode
@@ -192,9 +219,28 @@ output shapes have not been checked against it.
 - **Both front ends draw a commit's declaration notices again.** A notice about a declared rename
   prikk will not author was drawn inside the block that drew the counts, so a commit — which now
   fills no counts — would have drawn none of them.
+- **A closed current branch is said to be closed.** prikk 0.66 names a closed branch on its own
+  `branch list --all` row, and stikk reads the current branch's state from that row rather than
+  inferring it.
 
 ### Fixed
 
+- **A key already trusted here is not adopted a second time under another id.** prikk accepts the
+  same public key under two key ids, and a repository that held one that way was told, on removing
+  one of them, that the key was gone — while everything it had signed under the *other* id still
+  verified. stikk now adopts a key under one id and says, where a repository already holds one
+  twice, which id already carries it. **An id travels in every signature**, so removing one of two
+  does stop what that id signed verifying: measured at prikk 0.66 and 0.67, prikk's own plan counts
+  those objects and `prikk verify` then fails the verdict over them.
+- **The key ids stikk accepts are the ones prikk accepts.** A key id of a shape prikk refuses —
+  anything but ASCII letters, digits, `-` and `_`; longer than 128 bytes; a Windows device name such
+  as `CON` or `COM1`; or, from prikk 0.61, a fingerprint-shaped id belonging to another key — was
+  carried through to prikk and came back as prikk's refusal. Each is now refused before the write,
+  in one sentence, with the prompt left open to correct.
+- **A `.prikk` that is a regular file now reads as a fault about where the repository is**, as a
+  symbolic-link `.prikk` already did. prikk 0.66 began saying so in words — naming what it found,
+  and telling you to move the file, never to delete it — and stikk showed that under the heading
+  for what the command did instead.
 - **Past 65,535 rows, the terminal would confirm a card it had never drawn to the end.** The card
   that could reach that in a released stikk is **an undo**: its plan lists every file it will put
   back or remove, never clipped, so undoing a block of more than 65,535 files could be confirmed

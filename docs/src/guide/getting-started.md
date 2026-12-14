@@ -116,9 +116,9 @@ nothing, clears no lock, and never runs on its own, because it scans the whole r
 
 **What prikk sets aside** (prikk 0.66 and above). A record only a closed branch reaches, signed by a
 key that does not count here, does not fail prikk's verdict: prikk reports it and exits 0, because
-closing a branch is how you say its history is finished. Verify lists each one under the verdict —
-the closed branch that reaches it, what the record is, the key that signed it, and prikk's own
-sentence, which names the `prikk extract --ref` that still reads it. **The verdict above the list is
+closing a branch is how you say its history is finished. Verify lists each one under the verdict, as
+**prikk's own sentence** — which names the record, the key that signed it, the closed branch that
+reaches it, and the `prikk extract --ref` that still reads it. **The verdict above the list is
 prikk's, unchanged**: nothing there is a finding of stikk's.
 
 prikk's JSON report does not say *which* objects or refs failed, or how many signatures could not be
@@ -413,6 +413,14 @@ a repository holding one that way is a trap: remove one of the two and you are t
 while everything it signed under the other id still verifies. stikk stops instead and says which id
 already carries that key. The reverse is true too, and measured: **removing one of two ids does stop
 what that id signed verifying**, because the id is in the signature.
+
+**If this repository already holds one key under two ids, the card says what is true of the id.**
+Where you remove one of them, the consequence reads *prikk will no longer accept what was signed
+under this id here* — and from prikk 0.66, *and will refuse to build on history signed under it* —
+rather than a claim about the key, which is still trusted under the other id. A notice beside it
+names that id: **what the key signs under it still counts**, which was measured against prikk 0.66
+and 0.67 before it was written here. After the removal the same sentence sits above prikk's own
+lines, decided from the list as it stands then.
 
 **An id stikk will not take is one prikk would refuse.** A key id holds ASCII letters, digits, `-`
 and `_`, is at most 128 bytes, and is not a Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`

@@ -73,7 +73,11 @@ output shapes have not been checked against it.
 - **Three structs gained a field each**, so a caller that builds one from a literal names them:
   `stikk_prikk::Verification::closed_branch_set_aside`, `stikk_core::verify::Checked::set_aside`
   (both carrying what prikk set aside on a closed branch, from prikk 0.66) and
-  `stikk_core::trust::TrustWriteResult::also_trusted_as`.
+  `stikk_core::trust::TrustWriteResult::also_trusted_as`. **`stikk_core::verify::SetAsideRow`
+  carries `message` alone**: prikk's sentence already names the record, the key and the closed
+  branch, so `reff`, `object_type`, `object_id` and `key_id` are gone from the row a front end
+  draws — `stikk_prikk::ClosedBranchSetAside` keeps every one of them, and the seam still reads the
+  shape prikk promised.
 - **`stikk_app::Effect::Scroll` carries how far, and the catalog has two more keys.**
   `Effect::Scroll` gained `by: stikk_app::Step` — `Row`, `Page` or `Edge` — so a front end that
   moved one row per effect now asks the step what to move. `Step::Page` is *as much as the reader
@@ -136,13 +140,12 @@ output shapes have not been checked against it.
   card asks, writes nothing, takes no lock, and its lines are drawn verbatim; the old *"If this key
   sealed blocks in this repository, Verify may begin to fail"* is not drawn beside a count, and
   stays word for word below 0.61. **A plan prikk refuses leaves the card with prikk's words and no
-  way to confirm**: a removal prikk cannot describe is not one to confirm blind. The preview cost
-  8 ms at prikk 0.67 and 6 ms at 0.66, measured.
+  way to confirm**: a removal prikk cannot describe is not one to confirm blind.
 - **What prikk sets aside is listed under a sound verdict** (prikk 0.66 and above). A record only a
   closed branch reaches, signed by a key that does not count here, does not fail prikk's verdict:
-  from 0.66 prikk reports it and exits 0. Verify now lists each one — the closed branch that reaches
-  it, what the record is, the key that signed it, and prikk's own sentence — under a heading that
-  says what the list is. **The verdict above it is prikk's, unchanged.**
+  from 0.66 prikk reports it and exits 0. Verify now lists each one as **prikk's own sentence**,
+  which names the record, the key that signed it and the closed branch that reaches it, under a
+  heading that says what the list is. **The verdict above it is prikk's, unchanged.**
 
 ### Changed
 
@@ -225,13 +228,21 @@ output shapes have not been checked against it.
 
 ### Fixed
 
-- **A key already trusted here is not adopted a second time under another id.** prikk accepts the
-  same public key under two key ids, and a repository that held one that way was told, on removing
-  one of them, that the key was gone — while everything it had signed under the *other* id still
-  verified. stikk now adopts a key under one id and says, where a repository already holds one
-  twice, which id already carries it. **An id travels in every signature**, so removing one of two
-  does stop what that id signed verifying: measured at prikk 0.66 and 0.67, prikk's own plan counts
-  those objects and `prikk verify` then fails the verdict over them.
+- **A key already trusted here is not adopted a second time under another id, and a removal of one
+  of two ids says what it really does.** prikk accepts the same public key under two key ids. A
+  repository that held one that way was told, on removing one of them, *"prikk will no longer accept
+  this key's signatures"* — **which was untrue**: prikk went on accepting what the key signed under
+  the other id, and a reader who removed a key because they no longer trusted its holder was left
+  believing it was gone. stikk now adopts a key under one id, and says, where a repository already
+  holds one twice, which id already carries it. **Where one is held twice already, the remove card
+  says what is true of the id**: *prikk will no longer accept what was signed under this id here*,
+  with decision 4's clause from prikk 0.66 (*and will refuse to build on history signed under it*),
+  and a notice naming the id that stays trusted — *what it signs under that id still counts*. The
+  result repeats that notice above prikk's own lines, decided from the list re-read after the write.
+  **Both halves were measured at prikk 0.66 and 0.67 before either sentence shipped**: prikk's plan
+  counts what the removed id signed and `prikk verify` faults exactly those objects, while a block
+  sealed afterwards under the surviving id is counted by prikk's own report as sealed under it, with
+  no finding against it.
 - **The key ids stikk accepts are the ones prikk accepts.** A key id of a shape prikk refuses —
   anything but ASCII letters, digits, `-` and `_`; longer than 128 bytes; a Windows device name such
   as `CON` or `COM1`; or, from prikk 0.61, a fingerprint-shaped id belonging to another key — was

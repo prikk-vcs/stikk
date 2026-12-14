@@ -19768,3 +19768,483 @@ fn rfc084_a_closed_branchs_record_is_set_aside_and_shown() {
         bin.minor
     );
 }
+
+/// **RFC 084 §8: a `.prikk` that is a regular file, read by the real binary.**
+///
+/// prikk 0.66 began answering this state in words -- naming what it found and telling the reader to
+/// move it -- where 0.65 and before gave `i/o error: Not a directory (os error 20)`. This leg offers
+/// the state to **four reads**, so that the class is the same whichever one the reader happened to
+/// be on, and records prikk's own sentence at the ceiling in use.
+///
+/// Nothing here writes: the file is the user's, prikk does not read its bytes, and stikk offers no
+/// repair (`CON-1`).
+///
+/// **The run that fails it:** the same folder with `.prikk` absent, where `no prikk repository at`
+/// is the answer and the class is the same -- so this leg asserts prikk's **new words** are there
+/// too, which only the new state produces.
+#[test]
+#[ignore = "real binary"]
+fn rfc084_a_prikk_that_is_a_regular_file_is_the_same_fault_to_every_read() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if !rfc056_in_band(&bin) {
+        return;
+    }
+    let backend = CliBackend::with_program(&bin.path);
+
+    // A folder whose `.prikk` is a regular file, made outside any repository.
+    let home = std::env::temp_dir().join(format!(
+        "stikk-rfc084-file-prikk-{}-{}",
+        bin.minor,
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).expect("the folder");
+    std::fs::write(home.join(".prikk"), "not a repository\n").expect("the file in the way");
+
+    let destination = home.join("out");
+    let reads: Vec<(&str, std::result::Result<(), stikk_model::StikkError>)> = vec![
+        ("orientation", backend.orientation(&home).map(|_| ())),
+        (
+            "history",
+            backend.history(&home, "heads/main", 20).map(|_| ()),
+        ),
+        ("trust list", backend.trusted_keys(&home).map(|_| ())),
+        ("verify", backend.verify(&home).map(|_| ())),
+        (
+            "extract",
+            backend
+                .extract(&home, "0".repeat(64).as_str(), &destination)
+                .map(|_| ()),
+        ),
+    ];
+
+    let said: Vec<String> = reads
+        .iter()
+        .map(|(name, result)| match result {
+            Ok(()) => format!("    | {name:<12} answered, which it must not"),
+            Err(error) => format!(
+                "    | {name:<12} class={:<11} said={:?}",
+                error.class(),
+                error.to_string()
+            ),
+        })
+        .collect();
+    eprintln!(
+        "RFC 084 §8 RECORD  state=a `.prikk` that is a regular file  version=0.{}\n{}\n  \
+         the file is still there: {}  (nothing was written, nothing removed)",
+        bin.minor,
+        said.join("\n"),
+        home.join(".prikk").is_file(),
+    );
+
+    for (name, result) in &reads {
+        let error = result
+            .as_ref()
+            .err()
+            .unwrap_or_else(|| panic!("0.{}: {name} must refuse this folder", bin.minor));
+        assert_eq!(
+            error.class(),
+            "environment",
+            "0.{}: {name}: where the repository is, not what the read asked: {error}",
+            bin.minor
+        );
+        if bin.minor >= 66 {
+            // **prikk's own words, whole**, from the version that has them.
+            assert!(
+                error.to_string().contains(".prikk is not a directory")
+                    && error.to_string().contains("a regular file"),
+                "0.{}: {name}: prikk names what it found: {error}",
+                bin.minor
+            );
+        }
+    }
+    // **The user's file is untouched**, which is the whole of what stikk does about it.
+    assert!(
+        home.join(".prikk").is_file(),
+        "0.{}: the file is the user's",
+        bin.minor
+    );
+    assert!(
+        !destination.exists(),
+        "0.{}: and nothing was extracted",
+        bin.minor
+    );
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// **RFC 084 §8, measurement 1: what every read answers when the current branch is closed.**
+///
+/// prikk 0.66 names a closed branch on its `branch list --all` row, and stikk reads the current
+/// branch's state from that row (`CurrentBranch::Closed`, this handoff's §2). A closed **current**
+/// branch is a state a reader can be in without having asked for it -- a branch closed from another
+/// checkout, or closed deliberately and then returned to -- so what each read answers there is
+/// worth recording rather than assuming.
+///
+/// **What this leg records, and does not decide:** for each read, whether it answered or refused and
+/// in prikk's own words. Whether any of them should say more is RFC 084's to settle, not this leg's.
+///
+/// **What it found:** the two ceilings differ. prikk 0.67's A1 made every command that does not
+/// write to the branch read a closed current branch as it does with `--ref`; at 0.66 the **bare
+/// `diff`** -- the one stikk's Changes runs with no ref of its own -- refuses it, telling the reader
+/// to `prikk branch switch`. Four reads answer at both ceilings; that one does not.
+#[test]
+#[ignore = "real binary"]
+fn rfc084_every_read_of_a_closed_current_branch_is_recorded() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if !rfc056_in_band(&bin) || bin.minor < stikk_prikk::CLOSED_CURRENT_BRANCH_NAMED_FROM_MINOR {
+        return;
+    }
+    let backend = CliBackend::with_program(&bin.path);
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+
+    // Published work, so that every read has something to answer about.
+    std::fs::write(repo.join("a.txt"), "alpha\n").expect("write a.txt");
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "the block")
+        .unwrap_or_else(|e| panic!("0.{}: commit: {e}", bin.minor));
+    Fixture::clear_env();
+    fixture.set_maintainer_env();
+    let (sealed, said) = prikk_run(
+        &bin,
+        &repo,
+        &["seal", "--ref", "heads/main", "--allow-no-audit"],
+    );
+    assert!(sealed, "0.{}: the seal: {said}", bin.minor);
+
+    // **The current branch, closed.**
+    let (closed, closing_said) = prikk_run(&bin, &repo, &["branch", "close", "heads/main"]);
+    Fixture::clear_env();
+    assert!(
+        closed,
+        "0.{}: prikk closes the current branch: {closing_said}",
+        bin.minor
+    );
+
+    // An uncommitted change too, so that the reads about the working tree have one to report.
+    std::fs::write(repo.join("b.txt"), "beta\n").expect("write b.txt");
+
+    let orientation = backend.orientation(&repo);
+    let current = orientation
+        .as_ref()
+        .map(|read| format!("{:?}", read.current_branch))
+        .unwrap_or_else(|e| format!("refused: {e}"));
+    let reads: Vec<(&str, String)> = vec![
+        (
+            "orientation",
+            match &orientation {
+                Ok(read) => format!(
+                    "answered  current={current}  queued_patches={}  main_ref_state={:?}",
+                    read.queued_patches, read.main_ref_state
+                ),
+                Err(error) => format!("{}: {error}", error.class()),
+            },
+        ),
+        (
+            "history",
+            match backend.history(&repo, "heads/main", 20) {
+                Ok(read) => format!("answered  {} block(s)", read.blocks.len()),
+                Err(error) => format!("{}: {error}", error.class()),
+            },
+        ),
+        (
+            "diff (the bare one)",
+            match backend.diff(&repo, &stikk_prikk::Comparison::WorktreeAgainstBaseline) {
+                Ok(stikk_prikk::DiffReport::Listed(diff)) => {
+                    format!("answered  {} entry(s)", diff.entries.len())
+                }
+                Ok(other) => format!("answered  {other:?}"),
+                Err(error) => format!("{}: {error}", error.class()),
+            },
+        ),
+        (
+            "trust list",
+            match backend.trusted_keys(&repo) {
+                Ok(read) => format!("answered  {read:?}").chars().take(60).collect(),
+                Err(error) => format!("{}: {error}", error.class()),
+            },
+        ),
+        (
+            "verify",
+            match backend.verify(&repo) {
+                Ok(_) => "answered".to_string(),
+                Err(error) => format!("{}: {error}", error.class()),
+            },
+        ),
+    ];
+
+    eprintln!(
+        "RFC 084 section 8 measurement 1  state=the current branch is closed  version=0.{}\n{}",
+        bin.minor,
+        reads
+            .iter()
+            .map(|(name, said)| format!("    | {name:<20} {said}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    );
+
+    // **What this leg holds to:** the current branch is read as closed, whatever each read then
+    // answers.
+    assert!(
+        matches!(
+            orientation.as_ref().map(|read| &read.current_branch),
+            Ok(stikk_model::CurrentBranch::Closed(_))
+        ),
+        "0.{}: the list's own flag, read: {current}",
+        bin.minor
+    );
+
+    // **And the difference the two ceilings make, which this leg found.** prikk 0.67's own A1
+    // (`957be54a`, *"a command that does not write to the branch reads a closed current branch as
+    // it does with --ref; the writers still refuse"*) is why: at 0.66 the bare `diff` -- the one
+    // Changes runs with no ref of its own -- refuses a closed current branch, naming
+    // `prikk branch switch` as the way out; at 0.67 it answers. Every other read answers at both.
+    for (name, said) in &reads {
+        if *name == "diff (the bare one)" && bin.minor < 67 {
+            assert!(
+                said.contains("which is closed") && said.contains("branch switch"),
+                "0.66: prikk's own sentence, whole, is what a reader gets: {said}"
+            );
+            continue;
+        }
+        assert!(
+            said.starts_with("answered"),
+            "0.{}: {name} over a closed current branch: {said}",
+            bin.minor
+        );
+    }
+}
+
+/// **RFC 084 §8, measurement 2: a second merge from the same branch into the same branch.**
+///
+/// One branch is merged into `heads/main`, work is sealed on it again, and it is merged a second
+/// time. What a reader is owed there is the baseline prikk uses for the second merge -- the first
+/// merge's result, not the original one -- and stikk reads that baseline from prikk's own plan.
+///
+/// **What it found:** stikk does not offer the second merge at all. prikk does not report which
+/// blocks a merge joined, so once either branch has merged, stikk declines to guess a baseline and
+/// says so, naming `prikk merge-plan --baseline-block <id>` as the way out (RFC 047's own rule).
+/// This leg measures that the way out works: asked with `heads/main`'s tip as the baseline, prikk
+/// plans the second merge.
+///
+/// **Recorded, not judged.** Whether stikk should offer more here is RFC 084's to settle.
+///
+/// **The run that fails it:** a stikk that guessed the first merge's baseline would return a plan
+/// here, and the `Declined` match below would panic with it.
+#[test]
+#[ignore = "real binary"]
+fn rfc084_a_second_merge_from_one_branch_reads_the_new_baseline() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if !rfc056_in_band(&bin) || bin.minor < stikk_prikk::MERGE_INTO_CURRENT_FROM_MINOR {
+        return;
+    }
+    let fixture = Fixture::build(&bin);
+    let backend = CliBackend::with_program(&bin.path);
+    let repo = fixture.repo().to_path_buf();
+    let limit = stikk_core::MERGE_LINEAGE_LIMIT;
+
+    let seal = |reff: &str, message: &str| {
+        fixture.set_author_env();
+        backend
+            .commit(&repo, reff, message)
+            .unwrap_or_else(|e| panic!("0.{}: commit on {reff}: {e}", bin.minor));
+        fixture.set_maintainer_env();
+        backend
+            .seal(&repo, reff)
+            .unwrap_or_else(|e| panic!("0.{}: seal {reff}: {e}", bin.minor));
+        Fixture::clear_env();
+    };
+    let switch = |target: &str| {
+        fixture.set_maintainer_env();
+        let out = std::process::Command::new(&bin.path)
+            .args(["branch", "switch", target])
+            .current_dir(&repo)
+            .output()
+            .expect("spawn prikk");
+        Fixture::clear_env();
+        assert!(
+            out.status.success(),
+            "0.{}: switch to {target}: {}",
+            bin.minor,
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+
+    // **One merge, through stikk, start to finish**, returning the baseline prikk gave its plan and
+    // what the plan said it would adopt.
+    let merge_through_stikk = |from: &str| -> (String, usize) {
+        let plan = stikk_core::merge_plan_view(&backend, &repo, "heads/main", from, limit)
+            .unwrap_or_else(|e| panic!("0.{}: merge_plan_view: {e}", bin.minor));
+        let stikk_core::MergePlanRead::Read(plan) = plan else {
+            panic!("0.{}: expected a plan, got {plan:?}", bin.minor);
+        };
+        let adopting = plan.lines.len();
+        let baseline = plan.baseline.clone();
+        let preview = stikk_core::merge_preview(
+            &backend,
+            &repo,
+            "heads/main",
+            from,
+            &plan.baseline_short(),
+            limit,
+        )
+        .unwrap_or_else(|e| panic!("0.{}: merge_preview: {e}", bin.minor));
+        let stikk_core::MergePreview::Ready { token } = preview else {
+            panic!(
+                "0.{}: the merge must be offered, got {preview:?}",
+                bin.minor
+            );
+        };
+        fixture.set_maintainer_env();
+        let readiness = backend
+            .readiness(&repo)
+            .unwrap_or_else(|e| panic!("0.{}: readiness: {e}", bin.minor))
+            .readiness;
+        stikk_core::merge_confirm_and_execute(
+            &backend,
+            &repo,
+            *token,
+            readiness,
+            stikk_core::Evidence::ExplicitYes(stikk_core::Seen::WholeCard),
+            &stikk_core::MergeTarget {
+                baseline: plan.baseline.clone(),
+                into: "heads/main".to_string(),
+                from: from.to_string(),
+            },
+        )
+        .unwrap_or_else(|e| panic!("0.{}: the merge from {from}: {e}", bin.minor));
+        Fixture::clear_env();
+        (baseline, adopting)
+    };
+
+    std::fs::write(repo.join("a.txt"), "a\n").expect("write a.txt");
+    seal("heads/main", "base");
+    fixture.set_maintainer_env();
+    prikk_ok(&bin, &repo, &["branch", "create", "heads/feature"]);
+    Fixture::clear_env();
+
+    switch("heads/feature");
+    std::fs::write(repo.join("first.txt"), "first\n").expect("write first.txt");
+    seal("heads/feature", "the feature's first block");
+    switch("heads/main");
+    let (first_baseline, first_adopting) = merge_through_stikk("heads/feature");
+    let after_first = repo.join("first.txt").exists();
+
+    // **The block the first merge joined**, recorded here because prikk does not report it: it is
+    // `heads/feature`'s tip as the merge found it, and the baseline the second merge needs.
+    let merged_block = backend
+        .history(&repo, "heads/feature", 1)
+        .unwrap_or_else(|e| panic!("0.{}: log heads/feature: {e}", bin.minor))
+        .blocks
+        .first()
+        .map(|block| block.block_id.clone())
+        .unwrap_or_else(|| panic!("0.{}: heads/feature has a tip", bin.minor));
+
+    // **The same branch again**, with new work on it.
+    switch("heads/feature");
+    std::fs::write(repo.join("second.txt"), "second\n").expect("write second.txt");
+    seal("heads/feature", "the feature's second block");
+    switch("heads/main");
+
+    // **What stikk does with the second merge**, which is this measurement's whole answer.
+    let second = stikk_core::merge_plan_view(&backend, &repo, "heads/main", "heads/feature", limit)
+        .unwrap_or_else(|e| panic!("0.{}: merge_plan_view: {e}", bin.minor));
+
+    // **And what prikk itself does**, asked twice: once with `heads/main`'s tip, which is the
+    // baseline a reader would reach for and which prikk refuses, and once with the block the first
+    // merge actually joined -- **the one prikk does not report**, kept above only because this test
+    // was watching.
+    let main_tip = backend
+        .history(&repo, "heads/main", 1)
+        .unwrap_or_else(|e| panic!("0.{}: log heads/main: {e}", bin.minor))
+        .blocks
+        .first()
+        .map(|block| block.block_id.clone())
+        .unwrap_or_else(|| panic!("0.{}: heads/main has a tip", bin.minor));
+    let ask_prikk = |baseline: &str| -> (bool, String) {
+        prikk_run(
+            &bin,
+            &repo,
+            &[
+                "merge-plan",
+                "--baseline-block",
+                baseline,
+                "--left-ref",
+                "heads/main",
+                "--right-ref",
+                "heads/feature",
+            ],
+        )
+    };
+    let (planned_from_main_tip, from_main_tip) = ask_prikk(&main_tip);
+    let (planned, prikks_plan) = ask_prikk(&merged_block);
+
+    eprintln!(
+        "RFC 084 section 8 measurement 2  state=one branch merged twice  version=0.{}\n  \
+         first merge:  baseline={first_baseline}  plan lines={first_adopting}  \
+         first.txt in the worktree={after_first}\n  \
+         second merge, through stikk: {}\n  \
+         second merge, asked of prikk with heads/main's tip as the baseline: exit=0 is \
+         {planned_from_main_tip}\n    | {}\n  \
+         second merge, asked of prikk with the block the first merge joined: exit=0 is {planned}\n\
+         {}",
+        bin.minor,
+        match &second {
+            stikk_core::MergePlanRead::Read(plan) => format!("a plan, baseline={}", plan.baseline),
+            other => format!("{other:?}"),
+        },
+        from_main_tip.lines().next().unwrap_or("").trim(),
+        prikks_plan
+            .lines()
+            .map(|line| format!("    | {}", line.trim()))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    );
+
+    assert!(
+        after_first,
+        "0.{}: the first merge wrote what it adopted into this worktree",
+        bin.minor
+    );
+    // **stikk declines the second merge rather than guess a baseline** (RFC 047's own rule), and
+    // says so in a sentence that names what prikk does not report and what a reader can run
+    // instead. Recorded, not judged: whether stikk should offer more here is RFC 084's to settle.
+    let stikk_core::MergePlanRead::Declined(said) = &second else {
+        panic!(
+            "0.{}: measured: stikk declines a second merge from one branch, got {second:?}",
+            bin.minor
+        );
+    };
+    assert!(
+        said.contains("already merged") && said.contains("merge-plan --baseline-block"),
+        "0.{}: what prikk does not report, and what to run instead: {said}",
+        bin.minor
+    );
+    // **And the way out works only with the block prikk does not report.** `heads/main`'s tip --
+    // the id a reader can actually see -- is refused as *not an ancestor of target*; the block the
+    // first merge joined plans the merge. That is the measurement, and the reason the sentence
+    // cannot be turned into an offer without prikk reporting what a merge joined.
+    assert!(
+        !planned_from_main_tip && from_main_tip.contains("is not an ancestor of target"),
+        "0.{}: the visible id is refused: {from_main_tip}",
+        bin.minor
+    );
+    assert!(
+        planned,
+        "0.{}: and the merged block plans it: {prikks_plan}",
+        bin.minor
+    );
+}

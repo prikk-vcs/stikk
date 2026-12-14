@@ -168,6 +168,15 @@ fn is_environment(lowered: &str) -> bool {
         // clause and fell to the default, a refusal. **prikk's words stay whole** either way --
         // this decides the class, never the text.
         || lowered.contains(".prikk is a symbolic link")
+        // **A `.prikk` that is a regular file, a socket, a fifo or a device** (RFC 084 decision 8),
+        // which prikk 0.66 began refusing in words where 0.65 and before gave
+        // *"i/o error: Not a directory (os error 20)"* -- the right answer in words that did not
+        // say what. It is the same fact as the clause above, about **where the repository is**, so
+        // it takes the same class: prikk's own words, under stikk's environment heading, and no
+        // offer to repair. prikk names the kind (*"it is a regular file"*) and tells the reader to
+        // move it, never to delete it; stikk writes nothing inside a repository either way
+        // (`CON-1`).
+        || lowered.contains(".prikk is not a directory")
         || lowered.contains("unsupported format version")
 }
 

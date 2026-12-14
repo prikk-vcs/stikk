@@ -745,3 +745,61 @@ fn prikk_0_64s_words_for_the_same_link_are_still_a_refusal() {
     let e = classify(out, err, RequestCategory::ReadHistory);
     assert_eq!(e.class(), "refusal");
 }
+
+// ============================================================ RFC 084 decision 8
+
+/// **A `.prikk` that is a regular file is where the repository is, not what the command did**
+/// (RFC 084 decision 8).
+///
+/// prikk 0.66 began saying so in words -- *"`.prikk` is not a directory (it is a regular file); …
+/// move the file out of the way"* -- where 0.65 and before answered the same state with
+/// *"i/o error: Not a directory (os error 20)"*, which matched no clause and fell to the default,
+/// a refusal. It is the same fact as a symbolic-link `.prikk`, and takes the same class.
+///
+/// **The run that fails it:** the 0.65 wording below, which this classifier still reads as a
+/// refusal -- and which is why the clause is on prikk's new words and not on the old ones.
+#[test]
+fn rfc084_a_prikk_that_is_a_regular_file_is_an_environment_fault() {
+    for kind in [
+        "a regular file",
+        "a socket",
+        "a named pipe",
+        "a block device",
+    ] {
+        let said = format!(
+            "error: precondition not met: .prikk is not a directory (it is {kind}); prikk keeps a \
+             repository in a directory named .prikk: move the file out of the way to use prikk here"
+        );
+        let err = classify("", &said, RequestCategory::ReadHistory);
+        assert_eq!(
+            err.class(),
+            "environment",
+            "{kind}: where the repository is, not what the read asked"
+        );
+        // **prikk's words whole**, the kind included: the class is decided, nothing is rewritten.
+        assert!(
+            err.to_string().contains(kind),
+            "{kind}: prikk names what it found, and stikk keeps it: {err}"
+        );
+    }
+}
+
+/// **prikk's older answer to the same state is still a refusal**, which is what this clause does
+/// not reach backwards for (RFC 084 decision 8).
+///
+/// `i/o error: Not a directory (os error 20)` says nothing about `.prikk`, and a clause matching it
+/// would catch an i/o error about any path in any command. The states a pre-0.66 prikk answers this
+/// way stay what they were.
+#[test]
+fn rfc084_the_older_not_a_directory_wording_is_untouched() {
+    let err = classify(
+        "",
+        "error: i/o error: Not a directory (os error 20)",
+        RequestCategory::ReadHistory,
+    );
+    assert_eq!(
+        err.class(),
+        "refusal",
+        "unchanged by this handoff, and named in the request: {err}"
+    );
+}

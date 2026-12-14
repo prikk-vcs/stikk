@@ -4437,3 +4437,113 @@ fn another_extract_refusal_id_is_still_a_refusal() {
     .expect_err("prikk exited 1 with a refusal document");
     assert_eq!(err.class(), "refusal");
 }
+
+/// A fake prikk that **appends one line per spawn**, so a test can read what several reads asked.
+///
+/// It answers nothing a parser accepts: every read here is allowed to fail, because what is being
+/// read is prikk's argv and not prikk's answer.
+#[cfg(unix)]
+fn rfc084_argv_recording_prikk(
+    tag: &str,
+    version: &str,
+) -> (std::path::PathBuf, std::path::PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = std::env::temp_dir().join(format!("stikk-argv-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+    let argv = dir.join("argv");
+    let script = dir.join("fake-prikk.sh");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\n\
+             if [ \"$1\" = \"--version\" ]; then echo 'prikk {version}'; exit 0; fi\n\
+             printf '%s\\n' \"$*\" >> \"{argv}\"\n\
+             exit 1\n",
+            argv = argv.display(),
+        ),
+    )
+    .expect("write the fake prikk script");
+    let mut perms = std::fs::metadata(&script)
+        .expect("stat the script")
+        .permissions();
+    perms.set_mode(0o755);
+    std::fs::set_permissions(&script, perms).expect("make the script executable");
+    (script, argv)
+}
+
+/// **RFC 084 §8, measurement 1's second half: which reads name a ref, and which do not.**
+///
+/// A read that passes `--ref` asks about a branch; one that does not asks about *the current
+/// branch*, whatever that is -- and from prikk 0.67 those two answer alike even when the current
+/// branch is closed, while at 0.66 the second refuses (measured in the suite:
+/// `rfc084_every_read_of_a_closed_current_branch_is_recorded`). **This test is the list**: it is
+/// prikk's argv, read from the seam, not stikk's description of it.
+///
+/// **The run that fails it:** a `diff` that grew a `--ref` of its own, or a `history` that lost
+/// one -- either would change which prikk refuses on a closed current branch, silently.
+#[test]
+#[cfg(unix)]
+fn rfc084_which_reads_name_a_ref_and_which_ask_about_the_current_branch() {
+    let (script, argv) = rfc084_argv_recording_prikk("whichref", "0.67.0");
+    let backend = CliBackend::with_program(&script);
+    let repo = std::path::Path::new(".");
+
+    let _ = backend.history(repo, "heads/main", 20);
+    let _ = backend.diff(repo, &crate::Comparison::WorktreeAgainstBaseline);
+    let _ = backend.diff(
+        repo,
+        &crate::Comparison::Points {
+            from: "a".repeat(64),
+            to: "b".repeat(64),
+        },
+    );
+    let _ = backend.trusted_keys(repo);
+    let _ = backend.verify(repo);
+
+    let lines = std::fs::read_to_string(&argv).unwrap_or_default();
+    let named: Vec<(&str, bool)> = lines
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| {
+            (
+                line,
+                line.split_whitespace().any(|word| word == "--ref")
+                    || line.split_whitespace().any(|word| word == "--from"),
+            )
+        })
+        .collect();
+    assert!(
+        !named.is_empty(),
+        "the fake recorded what stikk asked: {lines:?}"
+    );
+    for (line, names_a_ref) in &named {
+        let verb = line.split_whitespace().next().unwrap_or("");
+        match verb {
+            // **History's `log` names its ref**, because the view it feeds is about one branch.
+            "log" => assert!(*names_a_ref, "log names a ref: {line}"),
+            // **The bare `diff` does not**, which is the whole of measurement 1's finding: this is
+            // the read that refuses at 0.66 and answers at 0.67.
+            "diff" if !line.contains("--from") => {
+                assert!(
+                    !*names_a_ref,
+                    "the bare diff asks about the current: {line}"
+                );
+            }
+            // **A `diff` between two points names them both**, and asks nothing of the current
+            // branch: it is the comparison a reader chose.
+            "diff" => assert!(*names_a_ref, "a points diff names its points: {line}"),
+            // **Neither the trust list nor `verify` names one**: both are about the repository,
+            // not about a branch, so there is nothing a closed current branch could change for
+            // them -- which the suite measured at both ceilings.
+            "trust" | "verify" => {
+                assert!(!*names_a_ref, "{verb} is about the repository: {line}");
+            }
+            other => panic!("an unexpected read reached prikk: {other} ({line})"),
+        }
+    }
+    // **Every read above is here**, so a new one cannot be added without this list seeing it.
+    assert_eq!(named.len(), 5, "five reads, five lines: {lines}");
+    eprintln!("RFC 084 section 8: what the seam asked prikk:\n{lines}");
+}

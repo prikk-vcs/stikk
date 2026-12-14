@@ -710,6 +710,19 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
     The two must agree;
   - **whether to offer 0.69's soft presets** and its light/dark and contrast choice, beside the four system-following
     presets stikk draws today;
+  - **Snora 0.72.0 is out** (letter received 2026-12-15:
+    `.git-exclude/upstream/snora/receive/0.72.0/snora-0.72.0-to-app-teams-release-news.md`). The upgrade goes to
+    the current Snora when its RFC is written. 0.72 adds four things for that RFC to weigh:
+    - **`system-appearance`** tells the app whether the person asked their desktop for more contrast. stikk reads only
+      light or dark today (`stikk-gui/src/theme.rs`), so a desktop's high-contrast request can't reach its
+      high-contrast presets unless the configuration names them;
+    - **`snora::list`**, whose rows keep their own focus and scroll, beside stikk's `cursor.rs`;
+    - **0.70's focus kept by id when rows arrive** (RFC-149), beside the ids stikk gives its controls;
+    - **0.71's `Tokens::with_text_scale`**, to 200 %, beside stikk's zoom, which scales the whole window.
+  - **Nothing in 0.70 to 0.73 removes what stikk uses:** it has no toast and no `header_menu`, and the one form
+    control it draws, the consent checkbox, is never disabled, so 0.73's new disabled look doesn't reach it. **0.74
+    restyles disabled buttons.** stikk draws its own disabled style (`stikk-gui-design/src/style.rs`, rule 3)
+    because Snora 0.65's fails contrast. The RFC decides whether 0.74's makes stikk's redundant;
 - **RFC 071's build and delivery,** as [RFC 071](rfcs/accepted/071-delivering-the-desktop-app.md) designs and
   measured, **with the Japanese interface**;
 - **then the stores** (Flathub, the Microsoft Store) in RFC 075;

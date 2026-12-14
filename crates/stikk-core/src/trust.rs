@@ -532,6 +532,29 @@ pub const REMOVE_CONSEQUENCE: &str =
 pub const REMOVE_REFUSES_HISTORY: &str = "prikk will no longer accept this key's signatures here, and will refuse to build on history \
      it signed.";
 
+/// **What removing one of two ids does** (RFC 084 decision 5, amended 2026-12-14), below prikk
+/// [`stikk_prikk::WRITERS_REFUSE_UNTRUSTED_HISTORY_FROM_MINOR`].
+///
+/// **It is about the id, because that is what a signature names.** Where this repository holds the
+/// same public key under another id too, [`REMOVE_CONSEQUENCE`]'s *this key's signatures* is false:
+/// prikk goes on accepting what the key signs under the id that stays. What stops is what was
+/// signed under **this** id, which the suite measured at both ceilings
+/// (`rfc084_one_key_under_two_ids_is_said_to_stay_trusted`): prikk's plan counts those objects,
+/// `verify` faults them, and a block sealed afterwards under the surviving id is counted as sound.
+pub const REMOVE_CONSEQUENCE_THIS_ID: &str =
+    "prikk will no longer accept what was signed under this id here.";
+
+/// **What removing one of two ids does from prikk 0.66** (RFC 084 decision 5, amended
+/// 2026-12-14), as [`REMOVE_REFUSES_HISTORY`] is for a key held under one id.
+///
+/// The second clause is decision 4's, narrowed the same way: from
+/// [`stikk_prikk::WRITERS_REFUSE_UNTRUSTED_HISTORY_FROM_MINOR`] a writer refuses to build on
+/// history **signed under this id**, and not on history the key signed under the id that stays --
+/// measured by sealing a branch forked before the removed id's own seal, which prikk accepted and
+/// counted.
+pub const REMOVE_REFUSES_HISTORY_THIS_ID: &str = "prikk will no longer accept what was signed under this id here, and will refuse to build on \
+     history signed under it.";
+
 /// stikk's words over prikk's own plan, on the remove card (RFC 084 decision 4).
 ///
 /// **It names who is speaking.** What follows is prikk's prose, counted by prikk, and stikk
@@ -614,6 +637,29 @@ pub fn already_trusted_as(other_id: &str) -> String {
     format!(
         "This repository already trusts this key, as {other_id}. stikk adopts a key under one id: \
          under two, removing one would leave it trusted under the other."
+    )
+}
+
+/// **What a removal of one of two ids leaves behind** (RFC 084 decision 5, amended 2026-12-14):
+/// the notice on the remove card, and the sentence above prikk's lines on the result.
+///
+/// **One sentence in both places, because it is one fact.** The card says it before the reader
+/// decides and the result says it after, and a reader who reads only the second is owed the same
+/// words as one who read the first.
+///
+/// **What it claims is prikk's, and was measured before it shipped** (both ceilings,
+/// `rfc084_one_key_under_two_ids_is_said_to_stay_trusted`): after `sealer` was removed, the same
+/// public key sealed a block under `sealer-again`, prikk's own report counted it
+/// (`sealed-block <id>: sealer-again`), and no publication-trust finding named it. What stopped
+/// is what the removed id signed, which the card's consequence says in its own words.
+///
+/// **The id is in the sentence**, as [`already_trusted_as`]'s is: it is the one thing a reader
+/// needs in order to go and look, and a notice has no row to put it in.
+#[must_use]
+pub fn stays_trusted_as(other_id: &str) -> String {
+    format!(
+        "This key is also trusted here as {other_id}, and stays trusted: what it signs under \
+         {other_id} still counts."
     )
 }
 
@@ -1230,21 +1276,27 @@ pub fn remove_preview(
                     }
                 }
             };
-            // **RFC 084 decision 5's second half is not built here, and the request says why.**
-            // The decision has this card say, where one key is held under two ids, that removing
-            // one does not stop its signatures counting -- and prikk's own plan agreeing with it.
-            // Measured at both ceilings
-            // (`rfc084_one_key_under_two_ids_is_said_to_stay_trusted`): **an id travels in every
-            // signature**, so a signature made under the removed id no longer names a key this
-            // repository trusts, even though the same public key is still adopted under the other.
-            // prikk's plan counts those objects, prikk's own line after the removal says
-            // *everything it signed stops verifying*, and `prikk verify` then fails the verdict
-            // with three `PRIKK-TRUST-PUBLICATION-UNTRUSTED` findings. A card saying otherwise
-            // would be the one thing this decision exists to stop.
-            let consequence = if minor < stikk_prikk::WRITERS_REFUSE_UNTRUSTED_HISTORY_FROM_MINOR {
-                REMOVE_CONSEQUENCE
-            } else {
-                REMOVE_REFUSES_HISTORY
+            // **The same public key under another id** (RFC 084 decision 5, amended
+            // 2026-12-14). prikk accepts one key under two ids, and **a signature names the id it
+            // was made under** -- so what this removal stops is what *this id* signed, and the key
+            // stays trusted under the other. Both halves were measured at both ceilings before
+            // either sentence shipped (`rfc084_one_key_under_two_ids_is_said_to_stay_trusted`):
+            // prikk's plan counts what the removed id signed and `verify` faults exactly those
+            // objects, while a block sealed afterwards under the surviving id is counted sound by
+            // prikk's own report. The list stikk has already read holds both rows, so this costs
+            // no spawn.
+            let also_trusted_as = keys
+                .iter()
+                .find(|key| key.public_key == row.public_key && key.key_id != key_id)
+                .map(|key| key.key_id.clone());
+            let consequence = match (
+                also_trusted_as.is_some(),
+                minor < stikk_prikk::WRITERS_REFUSE_UNTRUSTED_HISTORY_FROM_MINOR,
+            ) {
+                (false, true) => REMOVE_CONSEQUENCE,
+                (false, false) => REMOVE_REFUSES_HISTORY,
+                (true, true) => REMOVE_CONSEQUENCE_THIS_ID,
+                (true, false) => REMOVE_REFUSES_HISTORY_THIS_ID,
             };
             let mut summary = summary(REMOVE_OPERATION, consequence);
             // As the adopt card: the id is the target row, the key is an aside's body, which
@@ -1270,6 +1322,12 @@ pub fn remove_preview(
                 summary.notices = Vec::new();
             } else {
                 summary.notices = vec![REMOVE_MAY_FAIL_VERIFY.to_string()];
+            }
+            // **And where the key is held twice, what stays** (RFC 084 decision 5, amended): the
+            // same sentence the result carries, said before the reader decides rather than only
+            // after.
+            if let Some(other_id) = &also_trusted_as {
+                summary.notices.push(stays_trusted_as(other_id));
             }
             // **And a failed `key status` costs only this notice** (RFC 035 A3's rule): the
             // removal itself does not depend on knowing whose key this is.
@@ -1323,12 +1381,13 @@ pub struct TrustWriteResult {
     /// **Where a removed id's key is still adopted under another id**, the sentence to draw
     /// **above** `printed` -- which stays whole either way (`ER-02`).
     ///
-    /// **Always `None` today** (RFC 084 decision 5, and the request says why): the decision has a
-    /// removal of one of two ids say the key stays trusted and its signatures keep counting, and
-    /// the suite measured otherwise at both ceilings -- an id travels in every signature, so what
-    /// the removed id signed stops verifying and `prikk verify` fails the verdict. The field is
-    /// here because both front ends draw it, in the one place such a correction belongs; nothing
-    /// sets it until there is a true sentence to put in it.
+    /// [`stays_trusted_as`]'s words, and the same ones the card carried before the reader
+    /// confirmed (RFC 084 decision 5, amended 2026-12-14). **Decided from the list re-read after
+    /// the write**, so it describes what this repository holds *now*: prikk's own lines above it
+    /// are true of the removed id, and this is what they do not say.
+    ///
+    /// `None` where the key was held under one id -- there prikk's lines are the whole truth --
+    /// and `None` after an adopt, which removes nothing.
     pub also_trusted_as: Option<String>,
 }
 
@@ -1374,7 +1433,7 @@ pub fn adopt_confirm_and_execute(
             },
         });
     }
-    written(prikk, repo, outcome, None)
+    written(prikk, repo, outcome, None, None)
 }
 
 /// What an adopt prikk answered in JSON says to the reader (RFC 063 decision 7, §E0).
@@ -1402,8 +1461,31 @@ pub fn remove_confirm_and_execute(
     key_id: &str,
 ) -> Result<Outcome<TrustWriteResult>> {
     let confirmed = confirm::confirm(prikk, repo, token, readiness, evidence)?;
+    // **The key under the id being removed, read before the write** (RFC 084 decision 5, amended
+    // 2026-12-14): afterwards the row is gone, and the sentence the result carries names the
+    // *other* id that still holds this key -- which is read from the list re-read after the write,
+    // so the screen says what this repository holds now. A read that fails costs the sentence and
+    // nothing else: the removal does not depend on it, as RFC 035 A3 has it for `key status`.
+    let removed_key = prikk
+        .trusted_keys(repo)
+        .ok()
+        .and_then(|listed| match listed {
+            TrustedKeys::Listed(keys) => keys
+                .into_iter()
+                .find(|key| key.key_id == key_id)
+                .map(|key| key.public_key),
+            TrustedKeys::Unavailable => None,
+        });
     let outcome = confirm::execute(prikk, repo, confirmed, || prikk.trust_remove(repo, key_id))?;
-    written(prikk, repo, outcome, Some(REMOVED_SEE_VERIFY))
+    written(
+        prikk,
+        repo,
+        outcome,
+        Some(REMOVED_SEE_VERIFY),
+        removed_key
+            .as_deref()
+            .map(|public_key| (key_id, public_key)),
+    )
 }
 
 /// Shape what a write left behind: prikk's lines, the list re-read, and the pointer a removal
@@ -1413,6 +1495,7 @@ fn written(
     repo: &Path,
     outcome: Outcome<stikk_prikk::TrustWritten>,
     see_verify: Option<&'static str>,
+    removed: Option<(&str, &str)>,
 ) -> Result<Outcome<TrustWriteResult>> {
     let printed = match outcome.result {
         stikk_prikk::TrustWritten::Done(lines) => lines,
@@ -1431,17 +1514,28 @@ fn written(
             vec![trust_unavailable(prikk.handshake()?.version.minor)]
         }
     };
+    let view = read(prikk, repo)?;
+    // **What the list holds now** (RFC 084 decision 5, amended 2026-12-14): the removed id's key
+    // under another id, named from the re-read rather than from the list the card was drawn from.
+    // A removal prikk refused leaves the row in place, and the id removed is excluded, so neither
+    // case names the id the reader just typed.
+    let also_trusted_as = removed.and_then(|(removed_id, public_key)| match &view {
+        TrustView::Listed { rows, .. } => rows
+            .iter()
+            .find(|row| row.public_key == public_key && row.key_id != removed_id)
+            .map(|row| stays_trusted_as(&row.key_id)),
+        TrustView::Unavailable(_) | TrustView::Failed(_) => None,
+    });
     Ok(Outcome {
         operation: outcome.operation,
         result: TrustWriteResult {
             printed,
-            view: read(prikk, repo)?,
+            view,
             see_verify,
             // The conflict is answered before this is reached (RFC 063 decision 7), and a
             // removal cannot produce one.
             warning: None,
-            // **Nothing sets this yet** (RFC 084 decision 5; see the field's own doc).
-            also_trusted_as: None,
+            also_trusted_as,
         },
     })
 }

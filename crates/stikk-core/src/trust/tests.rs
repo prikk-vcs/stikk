@@ -1244,42 +1244,101 @@ fn rfc084_the_two_older_key_id_answers_are_unchanged() {
     }
 }
 
-/// **RFC 084 decision 5's second half is not built, and this records why** (see
-/// `remove_preview`'s own comment and the request).
+/// **A repository that holds one key under two ids, at a given prikk**, with prikk's own plan on
+/// the card.
+fn two_ids_planning(minor: u32) -> NullBackend {
+    two_ids_for_one_key()
+        .with_version(0, minor, 0)
+        .with_trust_remove_plan(Ok(stikk_prikk::RemovalPlan::Read(a_plan())))
+}
+
+/// **The remove card names the id, not the key, where the key is held twice** (RFC 084 decision 5,
+/// amended 2026-12-14), and a notice names the id that stays.
 ///
-/// The decision has the remove card, for one of two ids one key is held under, say that the key
-/// stays trusted and its signatures keep counting. **The suite measured otherwise at both
-/// ceilings** (`rfc084_one_key_under_two_ids_is_said_to_stay_trusted`): an id travels in every
-/// signature, so what the removed id signed stops verifying, prikk's own plan counts those objects,
-/// and `prikk verify` then fails the verdict with three `PRIKK-TRUST-PUBLICATION-UNTRUSTED`
-/// findings.
+/// **Both sides of decision 4's band**, because the second clause is narrowed the same way: what a
+/// writer refuses to build on is history signed **under this id**.
 ///
-/// So the card keeps the consequence its version gives, which is true, and carries no sentence
-/// stikk cannot stand behind. **This test is what would fail if one were added back** without the
-/// measurement changing.
+/// **What the sentences claim was measured first**
+/// (`rfc084_one_key_under_two_ids_is_said_to_stay_trusted`, both ceilings): after the removal the
+/// same key sealed a block under the surviving id and prikk counted it, with no publication-trust
+/// finding against it.
+///
+/// **The run that fails it:** the card over a list holding the key once, below, which says *this
+/// key's signatures* and is right to.
 #[test]
-fn rfc084_the_remove_card_makes_no_claim_about_a_second_id() {
-    let backend = two_ids_for_one_key();
-    let token = armed_remove(&backend, THEIRS_ID);
-    let summary = token.summary();
-    assert_eq!(
-        summary.consequence, REMOVE_CONSEQUENCE,
-        "the version's own consequence (0.55 here), unchanged by the second id"
-    );
+fn rfc084_the_remove_card_names_the_id_where_the_key_is_held_twice() {
+    for (minor, expected) in [
+        (65_u32, crate::REMOVE_CONSEQUENCE_THIS_ID),
+        (66, crate::REMOVE_REFUSES_HISTORY_THIS_ID),
+        (67, crate::REMOVE_REFUSES_HISTORY_THIS_ID),
+    ] {
+        let backend = two_ids_planning(minor);
+        let token = armed_remove(&backend, THEIRS_ID);
+        let summary = token.summary();
+        assert_eq!(
+            summary.consequence, expected,
+            "the consequence at 0.{minor} is about the id"
+        );
+        assert!(
+            summary
+                .notices
+                .contains(&crate::stays_trusted_as(THEIRS_SECOND_ID)),
+            "the notice names the id that stays, at 0.{minor}: {:?}",
+            summary.notices
+        );
+    }
     assert!(
-        !summary.consequence.contains("stays trusted"),
-        "no claim the measurement contradicts: {}",
-        summary.consequence
+        crate::REMOVE_REFUSES_HISTORY_THIS_ID.contains("history signed under it"),
+        "the clause the band is about"
     );
 }
 
-/// **No removal carries the second-id sentence**, because nothing sets it (RFC 084 decision 5; the
-/// field's own doc says why).
+/// **A key held once keeps the sentence about the key** (RFC 084 decision 5, amended): the narrowed
+/// words are for the two-id list alone, and nothing else moved.
 #[test]
-fn rfc084_a_removal_carries_no_second_id_sentence() {
-    for backend in [
-        two_ids_for_one_key(),
-        writing(vec![key(MINE_ID, MINE_KEY), key(THEIRS_ID, THEIRS_KEY)]),
+fn rfc084_a_key_held_once_still_hears_about_the_key() {
+    for (minor, expected) in [
+        (65_u32, REMOVE_CONSEQUENCE),
+        (67, crate::REMOVE_REFUSES_HISTORY),
+    ] {
+        let backend = planning(minor, Ok(stikk_prikk::RemovalPlan::Read(a_plan())));
+        let token = armed_remove(&backend, THEIRS_ID);
+        let summary = token.summary();
+        assert_eq!(
+            summary.consequence, expected,
+            "one id, so the claim is about the key, at 0.{minor}"
+        );
+        assert!(
+            !summary
+                .notices
+                .iter()
+                .any(|notice| notice.contains("also trusted here")),
+            "nothing to say about a second id: {:?}",
+            summary.notices
+        );
+    }
+}
+
+/// **A removal of one of two ids says which id stays, above prikk's lines** (RFC 084 decision 5,
+/// amended 2026-12-14).
+///
+/// The sentence is the card's own, so a reader who read only the result is told the same thing as
+/// one who read the card -- and it is decided from the list **re-read after the write**, never from
+/// the list the card was drawn from.
+///
+/// **The run that fails it:** the same removal over a list holding the key once, in the same loop,
+/// which carries nothing.
+#[test]
+fn rfc084_a_removal_of_one_of_two_ids_says_which_id_stays() {
+    for (backend, expected) in [
+        (
+            two_ids_for_one_key(),
+            Some(crate::stays_trusted_as(THEIRS_SECOND_ID)),
+        ),
+        (
+            writing(vec![key(MINE_ID, MINE_KEY), key(THEIRS_ID, THEIRS_KEY)]),
+            None,
+        ),
     ] {
         let token = armed_remove(&backend, THEIRS_ID);
         let outcome = crate::remove_confirm_and_execute(
@@ -1291,12 +1350,31 @@ fn rfc084_a_removal_carries_no_second_id_sentence() {
             THEIRS_ID,
         )
         .expect("the removal answers");
-        assert_eq!(outcome.result.also_trusted_as, None);
+        assert_eq!(outcome.result.also_trusted_as, expected);
         assert!(
             !outcome.result.printed.is_empty(),
             "prikk's own lines stay whole"
         );
     }
+}
+
+/// **An adopt carries no such sentence** (RFC 084 decision 5): it removes nothing, so there is no
+/// removed id for another to still hold.
+#[test]
+fn rfc084_an_adopt_carries_no_second_id_sentence() {
+    let backend = writing(vec![key(MINE_ID, MINE_KEY)]);
+    let token = armed_adopt(&backend, THEIRS_ID, THEIRS_KEY);
+    let outcome = crate::adopt_confirm_and_execute(
+        &backend,
+        Path::new("/repo"),
+        token,
+        operator(),
+        Evidence::TypedName(THEIRS_ID.to_string(), Seen::WholeCard),
+        THEIRS_ID,
+        THEIRS_KEY,
+    )
+    .expect("the adopt answers");
+    assert_eq!(outcome.result.also_trusted_as, None);
 }
 
 // ----------------------------------- RFC 084 §6: the ids stikk takes are the ids prikk takes

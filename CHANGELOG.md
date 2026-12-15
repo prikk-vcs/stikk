@@ -236,9 +236,9 @@ output shapes have not been checked against it.
   believing it was gone. stikk now adopts a key under one id, and says, where a repository already
   holds one twice, which id already carries it. **Where one is held twice already, the remove card
   says what is true of the id**: *prikk will no longer accept what was signed under this id here*,
-  with decision 4's clause from prikk 0.66 (*and will refuse to build on history signed under it*),
-  and a notice naming the id that stays trusted — *what it signs under that id still counts*. The
-  result repeats that notice above prikk's own lines, decided from the list re-read after the write.
+  which from prikk 0.66 adds *and will refuse to build on history signed under it*. A notice beside
+  it names the id that stays trusted — *what it signs under that id still counts*. The result
+  repeats that notice above prikk's own lines, decided from the list re-read after the write.
   **Both halves were measured at prikk 0.66 and 0.67 before either sentence shipped**: prikk's plan
   counts what the removed id signed and `prikk verify` faults exactly those objects, while a block
   sealed afterwards under the surviving id is counted by prikk's own report as sealed under it, with

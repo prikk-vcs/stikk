@@ -225,6 +225,22 @@ output shapes have not been checked against it.
 - **A closed current branch is said to be closed.** prikk 0.66 names a closed branch on its own
   `branch list --all` row, and stikk reads the current branch's state from that row rather than
   inferring it.
+- **The desktop app follows a desktop that asks for more contrast.** The window already followed
+  the desktop's light-or-dark setting; a desktop whose accessibility setting asks for **more
+  contrast** was not heard at all, so a reader who had asked their whole system for stronger
+  contrast got the ordinary pair until they found stikk's own setting. The window now reads both,
+  through its toolkit, and raises itself to the high-contrast pair when the desktop asks — **only
+  where the configuration left the level open.** A `theme` you have set in stikk's configuration
+  still decides, exactly as a `theme` of `light` or `dark` still decides over the desktop's scheme,
+  and Orientation says which of the two is deciding and whether the desktop asked for more
+  contrast. The window asks the system **once**, through one reader, where it used to ask twice
+  through two.
+- **The focus ring around a control in the window stands clear of it.** The toolkit the desktop
+  app draws with now sets the ring's gap from the ring's own width, so the ring sits 4 px from the
+  control it marks in the ordinary pair and 5 px in the high-contrast one, where both used to sit
+  at 2 px. The ring is the same colour and the same width as before; it no longer touches what it
+  is marking. **The tick on a confirmation's checkbox is drawn from the toolkit's own font**, so it
+  looks the same on every machine instead of taking whatever the system font had.
 
 ### Fixed
 

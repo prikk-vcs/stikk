@@ -79,18 +79,29 @@ ignore = [
     # and `zvariant_derive` 5.15.1: no longer maintained as standalone crates.** zbus 6.0.0
     # provides all three itself; no defect is claimed for any of them.
     #
-    # The path from stikk, the same for all three: `stikk-gui` -> snora -> iced -> iced_winit ->
-    # mundy -> zbus -> zvariant (and its two siblings). **This is the desktop portal reader iced
-    # uses to answer `system::theme()`** — which is rule 3's own mechanism: it is how the app
-    # learns whether the desktop is light or dark. So it does run, and it talks to the session
-    # bus; it reads one setting and writes nothing. RFC 069 Handoff A measured both sides of it
-    # on this machine: the portal's `1`, and `Mode::None` with no portal reachable.
+    # **Two paths from stikk reach the same three crates, and both are rule 3's own mechanism**
+    # (RFC 085 decision 2):
     #
-    # **What retires these entries:** an `iced_winit` release whose `mundy` dependency is on
-    # zbus 6, or iced dropping the portal reader. All three ids go together.
-    { id = "RUSTSEC-2026-0370", reason = "zvariant 5.15.1, unmaintained as a standalone crate (zbus 6.0.0 provides it), no defect claimed. Path: stikk-gui -> snora -> iced -> iced_winit -> mundy -> zbus -> zvariant. It is the D-Bus wire format behind iced's desktop-portal read of the light-or-dark setting (RFC 069 rule 3): it runs, reads one setting over the session bus, and writes nothing. iced is pinned exactly at 0.14.0. Retire when iced_winit's mundy moves to zbus 6 (RFC 070 decision 8, RFC 068)." },
-    { id = "RUSTSEC-2026-0371", reason = "zbus_names 4.3.5, unmaintained as a standalone crate (zbus 6.0.0 provides it), no defect claimed. Same path and same reach as RUSTSEC-2026-0370: stikk-gui -> snora -> iced -> iced_winit -> mundy -> zbus. Retire with it, when iced_winit's mundy moves to zbus 6 (RFC 070 decision 8, RFC 068)." },
-    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive 5.15.1, unmaintained as a standalone crate (zbus 6.0.0 provides it), no defect claimed. A compile-time derive crate, so none of its own code is in the binary. Same path as RUSTSEC-2026-0370: stikk-gui -> snora -> iced -> iced_winit -> mundy -> zbus -> zvariant. Retire with it (RFC 070 decision 8, RFC 068)." },
+    # 1. `stikk-gui` -> snora -> **snora's `system-appearance`** -> mundy -> zbus -> zvariant (and
+    #    its two siblings). This is the reader the app itself installs,
+    #    `snora::system::appearance_changes()`, which answers both the desktop's colour scheme and
+    #    its contrast request.
+    # 2. `stikk-gui` -> snora -> iced -> iced_winit -> mundy -> zbus -> zvariant. iced's own
+    #    portal reader, which arrives with iced whether or not anything calls it. **The app no
+    #    longer reads it** — `iced::system::theme()` is gone from this crate, because Snora's page
+    #    says to read the system once — and RFC 080 is where iced's own copy is taken up with
+    #    Snora.
+    #
+    # **So it does run, and it talks to the session bus**: it reads two settings and writes
+    # nothing. RFC 069 Handoff A measured both sides of the older route on this machine — the
+    # portal's `1`, and no answer at all with no portal reachable — and RFC 085 §6 measures the
+    # new one on each of the three platforms.
+    #
+    # **What retires these entries:** a `mundy` release on zbus 6, reached by either path. All
+    # three ids go together.
+    { id = "RUSTSEC-2026-0370", reason = "zvariant 5.15.1, unmaintained as a standalone crate (zbus 6.0.0 provides it), no defect claimed. Two paths: stikk-gui -> snora (system-appearance) -> mundy -> zbus -> zvariant, the reader this app installs, and stikk-gui -> snora -> iced -> iced_winit -> mundy -> zbus -> zvariant, which arrives with iced. It is the D-Bus wire format behind the desktop-portal read of the colour scheme and the contrast request (RFC 069 rule 3, RFC 085 decision 2): it runs, reads two settings over the session bus, and writes nothing. iced is pinned exactly at 0.14.0 and snora at =0.72.0. Retire when mundy moves to zbus 6 (RFC 070 decision 8, RFC 068)." },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names 4.3.5, unmaintained as a standalone crate (zbus 6.0.0 provides it), no defect claimed. Same two paths and same reach as RUSTSEC-2026-0370: stikk-gui -> snora (system-appearance) -> mundy -> zbus, and stikk-gui -> snora -> iced -> iced_winit -> mundy -> zbus. Retire with it, when mundy moves to zbus 6 (RFC 070 decision 8, RFC 068)." },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive 5.15.1, unmaintained as a standalone crate (zbus 6.0.0 provides it), no defect claimed. A compile-time derive crate, so none of its own code is in the binary. Same two paths as RUSTSEC-2026-0370: stikk-gui -> snora (system-appearance) -> mundy -> zbus -> zvariant, and stikk-gui -> snora -> iced -> iced_winit -> mundy -> zbus -> zvariant. Retire with it (RFC 070 decision 8, RFC 068)." },
 
     # **RUSTSEC-2026-0253 (2026-05-12), `lru` 0.16.4: a use-after-free if `LruCache::pop()` is
     # called while a stored key's `Drop` panics.** Reached as ratatui-core 0.1.0 -> ratatui ->

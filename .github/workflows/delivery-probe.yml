@@ -20,9 +20,10 @@ on:
     inputs:
       sections:
         description: >-
-          Which of the handoff's sections to run: "all", or a comma-separated list of
-          1,2,3,4,5,6 (the floor; Debian 12; the libraries; Windows; macOS; the .desktop file).
-          A section is re-run on its own so a fixed step costs one section's minutes, not six.
+          Which section to run: "all", or a comma-separated list of 1,2,3,4,5,6,7 — RFC 071's
+          six (the floor; Debian 12; the libraries; Windows; macOS; the .desktop file) and
+          **RFC 085 §6's seventh** (what each desktop says about its appearance). A section is
+          re-run on its own so a fixed step costs one section's minutes, not seven.
         type: string
         default: all
 
@@ -63,13 +64,14 @@ jobs:
       s4: ${{ steps.p.outputs.s4 }}
       s5: ${{ steps.p.outputs.s5 }}
       s6: ${{ steps.p.outputs.s6 }}
+      s7: ${{ steps.p.outputs.s7 }}
     steps:
       - name: Read the sections asked for
         id: p
         run: |
           set -euo pipefail
           ASKED='${{ inputs.sections }}'
-          for n in 1 2 3 4 5 6; do
+          for n in 1 2 3 4 5 6 7; do
             if [ "$ASKED" = all ] || printf '%s' ",$ASKED," | grep -q ",$n,"; then
               echo "s$n=true" >> "$GITHUB_OUTPUT"
             else
@@ -1294,4 +1296,359 @@ jobs:
         with:
           name: desktop-file
           path: io.github.prikk_vcs.stikk.desktop
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------------------------
+  # §7 — what each desktop says about its appearance, and how long the window waits for it
+  # (RFC 085 Handoff A §6). **Not RFC 071's section**: RFC 085 added it, and it lives here because
+  # it is the same kind of measurement — what a real runner does with a real window — and a second
+  # dispatch-only probe workflow would be two places to look.
+  #
+  # **The method is Snora's own `system-appearance-probe`, read at tag 0.72.0** (its workflow,
+  # `scripts/system-appearance-probe/run.sh` and the probe's `main.rs`). Taken from it: the
+  # dispatch-only trigger, the three-runner matrix with `fail-fast: false`, the Linux
+  # private-session-bus-and-portal arrangement with its two `gsettings` keys, and the rule that a
+  # cell which cannot set or cannot see a preference is **named** rather than left blank.
+  #
+  # **Changed, and why:**
+  # 1. the subject is stikk's own window probe, not a one-line probe binary, because §6 asks what
+  #    *this* window drew before the answer and what size the runner gave it;
+  # 2. the figure is the window's own state log and the probe's own line, so nothing is
+  #    instrumented twice;
+  # 3. every cell is started **five times**, because the spread over at least five starts is what
+  #    §6 asks for;
+  # 4. **nothing is set on macOS or Windows.** Snora's probe writes
+  #    `com.apple.universalaccess increaseContrast` and the Windows theme registry, and calls
+  #    `SystemParametersInfo(SPI_SETHIGHCONTRAST)`, to see a *change*; this job measures the first
+  #    answer, which arrives whatever the setting is, so those two runners are **read and not
+  #    changed** and the cell says which setting they were read under. A change on those platforms
+  #    is RFC 085 §6's open cell, for an owner-attended pass or a later handoff.
+  # ---------------------------------------------------------------------------------------------
+  appearance:
+    name: "§7 the desktop's appearance: ${{ matrix.platform }}"
+    needs: plan
+    if: needs.plan.outputs.s7 == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux, runner: ubuntu-latest }
+          - { platform: macos, runner: macos-latest }
+          - { platform: windows, runner: windows-latest }
+    steps:
+      - uses: actions/checkout@v5
+      - name: What this runner is
+        run: |
+          set -uo pipefail
+          uname -a || true
+          head -3 /etc/os-release 2>/dev/null || true
+          sw_vers 2>/dev/null || true
+      - name: Install Rust (the MSRV, derived)
+        id: rust
+        run: echo "v=$(grep '^rust-version' Cargo.toml | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ steps.rust.outputs.v }}
+      # **The desktop a hosted Linux runner has not got.** The image has no session bus, no portal
+      # and no display, so the only answer it could give is *no preference* — which would measure
+      # the absence of a desktop rather than this window. Snora's own probe starts all three by
+      # hand, and this takes that arrangement whole.
+      - name: Install the portal, the bus and a display (Linux)
+        if: matrix.platform == 'linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            dbus dbus-x11 gsettings-desktop-schemas \
+            xdg-desktop-portal xdg-desktop-portal-gtk \
+            xvfb xauth libxkbcommon-x11-0
+          echo "::group::what was installed"
+          dpkg -l | grep -E 'xdg-desktop-portal|^ii  dbus' || true
+          echo "::endgroup::"
+      - name: Build the window probe
+        run: |
+          set -euo pipefail
+          cargo build -p stikk-gui --example window_probe --release --locked
+
+      # -- Linux: the one runner whose settings this job changes, inside its own session ----------
+      - name: Five starts, then a change while the window is open (Linux)
+        if: matrix.platform == 'linux'
+        # **A cell that does not answer is a measurement too**, so the step reports rather than
+        # stopping the job: the probe's exit 3 is *"this desktop never answered"*.
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          OUT="$PWD/appearance-out"
+          mkdir -p "$OUT"
+          # **A desktop of this job's own**: the settings go into a keyfile backend under the
+          # output directory and the bus is private, so nothing touches the runner's account and
+          # the whole arrangement is discarded with the directory.
+          export XDG_CONFIG_HOME="$OUT/config" XDG_DATA_HOME="$OUT/data"
+          export XDG_CACHE_HOME="$OUT/cache" XDG_RUNTIME_DIR="$OUT/run"
+          mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          export GSETTINGS_BACKEND=keyfile GIO_USE_VFS=local XDG_CURRENT_DESKTOP=GNOME
+          export PROBE="$PWD/target/release/examples/window_probe"
+          # **Written to a file rather than quoted into `dbus-run-session`**: the whole run has to
+          # happen inside one private session, and a shell program nested in two layers of quoting
+          # is a program nobody can read.
+          cat > "$OUT/inner.sh" <<'INNER'
+          set -uo pipefail
+          OUT="$1"
+          for candidate in /usr/libexec/xdg-desktop-portal-gtk /usr/lib/xdg-desktop-portal-gtk \
+            /usr/lib/x86_64-linux-gnu/xdg-desktop-portal-gtk; do
+            [ -x "$candidate" ] && GTK_BIN="$candidate" && break
+          done
+          for candidate in /usr/libexec/xdg-desktop-portal /usr/lib/xdg-desktop-portal \
+            /usr/lib/x86_64-linux-gnu/xdg-desktop-portal; do
+            [ -x "$candidate" ] && PORTAL_BIN="$candidate" && break
+          done
+          echo "APPEARANCE-SETUP gtk=${GTK_BIN:-not found} portal=${PORTAL_BIN:-not found}"
+          "${GTK_BIN:?no xdg-desktop-portal-gtk on this image}" >>"$OUT/portal-gtk.log" 2>&1 &
+          "${PORTAL_BIN:?no xdg-desktop-portal on this image}" >>"$OUT/portal.log" 2>&1 &
+          read_one() {
+            gdbus call --session --dest org.freedesktop.portal.Desktop \
+              --object-path /org/freedesktop/portal/desktop \
+              --method org.freedesktop.portal.Settings.ReadOne \
+              org.freedesktop.appearance "$1" 2>/dev/null
+          }
+          # **Wait for the portal to answer, not for a slice of clock**: the loop ends on its first
+          # answer, and the bound is the failure rather than the measurement.
+          answered=no
+          for _ in $(seq 1 60); do
+            if read_one color-scheme >/dev/null; then answered=yes; break; fi
+            sleep 0.5
+          done
+          echo "APPEARANCE-SETUP the portal answers: $answered"
+          # **Wait for the window to say something, not for a slice of clock.** `want` is how many
+          # answers must have arrived; a bound reached is *"not heard"*, which is a finding and is
+          # what this returns 1 for.
+          await() { # await <file> <how many answers> <half-seconds to wait>
+            for _ in $(seq 1 "$3"); do
+              # `grep -c` prints `0` **and** exits 1 over a file with no match, so its count is
+              # taken with `|| true`: an `echo 0` on the failing side would make the two into one
+              # two-line word and `[ -ge ]` would refuse it.
+              seen=$(grep -c 'now drawing' "$1" 2>/dev/null || true)
+              [ "${seen:-0}" -ge "$2" ] && return 0
+              sleep 0.5
+            done
+            return 1
+          }
+          start() { # one start, measured to its first answer
+            label="$1"
+            log="$OUT/state-$label.log"
+            rm -f "$log"
+            STIKK_GUI_LOG="$log" "$PROBE" --appearance --seconds 40 \
+              >"$OUT/probe-$label.txt" 2>&1
+            echo "APPEARANCE $label exit=$?"
+            grep -E 'system::appearance|now drawing|the desktop answered|never answered' \
+              "$OUT/probe-$label.txt" | sed "s|^|APPEARANCE $label PROBE |" || true
+            grep -E 'desktop appearance' "$log" 2>/dev/null \
+              | sed "s|^|APPEARANCE $label LOG |" || true
+          }
+          # **What the desktop is set to before any of it**: dark, no contrast request, so the two
+          # changes below are changes.
+          gsettings set org.gnome.desktop.interface color-scheme prefer-dark
+          gsettings set org.gnome.desktop.a11y.interface high-contrast false
+          echo "APPEARANCE-SETTING set before start: scheme=prefer-dark high-contrast=false"
+          echo "APPEARANCE-PORTAL color-scheme=$(read_one color-scheme) contrast=$(read_one contrast)"
+          for n in 1 2 3 4 5; do start "set-dark-$n"; done
+          gsettings set org.gnome.desktop.a11y.interface high-contrast true
+          echo "APPEARANCE-SETTING set before start: scheme=prefer-dark high-contrast=true"
+          echo "APPEARANCE-PORTAL color-scheme=$(read_one color-scheme) contrast=$(read_one contrast)"
+          for n in 1 2 3 4 5; do start "set-dark-contrast-$n"; done
+          # **Changed while the window is open**, which is the measurement a run that exits on its
+          # first answer cannot make: the scheme first, then the contrast, each waited for.
+          gsettings set org.gnome.desktop.interface color-scheme prefer-dark
+          gsettings set org.gnome.desktop.a11y.interface high-contrast false
+          label=changed-while-open
+          log="$OUT/state-$label.log"
+          txt="$OUT/probe-$label.txt"
+          rm -f "$log" "$txt"
+          STIKK_GUI_LOG="$log" "$PROBE" --watch --seconds 60 >"$txt" 2>&1 &
+          watched=$!
+          if await "$txt" 1 80; then
+            echo "APPEARANCE $label the first answer arrived"
+          else
+            echo "APPEARANCE $label NO FIRST ANSWER, so no change could be heard"
+          fi
+          echo "APPEARANCE-CHANGE $label the scheme, to prefer-light"
+          gsettings set org.gnome.desktop.interface color-scheme prefer-light
+          if await "$txt" 2 40; then
+            echo "APPEARANCE $label the scheme change WAS HEARD"
+          else
+            echo "APPEARANCE $label the scheme change was NOT HEARD in 20 s"
+          fi
+          echo "APPEARANCE-CHANGE $label the contrast, to more"
+          gsettings set org.gnome.desktop.a11y.interface high-contrast true
+          if await "$txt" 3 40; then
+            echo "APPEARANCE $label the contrast change WAS HEARD"
+          else
+            echo "APPEARANCE $label the contrast change was NOT HEARD in 20 s"
+          fi
+          wait "$watched"
+          echo "APPEARANCE $label exit=$?"
+          sed "s|^|APPEARANCE $label PROBE |" "$txt" || true
+          grep -E 'desktop appearance' "$log" 2>/dev/null \
+            | sed "s|^|APPEARANCE $label LOG |" || true
+          INNER
+          xvfb-run -a dbus-run-session -- bash "$OUT/inner.sh" "$OUT"
+
+      # -- macOS: the scheme by `osascript`, the contrast by `defaults write` --------------------
+      - name: Five starts, then a change while the window is open (macOS)
+        if: matrix.platform == 'macos'
+        # **Snora's own two commands**, taken as they are: `osascript` for the scheme and
+        # `defaults write com.apple.universalaccess increaseContrast` for the contrast. Snora's
+        # table says a live change of *Increase contrast* was **not heard** in five runs on macOS;
+        # §6 asks what this runner shows, so the step records rather than asserts.
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          OUT="$PWD/appearance-out"
+          mkdir -p "$OUT"
+          PROBE="$PWD/target/release/examples/window_probe"
+          set_scheme() { # set_scheme true|false
+            osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $1" \
+              || echo "APPEARANCE-SETTING dark mode NOT-SETTABLE on this runner"
+          }
+          set_contrast() { # set_contrast true|false
+            defaults write com.apple.universalaccess increaseContrast -bool "$1" \
+              || echo "APPEARANCE-SETTING increaseContrast NOT-SETTABLE on this runner"
+          }
+          say_setting() {
+            echo "APPEARANCE-SETTING AppleInterfaceStyle=$(defaults read -g AppleInterfaceStyle 2>/dev/null || echo light) increaseContrast=$(defaults read com.apple.universalaccess increaseContrast 2>/dev/null || echo unset)"
+          }
+          await() { # await <file> <how many answers> <half-seconds>
+            for _ in $(seq 1 "$3"); do
+              # `grep -c` prints `0` **and** exits 1 over a file with no match, so its count is
+              # taken with `|| true`: an `echo 0` on the failing side would make the two into one
+              # two-line word and `[ -ge ]` would refuse it.
+              seen=$(grep -c 'now drawing' "$1" 2>/dev/null || true)
+              [ "${seen:-0}" -ge "$2" ] && return 0
+              sleep 0.5
+            done
+            return 1
+          }
+          start() {
+            label="$1"
+            log="$OUT/state-$label.log"
+            rm -f "$log"
+            STIKK_GUI_LOG="$log" "$PROBE" --appearance --seconds 40 \
+              >"$OUT/probe-$label.txt" 2>&1
+            echo "APPEARANCE $label exit=$?"
+            grep -E 'system::appearance|now drawing|the desktop answered|never answered' \
+              "$OUT/probe-$label.txt" | sed "s|^|APPEARANCE $label PROBE |" || true
+            grep -E 'desktop appearance' "$log" 2>/dev/null \
+              | sed "s|^|APPEARANCE $label LOG |" || true
+          }
+          set_scheme true; set_contrast false; say_setting
+          for n in 1 2 3 4 5; do start "set-dark-$n"; done
+          set_contrast true; say_setting
+          for n in 1 2 3 4 5; do start "set-dark-contrast-$n"; done
+          # **Changed while the window is open**: the scheme first, then the contrast.
+          set_scheme true; set_contrast false; say_setting
+          label=changed-while-open
+          log="$OUT/state-$label.log"
+          txt="$OUT/probe-$label.txt"
+          rm -f "$log" "$txt"
+          STIKK_GUI_LOG="$log" "$PROBE" --watch --seconds 60 >"$txt" 2>&1 &
+          watched=$!
+          if await "$txt" 1 80; then
+            echo "APPEARANCE $label the first answer arrived"
+          else
+            echo "APPEARANCE $label NO FIRST ANSWER, so no change could be heard"
+          fi
+          echo "APPEARANCE-CHANGE $label the scheme, to light"
+          set_scheme false
+          if await "$txt" 2 40; then
+            echo "APPEARANCE $label the scheme change WAS HEARD"
+          else
+            echo "APPEARANCE $label the scheme change was NOT HEARD in 20 s"
+          fi
+          echo "APPEARANCE-CHANGE $label the contrast, to more"
+          set_contrast true
+          if await "$txt" 3 40; then
+            echo "APPEARANCE $label the contrast change WAS HEARD"
+          else
+            echo "APPEARANCE $label the contrast change was NOT HEARD in 20 s"
+          fi
+          wait "$watched"
+          echo "APPEARANCE $label exit=$?"
+          sed "s|^|APPEARANCE $label PROBE |" "$txt" || true
+          grep -E 'desktop appearance' "$log" 2>/dev/null \
+            | sed "s|^|APPEARANCE $label LOG |" || true
+          # **Left as it was found.** The runner is discarded either way, but a measurement should
+          # not leave a machine changed.
+          set_scheme false; set_contrast false; say_setting
+
+      # -- Windows: read as found, never changed -------------------------------------------------
+      - name: Five starts, under the setting this runner was found in (Windows)
+        if: matrix.platform == 'windows'
+        # **§6 names a method for Ubuntu and for macOS, and none for Windows.** Snora's own probe
+        # changes two theme-registry values and calls `SystemParametersInfo(SPI_SETHIGHCONTRAST)`;
+        # this job does neither. So the Windows cells of *set before start* and *changed while
+        # running* read **not attempted by this job**, and what is measured here is the first
+        # answer, its time, the preset that drew before it, and the size the runner gave the
+        # window -- under the setting the image was found in, which the step prints.
+        #
+        # **A measurement nobody should read as the other one**: a change not attempted is not a
+        # change not heard. Taking Snora's setter up is a later pass's, and the architect's to ask
+        # for.
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          OUT="$PWD/appearance-out"
+          mkdir -p "$OUT"
+          PROBE="$PWD/target/release/examples/window_probe.exe"
+          echo "APPEARANCE-SETTING what this image was found in, read and not changed:"
+          reg query 'HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' 2>/dev/null \
+            || echo "APPEARANCE-SETTING no Personalize key, which is this image's own default"
+          echo "APPEARANCE-SETTING changed while running: NOT ATTEMPTED BY THIS JOB"
+          for n in 1 2 3 4 5; do
+            label="as-found-$n"
+            log="$OUT/state-$label.log"
+            rm -f "$log"
+            STIKK_GUI_LOG="$log" "$PROBE" --appearance --seconds 40 \
+              >"$OUT/probe-$label.txt" 2>&1
+            echo "APPEARANCE $label exit=$?"
+            grep -E 'system::appearance|now drawing|the desktop answered|never answered' \
+              "$OUT/probe-$label.txt" | sed "s|^|APPEARANCE $label PROBE |" || true
+            grep -E 'desktop appearance' "$log" 2>/dev/null \
+              | sed "s|^|APPEARANCE $label LOG |" || true
+          done
+          # One watch run with nothing changed, so the record says whether a window left open for a
+          # minute on this platform is told anything at all.
+          label=watched-unchanged
+          log="$OUT/state-$label.log"
+          rm -f "$log"
+          STIKK_GUI_LOG="$log" "$PROBE" --watch --seconds 45 >"$OUT/probe-$label.txt" 2>&1
+          echo "APPEARANCE $label exit=$?"
+          sed "s|^|APPEARANCE $label PROBE |" "$OUT/probe-$label.txt" || true
+          grep -E 'desktop appearance' "$log" 2>/dev/null \
+            | sed "s|^|APPEARANCE $label LOG |" || true
+
+      # -- the record ------------------------------------------------------------------------------
+      - name: Every figure this runner gave
+        if: always()
+        # **The log is the record** (this workflow's own rule, §0): every line the starts printed,
+        # in one place, so the report quotes this step and adds nothing typed by hand.
+        run: |
+          set -uo pipefail
+          OUT="$PWD/appearance-out"
+          echo "::group::every answer, every figure, and every cell that did not answer"
+          grep -rhE 'APPEARANCE' "$OUT" 2>/dev/null | sort || true
+          echo "::endgroup::"
+          echo "::group::the probes' own lines, in full"
+          tail -n +1 "$OUT"/probe-*.txt 2>/dev/null || true
+          echo "::endgroup::"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: appearance-${{ matrix.platform }}
+          path: appearance-out/
           retention-days: 7

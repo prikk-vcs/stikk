@@ -14,6 +14,7 @@
 //! session sets it, and no other run does.
 
 use std::io::Write as _;
+use std::time::{Duration, Instant};
 
 use stikk_app::{App, Focus, Overlay};
 
@@ -26,6 +27,10 @@ pub struct Log {
     file: Option<std::fs::File>,
     last: String,
     beats: bool,
+    /// **When the window opened**, so the desktop's first answer can be recorded with the time it
+    /// took to arrive (RFC 085 §5.5). The log is built with the program, so this is the program's
+    /// own start.
+    started: Instant,
 }
 
 impl Log {
@@ -40,7 +45,14 @@ impl Log {
                 .and_then(|path| std::fs::File::create(path).ok()),
             last: String::new(),
             beats: std::env::var_os("STIKK_GUI_LOG_BEATS").is_some(),
+            started: Instant::now(),
         }
+    }
+
+    /// **How long the window has been open** — what the desktop's answer is measured against.
+    #[must_use]
+    pub fn since_start(&self) -> Duration {
+        self.started.elapsed()
     }
 
     /// Whether anything is being written — so a caller can skip formatting a line nobody reads.
@@ -157,7 +169,7 @@ pub fn screen_name(focus: &Focus<'_>) -> &'static str {
 /// on the screen: rule 13's check holds the views to the template table, and this is the one place
 /// that writes the words a measured run is asserted on.
 #[must_use]
-pub fn label(message: &Message, preset: stikk_gui_design::Preset) -> String {
+pub fn label(message: &Message, preset: stikk_gui_design::Preset, since_start: Duration) -> String {
     match message {
         Message::Key(key, _, repeat) => {
             format!("key {key:?}{}", if *repeat { " (repeat)" } else { "" })
@@ -196,11 +208,28 @@ pub fn label(message: &Message, preset: stikk_gui_design::Preset) -> String {
         Message::WindowSize(size) => format!("window {}x{}", size.width, size.height),
         Message::ScaleFactor(scale) => format!("scale {scale}"),
         Message::LaidOut(size) => format!("laid out {}x{}", size.width, size.height),
-        // Rule 3: Light opens light_aaa, Dark opens dark_aaa, and **no preference opens
-        // light_aaa**. The preset is named so the record shows what the rule chose, not only
-        // what iced reported.
-        Message::SystemTheme(mode) => {
-            format!("system theme: {mode:?} -> drawing {}", preset.name())
+        // **What the desktop said, and how long it took to say it** (RFC 085 §5.5). Both of its
+        // answers are recorded whether or not rule 3 used them: a reader whose desktop asks for
+        // more contrast and whose configuration names a level sees no change, and the record is
+        // where that is answerable.
+        //
+        // **The preset named is the one that was drawing when the answer arrived** -- this label
+        // is written before the message is applied, which is what makes it the measurement RFC 085
+        // §6 asks for: *what drew before the desktop answered*. What it became is the preset of
+        // every line after it.
+        Message::SystemAppearance(desktop) => {
+            format!(
+                "desktop appearance: {}, {} more contrast, {} ms after the window opened; it was \
+                 drawing {}",
+                desktop.scheme(),
+                if desktop.more_contrast() {
+                    "asks for"
+                } else {
+                    "does not ask for"
+                },
+                since_start.as_millis(),
+                preset.name()
+            )
         }
         // **Nameless on purpose**: a beat, an answer and the opening script's own step are not
         // things a reader does, so they leave a line only when they changed the state (see

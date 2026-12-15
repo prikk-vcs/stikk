@@ -39,7 +39,7 @@ fn the_harness_measures_a_drawn_screen() {
         harness::on_orientation,
         &settings,
         size,
-        iced::theme::Mode::Light,
+        crate::theme::Desktop::light(),
         None,
     );
     assert_eq!(picture.width, size.width.round() as u32);

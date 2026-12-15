@@ -2061,11 +2061,7 @@ fn a_declined_attempt_is_drawn_under_the_field_by_its_own_name() {
             app,
             &harness::drawing(preset),
             harness::logical(window, zoom),
-            if preset.is_dark() {
-                iced::theme::Mode::Dark
-            } else {
-                iced::theme::Mode::Light
-            },
+            harness::desktop_of(preset),
         );
         screen.draw();
         let at = format!(
@@ -2196,11 +2192,7 @@ fn a_wrong_typed_name_keeps_the_card_in_the_window() {
             app,
             &harness::drawing(preset),
             harness::logical(window, zoom),
-            if preset.is_dark() {
-                iced::theme::Mode::Dark
-            } else {
-                iced::theme::Mode::Light
-            },
+            harness::desktop_of(preset),
         );
         screen.draw();
         let at = format!(

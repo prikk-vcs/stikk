@@ -86,6 +86,33 @@ pub fn matrix() -> Vec<(Preset, f32, Size)> {
     cells
 }
 
+/// **The desktop that would give this preset**, for a measurement drawn in it (rule 3).
+///
+/// The high-contrast pair is reached by the configured level **plus the desktop's own mode**, so
+/// every picture and every survey is taken with a desktop that says what the preset's mode is.
+///
+/// **It asks for no contrast of its own**: the level under measurement is the configuration's, as
+/// [`drawing`] sets it, and a desktop that asked for more would be measuring RFC 085's raise
+/// instead of the preset the cell is named for. The raise has its own tests.
+#[must_use]
+pub fn desktop_of(preset: Preset) -> crate::theme::Desktop {
+    if preset.is_dark() {
+        crate::theme::Desktop::dark()
+    } else {
+        crate::theme::Desktop::light()
+    }
+}
+
+/// **The settings a reader's own configuration gives**, for a measurement about who decided the
+/// preset (RFC 085 §5.6) rather than about a preset named in advance.
+#[must_use]
+pub fn configured(theme: stikk_state::config::Theme) -> Settings {
+    Settings {
+        theme,
+        ..Settings::opening("/repo")
+    }
+}
+
 /// A launch that draws `preset`, with every override on.
 #[must_use]
 pub fn drawing(preset: Preset) -> Settings {
@@ -370,11 +397,11 @@ impl Screen {
         app: App,
         settings: &Settings,
         size: Size,
-        mode: iced::theme::Mode,
+        desktop: crate::theme::Desktop,
     ) -> Self {
         let mut stikk = Stikk::for_test(app, settings);
         let scale = stikk.scale_factor();
-        let _ = stikk.update(Message::SystemTheme(mode));
+        let _ = stikk.update(Message::SystemAppearance(desktop));
         let _ = stikk.update(Message::WindowSize(size));
         let _ = stikk.update(Message::ScaleFactor(1.0));
         let mut screen = Self {
@@ -392,9 +419,10 @@ impl Screen {
         self.draw();
     }
 
-    /// What the desktop says about light or dark (rule 3).
-    pub fn desktop_says(&mut self, mode: iced::theme::Mode) {
-        let _ = self.stikk.update(Message::SystemTheme(mode));
+    /// **What the desktop says about how it wants things drawn** (rule 3, RFC 085 decision 2):
+    /// its scheme, and whether it asks for more contrast.
+    pub fn desktop_says(&mut self, desktop: crate::theme::Desktop) {
+        let _ = self.stikk.update(Message::SystemAppearance(desktop));
         self.draw();
     }
 
@@ -1082,10 +1110,10 @@ pub fn picture(
     fixture: fn() -> App,
     settings: &Settings,
     size: Size,
-    mode: iced::theme::Mode,
+    desktop: crate::theme::Desktop,
     open: Option<CatalogKey>,
 ) -> Picture {
-    picture_after(fixture, settings, size, mode, open, &[])
+    picture_after(fixture, settings, size, desktop, open, &[])
 }
 
 /// **The rendered pixels after the reader has pressed some keys**, each through the emulator's own
@@ -1099,11 +1127,11 @@ pub fn picture_after(
     fixture: fn() -> App,
     settings: &Settings,
     size: Size,
-    mode: iced::theme::Mode,
+    desktop: crate::theme::Desktop,
     open: Option<CatalogKey>,
     keys: &[Message],
 ) -> Picture {
-    picture_and_state_after(fixture, settings, size, mode, open, keys).0
+    picture_and_state_after(fixture, settings, size, desktop, open, keys).0
 }
 
 /// **The same run, with the window it drew** — so a guard can read the pixels and what the
@@ -1113,7 +1141,7 @@ pub fn picture_and_state_after(
     fixture: fn() -> App,
     settings: &Settings,
     size: Size,
-    mode: iced::theme::Mode,
+    desktop: crate::theme::Desktop,
     open: Option<CatalogKey>,
     keys: &[Message],
 ) -> (Picture, Stikk) {
@@ -1122,7 +1150,7 @@ pub fn picture_and_state_after(
     let program = iced::application(
         move || {
             let mut stikk = Stikk::for_test(fixture(), &launch);
-            let _ = stikk.update(Message::SystemTheme(mode));
+            let _ = stikk.update(Message::SystemAppearance(desktop));
             // **The window answers for its own size, as a real one does** (review C6). A card is
             // drawn in the room the window has, so a program that has not been told the size
             // lays a card out differently from the same program in a `Screen` — and the two
@@ -1166,7 +1194,7 @@ pub fn picture_and_state_after(
     // then what the desktop said. Not `Emulator::theme`, which answers `Option` and would need a
     // fallback that could quietly measure the wrong preset.
     let mut choice = crate::theme::Choice::from_config(settings.theme);
-    let _ = choice.desktop_says(mode);
+    let _ = choice.desktop_says(desktop);
     let theme = stikk_gui_design::theme(choice.preset(), settings.overrides);
     let shot = emulator.screenshot(&program, &theme, 1.0);
     let picture = Picture {
@@ -1207,7 +1235,7 @@ pub fn warm_tree_costs(
     fixture: fn() -> App,
     settings: &Settings,
     size: Size,
-    mode: iced::theme::Mode,
+    desktop: crate::theme::Desktop,
     keys: &[Message],
 ) -> Vec<WarmStep> {
     let _one_at_a_time = rendering();
@@ -1215,7 +1243,7 @@ pub fn warm_tree_costs(
     let program = iced::application(
         move || {
             let mut stikk = Stikk::for_test(fixture(), &launch);
-            let _ = stikk.update(Message::SystemTheme(mode));
+            let _ = stikk.update(Message::SystemAppearance(desktop));
             let _ = stikk.update(Message::WindowSize(size));
             let _ = stikk.update(Message::ScaleFactor(1.0));
             let _ = stikk.update(Message::LaidOut(size));
@@ -4775,7 +4803,8 @@ pub struct FocusRun {
 /// control's message and leaves focus where it was. Measuring a key after a click would report
 /// the click's own message as the key's.
 ///
-/// **The method is Snora's**, from `snora-0.65.0/tests/focus_traversal.rs`, which closed the same
+/// **The method is Snora's**, from `snora-0.72.0/tests/focus_traversal.rs` -- byte-identical to
+/// `snora-0.65.0`'s, where this was first read -- which closed the same
 /// gap for its sidebar: *"That reason was about the Simulator. It was not about iced. The
 /// runtime's own `UserInterface` is public, and `operate` takes any `Operation`, so a test can
 /// build the same interface the window loop builds and run the same operations against it."* This
@@ -5673,10 +5702,10 @@ impl Reader {
         self.draw();
     }
 
-    /// **What the desktop says about light or dark** (rule 3), as [`Screen::desktop_says`] says it
-    /// — which the high-contrast pair needs as well as its configured level.
-    pub fn desktop_says(&mut self, mode: iced::theme::Mode) {
-        self.send(Message::SystemTheme(mode));
+    /// **What the desktop says**, as [`Screen::desktop_says`] says it — which the high-contrast
+    /// pair needs as well as its configured level.
+    pub fn desktop_says(&mut self, desktop: crate::theme::Desktop) {
+        self.send(Message::SystemAppearance(desktop));
         self.draw();
     }
 

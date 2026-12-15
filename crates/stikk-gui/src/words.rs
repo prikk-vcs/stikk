@@ -72,6 +72,8 @@ pub enum Say {
     Drawing,
     /// The preset followed the desktop's own light-or-dark setting.
     DrawingFollows,
+    /// The preset followed the desktop, **which also asked for more contrast** (RFC 085 §5.6).
+    DrawingFollowsWithContrast,
     /// The preset was chosen in stikk's configuration, and wins.
     DrawingChosen,
     /// The contrast level was chosen in stikk's configuration; the desktop decides the mode.
@@ -631,6 +633,9 @@ impl Say {
             Self::Unpublished => "<unpublished>",
             Self::Drawing => "{preset}, {source}",
             Self::DrawingFollows => "following this desktop's own setting",
+            Self::DrawingFollowsWithContrast => {
+                "following this desktop's own setting, which asks for more contrast"
+            }
             Self::DrawingChosen => "chosen in stikk's configuration",
             Self::DrawingChosenLevel => {
                 "high contrast chosen in stikk's configuration, mode following this desktop"
@@ -1087,6 +1092,7 @@ impl Say {
             Self::Unpublished,
             Self::Drawing,
             Self::DrawingFollows,
+            Self::DrawingFollowsWithContrast,
             Self::DrawingChosen,
             Self::DrawingChosenLevel,
             Self::HistoryHeading,

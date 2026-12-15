@@ -293,8 +293,9 @@ pub enum Message {
     ScaleFactor(f32),
     /// The size the shell's root was laid out at (rule 8).
     LaidOut(iced::Size),
-    /// **What the desktop says about light or dark** (rule 3), from iced itself.
-    SystemTheme(iced::theme::Mode),
+    /// **What the desktop says about how it wants things drawn** (rule 3, RFC 085 decision 2):
+    /// its colour scheme and whether it asks for more contrast, both from Snora's own reader.
+    SystemAppearance(theme::Desktop),
     /// A message with no effect, so a subscription can map an event it does not use.
     Ignored,
 }
@@ -427,11 +428,6 @@ impl Stikk {
                 iced::window::latest()
                     .and_then(iced::window::scale_factor)
                     .map(Message::ScaleFactor),
-                // **And what the desktop says about light or dark** (rule 3). `iced_test`'s
-                // emulator drops `Action::System` with a `TODO` (`emulator.rs:262-265`), so this
-                // never resolves headless — which is why rule 3's H test goes through the message
-                // instead (RFC 070 F4).
-                iced::system::theme().map(Message::SystemTheme),
             ]),
         )
     }
@@ -493,7 +489,7 @@ impl Stikk {
 
     /// **One message.**
     pub fn update(&mut self, message: Message) -> Task<Message> {
-        let label = log::label(&message, self.preset());
+        let label = log::label(&message, self.preset(), self.log.since_start());
         // **A notice is about the last thing the reader did**, so the next thing they do clears it
         // — exactly as the program clears its own banner on the next action.
         if matches!(message, Message::Key(..) | Message::Press(_)) {
@@ -625,8 +621,8 @@ impl Stikk {
                 self.viewport.laid_out = Some(size);
                 Task::none()
             }
-            Message::SystemTheme(mode) => {
-                let _ = self.choice.desktop_says(mode);
+            Message::SystemAppearance(desktop) => {
+                let _ = self.choice.desktop_says(desktop);
                 Task::none()
             }
             Message::Ignored => Task::none(),
@@ -912,8 +908,22 @@ impl Stikk {
             // Every resize, so no record can quote a size the window no longer had — and so rule
             // 8's confirmation is withdrawn the moment the window changes under it.
             iced::window::resize_events().map(|(_, size)| Message::WindowSize(size)),
-            // **While the app is open, too** (rule 3, amended 2026-11-28).
-            iced::system::theme_changes().map(Message::SystemTheme),
+            // **What the desktop says about how it wants things drawn** (rule 3, amended
+            // 2026-11-28; RFC 085 decision 2): **one subscription, for both the first answer and
+            // every change after it**, and the only place this app reads the desktop.
+            //
+            // It replaces `iced::system::theme()` at launch and `theme_changes()` while the app is
+            // open: Snora's page says to read the system once, because two readers of one setting
+            // can disagree for a moment and the window would be drawn by whichever spoke last.
+            // The first item arrives when the desktop has answered, and **until then the
+            // configuration's own answer stands** — a desktop that never answers gives no item and
+            // holds nothing up.
+            //
+            // `iced_test`'s emulator drops `Action::System` with a `TODO`
+            // (`emulator.rs:262-265`) and runs no subscription, so nothing here resolves headless
+            // — which is why rule 3's H tests go through the message instead (RFC 070 F4).
+            snora::system::appearance_changes()
+                .map(|said| Message::SystemAppearance(theme::Desktop::of(said))),
         ];
         if !self.opening.is_empty() {
             events.push(iced::time::every(Duration::from_millis(50)).map(|_| Message::OpeningStep));

@@ -138,11 +138,7 @@ fn scene(
         &settings,
         size,
         // The high-contrast pair needs the desktop's own mode as well as the configured level.
-        if preset.is_dark() {
-            iced::theme::Mode::Dark
-        } else {
-            iced::theme::Mode::Light
-        },
+        harness::desktop_of(preset),
     );
     if let Some(key) = open {
         screen.press(key);
@@ -542,7 +538,8 @@ fn role_line_heights() -> Vec<(f32, &'static str)> {
         ),
         // **The one text in the app the window does not lay out itself**: a form control's own
         // label. `snora::design::checkbox` draws it through its skin
-        // (`snora-widgets-0.67.0/src/form.rs`, `Skin::label`), which sets the **label** role's
+        // (`snora-widgets-0.72.0/src/form.rs:229`, `Skin::label`), which sets the **label**
+        // role's
         // size and leaves the leading to iced's default — so the height is that size times
         // `LineHeight::default()`, and not the role's own line height as every text this app
         // writes is. Taken from iced here rather than written as a number, so a change in either
@@ -640,11 +637,7 @@ fn every_text_meets_the_contrast_floor() {
             let zoom = 1.0;
             let window = harness::WINDOW;
             let screen = scene(fixture, open, preset, zoom, window);
-            let mode = if preset.is_dark() {
-                iced::theme::Mode::Dark
-            } else {
-                iced::theme::Mode::Light
-            };
+            let mode = harness::desktop_of(preset);
             let settings = harness::drawing(preset);
             let picture = harness::picture(
                 fixture,
@@ -840,7 +833,7 @@ fn an_unavailable_control_stays_readable() {
 }
 
 /// **The run that fails it:** Snora's own disabled style, which multiplies every alpha by 0.45
-/// (`snora-style-0.65.0/src/button.rs`, `disabled_alpha`).
+/// (`snora-style-0.72.0/src/button.rs:74`, `disabled_alpha`).
 #[test]
 fn without_the_unavailable_overrides_the_floors_fail() {
     let overrides = harness::stikk_overrides().without_disabled_contrast();
@@ -1489,11 +1482,7 @@ fn every_mark_meets_the_mark_floor() {
         for preset in Preset::every() {
             for zoom in [1.0_f32, 1.5] {
                 let screen = scene(fixture, open, preset, zoom, harness::WINDOW);
-                let mode = if preset.is_dark() {
-                    iced::theme::Mode::Dark
-                } else {
-                    iced::theme::Mode::Light
-                };
+                let mode = harness::desktop_of(preset);
                 let picture = harness::picture(
                     fixture,
                     &harness::drawing(preset),
@@ -1525,22 +1514,14 @@ fn without_the_thumbs_contrast_the_mark_floor_fails() {
         settings.overrides = settings.overrides.without_scrollbar_contrast();
         let size = harness::logical(harness::WINDOW, 1.0);
         let mut screen = Screen::open(harness::on_orientation(), &settings, size);
-        screen.desktop_says(if preset.is_dark() {
-            iced::theme::Mode::Dark
-        } else {
-            iced::theme::Mode::Light
-        });
+        screen.desktop_says(harness::desktop_of(preset));
         screen.window_says(size, 1.0);
         screen.press(stikk_core::Key::Help);
         let picture = harness::picture(
             harness::on_orientation,
             &settings,
             size,
-            if preset.is_dark() {
-                iced::theme::Mode::Dark
-            } else {
-                iced::theme::Mode::Light
-            },
+            harness::desktop_of(preset),
             Some(stikk_core::Key::Help),
         );
         for finding in marks_below_their_floor(&screen, &picture, preset) {
@@ -1745,7 +1726,7 @@ fn the_thumbs_length_is_iceds_own_and_has_no_minimum_to_set() {
             harness::on_orientation,
             &harness::drawing(preset),
             size,
-            iced::theme::Mode::Dark,
+            crate::theme::Desktop::dark(),
             Some(stikk_core::Key::Help),
         );
         let frame = screen.card_frame().expect("the card is open");
@@ -3538,7 +3519,7 @@ fn a_chosen_preset_outlasts_the_desktop_and_following_gives_it_back() {
     let _ = screen.stikk_mut().choose_theme(Theme::Light);
     screen.draw();
     assert_eq!(screen.stikk().preset(), Preset::LightAaa);
-    screen.desktop_says(iced::theme::Mode::Dark);
+    screen.desktop_says(crate::theme::Desktop::dark());
     assert_eq!(
         screen.stikk().preset(),
         Preset::LightAaa,
@@ -3555,8 +3536,10 @@ fn a_chosen_preset_outlasts_the_desktop_and_following_gives_it_back() {
     );
     assert_eq!(
         screen.stikk().theme_choice().source(),
-        crate::theme::Source::Desktop,
-        "and Orientation's row says who decided"
+        crate::theme::Source::Desktop {
+            more_contrast: false
+        },
+        "and Orientation's row says who decided, and that the desktop asked for no more contrast"
     );
     println!("D §2: a chosen preset outlasts the desktop, and following gives it back");
 }
@@ -4246,7 +4229,7 @@ fn a_text_the_card_covers_is_not_under_its_bar() {
         harness::on_palette_over_a_wide_row,
         &settings,
         size,
-        iced::theme::Mode::Light,
+        crate::theme::Desktop::light(),
         None,
     );
     if let Some(area) = wide.visible_bounds {
@@ -4296,7 +4279,7 @@ fn a_card_is_as_tall_as_what_is_in_it() {
         harness::on_ref_picker(),
         &settings,
         size,
-        iced::theme::Mode::Dark,
+        crate::theme::Desktop::dark(),
     );
     let frame = short.survey().card_frame.expect("the ref picker is a card");
     // **The room a card has**: the window, less the dialog's own padding either side.
@@ -4321,7 +4304,7 @@ fn a_card_is_as_tall_as_what_is_in_it() {
         harness::on_ref_picker,
         &settings,
         size,
-        iced::theme::Mode::Dark,
+        crate::theme::Desktop::dark(),
         None,
     );
     let middle = (size.width / 2.0) as u32;
@@ -4344,7 +4327,7 @@ fn a_card_is_as_tall_as_what_is_in_it() {
         harness::on_history(),
         &settings,
         size,
-        iced::theme::Mode::Dark,
+        crate::theme::Desktop::dark(),
     );
     let mut long = long;
     long.press(stikk_core::Key::Help);
@@ -4425,11 +4408,7 @@ fn every_card_is_narrower_than_its_window_with_the_scrim_on_both_sides() {
                 fixture,
                 &harness::drawing(preset),
                 size,
-                if preset.is_dark() {
-                    iced::theme::Mode::Dark
-                } else {
-                    iced::theme::Mode::Light
-                },
+                harness::desktop_of(preset),
                 open,
             );
             let middle = (size.height / 2.0) as u32;
@@ -4526,11 +4505,7 @@ fn a_cards_cursor_is_kept_inside_the_card() {
     ] {
         let settings = harness::drawing(preset);
         let size = harness::logical(harness::WINDOW, zoom);
-        let mode = if preset.is_dark() {
-            iced::theme::Mode::Dark
-        } else {
-            iced::theme::Mode::Light
-        };
+        let mode = harness::desktop_of(preset);
         // Down the list a long way, then back up again: a cursor goes both ways, and the card
         // has to come back for it.
         let back_up = {
@@ -4590,7 +4565,7 @@ fn a_cursor_walking_a_card_never_marks_it_read() {
         harness::on_palette(),
         &harness::drawing(Preset::DarkAaa),
         harness::logical(harness::WINDOW, 1.5),
-        iced::theme::Mode::Dark,
+        crate::theme::Desktop::dark(),
     );
     let surface = screen
         .stikk()
@@ -4710,7 +4685,7 @@ fn an_escape_during_a_composition_is_left_to_the_composition() {
         harness::on_palette(),
         &settings,
         size,
-        iced::theme::Mode::Light,
+        crate::theme::Desktop::light(),
     );
     screen.composing(true);
     screen.key(escape.clone());
@@ -4825,7 +4800,7 @@ fn a_card_that_is_a_list_is_walked_from_the_first_press() {
         harness::on_palette(),
         &settings,
         size,
-        iced::theme::Mode::Dark,
+        crate::theme::Desktop::dark(),
     );
     // The palette is far longer than the card at this size, and the window says so — the hint
     // under it reads *more below*. What changed is not what the window reports but what the
@@ -4854,7 +4829,7 @@ fn a_card_that_is_a_list_is_walked_from_the_first_press() {
         harness::on_history(),
         &settings,
         size,
-        iced::theme::Mode::Dark,
+        crate::theme::Desktop::dark(),
     );
     reading.press(stikk_core::Key::Help);
     assert!(
@@ -4895,7 +4870,7 @@ fn only_a_card_that_scrolls_says_that_it_scrolls() {
     let scrolls = crate::words::Say::CardMoreBelow.fill(&[]);
     for (name, fixture, open) in cards() {
         let mut screen =
-            Screen::opened_knowing(fixture(), &settings, size, iced::theme::Mode::Light);
+            Screen::opened_knowing(fixture(), &settings, size, crate::theme::Desktop::light());
         if let Some(key) = open {
             screen.press(key);
         }
@@ -4931,7 +4906,7 @@ fn a_card_with_no_cursor_is_read_by_the_down_key() {
         harness::on_many_operations(),
         &settings,
         size,
-        iced::theme::Mode::Dark,
+        crate::theme::Desktop::dark(),
     );
     let surface = screen
         .stikk()
@@ -5000,7 +4975,7 @@ fn verify_says_what_prikk_attached_to_a_sound_verdict() {
         harness::on_verify_with_received_history(),
         &settings,
         size,
-        iced::theme::Mode::Light,
+        crate::theme::Desktop::light(),
     );
     let drawn: Vec<String> = screen
         .survey()
@@ -5058,7 +5033,7 @@ fn trust_says_when_prikk_marks_a_key_as_defective() {
         harness::on_trust_with_a_defect(),
         &settings,
         size,
-        iced::theme::Mode::Light,
+        crate::theme::Desktop::light(),
     );
     let drawn: Vec<String> = screen
         .survey()
@@ -5112,7 +5087,7 @@ fn verify_says_what_else_prikk_warned_about() {
         harness::on_verify_with_temp_files(),
         &settings,
         size,
-        iced::theme::Mode::Light,
+        crate::theme::Desktop::light(),
     );
     let drawn: Vec<String> = screen
         .survey()
@@ -5186,7 +5161,7 @@ fn the_lead_in_over_a_stopped_run_fits_one_route() {
     let settings = harness::drawing(Preset::LightAaa);
     let size = harness::logical(harness::WINDOW, 1.0);
     let drawn_in = |app| {
-        let screen = Screen::opened_knowing(app, &settings, size, iced::theme::Mode::Light);
+        let screen = Screen::opened_knowing(app, &settings, size, crate::theme::Desktop::light());
         screen
             .survey()
             .texts
@@ -5246,7 +5221,7 @@ fn verify_says_how_many_warnings_it_does_not_draw() {
         harness::on_verify_with_other_warnings(),
         &settings,
         size,
-        iced::theme::Mode::Light,
+        crate::theme::Desktop::light(),
     );
     let drawn: Vec<String> = screen
         .survey()
@@ -5299,7 +5274,7 @@ fn verify_says_what_prikk_found_wrong_with_publication_trust() {
         harness::on_verify_with_a_publication_trust_failure(),
         &settings,
         size,
-        iced::theme::Mode::Light,
+        crate::theme::Desktop::light(),
     );
     let drawn: Vec<String> = screen
         .survey()
@@ -5731,11 +5706,7 @@ fn rfc082s_commit_card_says_what_it_records_in_the_window() {
                     ),
                     &harness::drawing(preset),
                     harness::logical(window, zoom),
-                    if preset.is_dark() {
-                        iced::theme::Mode::Dark
-                    } else {
-                        iced::theme::Mode::Light
-                    },
+                    harness::desktop_of(preset),
                 );
                 let survey = screen.survey();
                 role_sizes(&at, &survey, &mut findings);
@@ -5819,7 +5790,7 @@ fn ten_thousand_recorded_changes_are_reachable_in_the_window() {
         harness::on_a_commit_card(records, "the build folder, by accident", Vec::new()),
         &harness::drawing(Preset::DarkAaa),
         harness::logical(harness::WINDOW, 1.0),
-        iced::theme::Mode::Dark,
+        crate::theme::Desktop::dark(),
     );
     let draw = drawn.elapsed();
 
@@ -5905,7 +5876,7 @@ fn rfc082b_where_the_windows_time_goes_on_one_event() {
             harness::on_a_commit_card(records, "the build folder, by accident", Vec::new()),
             &harness::drawing(Preset::DarkAaa),
             harness::logical(harness::WINDOW, 1.0),
-            iced::theme::Mode::Dark,
+            crate::theme::Desktop::dark(),
         )
     }
     // **The mean of five presses, after one that is thrown away**: the first press of a run pays
@@ -5997,7 +5968,7 @@ fn rfc082b_where_the_windows_time_goes_on_one_event() {
             fixture,
             &harness::drawing(Preset::DarkAaa),
             harness::logical(harness::WINDOW, 1.0),
-            iced::theme::Mode::Dark,
+            crate::theme::Desktop::dark(),
             &tabs,
         );
         for (n, step) in steps.iter().enumerate() {
@@ -6069,7 +6040,7 @@ fn rfc082b_a_page_and_the_ends_move_the_windows_card() {
             harness::on_a_commit_card_past_the_fold,
             &settings,
             size,
-            iced::theme::Mode::Dark,
+            crate::theme::Desktop::dark(),
             None,
             &[named(iced::keyboard::key::Named::PageDown)],
         );
@@ -6102,7 +6073,7 @@ fn rfc082b_a_page_and_the_ends_move_the_windows_card() {
             harness::on_a_commit_card_past_the_fold,
             &settings,
             size,
-            iced::theme::Mode::Dark,
+            crate::theme::Desktop::dark(),
             None,
             &[named(iced::keyboard::key::Named::End)],
         );
@@ -6121,7 +6092,7 @@ fn rfc082b_a_page_and_the_ends_move_the_windows_card() {
             harness::on_a_commit_card_past_the_fold,
             &settings,
             size,
-            iced::theme::Mode::Dark,
+            crate::theme::Desktop::dark(),
             None,
             &[
                 named(iced::keyboard::key::Named::End),
@@ -6168,7 +6139,7 @@ fn rfc082b_the_windows_list_cards_do_not_page() {
         harness::on_palette,
         &settings,
         size,
-        iced::theme::Mode::Dark,
+        crate::theme::Desktop::dark(),
         None,
         &[
             named(iced::keyboard::key::Named::PageDown),
@@ -6243,7 +6214,7 @@ fn rfc082b_each_event_on_ten_thousand_rows_is_within_the_bound() {
         harness::on_ten_thousand_recorded_changes,
         &settings,
         size,
-        iced::theme::Mode::Dark,
+        crate::theme::Desktop::dark(),
         &keys,
     );
     assert_eq!(steps.len(), 4);
@@ -6387,7 +6358,11 @@ fn rfc082b_one_press_of_end_reads_the_card_and_confirm_follows() {
             // **The log's own sentence about the press**, recorded rather than described: a
             // reader's report of a key that seemed to do nothing is answered from this line.
             if measured == 0 {
-                said = Some(crate::log::label(&crate::Message::CardMoved(moved), preset));
+                said = Some(crate::log::label(
+                    &crate::Message::CardMoved(moved),
+                    preset,
+                    std::time::Duration::ZERO,
+                ));
             }
             measured += 1;
         }
@@ -6604,7 +6579,7 @@ fn rfc082b_a_warm_event_costs_a_fraction_of_the_cold_one() {
         harness::on_ten_thousand_recorded_changes,
         &settings,
         size,
-        iced::theme::Mode::Dark,
+        crate::theme::Desktop::dark(),
         &keys,
     );
     assert_eq!(steps.len(), 3);
@@ -6693,7 +6668,7 @@ fn rfc084_verify_says_what_prikk_set_aside() {
         harness::on_verify_with_a_set_aside_record(),
         &settings,
         size,
-        iced::theme::Mode::Light,
+        crate::theme::Desktop::light(),
     );
     let drawn: Vec<String> = screen
         .survey()
@@ -6747,7 +6722,7 @@ fn rfc084_the_remove_card_draws_prikks_own_plan() {
         harness::on_the_remove_key_confirmation_with_a_plan(),
         &settings,
         size,
-        iced::theme::Mode::Light,
+        crate::theme::Desktop::light(),
     );
     let drawn: Vec<String> = screen
         .survey()
@@ -6862,11 +6837,7 @@ fn rfc085_the_focus_ring_is_drawn_whole_and_clear_of_what_is_near_it() {
             let size = harness::logical(window, 1.0);
             let at = format!("{} at {}x{}", preset.name(), size.width, size.height);
             let mut reader = harness::Reader::open(harness::on_the_seal_consent(), &settings, size);
-            reader.desktop_says(if preset.is_dark() {
-                iced::theme::Mode::Dark
-            } else {
-                iced::theme::Mode::Light
-            });
+            reader.desktop_says(harness::desktop_of(preset));
             // **The consent's own entry is its text** (RFC 079 Q1), so the card opens with focus
             // on no control at all — which is what makes the first picture one without a ring.
             let before = reader.picture();
@@ -7126,11 +7097,7 @@ fn rfc085_the_consents_tick_is_drawn_inside_its_own_square() {
             let accent = tokens.palette.accent;
             let on_accent = tokens.palette.accent_text;
 
-            let mode = if preset.is_dark() {
-                iced::theme::Mode::Dark
-            } else {
-                iced::theme::Mode::Light
-            };
+            let mode = harness::desktop_of(preset);
             let given = harness::picture(
                 harness::on_the_seal_consent_given,
                 &settings,
@@ -7730,6 +7697,285 @@ fn state_of(reader: &mut harness::Reader) -> String {
     )
 }
 
+// ---------------------------------------------------------------------------------------------
+// RFC 085 §5 — the desktop's own contrast request, in the window
+// ---------------------------------------------------------------------------------------------
+
+/// **Orientation's own row says which preset is drawing and who decided it** (RFC 085 §5.6), for
+/// each of the four answers rule 3 can give — including the new one.
+///
+/// **Measured on the drawn tree**, not on the function: the row is one text, and what a reader
+/// sees is what the view put in it.
+#[test]
+fn rfc085_orientations_row_says_who_decided_and_what_the_desktop_asked_for() {
+    use crate::theme::Desktop;
+    use crate::words::Say;
+    use stikk_state::config::Theme as Configured;
+
+    let size = harness::logical(harness::WINDOW, 1.0);
+    for (name, configured, desktop, preset, expected) in [
+        (
+            "nothing chosen, and a desktop that asks for nothing",
+            Configured::System,
+            Desktop::light(),
+            Preset::LightAaa,
+            Say::DrawingFollows,
+        ),
+        (
+            "nothing chosen, and a desktop that asks for more contrast",
+            Configured::System,
+            Desktop::light().with_more_contrast(),
+            Preset::HcLight,
+            Say::DrawingFollowsWithContrast,
+        ),
+        (
+            "a preset chosen in stikk's own configuration",
+            Configured::Dark,
+            Desktop::light().with_more_contrast(),
+            Preset::DarkAaa,
+            Say::DrawingChosen,
+        ),
+        (
+            "a level chosen in stikk's own configuration",
+            Configured::HighContrast,
+            Desktop::dark(),
+            Preset::HcDark,
+            Say::DrawingChosenLevel,
+        ),
+    ] {
+        let settings = harness::configured(configured);
+        let mut screen = Screen::open(harness::on_orientation(), &settings, size);
+        screen.desktop_says(desktop);
+        assert_eq!(
+            screen.stikk().preset(),
+            preset,
+            "{name}: the preset rule 3 chose"
+        );
+        let row = Say::Drawing.fill(&[("preset", preset.name()), ("source", expected.template())]);
+        let texts = texts_of(&screen);
+        assert!(
+            texts.iter().any(|text| text == &row),
+            "{name}: Orientation draws {row:?}; it drew {texts:#?}"
+        );
+        println!("RFC 085 §5.6 {name}: {row}");
+    }
+}
+
+/// **Rule 3's own floors, measured from the pixels of the window a desktop's contrast request
+/// draws** (RFC 085 §5.8).
+///
+/// The thirty-row table is logic: it says `hc_light` is chosen. This says the window then drawn
+/// **meets the floors from its own pixels** — which is the claim a reader who turned their whole
+/// desktop to high contrast is making, and the one a table cannot make.
+///
+/// **Two subjects, because the floors differ.** Rule 3's content floor is 7 : 1 in every preset;
+/// the floor that *rises* with the level is a label's — a text inside a control — from 4.5 : 1 to
+/// 7 : 1 (`stikk_gui_design::label_floor`). Orientation draws no control at all, so it measures
+/// the content floor; the seal's consent draws a Confirm that cannot be pressed yet, whose label
+/// is held to 4.5 : 1 without the request and to **7 : 1 with it**.
+///
+/// **The run that fails it** is the same screen without the request, measured the same way: it
+/// shows what the raise actually does to the pixels rather than asserting that it did something.
+#[test]
+fn rfc085_a_desktops_contrast_request_draws_a_window_that_meets_the_higher_floors() {
+    use crate::theme::Desktop;
+    use stikk_state::config::Theme as Configured;
+
+    let window = harness::WINDOW;
+    let size = harness::logical(window, 1.0);
+    let settings = harness::configured(Configured::System);
+    let mut measured = 0;
+    let mut rows: Vec<String> = Vec::new();
+    for (scene, fixture) in [
+        ("Orientation", harness::on_orientation as fn() -> App),
+        ("the seal's consent", harness::on_the_seal_consent),
+    ] {
+        for dark in [false, true] {
+            let mut worst = [f32::INFINITY; 2];
+            let mut label_floors = [0.0f32; 2];
+            for (which, desktop) in [
+                if dark {
+                    Desktop::dark()
+                } else {
+                    Desktop::light()
+                },
+                if dark {
+                    Desktop::dark().with_more_contrast()
+                } else {
+                    Desktop::light().with_more_contrast()
+                },
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let asked_for_more = desktop.more_contrast();
+                let preset = Preset::of(asked_for_more, dark);
+                let mut screen = Screen::open(fixture(), &settings, size);
+                screen.desktop_says(desktop);
+                assert_eq!(
+                    screen.stikk().preset(),
+                    preset,
+                    "{scene}: the desktop's own answer chose the preset"
+                );
+                let picture = harness::picture(fixture, &settings, size, desktop, None);
+                let survey = screen.survey();
+                // **A card dims the page behind it** (rule 10's scrim), and a dimmed text is not
+                // one a reader is meant to read, so it is held to no floor -- the same instrument
+                // `every_text_meets_the_contrast_floor` uses, and for the same reason: which
+                // texts fall under a card depends on the font, and asking the screen what it
+                // drew without the card does not.
+                let behind: Vec<(String, Rectangle)> = screen
+                    .texts_drawn_with(crate::shell::Draws {
+                        dialog: false,
+                        ..crate::shell::Draws::shipped()
+                    })
+                    .into_iter()
+                    .map(|text| (text.content, text.bounds))
+                    .collect();
+                let a_card_is_open = screen.stikk().app().top_card().is_some();
+                label_floors[which] = floor_for(true, preset);
+                for text in &survey.texts {
+                    if text.content.trim().is_empty() || text.content.trim() == SNORAS_TICK {
+                        continue;
+                    }
+                    let Some(area) = text.visible_bounds else {
+                        continue;
+                    };
+                    if !covers(area, text.bounds) || picture.colours_in(area).len() <= 1 {
+                        continue;
+                    }
+                    if a_card_is_open
+                        && behind.iter().any(|(content, bounds)| {
+                            content == &text.content && same_place(*bounds, text.bounds)
+                        })
+                    {
+                        continue;
+                    }
+                    let is_label = survey
+                        .controls
+                        .iter()
+                        .map(|control| control.bounds)
+                        .chain(survey.unavailable.iter().copied())
+                        .any(|control| covers(control, text.bounds));
+                    let floor = floor_for(is_label, preset);
+                    let Some(ratio) = picture.contrast_in(area) else {
+                        continue;
+                    };
+                    measured += 1;
+                    assert!(
+                        ratio >= floor,
+                        "{scene} at {}: {:?} was drawn at {ratio:.2} : 1, below the {floor} : 1 \
+                         this preset holds it to",
+                        preset.name(),
+                        text.content,
+                    );
+                    worst[which] = worst[which].min(ratio);
+                }
+            }
+            rows.push(format!(
+                "| {scene} | {} | {:.2} : 1, labels held to {} | {:.2} : 1, labels held to {} |",
+                if dark { "dark" } else { "light" },
+                worst[0],
+                label_floors[0],
+                worst[1],
+                label_floors[1],
+            ));
+            // **The request never lowers anything.** It is a raise or it is nothing: a reader who
+            // asked their desktop for more contrast must not be given less of it anywhere.
+            assert!(
+                worst[1] >= worst[0] - 0.01,
+                "{scene}: the worst text fell from {:.2} : 1 to {:.2} : 1 when the desktop asked \
+                 for more contrast",
+                worst[0],
+                worst[1]
+            );
+        }
+    }
+    println!("RFC 085 §5.8 | the drawing | scheme | without the request | with it |");
+    for row in &rows {
+        println!("RFC 085 §5.8 {row}");
+    }
+    println!(
+        "RFC 085 §5.8: {measured} texts measured from the pixels, every one at or above the \
+         floor its preset holds it to"
+    );
+    assert!(measured > 100, "{measured} texts were measured");
+    // **The label floor did rise**, which is the one floor the level moves: a run in which it did
+    // not would mean this measured the same thing twice.
+    assert!(
+        rows.iter()
+            .any(|row| row.contains("labels held to 4.5") && row.contains("labels held to 7")),
+        "the label floor rose from 4.5 : 1 to 7 : 1 with the request: {rows:#?}"
+    );
+}
+
+/// **Snora's soft pair, measured against rule 3's own floor** (RFC 085 §5.7) — a measurement, and
+/// nothing else: **the soft presets are not taken.**
+///
+/// Snora 0.69 added `Tokens::soft_light` and `soft_dark`, *"low glare, for readers whom brightness
+/// or high contrast hurts"*, whose own promise is text at **AA, 4.5 : 1**, with body text held
+/// **below 13 : 1** on purpose. Rule 3 asks 7 : 1 of every content text in this window. Those two
+/// are not the same claim, and which of them a reader is better served by is not a question this
+/// handoff answers — so this records what the soft pair would measure here, and decides nothing.
+///
+/// **Measured from the tokens**, because that is what a preset is: a choice of colours. What a
+/// window drawn in them would measure from its pixels is a further question, and nobody has asked
+/// it of a preset this app does not offer.
+#[test]
+fn rfc085_what_snoras_soft_pair_would_measure_against_rule_threes_floor() {
+    let ratio = snora::design::contrast::contrast_ratio;
+    let floor = stikk_gui_design::text_floor();
+    let mut rows: Vec<String> = Vec::new();
+    let mut below = 0;
+    for (name, tokens) in [
+        ("soft_light", snora::design::Tokens::soft_light()),
+        ("soft_dark", snora::design::Tokens::soft_dark()),
+    ] {
+        let p = &tokens.palette;
+        for (role, colour) in [
+            ("text_primary", p.text_primary),
+            ("text_secondary", p.text_secondary),
+            ("text_muted", p.text_muted),
+        ] {
+            for (surface, where_) in [
+                (p.background, "the page"),
+                (p.surface, "a card"),
+                (p.surface_raised, "a raised card"),
+            ] {
+                let measured = ratio(colour, surface);
+                if measured < floor {
+                    below += 1;
+                }
+                rows.push(format!(
+                    "| {name} | {role} on {where_} | {measured:.2} : 1 | {} |",
+                    if measured >= floor {
+                        "at or above rule 3's 7 : 1"
+                    } else {
+                        "below rule 3's 7 : 1"
+                    }
+                ));
+            }
+        }
+    }
+    println!("RFC 085 §5.7 | the preset | the pair | measured | against rule 3 |");
+    for row in &rows {
+        println!("RFC 085 §5.7 {row}");
+    }
+    println!(
+        "RFC 085 §5.7: {below} of {} pairs of Snora's soft presets are below rule 3's floor of \
+         {floor} : 1. The soft pair is not taken; this is the figure the question would start from.",
+        rows.len()
+    );
+    // **The measurement has to have measured something.** No assertion about the figures: this
+    // app does not offer these presets, and a floor it holds its own drawings to is not a verdict
+    // on a preset drawn by nobody.
+    assert_eq!(
+        rows.len(),
+        18,
+        "two presets, three text roles, three surfaces"
+    );
+}
+
 /// **The scrolling area of the card on top**, told from the screen's own by the card's frame: the
 /// screen behind a card can be longer than its window too, and a measurement that took the first
 /// scrollable it found would be reading the screen's offset for the card's.
@@ -7797,11 +8043,7 @@ fn rfc085_the_card_on_the_scrim_stands_apart_by_its_border() {
         let size = harness::logical(harness::WINDOW, 1.0);
         let at = preset.name();
         let tokens = stikk_gui_design::tokens(preset, harness::stikk_overrides());
-        let mode = if preset.is_dark() {
-            iced::theme::Mode::Dark
-        } else {
-            iced::theme::Mode::Light
-        };
+        let mode = harness::desktop_of(preset);
         let picture = harness::picture(harness::on_the_seal_consent, &settings, size, mode, None);
         let screen = Screen::opened_knowing(harness::on_the_seal_consent(), &settings, size, mode);
         let frame = screen
@@ -7912,11 +8154,7 @@ fn rfc085_a_cards_control_keeps_focus_while_its_rows_refresh() {
         let size = harness::logical(harness::WINDOW, 1.0);
         let at = preset.name();
         let mut reader = harness::Reader::open(harness::on_orientation(), &settings, size);
-        reader.desktop_says(if preset.is_dark() {
-            iced::theme::Mode::Dark
-        } else {
-            iced::theme::Mode::Light
-        });
+        reader.desktop_says(harness::desktop_of(preset));
         reader.press(stikk_core::Key::Palette);
 
         // **The way out is a button in the card**, and it is what focus is put on here: the
@@ -8241,11 +8479,7 @@ fn rfc085_the_consents_label_is_drawn_inside_its_own_control() {
             let settings = harness::drawing(preset);
             let size = harness::logical(window, 1.0);
             let at = format!("{} at {}x{}", preset.name(), size.width, size.height);
-            let mode = if preset.is_dark() {
-                iced::theme::Mode::Dark
-            } else {
-                iced::theme::Mode::Light
-            };
+            let mode = harness::desktop_of(preset);
             let screen =
                 Screen::opened_knowing(harness::on_the_seal_consent(), &settings, size, mode);
             let survey = screen.survey();

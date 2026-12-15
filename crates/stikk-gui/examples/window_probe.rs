@@ -26,10 +26,23 @@
 //!
 //! **It is an example**, so no probe code is in the app.
 //!
+//! **And what the desktop says about its appearance** (RFC 085 §6). `--appearance` keeps the
+//! window open past the viewport's confirmation until the desktop's first answer arrives, and
+//! writes that answer, the time it took, the preset that was drawing until then and the size this
+//! runner gave the window. **A desktop that never answers is a finding, not a hang**: the deadline
+//! ends the run and it exits **3**, which is the delivery probe's *"this cell does not answer"*.
+//!
 //! ```text
 //! cargo run -p stikk-gui --example window_probe -- [--scale 2.5] [--seconds 30] [--settle 1.5]
 //! cargo run -p stikk-gui --example window_probe -- --scale 2.5 --repo <path> --card switch-confirmation
+//! cargo run -p stikk-gui --example window_probe -- --appearance --seconds 30
+//! cargo run -p stikk-gui --example window_probe -- --watch --seconds 40
 //! ```
+//!
+//! **`--watch` keeps the window open** for the whole deadline and writes every answer as it
+//! arrives, which is how a setting changed *while the window is open* is measured: the line that
+//! does not appear is the finding. `--appearance` exits on the first answer, which is how the time
+//! to that answer is measured over several starts.
 //!
 //! **Why the exit code and not only the log:** a CI job must fail on its own, without a human
 //! reading an artefact. The log is the record; the code is the gate.
@@ -49,6 +62,11 @@ static CONFIRMED: AtomicBool = AtomicBool::new(false);
 /// before the window's scaled size had arrived. If it happens here, the probe fails whatever else
 /// it found.
 static READ_TOO_EARLY: AtomicBool = AtomicBool::new(false);
+
+/// **Whether the desktop ever answered** (RFC 085 §6). Under `--appearance` the run's whole
+/// purpose is that answer, so a run without one is a cell that does not answer — reported, not
+/// retried.
+static APPEARANCE_SEEN: AtomicBool = AtomicBool::new(false);
 
 /// **Whether the card this run was sent to reached the window at all**, and whether it arrived
 /// unread and longer than the window — rule 8's own claim, on the card the C test names.
@@ -151,6 +169,15 @@ struct Probe {
     /// the reading of the card *before* it (`measured Surface(6)`, the Loading card — measured,
     /// 2026-12-05). What rule 8 is asked here is what the **confirmation** reported.
     card_at: Option<Instant>,
+    /// **Whether this run is waiting for the desktop's own answer** (RFC 085 §6): with it, the
+    /// window stays open past the viewport's confirmation until the answer arrives or the deadline
+    /// passes, because the answer is what the run is for.
+    appearance: bool,
+    /// **Whether this run stays open after the first answer** (RFC 085 §6), so that a setting
+    /// changed *while the window is open* can be seen to arrive -- or seen not to. The first
+    /// answer is measured by a run without this; a change is measured by a run with it, because a
+    /// window that exits on the first answer cannot be asked about the second.
+    watch: bool,
     /// **When the state last changed.** The walk presses only from a state that has stood still
     /// for [`Probe::STILL`], because a press into a program that is still moving races it: the
     /// first run of this walk pressed `Enter` while the ref picker was still on top and sent the
@@ -165,6 +192,8 @@ impl Probe {
         deadline: Duration,
         settle: Duration,
         wanted: Option<&'static str>,
+        appearance: bool,
+        watch: bool,
     ) -> (Self, iced::Task<Message>) {
         let (stikk, task) = Stikk::new(settings);
         println!(
@@ -183,6 +212,8 @@ impl Probe {
                 wanted,
                 pressed_from: String::new(),
                 card_at: None,
+                appearance,
+                watch,
                 changed_at: Instant::now(),
             },
             task,
@@ -221,10 +252,40 @@ impl Probe {
             }
             Message::ScaleFactor(scale) => Some(format!("window::scale_factor {scale}")),
             Message::LaidOut(size) => Some(format!("laid out {}x{}", size.width, size.height)),
-            Message::SystemTheme(mode) => Some(format!("system::theme {mode:?}")),
+            // **What the desktop said about how it wants things drawn** (RFC 085 decision 2):
+            // its scheme, whether it asks for more contrast, and -- for RFC 085 §6's own
+            // measurement -- how long after the window opened it said it.
+            Message::SystemAppearance(desktop) => {
+                // **What drew before the answer** (RFC 085 §6), named here because the next line
+                // of this log is drawn with whatever the answer chose.
+                let before = self.stikk.preset().name();
+                Some(format!(
+                    "system::appearance {}, {} more contrast, {} ms after this probe started, \
+                     drawing {before} until now",
+                    desktop.scheme(),
+                    if desktop.more_contrast() {
+                        "asks for"
+                    } else {
+                        "does not ask for"
+                    },
+                    self.started.elapsed().as_millis()
+                ))
+            }
             _ => None,
         };
+        let is_appearance = matches!(message, Message::SystemAppearance(_));
         let task = self.stikk.update(message);
+        if is_appearance {
+            APPEARANCE_SEEN.store(true, Ordering::SeqCst);
+            // **The preset the answer chose**, read after the program has taken the answer in, so
+            // a reader of this log sees what changed rather than inferring it. A line with no
+            // answer before it at all is what *"not heard"* looks like.
+            println!(
+                "probe: now drawing {}, {} ms after this probe started",
+                self.stikk.preset().name(),
+                self.started.elapsed().as_millis()
+            );
+        }
         if let Some(arrived) = arrived {
             println!("probe: {arrived}");
         }
@@ -304,7 +365,29 @@ impl Probe {
                 return iced::exit();
             }
         }
+        // **The desktop's own answer, where the run is for it** (RFC 085 §6): the window is kept
+        // open past the viewport's confirmation until the answer arrives, and the preset it chose
+        // and the size this runner gave the window are written beside it. **Waiting for the
+        // answer, never for a slice of clock**: the deadline below is the failure, not the
+        // measurement.
+        if self.appearance
+            && !self.watch
+            && APPEARANCE_SEEN.load(Ordering::SeqCst)
+            && self.stikk.viewport().confirmed()
+        {
+            // **This branch waited for the confirmation**, so it records it: without this the run
+            // ends on the `unconfirmed` arm below and reports 1, which is how the first local run
+            // of this mode reported five answered starts as five failures.
+            CONFIRMED.store(true, Ordering::SeqCst);
+            println!(
+                "probe: the desktop answered; drawing {} in a window the runner made {}",
+                self.stikk.preset().name(),
+                self.stikk.viewport().line()
+            );
+            return iced::exit();
+        }
         if self.wanted.is_none()
+            && !self.appearance
             && self.stikk.viewport().confirmed()
             && self.started.elapsed() >= self.settle
         {
@@ -338,10 +421,28 @@ impl Probe {
             return iced::exit();
         }
         if self.started.elapsed() >= self.deadline {
-            println!(
-                "probe: the deadline passed with the viewport unconfirmed: {}",
-                self.stikk.viewport().line()
-            );
+            if self.watch && APPEARANCE_SEEN.load(Ordering::SeqCst) {
+                if self.stikk.viewport().confirmed() {
+                    CONFIRMED.store(true, Ordering::SeqCst);
+                }
+                println!(
+                    "probe: the watch is over; it ends drawing {} in a window the runner made {}",
+                    self.stikk.preset().name(),
+                    self.stikk.viewport().line()
+                );
+            } else if self.appearance && !APPEARANCE_SEEN.load(Ordering::SeqCst) {
+                println!(
+                    "probe: the deadline passed and this desktop never answered; it was drawing \
+                     {} in a window the runner made {}",
+                    self.stikk.preset().name(),
+                    self.stikk.viewport().line()
+                );
+            } else {
+                println!(
+                    "probe: the deadline passed with the viewport unconfirmed: {}",
+                    self.stikk.viewport().line()
+                );
+            }
             return iced::exit();
         }
         task
@@ -354,6 +455,12 @@ fn main() -> std::process::ExitCode {
     let mut scale = 1.0_f32;
     let mut seconds = 30_u64;
     let mut settle = 1.5_f32;
+    // **Wait for the desktop's own answer** (RFC 085 §6), rather than exiting as soon as the
+    // window has reported its viewport.
+    let mut appearance = false;
+    // **Stay open and keep listening** (RFC 085 §6), for the run that changes a setting while the
+    // window is open.
+    let mut watch = false;
     let mut arguments = std::env::args().skip(1);
     while let Some(argument) = arguments.next() {
         match argument.as_str() {
@@ -374,6 +481,11 @@ fn main() -> std::process::ExitCode {
                     .next()
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(settle);
+            }
+            "--appearance" => appearance = true,
+            "--watch" => {
+                appearance = true;
+                watch = true;
             }
             // **A repository that is already there**, for the card that needs one.
             "--repo" => match arguments.next() {
@@ -417,7 +529,10 @@ fn main() -> std::process::ExitCode {
     let wanted = card;
     let settings = Settings {
         scale: Some(scale),
-        opening: if card.is_some() {
+        opening: if card.is_some() || appearance {
+            // **An appearance run opens nothing** (RFC 085 §6): what drew before the desktop's
+            // answer is the screen the window opens on, and a card opened over it by a scripted
+            // key would be what the record showed instead.
             Vec::new()
         } else {
             vec![stikk_core::Key::Help]
@@ -434,7 +549,16 @@ fn main() -> std::process::ExitCode {
     let deadline = Duration::from_secs(seconds);
     let settle = Duration::from_secs_f32(settle);
     let outcome = iced::application(
-        move || Probe::new(settings.clone(), deadline, settle, wanted),
+        move || {
+            Probe::new(
+                settings.clone(),
+                deadline,
+                settle,
+                wanted,
+                appearance,
+                watch,
+            )
+        },
         Probe::update,
         Probe::view,
     )
@@ -455,6 +579,16 @@ fn main() -> std::process::ExitCode {
             // and the job reports it rather than retrying.
             eprintln!("probe: the window could not be opened: {error}");
             std::process::ExitCode::from(1)
+        }
+        // **A cell that does not answer** (RFC 085 §6): the window opened, and this desktop said
+        // nothing about its appearance before the deadline. **Its own code**, so the job's table
+        // can name it rather than confusing it with a window that never opened — which is the
+        // difference between *"this platform reports nothing"* and *"this runner is broken"*.
+        Ok(()) if appearance && !APPEARANCE_SEEN.load(Ordering::SeqCst) => {
+            eprintln!(
+                "probe: this desktop never answered about its appearance before the deadline"
+            );
+            std::process::ExitCode::from(3)
         }
         Ok(()) if READ_TOO_EARLY.load(Ordering::SeqCst) => {
             eprintln!(

@@ -268,7 +268,15 @@ fn branch<'a>(loaded: &'a OrientationView, tokens: &Tokens) -> Element<'a, Messa
 fn drawing(stikk: &Stikk) -> String {
     let choice = stikk.theme_choice();
     let source = match choice.source() {
-        Source::Desktop => Say::DrawingFollows,
+        // **A desktop that asks for more contrast says so in the row** (RFC 085 §5.6): the level
+        // it chose is the one thing a reader cannot tell from the preset's name alone, because
+        // the same `hc_light` is reachable from their own configuration.
+        Source::Desktop {
+            more_contrast: true,
+        } => Say::DrawingFollowsWithContrast,
+        Source::Desktop {
+            more_contrast: false,
+        } => Say::DrawingFollows,
         Source::Configured => Say::DrawingChosen,
         Source::ConfiguredLevelOnly => Say::DrawingChosenLevel,
     };

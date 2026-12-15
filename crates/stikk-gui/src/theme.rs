@@ -3,8 +3,9 @@
 //! Three facts, in this order of authority:
 //! 1. **what the user asked for in stikk's own configuration**, which is remembered because it is
 //!    their file (`stikk_state::Config`'s `theme` key, the same key the terminal reads);
-//! 2. **what the desktop says**, through `iced::system::theme()` at launch and
-//!    `system::theme_changes()` while the app is open;
+//! 2. **what the desktop says** — its light-or-dark scheme **and whether it asks for more
+//!    contrast** — through Snora's own `system::appearance_changes()` (RFC 085 decision 2), which
+//!    gives the desktop's answer once at the start and again on every change;
 //! 3. **`light_aaa`**, when neither answers — *"for many older eyes"* (knotra).
 //!
 //! **A preset the user chose wins, and the desktop never overrides it** (rule 3). The desktop
@@ -12,6 +13,20 @@
 //! from a configuration file whose `theme` key has no high-contrast-dark value: `high-contrast`
 //! chooses the contrast level, and the desktop's own light-or-dark setting chooses the mode within
 //! it. A change of that setting is the user's own choice, made on their own desktop.
+//!
+//! **And a desktop that asks for more contrast is answered** (RFC 085 decision 2), in the one place
+//! the configuration leaves open: a `theme` key that names no contrast level. It can only raise —
+//! `high-contrast` in the configuration stays high however the desktop's contrast setting moves,
+//! and `light` or `dark` keeps the AAA pair the user asked for. A reader who turned their whole
+//! desktop to high contrast has said something about every window on it, and this is the window
+//! answering; a reader who wrote a level into stikk's own file has said something about this
+//! window, and that still wins.
+//!
+//! **The desktop is read once.** Snora's page is explicit that an application must not also read
+//! `iced::system::theme` for the same purpose: two readers of one setting can disagree for a
+//! moment, and the window would then be drawn by whichever spoke last. So the launch read and the
+//! change subscription are both `snora::system::appearance_changes()`, and nothing here names
+//! iced's own.
 //!
 //! **No new configuration key.** `theme = light | dark | high-contrast | system | plain` is the
 //! key both front ends already read; adding a GUI-only value would be a change to `stikk-state`,
@@ -30,6 +45,10 @@ pub struct Choice {
     configured_dark: Option<bool>,
     /// The mode the desktop last reported, if it has reported one.
     desktop_dark: Option<bool>,
+    /// **Whether the desktop last asked for more contrast** (RFC 085 decision 2). `false` until it
+    /// has answered, and `false` again when it stops asking: a desktop with no contrast setting,
+    /// or one that has it off, is asking for nothing.
+    desktop_more_contrast: bool,
 }
 
 impl Choice {
@@ -54,14 +73,21 @@ impl Choice {
             high_contrast,
             configured_dark,
             desktop_dark: None,
+            desktop_more_contrast: false,
         }
     }
 
     /// **The preset to draw with.**
+    ///
+    /// Each half takes the configuration's answer where it gave one, and the desktop's where it
+    /// did not: the mode from `theme = light | dark`, the level from `theme = high-contrast`.
+    /// **The desktop's contrast request can only raise**, because it is read only where the
+    /// configuration named no level at all.
     #[must_use]
     pub fn preset(self) -> Preset {
         let dark = self.configured_dark.or(self.desktop_dark).unwrap_or(false);
-        Preset::of(self.high_contrast.unwrap_or(false), dark)
+        let high_contrast = self.high_contrast.unwrap_or(self.desktop_more_contrast);
+        Preset::of(high_contrast, dark)
     }
 
     /// **The reader chose a preset, from the window** (RFC 070 Handoff D §2).
@@ -71,8 +97,10 @@ impl Choice {
     /// desktop to say it again — and so a chosen preset still records what it is overriding.
     pub fn chose(&mut self, configured: Configured) {
         let desktop = self.desktop_dark;
+        let more_contrast = self.desktop_more_contrast;
         *self = Self::from_config(configured);
         self.desktop_dark = desktop;
+        self.desktop_more_contrast = more_contrast;
     }
 
     /// Whether the configuration chose the mode — the half the desktop must never override.
@@ -83,21 +111,17 @@ impl Choice {
 
     /// **What the desktop said**, at launch or while the app is open.
     ///
-    /// `Mode::None` is *"no preference"*, which leaves the fallback in place rather than forcing
-    /// light: a desktop that stops reporting has not asked for anything.
+    /// *"No preference"* about the scheme leaves the fallback in place rather than forcing light:
+    /// a desktop that stops reporting has not asked for anything.
     ///
     /// Returns whether the preset changed, so the caller can record it.
-    pub fn desktop_says(&mut self, mode: iced::theme::Mode) -> bool {
+    pub fn desktop_says(&mut self, desktop: Desktop) -> bool {
         let before = self.preset();
-        let dark = match mode {
-            iced::theme::Mode::Dark => Some(true),
-            iced::theme::Mode::Light => Some(false),
-            iced::theme::Mode::None => None,
-        };
-        // **The chosen mode wins** (rule 3). Recorded even so, because the desktop's answer belongs
-        // in the record whether or not it is used — and because a version that let it through here
-        // is this rule's failing run.
-        self.desktop_dark = dark;
+        // **Both answers are recorded whether or not they are used** (rule 3): the desktop's own
+        // answer belongs in the record either way, and a version that let a recorded answer
+        // through against a chosen one is this rule's failing run.
+        self.desktop_dark = desktop.dark;
+        self.desktop_more_contrast = desktop.more_contrast;
         before != self.preset()
     }
 
@@ -108,13 +132,114 @@ impl Choice {
         self.desktop_dark
     }
 
+    /// **Whether the desktop last asked for more contrast**, for the same two reasons.
+    #[must_use]
+    pub fn desktop_asked_for_more_contrast(self) -> bool {
+        self.desktop_more_contrast
+    }
+
     /// **Who decided the preset that is drawing**, for Orientation's own row and for the records.
     #[must_use]
     pub fn source(self) -> Source {
         match (self.high_contrast, self.configured_dark) {
-            (None, _) => Source::Desktop,
+            (None, _) => Source::Desktop {
+                more_contrast: self.desktop_more_contrast,
+            },
             (Some(_), Some(_)) => Source::Configured,
             (Some(_), None) => Source::ConfiguredLevelOnly,
+        }
+    }
+}
+
+/// **What the desktop says about how it wants things drawn** (RFC 085 decision 2): its colour
+/// scheme, and whether it asks for more contrast.
+///
+/// **stikk's own type, converted from Snora's in one place** ([`Desktop::of`]), so that nothing
+/// else in the app reads a preference the desktop reports and no second place has to be changed
+/// when Snora reports one more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Desktop {
+    /// `Some(true)` for dark, `Some(false)` for light, `None` when the desktop has no preference,
+    /// cannot say, or has not answered.
+    dark: Option<bool>,
+    /// Whether the person asked their desktop for more contrast.
+    more_contrast: bool,
+}
+
+impl Desktop {
+    /// **Snora's answer, in stikk's own terms** — the one place the two are converted.
+    #[must_use]
+    pub fn of(said: snora::system::SystemAppearance) -> Self {
+        let dark = match said.scheme {
+            // `Scheme` has two values and is not `#[non_exhaustive]`: no `_` arm, so a third would
+            // be a compile error here rather than a silent *"no preference"*.
+            Some(snora::design::Scheme::Dark) => Some(true),
+            Some(snora::design::Scheme::Light) => Some(false),
+            None => None,
+        };
+        let more_contrast = match said.contrast {
+            snora::system::SystemContrast::More => true,
+            snora::system::SystemContrast::NoPreference => false,
+            // **`SystemContrast` is `#[non_exhaustive]`**: Snora says a value may follow if a
+            // platform reports one that is neither of these two. A value this app has never seen
+            // is **no preference**, which changes nothing a reader did not ask for — never a
+            // guess at what it might mean, and never a reason to raise the contrast of a window
+            // whose reader asked for nothing.
+            _ => false,
+        };
+        Self {
+            dark,
+            more_contrast,
+        }
+    }
+
+    /// A desktop that says dark and nothing about contrast.
+    #[must_use]
+    pub const fn dark() -> Self {
+        Self {
+            dark: Some(true),
+            more_contrast: false,
+        }
+    }
+
+    /// A desktop that says light and nothing about contrast.
+    #[must_use]
+    pub const fn light() -> Self {
+        Self {
+            dark: Some(false),
+            more_contrast: false,
+        }
+    }
+
+    /// A desktop that says nothing at all — no session bus, no portal, no answer yet.
+    #[must_use]
+    pub const fn no_preference() -> Self {
+        Self {
+            dark: None,
+            more_contrast: false,
+        }
+    }
+
+    /// The same desktop, asking for more contrast.
+    #[must_use]
+    pub const fn with_more_contrast(mut self) -> Self {
+        self.more_contrast = true;
+        self
+    }
+
+    /// Whether it asks for more contrast — for the record.
+    #[must_use]
+    pub const fn more_contrast(self) -> bool {
+        self.more_contrast
+    }
+
+    /// What it says about light or dark, in the words a record uses.
+    #[must_use]
+    pub const fn scheme(self) -> &'static str {
+        match self.dark {
+            Some(true) => "dark",
+            Some(false) => "light",
+            None => "no preference",
         }
     }
 }
@@ -122,8 +247,12 @@ impl Choice {
 /// Who decided the preset that is drawing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
-    /// The configuration said nothing, so the desktop's own setting decides.
-    Desktop,
+    /// The configuration said nothing, so the desktop's own settings decide — and
+    /// `more_contrast` is whether the desktop's own contrast request is one of them.
+    Desktop {
+        /// Whether the desktop asked for more contrast, which is what chose the level.
+        more_contrast: bool,
+    },
     /// The configuration named a preset, and it wins whole.
     Configured,
     /// The configuration named the contrast level only; the desktop decides the mode within it.

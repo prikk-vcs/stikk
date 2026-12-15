@@ -61,7 +61,16 @@ terminal-colorsaurus = "1.0.3"
 # font, `system::theme()`) are facts about these two versions, and a floating requirement would let
 # the tree move under rules that were measured against them. Both declare MSRV 1.88, this
 # workspace's own (RFC 070 F3), so no raise is needed.
-snora = { version = "=0.72.0", features = ["design"] }
+# **`system-appearance` reads the desktop's own two preferences** (RFC 085 decision 2): the colour
+# scheme and whether it asks for more contrast, once at the start and again on every change. It
+# replaces `iced::system::theme()`, which answers only the first of the two -- and Snora's own
+# page says to read the system once and not both ways, because two readers of one setting can
+# disagree for a moment and the window would be drawn by whichever spoke last.
+#
+# It brings `mundy`, which this tree already holds through `iced_winit`'s own portal reader: the
+# same crate, at the same version, with its `contrast` interest now asked for as well. The three
+# unmaintained-crate advisories under it are `deny.toml`'s, and they now name both routes.
+snora = { version = "=0.72.0", features = ["design", "system-appearance"] }
 iced  = { version = "=0.14.0", features = ["tokio", "advanced"] }
 
 # `iced_test`'s headless harness, for the H level (RFC 070 decision 7). A dev-dependency of

@@ -126,9 +126,14 @@ fn rail(tokens: &Tokens, hovered: bool) -> scrollable::Rail {
 /// **The shell and the card on its scrim** (rule 10, RFC 070 decision 3).
 ///
 /// Snora's design-path renderer: it centres the dialog, paints the dim backdrop around it, and
-/// draws the one card chrome — including the one shadow this app has (rule 10's exception). The
-/// backdrop blocks the screen beneath for input and for the pointer, which is knotra's RFC-034
-/// lesson.
+/// draws the one card chrome. The backdrop blocks the screen beneath for input and for the
+/// pointer, which is knotra's RFC-034 lesson.
+///
+/// **This app draws no shadow at all.** The sentence here used to say the card carried *"the one
+/// shadow this app has"*, under rule 10's exception. It never did: Snora's own dialog card clears
+/// the shadow and restores the plain `border` role, at 0.65 as at 0.72 (RFC 085 §2.3 measured
+/// both). What the card stands apart by is its border and the scrim behind it, and that is what
+/// the rule test measures.
 pub fn render<'a, Message: Clone + 'a>(
     layout: snora::AppLayout<Element<'a, Message>, Message>,
     tokens: &Tokens,
@@ -295,7 +300,7 @@ pub fn is_high_contrast(tokens: &Tokens) -> bool {
 /// form lacks, with a label that meets the floor against that fill.
 ///
 /// Snora's own disabled style multiplies every alpha by 0.45
-/// (`snora-style-0.65.0/src/button.rs`, `disabled_alpha`), which RFC 065's M4 measured at
+/// (`snora-style-0.72.0/src/button.rs:74`, `disabled_alpha`), which RFC 065's M4 measured at
 /// 1.48–2.90 : 1. The replacement takes **no colour of stikk's own**: it chooses from the preset's
 /// palette, by measuring, so a preset that changes carries its own answer with it.
 fn disabled_filled(tokens: &Tokens, high_contrast: bool) -> button::Style {

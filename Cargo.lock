@@ -3483,9 +3483,9 @@ dependencies = [
 
 [[package]]
 name = "snora"
-version = "0.65.0"
+version = "0.72.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "84fe42c3bdd734cc0489c41598ba1380aa52de9b5f6c8e471306b5796144e557"
+checksum = "99ac43f91a8f34e0ab9f995c20f5ab67e77ab924aa342480b6eb7b86c926c5c4"
 dependencies = [
  "iced",
  "iced_runtime",
@@ -3498,31 +3498,32 @@ dependencies = [
 
 [[package]]
 name = "snora-core"
-version = "0.65.0"
+version = "0.72.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "53ef6e7134309a16a9ed147a1775dadd16c40335ccb8d9451a468694ac40cfa9"
+checksum = "197c2a3799906deae17f1c8f5c56e3c28475bbf12dcd8e11c0155db8d6110393"
 
 [[package]]
 name = "snora-design"
-version = "0.65.0"
+version = "0.72.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57538c73d076a57b275b2b0d4d1be22d2bcf4f8f4faf81d808eaff54c5c1012b"
+checksum = "51f684e97f41e60d29c1333d6cf34eaf4dd2e836baf6817dbc055677d78d227f"
 
 [[package]]
 name = "snora-interaction"
-version = "0.65.0"
+version = "0.72.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d08b5fc5f2a35e7b7eb683c1382f63a79d0ecca59add1812ee9cb77adf500cd6"
+checksum = "20ed048625bcc40c2b91a9115311d58e85f5751b10981940c8d1b1b85f3088b1"
 dependencies = [
  "iced",
  "iced_core",
+ "iced_graphics",
 ]
 
 [[package]]
 name = "snora-style"
-version = "0.65.0"
+version = "0.72.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2ddb9cc6584a6a12d312f5cfe01ff6f1542636509c98ab061301245db24b295a"
+checksum = "96f4cc07d922b4e8672cade7ba549cd94769f2b97dd526b35b05b44bbc95ccdb"
 dependencies = [
  "iced",
  "snora-design",
@@ -3530,9 +3531,9 @@ dependencies = [
 
 [[package]]
 name = "snora-widgets"
-version = "0.65.0"
+version = "0.72.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e3b7d46bdbee15016da01e76cc07dd498c39c7c955ad032ea7da326eac4c81bc"
+checksum = "3d160a3350b80f66c351fcd940ba5783413efe65cb7cae6dc238ae71aa5fec76"
 dependencies = [
  "iced",
  "snora-core",

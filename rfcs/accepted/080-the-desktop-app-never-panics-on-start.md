@@ -1,6 +1,9 @@
 # RFC 080 — The desktop app never panics on start
 
-**Status.** **Proposed 2026-12-15** by the architect. The owner ruled on 2026-12-03 that this needed an RFC of its own,
+**Status.** **Accepted by the project owner 2026-12-15,** with **Q1 answered A: the window draws in software,
+always** (*"Accepted with your recommendation."*; the recommendation was the architect's). **Its handoff is issued
+after RFC 085's Handoff A is approved,** so it measures the Snora that ships and starts from RFC 085's features.
+**Proposed 2026-12-15** by the architect. The owner ruled on 2026-12-03 that this needed an RFC of its own,
 and that the aarch64 Linux desktop app waits for it (RFC 071, *Delivery*). The 0.24.0 scope puts it there, measured on
 runners beside the cards.
 **Letter 001 to Snora, sent 2026-12-15** (`.git-exclude/upstream/snora/send/`), asks whether Snora tests and supports
@@ -209,7 +212,7 @@ no keyboard, so it never opened the library.
   - That is where the fault is. But the fix isn't stikk's to schedule, and aarch64 would wait without a date.
   - A report to iced would be outward-facing, so it's the owner's call, and this RFC doesn't propose one.
 
-**A is recommended** because it removes the failure rather than detecting it.
+**A is recommended** because it removes the failure rather than detecting it. **Answered A by the owner, 2026-12-15.**
 
 ## What this RFC does not do
 

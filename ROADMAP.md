@@ -667,9 +667,9 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   too: a mistyped name keeps the confirmation open and says why, and a count says *1 patch*. **Merge refuses over a
   checkout or switch that stopped part-way, at every prikk version,** as Commit, Undo and Switch do, decided in core
   so both front ends get it;
-- **the desktop app never panics on start,** [RFC 080](rfcs/proposed/080-the-desktop-app-never-panics-on-start.md),
-  **proposed 2026-12-15**, awaiting the owner's acceptance and Q1. It recommends that the window draw in software on
-  every machine, so no graphics driver can stop it, measured against RFC 082's bound first. A missing library is named
+- **the desktop app never panics on start,** [RFC 080](rfcs/accepted/080-the-desktop-app-never-panics-on-start.md),
+  **accepted 2026-12-15 with Q1 answered A:** the window draws in software on every machine, so no graphics driver can
+  stop it, measured against RFC 082's bound first. A missing library is named
   before the window opens, and `libxkbcommon` under Wayland is settled by a key press. **Its handoff follows the
   Snora upgrade below.** The aarch64 Linux build waits for it;
 - **the multilingual RFC is written during 0.24.0** (Japanese first, right-to-left later), so its unknowns are
@@ -698,8 +698,8 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   - says on Orientation when the branch you're on is closed;
   - shows on Verify what prikk sets aside;
   - classes a `.prikk` that is a file as the environment.
-- **the Snora upgrade, to 0.72,** [RFC 085](rfcs/proposed/085-snora-0-72.md), **proposed 2026-12-15**, awaiting the
-  owner's acceptance. **Moved into 0.24.0 on 2026-12-15:** the owner asked for it to be scheduled (*"Schedule it now
+- **the Snora upgrade, to 0.72,** [RFC 085](rfcs/accepted/085-snora-0-72.md), **accepted 2026-12-15**;
+  [Handoff A](rfcs/handoffs/085-snora-0-72/a-snora-0-72-handoff-v1.md) issued the same day. **Moved into 0.24.0 on 2026-12-15:** the owner asked for it to be scheduled (*"Schedule it now
   or later. Recent update on snora must be useful to UI/UX of our app."*), and the architect scheduled it now. It
   had been planned for the start of 0.25.0 (owner, 2026-12-07). It comes
   **before RFC 080's handoff**, so RFC 080's renderer measurement runs on the Snora that ships. The app stays

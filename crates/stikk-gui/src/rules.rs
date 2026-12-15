@@ -559,6 +559,12 @@ fn role_line_heights() -> Vec<(f32, &'static str)> {
     ]
 }
 
+/// **Snora's own mark, as it announces itself.** `MarkGlyph::Tick` draws `U+10FD00` from
+/// `snora-marks`, the font bundled in `snora-interaction`, and tells every operation the `U+2713`
+/// it drew before Snora 0.69 (`snora-interaction-0.72.0/src/em.rs`, `MarkGlyph::characters`) -- so
+/// this is the content a survey of the rendered tree finds where a ticked box is drawn.
+const SNORAS_TICK: &str = "\u{2713}";
+
 /// Which role a laid-out text's height belongs to: its height is a whole number of that role's
 /// lines.
 fn role_of(height: f32) -> Option<&'static str> {
@@ -579,6 +585,16 @@ fn role_sizes(at: &Cell, survey: &harness::Survey, findings: &mut Vec<String>) -
     let mut measured = 0;
     for text in &survey.texts {
         if text.content.trim().is_empty() {
+            continue;
+        }
+        // **A control's own mark is not a text role of this app** (RFC 085 §2). The tick inside a
+        // ticked box is a glyph of Snora's own font, laid out by that font's metrics -- 17.5 px
+        // for a 14 px mark, which is a whole number of no role's line -- and it carries no words:
+        // it is the control's state, drawn. This app writes no mark of its own
+        // (`no_words_of_this_apps_own_are_snoras_mark`, so the skip can hide nothing), and what a
+        // reader can see of the mark is measured against the square it marks by
+        // `rfc085_the_consents_tick_is_drawn_inside_its_own_square`.
+        if text.content.trim() == SNORAS_TICK {
             continue;
         }
         measured += 1;
@@ -3685,6 +3701,15 @@ fn cards() -> Vec<Scene> {
             None,
         ),
         ("the seal's consent", harness::on_the_seal_consent, None),
+        // **And the same card with the consent given** (RFC 085 §2): the one drawing in this app
+        // that holds a tick, which Snora 0.69 now draws from its own font. Without this scene the
+        // tick is in no rule of this crate — the box every other scene draws is empty, and an
+        // empty box draws a space.
+        (
+            "the seal's consent, given",
+            harness::on_the_seal_consent_given,
+            None,
+        ),
         ("the trust conflict", harness::on_the_trust_conflict, None),
         // **The twelve result cards.**
         ("a commit's result", harness::on_a_commit_result, None),
@@ -6758,4 +6783,1106 @@ fn rfc084_the_remove_card_draws_prikks_own_plan() {
         "no hedge beside a count: {drawn:?}"
     );
     println!("RFC 084 §4: the window shows prikk's removal plan, and drops stikk's if");
+}
+
+// =============================================================================================
+// RFC 085 §2 — what Snora 0.72 draws differently
+// =============================================================================================
+
+/// **Whether two pictures of the same scene differ at this pixel**, beyond what a renderer's own
+/// rounding moves.
+///
+/// Eight of 255 on any channel: the two pictures are the same tree drawn twice by the same
+/// renderer, so anything that differs at all differs because something was drawn there. The
+/// threshold is for the antialiasing at a rounded corner, which can land a channel or two apart
+/// between two passes.
+fn differs_at(before: &harness::Picture, after: &harness::Picture, x: u32, y: u32) -> bool {
+    match (before.at(x, y), after.at(x, y)) {
+        (Some(a), Some(b)) => {
+            let off = |p: f32, q: f32| (p - q).abs() > 8.0 / 255.0;
+            off(a.r, b.r) || off(a.g, b.g) || off(a.b, b.b)
+        }
+        _ => false,
+    }
+}
+
+/// **The run of pixels that focus added along one row**, between `from` and `to` — the first and
+/// the last, as distances from `edge`.
+///
+/// `step` is `-1` to walk left or up from the control's edge and `1` to walk right or down, so the
+/// answer is always *(nearest, furthest) from the control*, whichever side is measured.
+fn focus_ink_on_a_line(
+    before: &harness::Picture,
+    after: &harness::Picture,
+    line: impl Iterator<Item = (u32, u32)>,
+) -> Option<(usize, usize)> {
+    let mut first = None;
+    let mut last = 0;
+    for (step, (x, y)) in line.enumerate() {
+        if differs_at(before, after, x, y) {
+            first.get_or_insert(step);
+            last = step;
+        }
+    }
+    first.map(|first| (first, last))
+}
+
+/// **Snora 0.68's focus ring, measured in the window** (RFC 085 §2): it is drawn on all four sides
+/// of the control that has focus, **clear of the control itself**, and it reaches no neighbour and
+/// no edge of the card it is in.
+///
+/// **What 0.68 changed.** Every preset's ring used to be drawn `2` logical pixels outside the
+/// control, whatever its width (`snora-design-0.65.0/src/presets.rs:15`,
+/// `FocusTokens::new(ring_width, 2.0, …)`), and a ring is stroked **inward** from that rectangle:
+/// the 2 px rings of the four presets this app draws therefore ended exactly on the control's own
+/// edge, and the 3 px rings of the high-contrast pair were drawn a pixel *into* it. From 0.68 the
+/// offset is the width plus a constant band (`snora-design-0.72.0/src/presets.rs:28`,
+/// `ring_width + FOCUS_GAP`), so the ring sits **4** px out at the two AAA presets and **5** at
+/// the two high-contrast ones, and the surface shows between the control and its ring.
+///
+/// **No golden picture of this app held it.** stikk's own rule over the ring is rule 3's mark
+/// floor, which measures the ring's **colour** from the tokens (`marks_below_their_floor`), and no
+/// rule measured where it is drawn — so this change could move the drawing of every control in
+/// the app without one test saying anything. That is the finding; this is the measurement.
+///
+/// **How the ring is found: by what focus added.** The same scene is drawn twice, once with focus
+/// nowhere and once with focus on the consent's checkbox, and the pixels that differ are the ring
+/// — there is nothing else, because a control's own fill does not change with focus (iced 0.14's
+/// `button::Status` has no focused variant, which is why Snora draws a ring at all). That needs no
+/// knowledge of the ring's colour, which Snora may replace with black or white where the preset's
+/// own `focus` does not read against the page (`snora-0.72.0/src/control.rs:34`, unchanged since
+/// 0.65), and no font: it is the difference between two drawings of one tree.
+#[test]
+fn rfc085_the_focus_ring_is_drawn_whole_and_clear_of_what_is_near_it() {
+    let mut findings: Vec<String> = Vec::new();
+    let mut clipped_sides: Vec<String> = Vec::new();
+    for preset in Preset::every() {
+        for window in [harness::WINDOW, harness::SMALL] {
+            let settings = harness::drawing(preset);
+            let size = harness::logical(window, 1.0);
+            let at = format!("{} at {}x{}", preset.name(), size.width, size.height);
+            let mut reader = harness::Reader::open(harness::on_the_seal_consent(), &settings, size);
+            reader.desktop_says(if preset.is_dark() {
+                iced::theme::Mode::Dark
+            } else {
+                iced::theme::Mode::Light
+            });
+            // **The consent's own entry is its text** (RFC 079 Q1), so the card opens with focus
+            // on no control at all — which is what makes the first picture one without a ring.
+            let before = reader.picture();
+            assert!(
+                reader
+                    .survey()
+                    .controls
+                    .iter()
+                    .all(|control| !control.focused),
+                "{at}: the consent opens with focus on none of its controls, or the picture \
+                 before focus already holds a ring"
+            );
+            reader.focus_on(crate::CARD_CONSENT);
+            let after = reader.picture();
+            let survey = reader.survey();
+            let control = survey
+                .named(crate::CARD_CONSENT)
+                .unwrap_or_else(|| panic!("{at}: the consent draws its checkbox"))
+                .bounds;
+            let tokens = stikk_gui_design::tokens(preset, harness::stikk_overrides());
+            let offset = tokens.focus.ring_offset;
+            let width = tokens.focus.ring_width;
+            let reach = offset.ceil() as u32 + 2;
+
+            // **What would cut the ring off: the card's own scrolling area.** The ring is drawn
+            // in a layer of its own, but `with_layer` takes the viewport the parent gave the
+            // control (`snora-interaction-0.72.0/src/control.rs:1091`), so a ring that reaches
+            // past the scrollable the control is in is not drawn there at all. The innermost
+            // scrollable that holds the control is the one that clips it.
+            let clip = survey
+                .scrollables
+                .iter()
+                .map(|box_| box_.bounds)
+                .filter(|bounds| covers(*bounds, control))
+                .min_by(|a, b| (a.width * a.height).total_cmp(&(b.width * b.height)));
+
+            // **Each side, walking out of the control**: the nearest pixel focus changed and the
+            // furthest. The nearest is the ring's inner edge, the furthest its outer edge.
+            let mid_y = control.center_y().round() as u32;
+            let mid_x = control.center_x().round() as u32;
+            let left = control.x.round() as u32;
+            let right = (control.x + control.width).round() as u32;
+            let top = control.y.round() as u32;
+            let bottom = (control.y + control.height).round() as u32;
+            let room = |side: &str| -> f32 {
+                let Some(clip) = clip else {
+                    return f32::INFINITY;
+                };
+                match side {
+                    "left" => control.x - clip.x,
+                    "right" => (clip.x + clip.width) - (control.x + control.width),
+                    "top" => control.y - clip.y,
+                    _ => (clip.y + clip.height) - (control.y + control.height),
+                }
+            };
+            let sides: [(&str, Option<(usize, usize)>); 4] = [
+                (
+                    "left",
+                    focus_ink_on_a_line(
+                        &before,
+                        &after,
+                        (0..reach).map(|d| (left.saturating_sub(d), mid_y)),
+                    ),
+                ),
+                (
+                    "right",
+                    focus_ink_on_a_line(&before, &after, (0..reach).map(|d| (right + d, mid_y))),
+                ),
+                (
+                    "top",
+                    focus_ink_on_a_line(
+                        &before,
+                        &after,
+                        (0..reach).map(|d| (mid_x, top.saturating_sub(d))),
+                    ),
+                ),
+                (
+                    "bottom",
+                    focus_ink_on_a_line(&before, &after, (0..reach).map(|d| (mid_x, bottom + d))),
+                ),
+            ];
+            let mut measured = Vec::new();
+            for (side, run) in sides {
+                let room = room(side);
+                let Some((inner, outer)) = run else {
+                    // **A side the card itself cuts off** is recorded, not asserted: nothing in
+                    // `stikk-gui-design` or in Snora can draw a ring in pixels the card's own
+                    // scrolling area clips away, and the card is not this handoff's to change.
+                    if room + 0.5 < offset {
+                        clipped_sides.push(format!(
+                            "{at}: the {side} of the ring is clipped — the control sits {room} px \
+                             from the {side} edge of the card's scrolling area, and the ring is \
+                             drawn {offset} px out"
+                        ));
+                        measured.push(format!("{side} clipped at {room} px"));
+                    } else {
+                        findings.push(format!(
+                            "{at}: no ring on the {side} of the consent's checkbox, with {room} px \
+                             of room for one"
+                        ));
+                    }
+                    continue;
+                };
+                measured.push(format!("{side} {inner}..{outer}"));
+                // **The band 0.68 added**: the ring's inner edge stands off the control, so the
+                // surface shows between them. One pixel is the floor; the tokens ask for
+                // `offset - width`, which is 2 in every preset.
+                if inner < 1 {
+                    findings.push(format!(
+                        "{at}: the ring touches the {side} edge of the control it marks \
+                         (nearest changed pixel {inner} out, offset {offset}, width {width})"
+                    ));
+                }
+                let want = offset.round() as usize;
+                if outer + 1 < want || outer > want + 1 {
+                    findings.push(format!(
+                        "{at}: the ring's {side} outer edge is {outer} px out, and the preset's \
+                         own offset is {offset}"
+                    ));
+                }
+            }
+
+            // **Clear of the card's edge**, which is what a ring drawn further out can reach.
+            let ring = Rectangle {
+                x: control.x - offset,
+                y: control.y - offset,
+                width: control.width + 2.0 * offset,
+                height: control.height + 2.0 * offset,
+            };
+            if let Some(frame) = survey.card_frame
+                && !covers(frame, ring)
+            {
+                findings.push(format!(
+                    "{at}: the ring {ring:?} is not inside the card's own frame {frame:?}"
+                ));
+            }
+            // **And of its neighbours**: the ring is drawn in a layer above every sibling, so a
+            // neighbour it reaches is not painted over it — it is drawn on the neighbour.
+            for other in &survey.controls {
+                if other.id.as_ref() == Some(&iced::widget::Id::from(crate::CARD_CONSENT)) {
+                    continue;
+                }
+                if other.bounds.intersects(&ring) {
+                    findings.push(format!(
+                        "{at}: the ring reaches another control: {:?} at {:?}",
+                        other.id, other.bounds
+                    ));
+                }
+            }
+            for other in &survey.unavailable {
+                if other.intersects(&ring) {
+                    findings.push(format!(
+                        "{at}: the ring reaches an unavailable control at {other:?}"
+                    ));
+                }
+            }
+            println!(
+                "RFC 085 §2: {at}: ring_width {width}, ring_offset {offset}; measured {}",
+                measured.join(", ")
+            );
+        }
+    }
+    for clipped in &clipped_sides {
+        println!("RFC 085 §2 FINDING: {clipped}");
+    }
+    // **Three sides of four, in every cell, and the fourth named.** A ring that stopped being
+    // drawn would leave `clipped_sides` holding every side of every cell, and this is what says
+    // so: the consent's checkbox is flush with the start edge of the card's scrolling area and
+    // with nothing else.
+    assert!(
+        clipped_sides.len() == 8,
+        "one side of the ring is clipped in each of the matrix's eight cells, and no more: \
+         {clipped_sides:#?}"
+    );
+    assert!(
+        findings.is_empty(),
+        "Snora 0.72's focus ring, in the window: {findings:#?}"
+    );
+}
+
+/// Whether two colours are the same to within what a renderer's rounding moves (4 of 255).
+fn same_colour(a: snora::design::Color, b: snora::design::Color) -> bool {
+    let off = |p: f32, q: f32| (p - q).abs() > 4.0 / 255.0;
+    !(off(a.r, b.r) || off(a.g, b.g) || off(a.b, b.b))
+}
+
+/// **The box around every pixel of `colour` in `area`**, and how many there were.
+fn ink_of(
+    picture: &harness::Picture,
+    area: Rectangle,
+    colour: snora::design::Color,
+) -> Option<(Rectangle, usize)> {
+    let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0_u32, 0_u32);
+    let mut found = 0;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let (from_x, from_y) = (area.x.max(0.0) as u32, area.y.max(0.0) as u32);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let (to_x, to_y) = (
+        (area.x + area.width).ceil() as u32,
+        (area.y + area.height).ceil() as u32,
+    );
+    for y in from_y..to_y.min(picture.height) {
+        for x in from_x..to_x.min(picture.width) {
+            if picture.at(x, y).is_some_and(|at| same_colour(at, colour)) {
+                found += 1;
+                x0 = x0.min(x);
+                y0 = y0.min(y);
+                x1 = x1.max(x);
+                y1 = y1.max(y);
+            }
+        }
+    }
+    (found > 0).then(|| {
+        (
+            Rectangle {
+                x: x0 as f32,
+                y: y0 as f32,
+                width: (x1 - x0 + 1) as f32,
+                height: (y1 - y0 + 1) as f32,
+            },
+            found,
+        )
+    })
+}
+
+/// **Snora 0.69's checkbox tick, measured in the window** (RFC 085 §2): the consent's box, given,
+/// draws its tick inside its own square, in the colour the preset names for it — and it is drawn
+/// from **Snora's own font**, so it is the same mark in every font the window may be drawn in.
+///
+/// **What 0.69 changed.** The tick used to be the text `U+2713` in whatever font the window draws
+/// with, and from 0.69 it is `U+10FD00` from `snora-marks`, a font that travels inside
+/// `snora-interaction` and is loaded into iced's font system when the first mark is built
+/// (`snora-interaction-0.72.0/src/em.rs:187-247`). What operations are told is still `U+2713`, so
+/// a selector that looked for the old character still finds it.
+///
+/// **No golden picture of this app had ever drawn a tick.** Every rule over the cards draws the
+/// consent as a reader first meets it — `acknowledged: false`, and an unchecked box draws a space
+/// — so the one mark this change is about was in no measurement of stikk at all. That is why
+/// [`harness::on_the_seal_consent_given`] exists.
+///
+/// **Run this in both fonts** (`fonts.sh`): the figures it prints are the tick's own box inside
+/// the mark's square, and a mark drawn from Snora's font is the same box in DejaVu Sans and in
+/// Noto Sans. The test asserts what holds in any font — the tick is drawn, it is inside its
+/// square, and it is the square's own ink — and prints what makes the two runs comparable.
+#[test]
+fn rfc085_the_consents_tick_is_drawn_inside_its_own_square() {
+    let mut findings: Vec<String> = Vec::new();
+    for preset in Preset::every() {
+        for window in [harness::WINDOW, harness::SMALL] {
+            let settings = harness::drawing(preset);
+            let size = harness::logical(window, 1.0);
+            let at = format!("{} at {}x{}", preset.name(), size.width, size.height);
+            let tokens = stikk_gui_design::tokens(preset, harness::stikk_overrides());
+            // **The two colours the skin draws a given box in** (the design path's own:
+            // `snora-widgets-0.72.0/src/form.rs`, `Skin::colors`): the square is filled with
+            // `accent` and the tick is drawn on it in `accent_text`.
+            let accent = tokens.palette.accent;
+            let on_accent = tokens.palette.accent_text;
+
+            let mode = if preset.is_dark() {
+                iced::theme::Mode::Dark
+            } else {
+                iced::theme::Mode::Light
+            };
+            let given = harness::picture(
+                harness::on_the_seal_consent_given,
+                &settings,
+                size,
+                mode,
+                None,
+            );
+            let screen =
+                Screen::opened_knowing(harness::on_the_seal_consent_given(), &settings, size, mode);
+            let control = screen
+                .survey()
+                .named(crate::CARD_CONSENT)
+                .unwrap_or_else(|| panic!("{at}: the consent draws its checkbox"))
+                .bounds;
+
+            // **The square is the accent-filled box at the start of the control**, and the tick is
+            // the `accent_text` ink inside it.
+            let Some((square, filled)) = ink_of(&given, control, accent) else {
+                findings.push(format!(
+                    "{at}: no part of the consent's control is filled with the preset's accent, \
+                     so the box does not draw as given at all"
+                ));
+                continue;
+            };
+            // **The tick is everything inside the square that is not the fill.** A glyph is drawn
+            // with antialiasing, so only its core carries the tick's own colour exactly and the
+            // rest is the blend between it and the fill — counting the exact colour alone would
+            // report a tick of seven pixels and call the mark a speck. The square's inside is a
+            // flat fill and the glyph, so *not the fill* is the glyph.
+            let inside = Rectangle {
+                x: square.x + 3.0,
+                y: square.y + 3.0,
+                width: square.width - 6.0,
+                height: square.height - 6.0,
+            };
+            let mut ink = 0;
+            let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0_u32, 0_u32);
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            for y in (inside.y as u32)..(inside.y + inside.height).ceil() as u32 {
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                for x in (inside.x as u32)..(inside.x + inside.width).ceil() as u32 {
+                    if given.at(x, y).is_some_and(|at| !same_colour(at, accent)) {
+                        ink += 1;
+                        x0 = x0.min(x);
+                        y0 = y0.min(y);
+                        x1 = x1.max(x);
+                        y1 = y1.max(y);
+                    }
+                }
+            }
+            if ink == 0 {
+                findings.push(format!(
+                    "{at}: the box is filled, and nothing is drawn on it: no tick in {square:?}"
+                ));
+                continue;
+            }
+            let tick = Rectangle {
+                x: x0 as f32,
+                y: y0 as f32,
+                width: (x1 - x0 + 1) as f32,
+                height: (y1 - y0 + 1) as f32,
+            };
+            // **The mark's own colour is in it**: the glyph's core is drawn in `accent_text`, and
+            // a blur that held none of it would not be the preset's tick.
+            if ink_of(&given, inside, on_accent).is_none() {
+                findings.push(format!(
+                    "{at}: nothing inside the box is the preset's own `accent_text`, so whatever \
+                     is drawn there is not the tick"
+                ));
+            }
+            // **A mark, not a speck and not the whole square**: the glyph covers part of its box.
+            let share = (ink as f32) / (inside.width * inside.height);
+            if !(0.15..0.80).contains(&share) {
+                findings.push(format!(
+                    "{at}: the tick covers {:.1} % of the inside of its square, which is no mark",
+                    share * 100.0
+                ));
+            }
+            // **And an unchecked box is not filled at all** — the same card, as every other rule
+            // draws it, which is what makes the measurement above a measurement of the tick.
+            let unchecked =
+                harness::picture(harness::on_the_seal_consent, &settings, size, mode, None);
+            // **In the square's own place**, because the accent is the colour this app's other
+            // marks are drawn in too: a line 44 px wide under the control is drawn in it whether
+            // the box is given or not, and a leg that looked at the whole control would read that
+            // line as a fill.
+            let still = ink_of(&unchecked, square, accent).map_or(0, |(_, n)| n);
+            if still * 4 > filled {
+                findings.push(format!(
+                    "{at}: the consent not given fills {still} px of the square's own place with \
+                     the accent, against {filled} px when it is given — a given box and a box not \
+                     given cannot be told apart by it"
+                ));
+            }
+            println!(
+                "RFC 085 §2: {at}: the square {}x{} at ({}, {}), {filled} px of accent; the tick \
+                 {}x{} at ({}, {}), {ink} px, {:.1} % of the square's inside",
+                square.width,
+                square.height,
+                square.x,
+                square.y,
+                tick.width,
+                tick.height,
+                tick.x,
+                tick.y,
+                share * 100.0
+            );
+        }
+    }
+    assert!(
+        findings.is_empty(),
+        "Snora 0.72's checkbox tick, in the window: {findings:#?}"
+    );
+}
+
+/// **What lets rule 2's check skip a mark**: this app writes none of its own, so a text that says
+/// what Snora's tick says can only be Snora's tick.
+///
+/// [`role_sizes`] passes over a text whose content is [`SNORAS_TICK`], because a control's mark is
+/// laid out by the mark font's own metrics and belongs to no role of this app. **A skip is only
+/// honest while nothing of this app's own could land in it** -- so every word this app writes is
+/// read here: the catalog's own labels and names, every sentence in [`crate::words`], and every
+/// fact a screen or a card supplies.
+///
+/// **The run that fails it** is at the end: the same search over a string that does hold the mark
+/// finds it, so a search that found nothing above was looking.
+#[test]
+fn no_words_of_this_apps_own_are_snoras_mark() {
+    let marks: Vec<(char, &str)> = vec![
+        ('\u{2713}', "the tick Snora announces"),
+        ('\u{10fd00}', "the tick Snora draws"),
+        ('\u{10fd01}', "the chevron"),
+        ('\u{10fd02}', "the cross"),
+        ('\u{10fd03}', "the slash"),
+        ('\u{10fd04}', "the slash's gap"),
+    ];
+    let holds = |text: &str| -> Option<&'static str> {
+        marks
+            .iter()
+            .find(|(mark, _)| text.contains(*mark))
+            .map(|(_, name)| *name)
+    };
+    let mut words: Vec<(String, String)> = Vec::new();
+    for say in crate::words::Say::every() {
+        words.push((format!("{say:?}"), say.template().to_string()));
+    }
+    for action in stikk_core::actions::all() {
+        words.push((
+            format!("the catalog's {:?}", action.id),
+            action.name.to_string(),
+        ));
+        if let Some(key) = action.key {
+            words.push((
+                format!("the catalog's key for {:?}", action.id),
+                key.label(),
+            ));
+        }
+    }
+    for (name, _, _) in every_screen() {
+        for fact in harness::facts_of(name) {
+            words.push((format!("a fact of {name}"), fact));
+        }
+    }
+    for (name, _, _) in cards() {
+        for fact in harness::facts_of_card(name) {
+            words.push((format!("a fact of {name}"), fact));
+        }
+    }
+    let found: Vec<String> = words
+        .iter()
+        .filter_map(|(where_, text)| {
+            holds(text).map(|mark| format!("{where_} holds {mark}: {text:?}"))
+        })
+        .collect();
+    assert!(
+        found.is_empty(),
+        "this app writes a mark of Snora's own, which rule 2's check would then pass over: \
+         {found:#?}"
+    );
+    // The run that fails it: a word that does hold the mark.
+    assert_eq!(
+        holds(&format!("read and understood {SNORAS_TICK}")),
+        Some("the tick Snora announces"),
+        "the search finds the mark when it is there"
+    );
+    assert!(words.len() > 500, "{} words were read", words.len());
+}
+
+/// **The runs of colour along one row of a picture**, from `x0` to `x1`: each colour and how many
+/// pixels in a row carried it.
+fn runs_along(
+    picture: &harness::Picture,
+    y: u32,
+    x0: u32,
+    x1: u32,
+) -> Vec<(snora::design::Color, usize)> {
+    let mut runs: Vec<(snora::design::Color, usize)> = Vec::new();
+    for x in x0..x1 {
+        let Some(colour) = picture.at(x, y) else {
+            continue;
+        };
+        match runs.last_mut() {
+            Some((last, count)) if same_colour(*last, colour) => *count += 1,
+            _ => runs.push((colour, 1)),
+        }
+    }
+    runs
+}
+
+/// **Snora 0.69's shadow change, measured against the one card this app draws** (RFC 085 §2): the
+/// card on the scrim stands apart **by its border**, and there is no shadow beside it to lose.
+///
+/// **What 0.69 changed, and what it did not.** From 0.69 the two high-contrast presets carry
+/// `elevation.shadow_alpha` of 0, so `snora_style::container::card_raised` draws no shadow in them
+/// (`snora-style-0.72.0/src/container.rs:110`, `raised_shadow`) and its border is the plain
+/// `border` role rather than the role firmed against its own shadow. **stikk draws no raised
+/// card.** Its one card is Snora's dialog, and `design::render` has always taken `card_raised`,
+/// cleared its shadow and put the plain `border` role back
+/// (`snora-0.72.0/src/design/render.rs:254-262`, the same five lines as `snora-0.65.0`'s
+/// `:256-263`) — *border-defined, not shadow-defined*. So nothing of stikk's relied on a shadow,
+/// at either version, and this is the measurement that says so rather than the reading of two
+/// sources.
+///
+/// **Measured as runs of colour** on the row through the card's middle, from the window's edge to
+/// the card's own frame: a shadow is a gradient, so it shows as a crowd of one-pixel runs beside
+/// the card's edge, and its absence shows as one long flat run of the scrim. The border's own
+/// contrast against that scrim is read from the same row.
+///
+/// **One correction this records.** `stikk-gui-design`'s `render` says it draws *"the one shadow
+/// this app has"*; the dialog card has none, in this version or the pinned one before it. The
+/// sentence is this handoff's finding, not a change: rule 10's own check is over the design
+/// crate's token names (`the_design_crate_names_no_animation_or_extra_shadow_token`) and holds
+/// either way.
+#[test]
+fn rfc085_the_card_on_the_scrim_stands_apart_by_its_border() {
+    let mut findings: Vec<String> = Vec::new();
+    let mut figures: Vec<String> = Vec::new();
+    for preset in Preset::every() {
+        let settings = harness::drawing(preset);
+        let size = harness::logical(harness::WINDOW, 1.0);
+        let at = preset.name();
+        let tokens = stikk_gui_design::tokens(preset, harness::stikk_overrides());
+        let mode = if preset.is_dark() {
+            iced::theme::Mode::Dark
+        } else {
+            iced::theme::Mode::Light
+        };
+        let picture = harness::picture(harness::on_the_seal_consent, &settings, size, mode, None);
+        let screen = Screen::opened_knowing(harness::on_the_seal_consent(), &settings, size, mode);
+        let frame = screen
+            .survey()
+            .card_frame
+            .unwrap_or_else(|| panic!("{at}: the consent is a card, and a card has a frame"));
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let row = frame.center_y().round() as u32;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let to = (frame.x.round() as u32) + 2;
+        let runs = runs_along(&picture, row, 0, to);
+        let Some((scrim, _)) = runs.first().copied() else {
+            findings.push(format!("{at}: nothing is drawn left of the card at all"));
+            continue;
+        };
+        // **The flat scrim before the card's edge.** A shadow is a gradient, so it would break
+        // this run into a crowd of one-pixel ones; its length is the measurement that there is
+        // none.
+        let flat = runs
+            .iter()
+            .take_while(|(colour, _)| same_colour(*colour, scrim))
+            .map(|(_, count)| count)
+            .sum::<usize>();
+        if flat < 20 {
+            findings.push(format!(
+                "{at}: only {flat} px of flat scrim before the card's edge — something is \
+                 graded beside it: {runs:?}"
+            ));
+        }
+        // **What the card is: an edge and a fill.** The edge is the border role, one pixel wide;
+        // the fill is `surface_raised`, which is the rest of the card.
+        let after: Vec<(snora::design::Color, usize)> = runs
+            .iter()
+            .copied()
+            .skip_while(|(colour, _)| same_colour(*colour, scrim))
+            .collect();
+        let ratio = snora::design::contrast::contrast_ratio;
+        let Some((edge, _)) = after.first().copied() else {
+            findings.push(format!(
+                "{at}: the scrim runs right up to the card's frame with no edge drawn: {runs:?}"
+            ));
+            continue;
+        };
+        let Some((fill, fill_px)) = after.iter().copied().max_by_key(|(_, count)| *count) else {
+            findings.push(format!("{at}: the card has an edge and no fill: {runs:?}"));
+            continue;
+        };
+        // **The card is a different colour from the scrim**, which is what tells a reader there is
+        // something above the screen at all. Nothing else here is held to a floor: rule 3's marks
+        // are measured against the page and the card, never against the scrim, because *"the
+        // scrim doing its job"* is not a mark anyone is meant to read
+        // (`marks_below_their_floor`).
+        if same_colour(fill, scrim) {
+            findings.push(format!(
+                "{at}: the card's own fill is the colour of the scrim beside it, so the card is \
+                 not told apart from the screen at all"
+            ));
+        }
+        if !same_colour(edge, tokens.palette.border) {
+            figures.push(format!(
+                "{at}: the pixel at the card's edge is {edge:?}, and the preset's `border` role \
+                 is {:?} — the edge drawn there is not the role alone",
+                tokens.palette.border
+            ));
+        }
+        figures.push(format!(
+            "{at}: the card's edge measures {:.2} : 1 against the scrim and its fill {:.2} : 1 \
+             ({fill_px} px of fill on this row); the mark floor for a line is {} : 1",
+            ratio(edge, scrim),
+            ratio(fill, scrim),
+            stikk_gui_design::mark_floor(preset.is_high_contrast())
+        ));
+        println!(
+            "RFC 085 §2: {at}: {flat} px of flat scrim up to the card's edge; edge {:.2} : 1 and \
+             fill {:.2} : 1 against it; the runs into the card are {:?}",
+            ratio(edge, scrim),
+            ratio(fill, scrim),
+            after.iter().map(|(_, count)| *count).collect::<Vec<_>>()
+        );
+    }
+    for figure in &figures {
+        println!("RFC 085 §2 FIGURE: {figure}");
+    }
+    assert!(
+        findings.is_empty(),
+        "the card on the scrim, at Snora 0.72: {findings:#?}"
+    );
+}
+
+/// **Snora 0.70's focus-by-id, measured on a card whose rows refresh** (RFC 085 §2): a control
+/// with a stable id keeps focus while the list beside it is replaced.
+///
+/// **Why this is a rule and not a detail.** iced keeps a widget's state **by its position in the
+/// tree** (`snora-0.72.0/tests/focus_after_removal.rs`, the characterisation Snora's RFC-120 kept:
+/// *"in 6 of 12 removals focus went nowhere, and in the other 6 it landed on a control the user
+/// never reached"*). From 0.70 a control that carries an id is found by its id instead, so rows
+/// arriving or leaving around it do not take focus off it. Every control this app draws carries
+/// one (`crate::CARD_EXIT`, `crate::CARD_ROW`, `crate::CARD_FILTER`, …), and this is the
+/// measurement that the promise reaches them.
+///
+/// **The palette is the card whose rows really refresh**: a letter typed into its field filters
+/// the catalog, and the list under the field is built again from what is left — a refresh a reader
+/// performs, through the program's own message, not a fixture's rearrangement.
+#[test]
+fn rfc085_a_cards_control_keeps_focus_while_its_rows_refresh() {
+    for preset in [Preset::LightAaa, Preset::HcDark] {
+        let settings = harness::drawing(preset);
+        let size = harness::logical(harness::WINDOW, 1.0);
+        let at = preset.name();
+        let mut reader = harness::Reader::open(harness::on_orientation(), &settings, size);
+        reader.desktop_says(if preset.is_dark() {
+            iced::theme::Mode::Dark
+        } else {
+            iced::theme::Mode::Light
+        });
+        reader.press(stikk_core::Key::Palette);
+
+        // **The way out is a button in the card**, and it is what focus is put on here: the
+        // handoff asks for a button, and the field and the row are measured by the second case.
+        reader.focus_on(crate::CARD_EXIT);
+        let before = reader.survey();
+        let rows_before = before
+            .scrollables
+            .iter()
+            .map(|box_| box_.content.height)
+            .fold(0.0_f32, f32::max);
+
+        reader.filter("se");
+        let after = reader.survey();
+        let rows_after = after
+            .scrollables
+            .iter()
+            .map(|box_| box_.content.height)
+            .fold(0.0_f32, f32::max);
+        assert!(
+            (rows_before - rows_after).abs() > 1.0,
+            "{at}: the filter did not change the palette's rows at all ({rows_before} px of \
+             content before, {rows_after} after), so nothing refreshed around the focused control"
+        );
+
+        let focused: Vec<String> = after
+            .controls
+            .iter()
+            .filter(|control| control.focused)
+            .map(|control| format!("{:?}", control.id))
+            .collect();
+        assert!(
+            focused
+                == vec![format!(
+                    "{:?}",
+                    Some(iced::widget::Id::from(crate::CARD_EXIT))
+                )],
+            "{at}: the way out lost focus when the rows refreshed: {focused:?} of {:?}",
+            after.control_ids()
+        );
+        println!(
+            "RFC 085 §2: {at}: the palette's rows went from {rows_before} px to {rows_after} px of \
+             content, and `{}` kept focus",
+            crate::CARD_EXIT
+        );
+    }
+}
+
+/// **The same, with focus on the row the reader is standing on** (RFC 085 §2) — the control whose
+/// *contents* the refresh replaces, not only its neighbours.
+///
+/// `crate::CARD_ROW` is one id for whichever row is selected (`lib.rs`: *"One id, because one row
+/// is selected at a time"*), so after a filter it names a different action on a different line. It
+/// is the hardest case for focus by id and the one a reader meets: they are standing on a row and
+/// they type.
+#[test]
+fn rfc085_the_row_a_reader_stands_on_keeps_focus_while_the_list_is_filtered() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut reader = harness::Reader::open(harness::on_orientation(), &settings, size);
+    reader.press(stikk_core::Key::Palette);
+    reader.focus_on(crate::CARD_ROW);
+    let before = reader.survey();
+    let row_before = before
+        .named(crate::CARD_ROW)
+        .map(|control| control.bounds)
+        .unwrap_or_else(|| panic!("the palette draws its selected row"));
+
+    reader.filter("se");
+    let after = reader.survey();
+    let row_after = after
+        .named(crate::CARD_ROW)
+        .unwrap_or_else(|| panic!("the filtered palette still draws a selected row"));
+    assert!(
+        row_after.focused,
+        "the selected row lost focus when the list was filtered: {:?} of {:?}",
+        after
+            .controls
+            .iter()
+            .filter(|control| control.focused)
+            .map(|control| format!("{:?}", control.id))
+            .collect::<Vec<_>>(),
+        after.control_ids()
+    );
+    println!(
+        "RFC 085 §2: the palette's selected row was at {row_before:?} and is at {:?} after the \
+         filter, and it has focus",
+        row_after.bounds
+    );
+}
+
+/// **The run that fails focus by id** (RFC 085 §2): the same refresh, with the control's id made
+/// fresh in `view` — focus lands on a row the reader never reached.
+///
+/// **What this measures, and why it is built here rather than in a view.** Snora 0.70 keeps focus
+/// on a control **by its id**, and *"ids made in `view` count as none"*. Every control in
+/// `stikk-gui` carries a `&'static str` id, so no view of this app can be made to fail — the
+/// failing run has to build its own controls, and it does: three rows and a target, drawn with
+/// `snora::control` exactly as `stikk-gui-design` draws one, laid out in the runtime's own
+/// `UserInterface` (the method [`harness::on_focused`] records as Snora's).
+///
+/// **Three kinds of id, one method.** Focus is put on the target with `focus_next`, the same
+/// number of presses in each, so the three runs differ in nothing but the id:
+///
+/// | the target's id | after two more rows arrive above it |
+/// |---|---|
+/// | `Id::from("target")`, a `&'static str` — what every control of this app has | focus is on the target |
+/// | `Id::from(String::from("target"))`, *"made in `view`"* | focus is on the target |
+/// | `Id::unique()`, made fresh on every build | focus is on a row |
+///
+/// **The middle row is this handoff's correction.** §2 asks for the failing run to be *"the
+/// control's id made in `view` from a `String`"*, and that run does **not** fail: iced's `Id` holds
+/// `Custom(Cow<'static, str>)` and compares by its text (`iced_core-0.14.0/src/widget/id.rs`), so
+/// an owned `String` with the same text **is** the same id as the static one. What counts as none
+/// is an id that is a different value on every build, which is `Id::unique()` — and that is the
+/// run that fails, measured here beside the two that do not.
+#[test]
+fn rfc085_an_id_made_fresh_on_every_build_loses_focus_when_rows_arrive() {
+    use iced::advanced::widget::{Id, Operation, operation};
+    use iced_runtime::user_interface::{self, UserInterface};
+
+    /// How the target control's id is made.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Kind {
+        Static,
+        Owned,
+        Fresh,
+    }
+
+    /// Rows, then the target — each a control, so each is a focus stop — **drawn through the page
+    /// this app draws through**.
+    ///
+    /// `snora::design::render` is what keeps focus: Snora's own two suites are a pair, the raw one
+    /// recording what iced does by itself (`focus_after_removal.rs`) and the corrected one running
+    /// *"through the engine's page (`snora::render`, so with its `Inert` tracker and its keyed
+    /// toast stack)"* (`focus_follows_removal.rs`). Measured here first without it, all three ids
+    /// lost focus to the row that took the target's place — so a rig without the page measures
+    /// iced and says nothing about Snora's promise or about this app, which never draws without
+    /// it (`stikk_gui_design::render`).
+    fn view(
+        rows: usize,
+        kind: Kind,
+        tokens: &stikk_gui_design::Tokens,
+    ) -> iced::Element<'static, (), iced::Theme, iced::Renderer> {
+        let mut column = iced::widget::Column::new();
+        for row in 0..rows {
+            column = column.push(iced::Element::from(
+                snora::control(iced::widget::text(format!("row {row}"))).on_press(()),
+            ));
+        }
+        let target = snora::control(iced::widget::text("target")).on_press(());
+        let target = match kind {
+            Kind::Static => target.id(Id::from("target")),
+            Kind::Owned => target.id(Id::from(String::from("target"))),
+            // **No id a caller can name**, which is what "made in `view`" comes to: a value made
+            // on this build and on no other.
+            Kind::Fresh => target.id(Id::unique()),
+        };
+        let content = column.push(iced::Element::from(target));
+        stikk_gui_design::render(snora::AppLayout::new(content.into()), tokens)
+    }
+
+    /// Everything the tree holds: the focus stops in order, and the texts, so a focused control
+    /// can be named by what is drawn inside it.
+    #[derive(Default)]
+    struct Read {
+        controls: Vec<(Rectangle, bool)>,
+        texts: Vec<(Rectangle, String)>,
+    }
+
+    impl Operation for Read {
+        fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+            operate(self);
+        }
+
+        fn focusable(
+            &mut self,
+            _id: Option<&Id>,
+            bounds: Rectangle,
+            state: &mut dyn iced::advanced::widget::operation::Focusable,
+        ) {
+            self.controls.push((bounds, state.is_focused()));
+        }
+
+        fn text(&mut self, _id: Option<&Id>, bounds: Rectangle, text: &str) {
+            self.texts.push((bounds, text.to_string()));
+        }
+    }
+
+    let _one_at_a_time = harness::rendering_for_a_specimen();
+    let built = iced::futures::executor::block_on(
+        <iced::Renderer as iced::advanced::renderer::Headless>::new(
+            stikk_gui_design::interface_font(),
+            iced::Pixels(16.0),
+            Some("tiny-skia"),
+        ),
+    );
+    let Some(mut renderer) = built else {
+        panic!("a tiny-skia renderer needs no GPU, and this one was not built")
+    };
+    let theme = stikk_gui_design::theme(Preset::LightAaa, harness::stikk_overrides());
+    let theme_tokens = stikk_gui_design::tokens(Preset::LightAaa, harness::stikk_overrides());
+    let size = harness::logical(harness::WINDOW, 1.0);
+
+    /// Run an operation to completion, as the window loop runs one.
+    fn run<T: 'static>(
+        ui: &mut UserInterface<'_, (), iced::Theme, iced::Renderer>,
+        renderer: &iced::Renderer,
+        operation: impl Operation<T> + 'static,
+    ) -> Option<T> {
+        let mut current: Box<dyn Operation<T>> = Box::new(operation);
+        loop {
+            ui.operate(renderer, &mut operation::black_box(current.as_mut()));
+            match current.finish() {
+                operation::Outcome::None => return None,
+                operation::Outcome::Some(value) => return Some(value),
+                operation::Outcome::Chain(next) => current = next,
+            }
+        }
+    }
+
+    let mut answers = Vec::new();
+    for (name, kind) in [
+        ("a &'static str", Kind::Static),
+        ("a String made in view", Kind::Owned),
+        ("Id::unique(), fresh on every build", Kind::Fresh),
+    ] {
+        // **One row above the target.** Focus is walked with Tab until it is on the target, by
+        // the text drawn inside it — the same method in every kind, and the only one open to an
+        // id no caller can name.
+        let mut ui = UserInterface::build(
+            view(1, kind, &theme_tokens),
+            size,
+            user_interface::Cache::default(),
+            &mut renderer,
+        );
+        let named = |read: &Read| -> Option<String> {
+            let (bounds, _) = *read.controls.iter().find(|(_, focused)| *focused)?;
+            read.texts
+                .iter()
+                .find(|(at, _)| covers(bounds, *at))
+                .map(|(_, text)| text.clone())
+        };
+        let mut before = Read::default();
+        for _ in 0..12 {
+            run::<()>(&mut ui, &renderer, operation::focusable::focus_next());
+            before = Read::default();
+            ui.operate(&renderer, &mut operation::black_box(&mut before));
+            if named(&before).as_deref() == Some("target") {
+                break;
+            }
+        }
+        assert!(
+            named(&before).as_deref() == Some("target"),
+            "{name}: focus did not reach the target at all, and stopped on {:?}",
+            named(&before)
+        );
+
+        // **The rows refresh**: two more arrive above the target, and the tree is built again
+        // from the cache the focused one is in — the window's own order.
+        let cache = ui.into_cache();
+        let mut ui = UserInterface::build(view(3, kind, &theme_tokens), size, cache, &mut renderer);
+        // A draw, as the window draws before anything reads focus again.
+        ui.draw(
+            &mut renderer,
+            &theme,
+            &iced::advanced::renderer::Style {
+                text_color: iced::theme::Base::base(&theme).text_color,
+            },
+            iced::advanced::mouse::Cursor::Unavailable,
+        );
+        let mut after = Read::default();
+        ui.operate(&renderer, &mut operation::black_box(&mut after));
+        let landed = named(&after);
+        println!("RFC 085 §2: an id that is {name}: focus is on {landed:?} after two rows arrive");
+        answers.push((name, kind, landed));
+        drop(ui.into_cache());
+    }
+
+    for (name, kind, landed) in answers {
+        match kind {
+            Kind::Static | Kind::Owned => assert!(
+                landed.as_deref() == Some("target"),
+                "{name}: a control with an id keeps focus when rows arrive around it, and this \
+                 one is on {landed:?}"
+            ),
+            // **The run that fails it.** If this ever lands on the target, the measurement above
+            // is no longer measuring focus by id: the engine would be keeping focus some other
+            // way, and the two tests beside this one would pass for a reason they do not name.
+            Kind::Fresh => assert!(
+                landed.as_deref() != Some("target"),
+                "{name}: focus stayed on a control whose id is a different value on every build, \
+                 so nothing here depends on the id at all"
+            ),
+        }
+    }
+}
+
+/// **Snora 0.71's form-control labels, measured at the smallest size in the matrix** (RFC 085 §2):
+/// the consent's label is drawn whole, inside its own control, and the control inside the card.
+///
+/// **What 0.71 changed.** A form control's label is now `text(label).wrapping(WordOrGlyph)`
+/// (`snora-widgets-0.72.0/src/form.rs:230`) where 0.65 took iced's default, `Word`
+/// (`snora-widgets-0.65.0/src/form.rs:214`). The difference is one word longer than the line it is
+/// on: `Word` lets it run past the edge, `WordOrGlyph` breaks it. **This app's one form-control
+/// label is the catalog's own consent wording**, whose longest word is shorter than the room at
+/// both sizes, so nothing of it moved — and that is measured here rather than assumed: the label's
+/// own box, the room it has, and its longest word's width, in both of the matrix's sizes and in
+/// every preset.
+#[test]
+fn rfc085_the_consents_label_is_drawn_inside_its_own_control() {
+    let mut findings: Vec<String> = Vec::new();
+    let wanted = stikk_core::actions::by_id("seal.consent")
+        .map(|action| action.name.to_string())
+        .unwrap_or_default();
+    assert!(
+        !wanted.is_empty(),
+        "the catalog names the consent, and its name is the label"
+    );
+    for preset in Preset::every() {
+        for window in [harness::WINDOW, harness::SMALL] {
+            let settings = harness::drawing(preset);
+            let size = harness::logical(window, 1.0);
+            let at = format!("{} at {}x{}", preset.name(), size.width, size.height);
+            let mode = if preset.is_dark() {
+                iced::theme::Mode::Dark
+            } else {
+                iced::theme::Mode::Light
+            };
+            let screen =
+                Screen::opened_knowing(harness::on_the_seal_consent(), &settings, size, mode);
+            let survey = screen.survey();
+            let control = survey
+                .named(crate::CARD_CONSENT)
+                .unwrap_or_else(|| panic!("{at}: the consent draws its checkbox"))
+                .bounds;
+            let frame = survey
+                .card_frame
+                .unwrap_or_else(|| panic!("{at}: the consent is a card"));
+            let drawn: Vec<&TextBox> = survey
+                .texts
+                .iter()
+                .filter(|text| text.content == wanted)
+                .collect();
+            match drawn.as_slice() {
+                [] => findings.push(format!(
+                    "{at}: the consent's label is not drawn at all; the card's texts are {:?}",
+                    survey.texts.iter().map(|t| &t.content).collect::<Vec<_>>()
+                )),
+                [label] => {
+                    if !covers(control, label.bounds) {
+                        findings.push(format!(
+                            "{at}: the label {:?} is not inside its own control {control:?}",
+                            label.bounds
+                        ));
+                    }
+                    if !covers(frame, control) {
+                        findings.push(format!(
+                            "{at}: the control {control:?} is not inside the card {frame:?}"
+                        ));
+                    }
+                    if label
+                        .visible_bounds
+                        .is_none_or(|seen| !covers(seen, label.bounds))
+                    {
+                        findings.push(format!(
+                            "{at}: part of the label is off screen: {:?} of {:?}",
+                            label.visible_bounds, label.bounds
+                        ));
+                    }
+                    println!(
+                        "RFC 085 §2: {at}: the label is {}x{} in a control {}x{} inside a card {} \
+                         wide, on one line",
+                        label.bounds.width,
+                        label.bounds.height,
+                        control.width,
+                        control.height,
+                        frame.width
+                    );
+                }
+                many => findings.push(format!(
+                    "{at}: the label is drawn {} times, which is not one line: {:?}",
+                    many.len(),
+                    many.iter().map(|text| text.bounds).collect::<Vec<_>>()
+                )),
+            }
+        }
+    }
+    assert!(
+        findings.is_empty(),
+        "the consent's label at Snora 0.72: {findings:#?}"
+    );
 }

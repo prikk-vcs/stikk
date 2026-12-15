@@ -784,10 +784,12 @@ impl Screen {
             iced_test::selector::Candidate::Scrollable {
                 bounds,
                 content_bounds,
+                translation,
                 ..
             } => Some(ScrollBox {
                 bounds,
                 content: content_bounds,
+                offset: translation,
             }),
             _ => None,
         })
@@ -831,10 +833,12 @@ impl Screen {
                     Candidate::Scrollable {
                         bounds,
                         content_bounds,
+                        translation,
                         ..
                     } => survey.scrollables.push(ScrollBox {
                         bounds,
                         content: content_bounds,
+                        offset: translation,
                     }),
                     Candidate::Container {
                         id: Some(id),
@@ -1056,6 +1060,9 @@ pub struct ScrollBox {
     pub bounds: Rectangle,
     /// The area of everything it holds.
     pub content: Rectangle,
+    /// **How far it has been scrolled** — the translation the tree reports, which is zero in every
+    /// drawing a fresh `Simulator` builds and the real offset in [`Reader`]'s kept tree.
+    pub offset: iced::Vector,
 }
 
 impl ScrollBox {
@@ -3112,8 +3119,16 @@ pub fn facts_of_card(card: &str) -> Vec<String> {
         "the remove-key confirmation with two ids" => {
             confirmation_facts(on_the_remove_key_confirmation_with_two_ids())
         }
-        "the seal's consent" => {
-            let app = on_the_seal_consent();
+        // **The same card, and the same facts, with the box ticked** (RFC 085 §2). A tick is the
+        // reader's own answer, not a fact the card supplies, so the two scenes are asked for the
+        // same three things -- and the given one is asked of its own fixture, so a card that drew
+        // a fact only while unticked would still be caught.
+        "the seal's consent" | "the seal's consent, given" => {
+            let app = if card == "the seal's consent" {
+                on_the_seal_consent()
+            } else {
+                on_the_seal_consent_given()
+            };
             let Some((stikk_app::Overlay::SealConsent { reff, .. }, _)) = app.top_card() else {
                 panic!("the consent is open");
             };
@@ -4316,6 +4331,27 @@ pub fn on_the_remove_key_confirmation() -> App {
 #[must_use]
 pub fn on_the_seal_consent() -> App {
     a_writing_card("the seal's consent")
+}
+
+/// **The program on the seal's consent with the consent given** (RFC 085 §2) — the one drawing in
+/// this app that holds a tick.
+///
+/// [`on_the_seal_consent`] draws the card as a reader first meets it, `acknowledged: false`, and
+/// that is the scene every rule over the cards measures. **An unchecked box draws no tick at
+/// all** (`snora-widgets-0.72.0/src/form.rs`: the mark's content is a space when it is not
+/// checked), so no measurement of this app had ever drawn one — and Snora 0.69 changed what a
+/// tick is made of. The tick is now a glyph of **Snora's own font**, `snora-marks`, at
+/// `U+10FD00`, announced to operations as the `U+2713` it used to be
+/// (`snora-interaction-0.72.0/src/em.rs`, `MarkGlyph::characters`). This fixture is what makes
+/// that drawable, and so measurable.
+#[must_use]
+pub fn on_the_seal_consent_given() -> App {
+    let mut app = on_orientation();
+    app.push_overlay_for_test(stikk_app::Overlay::SealConsent {
+        reff: "heads/main".to_string(),
+        acknowledged: true,
+    });
+    app
 }
 
 /// The program on **the trust conflict** — the security event, whose only control is its way out.
@@ -5587,6 +5623,55 @@ impl Reader {
         self.draw();
     }
 
+    /// **A catalog action, as a pointer press on a control runs it** — the same message
+    /// [`Screen::press`] sends, with every task it answers performed against the live tree.
+    pub fn press(&mut self, key: CatalogKey) {
+        self.send(Message::Press(key));
+        self.draw();
+    }
+
+    /// **What the palette's field holds now** (`Message::Filter`), which is how a card's rows are
+    /// refreshed while the reader is in it.
+    pub fn filter(&mut self, typed: &str) {
+        self.send(Message::Filter(typed.to_string()));
+        self.draw();
+    }
+
+    /// **What the desktop says about light or dark** (rule 3), as [`Screen::desktop_says`] says it
+    /// — which the high-contrast pair needs as well as its configured level.
+    pub fn desktop_says(&mut self, mode: iced::theme::Mode) {
+        self.send(Message::SystemTheme(mode));
+        self.draw();
+    }
+
+    /// **Focus on one control, in the live tree** (RFC 085 §2) — the app's own focus task, run
+    /// here.
+    ///
+    /// `Stikk::settle_focus` answers `iced::widget::operation::focus(id)` whenever the top card
+    /// changes, and this is that task, performed against the tree this reader keeps. It is how a
+    /// picture of a **focus ring** is taken at all: the ring is drawn by the control that has
+    /// focus and by nothing else, and a fresh tree has focus nowhere.
+    ///
+    /// # Panics
+    /// When focus does not land on `id` — a picture taken with focus elsewhere is not a picture of
+    /// that control's ring.
+    pub fn focus_on(&mut self, id: &'static str) {
+        self.perform(iced::widget::operation::focus(id));
+        let survey = self.survey();
+        let focused: Vec<String> = survey
+            .controls
+            .iter()
+            .filter(|control| control.focused)
+            .map(|control| format!("{:?}", control.id))
+            .collect();
+        assert!(
+            focused == vec![format!("{:?}", Some(iced::widget::Id::from(id)))],
+            "focus did not land on {id} alone: the live tree reports {focused:?} focused, of \
+             {:?}",
+            survey.control_ids()
+        );
+    }
+
     /// One message, and everything its task asks for.
     fn send(&mut self, message: Message) {
         let task = self.stikk.update(message);
@@ -5809,6 +5894,144 @@ impl Reader {
         };
         for report in reports {
             self.send(report);
+        }
+    }
+
+    /// **What the live tree holds now** (RFC 085 §2): every control with the focus it really has,
+    /// every scrollable at the offset it has really been moved to, and the card's own frame.
+    ///
+    /// **Why not [`Screen::survey`].** That builds a fresh `Simulator`, and a fresh tree has focus
+    /// nowhere and every scrollable at zero — which is what makes it right for a rule about a
+    /// drawing and useless for one about what a key moved. This reads the interface this reader
+    /// has been pressing keys against, through an operation, as the window's own focus task reads
+    /// it.
+    ///
+    /// **No texts.** `Operation::text` carries no `visible_bounds`, and every text rule in this
+    /// crate measures against that; a survey that filled it with `None` would turn those rules off
+    /// without saying so. Texts come from [`Screen`].
+    pub fn survey(&mut self) -> Survey {
+        use iced::advanced::widget::{Id, Operation, operation};
+
+        /// Everything one pass over the tree can say about where things are.
+        struct Collect {
+            survey: Survey,
+            frame: Id,
+            unavailable: Id,
+        }
+
+        impl Operation for Collect {
+            fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+                // **Into the children, always**: an operation that does not call this is given the
+                // widget it asked about and nothing under it, and a card's controls are all under
+                // something.
+                operate(self);
+            }
+
+            fn container(&mut self, id: Option<&Id>, bounds: Rectangle) {
+                if id == Some(&self.frame) {
+                    self.survey.card_frame = Some(bounds);
+                } else if id == Some(&self.unavailable) {
+                    self.survey.unavailable.push(bounds);
+                }
+            }
+
+            fn focusable(
+                &mut self,
+                id: Option<&Id>,
+                bounds: Rectangle,
+                state: &mut dyn iced::advanced::widget::operation::Focusable,
+            ) {
+                self.survey.controls.push(Control {
+                    id: id.cloned(),
+                    bounds,
+                    focused: state.is_focused(),
+                });
+            }
+
+            fn scrollable(
+                &mut self,
+                _id: Option<&Id>,
+                bounds: Rectangle,
+                content_bounds: Rectangle,
+                translation: iced::Vector,
+                _state: &mut dyn iced::advanced::widget::operation::Scrollable,
+            ) {
+                self.survey.scrollables.push(ScrollBox {
+                    bounds,
+                    content: content_bounds,
+                    offset: translation,
+                });
+            }
+        }
+
+        let mut collect = Collect {
+            survey: Survey::default(),
+            frame: Id::from(crate::CARD_FRAME),
+            unavailable: Id::from(crate::CARD_CONFIRM_UNAVAILABLE),
+        };
+        {
+            let _one_at_a_time = rendering();
+            let Self {
+                stikk,
+                renderer,
+                cache,
+                size,
+            } = self;
+            let mut ui = iced_runtime::user_interface::UserInterface::build(
+                stikk.view(),
+                *size,
+                cache.take().unwrap_or_default(),
+                renderer,
+            );
+            ui.operate(renderer, &mut operation::black_box(&mut collect));
+            *cache = Some(ui.into_cache());
+        }
+        collect.survey
+    }
+
+    /// **The pixels this window is showing now** (RFC 085 §2) — drawn from the tree the keys have
+    /// moved, so **what only a focused control draws is in it**.
+    ///
+    /// [`picture_after`] cannot do this: its keys are messages, and focus moves in the widget
+    /// layer, which a message never reaches. A focus ring is drawn by the control that has focus
+    /// and by nothing else, so a picture of a ring has to come from a tree a real key event moved.
+    ///
+    /// The frame is the window's own: a redraw first, with what it reports given back to the
+    /// program (as [`Self::draw`] does), and then the same interface drawn into the renderer and
+    /// read out of it — the order `Emulator::screenshot` uses, on this level's kept tree.
+    pub fn picture(&mut self) -> Picture {
+        use iced::advanced::renderer::Headless;
+        self.draw();
+        let theme = self.stikk.theme();
+        let style = iced::theme::Base::base(&theme);
+        let _one_at_a_time = rendering();
+        let Self {
+            stikk,
+            renderer,
+            cache,
+            size,
+        } = self;
+        let mut ui = iced_runtime::user_interface::UserInterface::build(
+            stikk.view(),
+            *size,
+            cache.take().unwrap_or_default(),
+            renderer,
+        );
+        ui.draw(
+            renderer,
+            &theme,
+            &iced::advanced::renderer::Style {
+                text_color: style.text_color,
+            },
+            iced::advanced::mouse::Cursor::Unavailable,
+        );
+        *cache = Some(ui.into_cache());
+        let physical = iced::Size::new(size.width.round() as u32, size.height.round() as u32);
+        let rgba = renderer.screenshot(physical, 1.0, style.background_color);
+        Picture {
+            rgba,
+            width: physical.width,
+            height: physical.height,
         }
     }
 }

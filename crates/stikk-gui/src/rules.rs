@@ -7319,6 +7319,430 @@ fn no_words_of_this_apps_own_are_snoras_mark() {
     assert!(words.len() > 500, "{} words were read", words.len());
 }
 
+// ---------------------------------------------------------------------------------------------
+// RFC 085 §3 — who keeps a card's cursor in view, now that Snora brings its own
+// ---------------------------------------------------------------------------------------------
+
+/// **Which mechanism scrolls a card to its cursor** (RFC 085 §3): `cursor.rs`'s own operation, or
+/// Snora 0.69's *focus moved without the pointer scrolls into view*, or both.
+///
+/// **Measured, and nothing changed.** The handoff's three outcomes are: only `cursor.rs` acts,
+/// which this records; both act and agree, which is reported and stopped on; both act and differ,
+/// which is reported with both numbers.
+///
+/// **How the two are told apart.** `cursor.rs` answers every scroll it asks for as a message
+/// (`Message::CardFollowedCursor`), carrying the row it measured and the offset it put the card
+/// at, so the window's own record says what it did. The card's offset after the key is read from
+/// the live tree. **A second scroller would leave the tree somewhere that message does not name**,
+/// so the two agreeing at every step of a walk down the list and back is the measurement.
+///
+/// **And the control that could be the second scroller is named.** On the action list and the ref
+/// picker the card's entry is [`crate::CARD_ROW`] — the row the cursor is on, which *moves* when
+/// the cursor does, so focus lands on a row further down and Snora's rule could bring it into
+/// view. On the palette the entry is the field, which never moves. Each card is measured with
+/// focus where the window itself puts it (`card::entry_of`), and the two row cards again with
+/// focus nowhere at all: if both walks leave the card at the same offsets, nothing but `cursor.rs`
+/// moved it.
+///
+/// **Only the cells where the card is longer than its room.** A card that fits has nothing for
+/// either mechanism to do, and an assertion over it would pass on a window where the question was
+/// never asked — so the four cells of the matrix are walked and the ones that scroll are measured,
+/// with the rest named in the record.
+#[test]
+fn rfc085_one_mechanism_keeps_the_cursors_row_in_view() {
+    let down = harness::named(iced::keyboard::key::Named::ArrowDown);
+    let up = harness::named(iced::keyboard::key::Named::ArrowUp);
+    let settings = harness::drawing(Preset::LightAaa);
+    let mut rows: Vec<String> = Vec::new();
+    let mut disagreed: Vec<String> = Vec::new();
+    let mut fitted: Vec<String> = Vec::new();
+    let mut never_scrolled: Vec<&'static str> = Vec::new();
+    let mut walked: Vec<&'static str> = Vec::new();
+
+    for (name, fixture) in [
+        ("the action list", harness::on_action_list as fn() -> App),
+        ("the palette", harness::on_palette),
+        ("the ref picker", harness::on_a_long_ref_picker),
+    ] {
+        // **Where the window itself puts focus** when the card opens (rule 6) — asked of the
+        // program, so this measures the app and not a rig.
+        let entry = {
+            let app = fixture();
+            let (overlay, _) = app.top_card().expect("the fixture is on a card");
+            crate::card::entry_of(overlay)
+        };
+        let mut scrolled_somewhere = false;
+        for window in [harness::WINDOW, harness::SMALL] {
+            for zoom in [1.0, 1.5] {
+                let size = harness::logical(window, zoom);
+                let cell = format!(
+                    "{name} at {}x{} / {:.0}%",
+                    window.width,
+                    window.height,
+                    zoom * 100.0
+                );
+                let mut walks: Vec<(bool, Vec<f32>)> = Vec::new();
+                for with_focus in [true, false] {
+                    // The palette's entry is its field, which cannot move: one run says all there
+                    // is to say about it.
+                    if !with_focus && entry != Some(crate::CARD_ROW) {
+                        continue;
+                    }
+                    let at = if with_focus {
+                        format!("{cell}, focus on {}", entry.unwrap_or("nothing"))
+                    } else {
+                        format!("{cell}, focus nowhere")
+                    };
+                    let mut reader = harness::Reader::open(fixture(), &settings, size);
+                    if with_focus && let Some(entry) = entry {
+                        reader.focus_on(entry);
+                    }
+                    let Some(card) = the_cards_own_scrollable(&reader.survey()) else {
+                        if with_focus {
+                            let frame = reader.survey().card_frame;
+                            let boxes: Vec<String> = reader
+                                .survey()
+                                .scrollables
+                                .iter()
+                                .map(|box_| {
+                                    format!(
+                                        "{:.0} tall at y {:.0} holding {:.0}",
+                                        box_.bounds.height, box_.bounds.y, box_.content.height
+                                    )
+                                })
+                                .collect();
+                            fitted.push(format!(
+                                "{cell}: the card fits its room, so neither mechanism has \
+                                 anything to do (the card's frame {frame:?}, the scrollables \
+                                 {boxes:?})"
+                            ));
+                        }
+                        continue;
+                    };
+                    assert!(
+                        card.offset.y.abs() < 0.5,
+                        "{at}: the card opens at its top, so every offset below is a key's doing"
+                    );
+                    scrolled_somewhere = true;
+                    // **Down the list, past the fold, and back up past the top**: twelve presses
+                    // down takes the cursor below the fold of each of these cards, and fourteen
+                    // back up is two more than it takes to return — so the top is reached and
+                    // pressed against.
+                    let mut offsets: Vec<f32> = Vec::new();
+                    for (step, (way, key)) in (0..12)
+                        .map(|_| ("down", down.clone()))
+                        .chain((0..14).map(|_| ("up", up.clone())))
+                        .enumerate()
+                    {
+                        reader.key(key);
+                        let survey = reader.survey();
+                        let offset = the_cards_own_scrollable(&survey)
+                            .map_or(f32::NAN, |card| card.offset.y);
+                        offsets.push(offset);
+                        let followed = reader.stikk().followed();
+                        let said = followed.map(|follow| follow.offset.y);
+                        let focused: Vec<String> = survey
+                            .controls
+                            .iter()
+                            .filter(|control| control.focused)
+                            .map(|control| format!("{:?}", control.id))
+                            .collect();
+                        rows.push(format!(
+                            "| {at} | {step} {way} | {} | {} | {offset:.0} | {} |",
+                            said.map_or("-".to_string(), |y| format!("{y:.0}")),
+                            followed
+                                .map_or("-".to_string(), |follow| format!("{:.0}", follow.row.y)),
+                            if focused.is_empty() {
+                                "nothing".to_string()
+                            } else {
+                                focused.join(", ")
+                            }
+                        ));
+                        if let Some(said) = said
+                            && (said - offset).abs() > 1.0
+                        {
+                            disagreed.push(format!(
+                                "{at}, {step} {way}: `cursor.rs` answered {said:.0} and the card \
+                                 stands at {offset:.0}"
+                            ));
+                        }
+                    }
+                    walks.push((with_focus, offsets));
+                }
+                // **The same walk with focus nowhere leaves the card in the same places**, which
+                // is what says the focused walk had no second scroller in it.
+                if let (Some((_, focused)), Some((_, nowhere))) = (
+                    walks.iter().find(|(with_focus, _)| *with_focus),
+                    walks.iter().find(|(with_focus, _)| !*with_focus),
+                ) {
+                    let differs: Vec<String> = focused
+                        .iter()
+                        .zip(nowhere)
+                        .enumerate()
+                        .filter(|(_, (focused, nowhere))| (*focused - *nowhere).abs() > 1.0)
+                        .map(|(step, (focused, nowhere))| {
+                            format!("step {step}: {focused:.0} with focus, {nowhere:.0} without")
+                        })
+                        .collect();
+                    assert!(
+                        differs.is_empty(),
+                        "{cell}: focus on the cursor's own row changed where the card stands, so \
+                         Snora's focus-into-view acted as well as `cursor.rs`: {differs:#?}"
+                    );
+                }
+            }
+        }
+        if scrolled_somewhere {
+            walked.push(name);
+        } else {
+            never_scrolled.push(name);
+        }
+    }
+
+    println!(
+        "RFC 085 §3 | the cell | key | cursor.rs answered | the row it measured | the card's \
+         offset | focus |"
+    );
+    for row in &rows {
+        println!("RFC 085 §3 {row}");
+    }
+    for row in &fitted {
+        println!("RFC 085 §3 {row}");
+    }
+    for name in &never_scrolled {
+        println!(
+            "RFC 085 §3 {name} fits its room in every cell of the matrix, so §3's question could \
+             not be put to it"
+        );
+    }
+    // **The two cards the question was put to**, named rather than counted: the mechanism is one
+    // call (`cursor::keep_in_view(CARD_ROW_BOX, CARD_SCROLL)`, `lib.rs`, run whenever the cursor
+    // in a card has moved) and one shared row (`card::chosen_row`), so a card with a row cursor
+    // and a card with a field answer for every card that has either. **The ref picker is the one
+    // whose focus is on the moving row**, which is the only place Snora's rule could act.
+    assert!(
+        walked.contains(&"the palette") && walked.contains(&"the ref picker"),
+        "the walk was made on the palette and on the ref picker; it was made on {walked:?}"
+    );
+    assert!(
+        disagreed.is_empty(),
+        "RFC 085 §3: the card is not where `cursor.rs`'s own message says it is, so something \
+         besides it scrolled the card: {disagreed:#?}"
+    );
+    // **The walk has to have moved a card**, or every assertion above would hold of a list nobody
+    // scrolled.
+    assert!(
+        rows.iter().any(|row| !row.contains("| 0 |")),
+        "no walk moved any card, so nothing was measured"
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
+// RFC 085 §4 — what the absence of `snora::list` costs this window
+// ---------------------------------------------------------------------------------------------
+
+/// **What a reader had, when rows arrive under them** (RFC 085 §4, decision 5).
+///
+/// Snora 0.72 adds `snora::list`, a widget that keeps a selection as its rows change. stikk keeps
+/// its selection in the program and draws rows itself, and this measures what that costs: for a
+/// list whose rows change under a reader, **the cursor, the scroll offset and the focus, before
+/// and after**.
+///
+/// **Three lists, each changed the way the app itself changes it.**
+/// 1. **History, re-read** — the same key a reader presses after a seal (`view.refresh`, the
+///    catalog's own *"Refresh (re-read from prikk)"*), answered with a block at the top of the
+///    list, which is what a seal leaves behind.
+/// 2. **Changes, re-read** — the same key, answered with one row fewer, which is what a save
+///    leaves behind.
+/// 3. **The palette** — a card list whose rows change as a reader types.
+///
+/// **Measured, not changed** (the handoff): if nothing a reader had is lost, `snora::list` is not
+/// taken; if something is, it is reported and still nothing is changed here.
+#[test]
+fn rfc085_what_a_reader_had_when_rows_arrive_under_them() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let down = harness::named(iced::keyboard::key::Named::ArrowDown);
+    let mut rows: Vec<String> = Vec::new();
+
+    for (name, start, after) in [
+        (
+            "History, a block arriving at its top",
+            stikk_app::ResponseKind::History(Ok(harness::history_view())),
+            stikk_app::ResponseKind::History(Ok(history_view_one_block_longer())),
+        ),
+        (
+            "Changes, a file saved out of its list",
+            stikk_app::ResponseKind::Changes(Ok(stikk_core::ChangesRead {
+                view: harness::changes_view(),
+                history: stikk_core::RefHistory::Published,
+            })),
+            stikk_app::ResponseKind::Changes(Ok(stikk_core::ChangesRead {
+                view: changes_view_one_row_shorter(),
+                history: stikk_core::RefHistory::Published,
+            })),
+        ),
+    ] {
+        let (mut app, channel) = harness::loaded_for_test();
+        match &start {
+            stikk_app::ResponseKind::History(_) => app.open_history(),
+            _ => app.open_changes(),
+        }
+        harness::answer(&mut app, &channel, start);
+        let mut reader = harness::Reader::open(app, &settings, size);
+        // **Down the list, so the cursor is not where a fresh read would put it** — a cursor at
+        // the top cannot be seen to move.
+        reader.key(down.clone());
+        reader.key(down.clone());
+        let before = state_of(&mut reader);
+        // **The key a reader presses after a write** — the program re-reads, and the answer is a
+        // list whose rows are not the ones that were drawn.
+        reader.key(harness::character("r"));
+        // **The request the key sent, not the first one waiting.** The fixture's own opening read
+        // is still on the channel, and answering that one with this answer is a sequence the
+        // program drops -- which is how the first run of this measurement reported a list that
+        // never changed (`harness::answer_latest` says the same thing about the same mistake).
+        let sent = harness::requests(&channel);
+        assert!(
+            !sent.is_empty(),
+            "{name}: the refresh key sent a read for the program to answer"
+        );
+        harness::apply(reader.stikk_mut().app_mut_for_test(), &sent, after);
+        reader.draw();
+        let after = state_of(&mut reader);
+        assert_ne!(
+            rows_in(&before),
+            rows_in(&after),
+            "{name}: the list changed under the reader, which is what this measures"
+        );
+        if let (Some(before), Some(after)) = (offset_in(&before), offset_in(&after)) {
+            assert!(
+                (before - after).abs() < 1.0,
+                "{name}: the screen stands where it stood -- {before:.0}, then {after:.0}"
+            );
+        }
+        rows.push(format!("| {name} | before | {before} |"));
+        rows.push(format!("| {name} | after | {after} |"));
+    }
+
+    // **A card list, changed as a reader types.**
+    {
+        let mut reader = harness::Reader::open(harness::on_palette(), &settings, size);
+        reader.focus_on(crate::CARD_ROW);
+        reader.key(down.clone());
+        let before = state_of(&mut reader);
+        reader.filter("se");
+        let after = state_of(&mut reader);
+        // **The row a reader stands on keeps focus while the list is filtered** -- the one thing
+        // `snora::list` would keep for an application that let it, kept here by the id the view
+        // gives the row.
+        assert!(
+            before.contains("card-row") && after.contains("card-row"),
+            "the palette keeps focus on its row: {before} -> {after}"
+        );
+        rows.push(format!(
+            "| the palette, filtered as a reader types | before | {before} |"
+        ));
+        rows.push(format!(
+            "| the palette, filtered as a reader types | after | {after} |"
+        ));
+    }
+
+    println!("RFC 085 §4 | the list | when | the program's state | focus | the card's offset |");
+    for row in &rows {
+        println!("RFC 085 §4 {row}");
+    }
+}
+
+/// History's fixture with a newer block at the top of the list — what a seal leaves behind.
+fn history_view_one_block_longer() -> stikk_core::HistoryView {
+    let mut view = harness::history_view();
+    let mut newer = view.blocks[0].clone();
+    newer.block_id = "cccc777788889999".to_string();
+    newer.ref_state_id = format!("{}-ref", newer.block_id);
+    newer.update_seq += 1;
+    newer.rollback_block = false;
+    newer.required_attestations = 0;
+    view.blocks.insert(0, newer);
+    view
+}
+
+/// **The Changes fixture with the modified file gone** — what saving that file leaves behind.
+///
+/// The fixture's first entry is the one modified tracked file; saving it makes that file match the
+/// baseline again, so the entry goes and the two counts move with it. The view stays one prikk
+/// could have reported, which is what the screen draws its sentences from.
+fn changes_view_one_row_shorter() -> stikk_core::ChangesView {
+    let mut view = harness::changes_view();
+    view.entries.remove(0);
+    view.modified -= 1;
+    view.unchanged += 1;
+    view
+}
+
+/// How many rows a recorded state says the list held — the first field [`state_of`] writes.
+fn rows_in(state: &str) -> &str {
+    state.split('|').next().unwrap_or("").trim()
+}
+
+/// Where a recorded state says the screen stood, when something scrolled at all.
+fn offset_in(state: &str) -> Option<f32> {
+    state.rsplit('|').next()?.trim().parse().ok()
+}
+
+/// **The program's state, where focus is, and where the list stands** — the three things §4 asks
+/// about, read from the live tree and the program itself.
+fn state_of(reader: &mut harness::Reader) -> String {
+    let survey = reader.survey();
+    let focused: Vec<String> = survey
+        .controls
+        .iter()
+        .filter(|control| control.focused)
+        .map(|control| format!("{:?}", control.id))
+        .collect();
+    let offsets: Vec<String> = survey
+        .scrollables
+        .iter()
+        .filter(|box_| box_.scrolls())
+        .map(|box_| format!("{:.0}", box_.offset.y))
+        .collect();
+    // **How many rows the list holds**, so the record shows that the list did change under the
+    // reader: the state line carries the cursor but not the length, and a measurement of what
+    // survives a change has to show the change.
+    let rows = match reader.stikk().app().focus() {
+        stikk_app::Focus::History(view, _) => format!("{} blocks", view.blocks.len()),
+        stikk_app::Focus::Changes(view, ..) => format!("{} entries", view.entries.len()),
+        _ => "-".to_string(),
+    };
+    format!(
+        "{rows} | {} | {} | {}",
+        reader.stikk().state_line(),
+        if focused.is_empty() {
+            "focus nowhere".to_string()
+        } else {
+            focused.join(", ")
+        },
+        if offsets.is_empty() {
+            "nothing scrolls".to_string()
+        } else {
+            offsets.join(", ")
+        }
+    )
+}
+
+/// **The scrolling area of the card on top**, told from the screen's own by the card's frame: the
+/// screen behind a card can be longer than its window too, and a measurement that took the first
+/// scrollable it found would be reading the screen's offset for the card's.
+fn the_cards_own_scrollable(survey: &harness::Survey) -> Option<harness::ScrollBox> {
+    let frame = survey.card_frame?;
+    survey
+        .scrollables
+        .iter()
+        .copied()
+        .filter(|box_| box_.scrolls())
+        .find(|box_| frame.contains(box_.bounds.position()))
+}
+
 /// **The runs of colour along one row of a picture**, from `x0` to `x1`: each colour and how many
 /// pixels in a row carried it.
 fn runs_along(

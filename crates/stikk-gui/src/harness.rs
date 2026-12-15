@@ -2491,6 +2491,31 @@ pub fn on_ref_picker() -> App {
     app
 }
 
+/// **The ref picker over a repository with many branches** (RFC 085 §3) — opened the same way,
+/// answered the same way, with twenty refs instead of three.
+///
+/// [`on_ref_picker`]'s three refs make a card **shorter than every window of the matrix**, so the
+/// list has nothing to scroll and the question §3 asks of it — who moves the card when the cursor
+/// goes below the fold — cannot be put to it at all. Twenty branches is an ordinary repository.
+#[must_use]
+pub fn on_a_long_ref_picker() -> App {
+    let (mut app, rx) = loaded();
+    app.open_ref_picker();
+    let mut refs = vec![ref_entry("heads/main"), ref_entry(LONG_REF)];
+    for n in 1..=18 {
+        refs.push(ref_entry(&format!("heads/branch-{n:02}")));
+    }
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Refs(Ok(stikk_core::RefList {
+            refs,
+            unpublished_current: stikk_prikk::UnpublishedBranch::Branch("heads/new".to_string()),
+        })),
+    );
+    app
+}
+
 /// One ref, as prikk reports it.
 fn ref_entry(name: &str) -> stikk_prikk::RefEntry {
     stikk_prikk::RefEntry {
@@ -5607,6 +5632,17 @@ impl Reader {
         reader.send(Message::ScaleFactor(scale));
         reader.draw();
         reader
+    }
+
+    /// **The program under the window, to answer a read on its behalf** (RFC 085 §4).
+    ///
+    /// The worker is not running in a test, so an answer a running window would receive from it is
+    /// delivered here instead — `harness::answer(reader.stikk_mut().app_mut_for_test(), ..)`,
+    /// exactly as the `Screen` tests deliver one. **It is not a way to move the drawing**: the
+    /// tree is rebuilt from the program on the next [`Reader::draw`], which is what makes rows
+    /// arriving under a reader measurable at all.
+    pub fn stikk_mut(&mut self) -> &mut Stikk {
+        &mut self.stikk
     }
 
     /// The program under the window.

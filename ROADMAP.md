@@ -698,8 +698,15 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   - says on Orientation when the branch you're on is closed;
   - shows on Verify what prikk sets aside;
   - classes a `.prikk` that is a file as the environment.
+- **prikk 0.68.0 is out** (2026-12-16, letter 049): [RFC 086](rfcs/accepted/086-prikk-0-68-rebaseline.md), **accepted
+  2026-12-16 with Q1 answered A.** From 0.68, prikk finds a merge's baseline itself, so stikk offers the second merge
+  from a branch that has merged before, which it declines today. A criss-cross is declined in prikk's words. The
+  remove card stops saying twice that a key stays trusted under its other id. **Its handoff follows RFC 080's.**
+  - **And a correction:** the sentence stikk declines that merge with says prikk doesn't report which blocks a merge
+    joined. **prikk has reported them since 0.57** (`log`'s `parent_block_ids`). RFC 086 decision 3 corrects it;
 - **the Snora upgrade, to 0.72,** [RFC 085](rfcs/accepted/085-snora-0-72.md), **accepted 2026-12-15**;
-  [Handoff A](rfcs/handoffs/085-snora-0-72/a-snora-0-72-handoff-v1.md) issued the same day. **Moved into 0.24.0 on 2026-12-15:** the owner asked for it to be scheduled (*"Schedule it now
+  [Handoff A](rfcs/handoffs/085-snora-0-72/a-snora-0-72-handoff-v1.md) issued the same day; **v1 reviewed
+  2026-12-16, changes requested** (the focus ring's start edge, cut by the card, and the changelog's words). **Moved into 0.24.0 on 2026-12-15:** the owner asked for it to be scheduled (*"Schedule it now
   or later. Recent update on snora must be useful to UI/UX of our app."*), and the architect scheduled it now. It
   had been planned for the start of 0.25.0 (owner, 2026-12-07). It comes
   **before RFC 080's handoff**, so RFC 080's renderer measurement runs on the Snora that ships. The app stays
@@ -727,6 +734,17 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
     control it draws, the consent checkbox, is never disabled, so 0.73's new disabled look doesn't reach it. **0.74
     restyles disabled buttons.** stikk draws its own disabled style (`stikk-gui-design/src/style.rs`, rule 3)
     because Snora 0.65's fails contrast. **A later step to 0.74** decides whether Snora's makes stikk's redundant.
+  - **That step also takes Snora's fix for the first frame.** On a dark desktop the window draws light until the
+    desktop's first answer: **135–162 ms on the owner's desktop**, 5 ms on a Linux runner and 206–3586 ms on macOS
+    (RFC 085 Handoff A, run `49694820962`). Snora takes it up as an RFC during 0.74 (its answer to letter 001).
+- **The release cut: housekeeping** (the owner, 2026-12-16: *"At the next release cut, it may be a good idea to"*):
+  - **`ROADMAP.md`:** *"A plan needs to be clear and organized with the latest status and situation, as well as the
+    history up to that point."*
+  - **`CHANGELOG.md`:** *"It tends to become bloated. https://keepachangelog.com/en/1.1.0/ may be helpful."*
+  - **The whole documentation is audited:** *"Are they modular and organized ? Does it reflect the latest situation ?
+    Are they kept without any stale, old, or wrong statements ?"* The owner suggests the dev team may help.
+  - **The architect writes one handoff for it,** as part of 0.24.0's release prep. The record of a released version is
+    kept as it was (RFC 063's rule); housekeeping reorganizes and shortens, and doesn't rewrite what shipped.
 
 ## After 0.24.0 — 0.25.0 publishes the desktop app
 
@@ -813,7 +831,6 @@ issues for the prikk project (requirement `UD-01…UD-05`):
 | `UD-09` | **narrowed at prikk 0.32** (a messaged patch's *id* became enumerable via `log`), and its **content half retired at 0.36** — `prikk show <block-id\|patch-id> [--format json]` renders a patch's operations and content (RFC 021 F1; `FR-034`) | History shows block lineage + a block's state file list; Block detail lists every block's patches; **Patch detail is built** (0.9.0, RFC 035), rendering each operation from `show-report-v1` at prikk ≥ 0.39 |
 | RFC 174 (prikk's JSON design) | **built in prikk 0.60.0** (letter 037): `merge-plan-v1` with `action_message`, `bundle-verify-v1`, `refusal-v1` from every JSON command with `details`, `log --after`, `--paths` and `truncated`, and additions to `verify-report-v1` | **RFC 076 (0.23.0) adopts `merge-plan-v1` and `bundle-verify-v1`** and measures the refusals. `log --after`, `--paths`, `truncated` and `details` wait for the features batch after 0.23.0 |
 | RFC 172 (prikk's trust design) | **§2, D and E built in prikk 0.60.0**: `received_unadopted[]` (verify exits 0 over received history signed by an unadopted key), each patch's `author`, `recognized_by[]`. 0.61.0 builds the chain and `trust statement`, and tightens `trust maintainer add` (letter 038) | **RFC 076 (0.23.0) shows `received_unadopted[]`** in prikk's words on Verify. `author` and `recognized_by` wait for the features batch; 0.61's refusals are shown verbatim and measured by its re-baseline. **0.61.0 built the chain, `retire`, `rotate`, statements, `export` and `import`, and format 9; RFC 077 (0.23.0) adopts `keys[].defect` on the Trust screen and measures the chain's failures.** The chain, statements and the new commands wait for the features batch |
-| which block a merge joined | `merge` and `log` don't report the block a merge joined, and `merge-plan --baseline-block` needs that id for a second merge from the same branch (RFC 084 Handoff A, measured at 0.66 and 0.67) | stikk declines a second merge from one branch rather than guess a baseline (RFC 047), and names `prikk merge-plan --baseline-block <id>` |
 | a supported way to hold a lock in a consumer's tests | prikk's own tests use an internal helper | RFC 074 tested prikk 0.59's lock wait from stikk's side only; the live test stays open, and stikk asks prikk in its next letter |
 
 ## Releases and versioning

@@ -3,12 +3,12 @@
 **Status.** **Accepted by the project owner 2026-12-16,** with **Q1 answered A: a criss-cross is declined in
 prikk's words** (*"Yes. Accepted."*; the recommendation was the architect's). Scheduled for 0.24.0; **its handoff
 follows RFC 080's,** so the dev team has one at a time.
-**Amendment proposed 2026-12-20, awaiting the owner's acceptance:** prikk 0.69.0 came out (letter 050) before this
-RFC's handoff was written, so the re-baseline covers it too, as RFC 084 covered 0.66 and 0.67. What changes:
+**Amendment accepted by the project owner 2026-12-20** (*"Yes. Accepted."*; proposed by the architect the same day):
+prikk 0.69.0 came out (letter 050) before this RFC's handoff was written, so the re-baseline covers it too, as RFC 084 covered 0.66 and 0.67. What changes:
 - the ceiling goes to 0.69 (decision 1);
 - a criss-cross now merges where prikk proves it (F6). Q1's answer still holds for one it can't prove;
 - a merge with nothing to adopt is no longer offered (F7, decision 7). How stikk tells which case it's in waits on
-  prikk's answer to letter 034.
+  prikk's answer to letter 034, approved by the owner the same day.
 
 The file was renamed from `086-prikk-0-68-rebaseline.md` with the amendment.
 **Proposed 2026-12-16** by the architect, after prikk 0.68.0 (released 2026-12-16, letter 049). It was written in

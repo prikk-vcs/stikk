@@ -1,17 +1,25 @@
-# RFC 086 — The prikk 0.68.0 re-baseline
+# RFC 086 — The prikk 0.68.0 and 0.69.0 re-baseline
 
 **Status.** **Accepted by the project owner 2026-12-16,** with **Q1 answered A: a criss-cross is declined in
 prikk's words** (*"Yes. Accepted."*; the recommendation was the architect's). Scheduled for 0.24.0; **its handoff
 follows RFC 080's,** so the dev team has one at a time.
+**Amendment proposed 2026-12-20, awaiting the owner's acceptance:** prikk 0.69.0 came out (letter 050) before this
+RFC's handoff was written, so the re-baseline covers it too, as RFC 084 covered 0.66 and 0.67. What changes:
+- the ceiling goes to 0.69 (decision 1);
+- a criss-cross now merges where prikk proves it (F6). Q1's answer still holds for one it can't prove;
+- a merge with nothing to adopt is no longer offered (F7, decision 7). How stikk tells which case it's in waits on
+  prikk's answer to letter 034.
+
+The file was renamed from `086-prikk-0-68-rebaseline.md` with the amendment.
 **Proposed 2026-12-16** by the architect, after prikk 0.68.0 (released 2026-12-16, letter 049). It was written in
-`.git-exclude/reports/086-prikk-0-68-rebaseline/architect/` while the dev team's RFC 085 work held unpushed commits on
+`.git-exclude/reports/086-prikk-0-69-rebaseline/architect/` while the dev team's RFC 085 work held unpushed commits on
 the shared `main`, and moved to `rfcs/accepted/` after they pushed.
 
 **Read** against:
-- prikk's letter 049 (`.git-exclude/upstream/prikk/receive/049-0-68-0-is-out-one-key-one-id-and-a-merge-finds-its-base.md`);
-- the architect's measurement, `.git-exclude/reports/086-prikk-0-68-rebaseline/architect/measure.sh`, run on the
-  installed prikk 0.68.0 (`m68.txt`) and the suite's `ceiling-0.67` (`m67.txt`), in scratch repositories with their
-  own `HOME`;
+- prikk's letters 049 and 050 (`.git-exclude/upstream/prikk/receive/`);
+- the architect's measurement, `.git-exclude/reports/086-prikk-0-69-rebaseline/architect/measure.sh`, run on the
+  installed prikk 0.68.0 (`m68.txt`), then 0.69.0 (`m69.txt`), and the suite's `ceiling-0.67` (`m67.txt`), and
+  `nothing-to-adopt.sh` at 0.67 and 0.69 (`nothing-to-adopt.txt`), in scratch repositories with their own `HOME`;
 - stikk's code on `main` at `e97b1b8`.
 
 **Tracks:**
@@ -54,6 +62,7 @@ Measured (`m68.txt`, M1 to M6):
   - the plan was confluent, and `merge` without the flag merged from the same C.
 - **A criss-cross** (two branches, each having merged the other's head): `merge-plan` exits 1 with `refusal-v1`
   `merge-base-ambiguous`, naming both blocks. *"Either is accepted as the baseline, so prikk does not pick one."*
+  **0.69 changes this (F6).**
 
 ### F2 — stikk declines what prikk now plans, and its sentence is false
 
@@ -101,14 +110,44 @@ Measured (`m68.txt`, M1 to M6):
 - **A received signature's `created_at`** (§6): stikk doesn't run `sync accept`, and names no such refusal.
 - **No format step, no new command, no new schema** (letter 049).
 
+### F6 — prikk 0.69 merges a criss-cross it can prove (amendment)
+
+Measured (`m69.txt`, M6 and M7):
+- **The plan exits 0.** Its text says *"baseline block: <G>, one of 2 newest blocks both branches reach: the merge is
+  proven from this one (1 tried, in block id order)"*, and *"shared patches: 1, … applied once"*. Its JSON keeps its
+  schema: `baseline_block_id` is the block the proof started from.
+- **`merge` with the plan's baseline given, as stikk passes it, made the same block** (`d7a255e2…`) as `merge` without
+  the flag, from a copy of the same repository. `verify` exits 0 after both.
+- **`merge-base-ambiguous` now means** several newest common blocks, and the merge proven from none of those tried. It
+  names no block any more (letter 050 §1, *from our CHANGELOG*; not measured here).
+
+### F7 — A merge with nothing to adopt is offered, then refused (amendment)
+
+Measured (`nothing-to-adopt.txt`, at 0.67 and 0.69; `m69.txt`, M8):
+- **Where the right side holds no patch the left lacks,** the plan is `confluent`, with `action` `review-then-merge`.
+  At 0.69 its `action_message` says *"nothing to merge: …"*; at 0.67 it says *"review the evidence, then run 'prikk
+  merge' to execute"*.
+- **`merge` then refuses:** exit 1, *"precondition not met: heads/b1 has no patches to adopt since baseline <id>"*.
+- **stikk offers Confirm on a `confluent` plan,** so this is the *offered, then refused* shape. It's older than this
+  RFC: stikk reaches it today with a branch that holds nothing new. From 0.68 it reaches it after a merge too, the
+  case decision 2 opens. And at 0.69 the card would say *"nothing to merge"* above a Confirm.
+- **The plan's JSON gave `right.operation_count` 0 in each such case** (M6's plan and M8), and 1 or more where there
+  was something to adopt. **Whether 0 means exactly *nothing to adopt* is prikk's to say,** and letter 034 asks.
+  prikk offered to add an `action` id, `nothing-to-adopt`, in 0.70 (letter 050 §2).
+
 ## Decisions
 
-### 1. The ceiling to 0.68
+### 1. The ceiling to 0.69 (amended)
 
-- `VALIDATED_MAX_MINOR` from 67 to 68 (`stikk-prikk/src/version.rs:302`).
-- `ceiling-0.68` from prikk's published Linux archive, checked against its `.sha256`.
-- The suite at 0.68 and 0.67. Every live range statement says *"validated through 0.68.0"*, by RFC 063's rule. A
-  released version's record isn't touched.
+- `VALIDATED_MAX_MINOR` from 67 to 69 (`stikk-prikk/src/version.rs:302`).
+- `ceiling-0.68` and `ceiling-0.69` from prikk's published Linux archives, each checked against its `.sha256`.
+- The suite at 0.69, 0.68 and 0.67. Every live range statement says *"validated through 0.69.0"*, by RFC 063's rule.
+  A released version's record isn't touched.
+- **What 0.69 changes that stikk doesn't use** (letter 050), recorded and not acted on:
+  - format 11 is made only on request, and `trust-list-v1` `chain[].action` can say `move-earlier` there. stikk reads
+    no chain;
+  - `doctor`'s sentences, which stikk shows only in prikk's words;
+  - `setup` and a closed standard output: stikk runs no `setup` and no `sync`.
 
 ### 2. From 0.68, prikk finds the baseline
 
@@ -119,8 +158,8 @@ Measured (`m68.txt`, M1 to M6):
   - **The baseline shown is the one prikk planned from** (FR-080), as now.
 - **The merge passes `--baseline-block` with the plan's baseline,** as today. The write is exactly the plan the reader
   confirmed. If a branch moved in between, prikk refuses, as it does today.
-- **A criss-cross** (`merge-base-ambiguous`) is declined in prikk's words, under stikk's heading, with no Confirm,
-  per Q1.
+- **A criss-cross prikk can prove** is planned and offered like any other merge from 0.69 (F6). **One it can't**
+  (`merge-base-ambiguous`) is declined in prikk's words, under stikk's heading, with no Confirm, per Q1.
 - **Below 0.68, stikk's finder stays as it is.** No reader uses an older prikk (owner, *no users yet*), so stikk
   doesn't learn to follow `parent_block_ids` there.
 
@@ -157,31 +196,46 @@ wrong. `prikk merge-plan --baseline-block <id>` takes one you choose yourself."*
 heading claims a removal that prikk says it didn't make,** the handoff reports it, and the architect amends this
 decision.
 
+### 7. A merge with nothing to adopt isn't offered (amendment)
+
+- **The card shows the plan and prikk's sentence, with no Confirm,** and stikk says why in its own words: *"<from>
+  holds nothing <into> lacks, so there is nothing to merge."*
+- **How stikk tells, one rule at every version stikk plans at, read from a field, never from the sentence:**
+  - **if prikk says `right.operation_count` 0 means exactly *nothing to adopt*,** stikk reads that, and asks for no
+    new `action` value;
+  - **if it doesn't,** stikk asks for `nothing-to-adopt`, and branches on it from the version that adds it. Below that
+    version, the card keeps today's Confirm and prikk's refusal, which the handoff records.
+- **The handoff takes this decision only once prikk has answered.** If the answer hasn't come, the rest of the
+  handoff goes ahead and this decision waits.
+
 ## Q1 — A criss-cross: prikk names two baselines
 
-prikk refuses to pick between two blocks, and says either is accepted.
+prikk refuses to pick between two blocks, and says either is accepted. *(At 0.68. From 0.69 prikk merges the one it can
+prove, and refuses, naming no block, only where it proves none (F6). The answer holds for that refusal.)*
 - **A. Decline, in prikk's words (recommended).** The card shows prikk's refusal, which names both blocks, and stikk's
   way out names `prikk merge-plan --baseline-block <id>`. A reader who knows which history they mean has the command.
   One who doesn't can't learn it from two hashes.
 - **B. Offer the two blocks as a choice,** each with its plan. That means two plans for the reader to compare, chosen
   between ids prikk itself calls equal. It's more to read, for a case a reader rarely meets.
 
-**A is recommended:** it adds nothing a reader must judge without the means to judge it. **Answered A by the owner, 2026-12-16.**
+**A is recommended:** it adds nothing a reader must judge without the means to judge it. **Answered A by the owner,
+2026-12-16.**
 
 ## What this RFC does not do
 
 - **No baseline-finding below 0.68,** and no use of `parent_block_ids` there.
 - **No undoing a merge** (RFC 058's deferral stands).
 - **No `doctor`.**
-- **No letter.** Letter 049 says *"No answer is due"*, and nothing here needs one.
+- **No letter of its own.** Letter 049 needed no answer. Letter 050 asks two questions, and letter 034 answers them
+  and asks F7's.
 
 ## Evidence plan
 
-**One handoff, after acceptance.** The suite at 0.68 and 0.67, and:
+**One handoff, after acceptance.** The suite at 0.69, 0.68 and 0.67, and:
 - **Decision 2:**
   - **(seam)** the argv at 0.68 has no `--baseline-block` on `merge-plan`, and `merge` gets the plan's baseline;
   - **(suite)** the first merge, the second merge from one branch (offered and done, from the block the first merge
-    joined), and the criss-cross (declined), at 0.68;
+    joined), and the criss-cross (declined at 0.68; offered and done at 0.69, from the plan's baseline);
   - **(suite, at 0.67)** the same three: the first offered, the second and the criss-cross declined with stikk's
     sentence;
   - **the run that fails it:** stikk's finder at 0.68 declines the second merge.
@@ -192,6 +246,10 @@ prikk refuses to pick between two blocks, and says either is accepted.
   - **the run that fails it:** the notice at 0.68, read as a duplicate.
 - **Decision 5:** the agreement test, and the race at 0.68.
 - **Decision 6:** the race, at both versions.
+- **Decision 7,** once prikk has answered:
+  - **(suite)** a branch holding nothing new, and a branch already merged, at 0.69 and 0.67: no Confirm, and the
+    sentence;
+  - **the run that fails it:** the card with the rule removed offers Confirm, and prikk refuses.
 - **`cargo public-api`:** the new band constant, if it's public.
 
 ## Changelog
@@ -200,4 +258,6 @@ prikk refuses to pick between two blocks, and says either is accepted.
 - **with prikk 0.68, stikk offers a second merge from a branch that has merged before:** prikk finds the baseline,
   and stikk shows it;
 - **the remove card no longer says twice that a key stays trusted under its other id,** with prikk 0.68;
-- **validated through prikk 0.68.0.**
+- **with prikk 0.69, a merge between two branches that each merged the other is offered,** where prikk proves it;
+- **a merge with nothing to bring in is no longer offered:** the card says there is nothing to merge;
+- **validated through prikk 0.69.0.**

@@ -1,8 +1,10 @@
 # RFC 086 — The prikk 0.68.0 and 0.69.0 re-baseline
 
 **Status.** **Accepted by the project owner 2026-12-16,** with **Q1 answered A: a criss-cross is declined in
-prikk's words** (*"Yes. Accepted."*; the recommendation was the architect's). Scheduled for 0.24.0; **its handoff
-follows RFC 080's,** so the dev team has one at a time.
+prikk's words** (*"Yes. Accepted."*; the recommendation was the architect's). Scheduled for 0.24.0.
+[Handoff A](../handoffs/086-prikk-0-69-rebaseline/a-the-0-69-rebaseline-handoff-v1.md), issued 2026-12-20, is taken
+after RFC 085's Handoff A v2 and before RFC 080's, which waits on RFC 085's approval. It had been planned after RFC
+080's; it moved ahead because it waits on nothing.
 **Amendment accepted by the project owner 2026-12-20** (*"Yes. Accepted."*; proposed by the architect the same day):
 prikk 0.69.0 came out (letter 050) before this RFC's handoff was written, so the re-baseline covers it too, as RFC 084
 covered 0.66 and 0.67. What changes:

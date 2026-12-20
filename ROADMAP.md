@@ -709,7 +709,8 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   - **a correction:** the sentence stikk declines a second merge with says prikk doesn't report which blocks a merge
     joined. **prikk has reported them since 0.57** (`log`'s `parent_block_ids`). RFC 086 decision 3 corrects it.
 
-  **Its handoff follows RFC 080's;**
+  **[Handoff A](rfcs/handoffs/086-prikk-0-69-rebaseline/a-the-0-69-rebaseline-handoff-v1.md) issued 2026-12-20,**
+  taken after RFC 085's Handoff A v2 and before RFC 080's, which waits on RFC 085's approval;
 - **the Snora upgrade, to 0.72,** [RFC 085](rfcs/accepted/085-snora-0-72.md), **accepted 2026-12-15**;
   [Handoff A](rfcs/handoffs/085-snora-0-72/a-snora-0-72-handoff-v1.md) issued the same day; **v1 reviewed
   2026-12-16, changes requested** (the focus ring's start edge, cut by the card, and the changelog's words).

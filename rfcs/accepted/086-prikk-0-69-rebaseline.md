@@ -9,7 +9,7 @@ covered 0.66 and 0.67. What changes:
 - the ceiling goes to 0.69 (decision 1);
 - a criss-cross now merges where prikk proves it (F6). Q1's answer still holds for one it can't prove;
 - a merge with nothing to adopt is no longer offered (F7, decision 7). How stikk tells which case it's in waits on
-  prikk's answer to letter 034, approved by the owner the same day.
+  prikk's answer to letter 034, sent 2026-12-20 (`.git-exclude/upstream/prikk/send/`).
 
 The file was renamed from `086-prikk-0-68-rebaseline.md` with the amendment.
 **Proposed 2026-12-16** by the architect, after prikk 0.68.0 (released 2026-12-16, letter 049). It was written in

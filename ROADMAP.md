@@ -699,22 +699,25 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   - shows on Verify what prikk sets aside;
   - classes a `.prikk` that is a file as the environment.
 - **prikk 0.68.0 is out** (2026-12-16, letter 049): [RFC 086](rfcs/accepted/086-prikk-0-69-rebaseline.md), **accepted
-  2026-12-16 with Q1 answered A.** **prikk 0.69.0 followed** (2026-12-20, letter 050). An amendment, accepted
-  2026-12-20, takes the ceiling to 0.69 and offers a criss-cross merge where prikk proves it.
-  It also stops offering a merge with nothing to adopt, which stikk offers today and prikk then refuses. How stikk
-  tells that case apart waits on prikk's answer to letter 034. From 0.68, prikk finds a merge's baseline itself, so stikk offers the second merge
-  from a branch that has merged before, which it declines today. A criss-cross is declined in prikk's words. The
-  remove card stops saying twice that a key stays trusted under its other id. **Its handoff follows RFC 080's.**
-  - **And a correction:** the sentence stikk declines that merge with says prikk doesn't report which blocks a merge
-    joined. **prikk has reported them since 0.57** (`log`'s `parent_block_ids`). RFC 086 decision 3 corrects it;
+  2026-12-16 with Q1 answered A.** From 0.68, prikk finds a merge's baseline itself, so stikk offers the second merge
+  from a branch that has merged before, which it declines today. The remove card stops saying twice that a key stays
+  trusted under its other id. **prikk 0.69.0 followed** (2026-12-20, letter 050), and an amendment accepted the same
+  day takes the ceiling to 0.69:
+  - **a criss-cross merges where prikk proves it,** and one it can't prove is declined in prikk's words;
+  - **a merge with nothing to adopt isn't offered.** stikk offers one today and prikk then refuses it. stikk reads the
+    plan's `right.operation_count` 0, which prikk confirmed means exactly that (letter 051);
+  - **a correction:** the sentence stikk declines a second merge with says prikk doesn't report which blocks a merge
+    joined. **prikk has reported them since 0.57** (`log`'s `parent_block_ids`). RFC 086 decision 3 corrects it.
+
+  **Its handoff follows RFC 080's;**
 - **the Snora upgrade, to 0.72,** [RFC 085](rfcs/accepted/085-snora-0-72.md), **accepted 2026-12-15**;
   [Handoff A](rfcs/handoffs/085-snora-0-72/a-snora-0-72-handoff-v1.md) issued the same day; **v1 reviewed
-  2026-12-16, changes requested** (the focus ring's start edge, cut by the card, and the changelog's words). **Moved into 0.24.0 on 2026-12-15:** the owner asked for it to be scheduled (*"Schedule it now
-  or later. Recent update on snora must be useful to UI/UX of our app."*), and the architect scheduled it now. It
-  had been planned for the start of 0.25.0 (owner, 2026-12-07). It comes
-  **before RFC 080's handoff**, so RFC 080's renderer measurement runs on the Snora that ships. The app stays
-  unpublished through 0.24.0, so no user meets the change halfway. It goes from the pinned `=0.65.0` to 0.72 in one
-  step. Snora 0.69.0's letter
+  2026-12-16, changes requested** (the focus ring's start edge, cut by the card, and the changelog's words).
+  **Moved into 0.24.0 on 2026-12-15:** the owner asked for it to be scheduled (*"Schedule it now or later. Recent
+  update on snora must be useful to UI/UX of our app."*), and the architect scheduled it now. It had been planned for
+  the start of 0.25.0 (owner, 2026-12-07). It comes **before RFC 080's handoff**, so RFC 080's renderer measurement
+  runs on the Snora that ships. The app stays unpublished through 0.24.0, so no user meets the change halfway. It goes
+  from the pinned `=0.65.0` to 0.72 in one step. Snora 0.69.0's letter
   (`.git-exclude/upstream/snora/receive/0.69.0/snora-0.69.0-to-app-teams-release-news-2026-12-07.md`) sets the scope:
   - **no compile break up to 0.69 for stikk.** At 0.70 `design::button` returns a builder that needs `.into()`;
     stikk builds its buttons with `design::control`, so the build says whether that reaches it (RFC 085 F1);

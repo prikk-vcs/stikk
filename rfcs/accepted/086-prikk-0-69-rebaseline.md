@@ -8,8 +8,8 @@ prikk 0.69.0 came out (letter 050) before this RFC's handoff was written, so the
 covered 0.66 and 0.67. What changes:
 - the ceiling goes to 0.69 (decision 1);
 - a criss-cross now merges where prikk proves it (F6). Q1's answer still holds for one it can't prove;
-- a merge with nothing to adopt is no longer offered (F7, decision 7). How stikk tells which case it's in waits on
-  prikk's answer to letter 034, sent 2026-12-20 (`.git-exclude/upstream/prikk/send/`).
+- a merge with nothing to adopt is no longer offered (F7, decision 7). Letter 034 (sent 2026-12-20) asked
+  how stikk can tell; prikk's letter 051 answered the same day, and decision 7 reads its answer.
 
 The file was renamed from `086-prikk-0-68-rebaseline.md` with the amendment.
 **Proposed 2026-12-16** by the architect, after prikk 0.68.0 (released 2026-12-16, letter 049). It was written in
@@ -133,8 +133,8 @@ Measured (`nothing-to-adopt.txt`, at 0.67 and 0.69; `m69.txt`, M8):
   RFC: stikk reaches it today with a branch that holds nothing new. From 0.68 it reaches it after a merge too, the
   case decision 2 opens. And at 0.69 the card would say *"nothing to merge"* above a Confirm.
 - **The plan's JSON gave `right.operation_count` 0 in each such case** (M6's plan and M8), and 1 or more where there
-  was something to adopt. **Whether 0 means exactly *nothing to adopt* is prikk's to say,** and letter 034 asks.
-  prikk offered to add an `action` id, `nothing-to-adopt`, in 0.70 (letter 050 §2).
+  was something to adopt. **Whether 0 means exactly *nothing to adopt* is prikk's to say,** and letter 034 asked.
+  **Letter 051: it does.** prikk had offered to add an `action` id, `nothing-to-adopt`, in 0.70 (letter 050 §2).
 
 ## Decisions
 
@@ -201,13 +201,16 @@ decision.
 
 - **The card shows the plan and prikk's sentence, with no Confirm,** and stikk says why in its own words: *"<from>
   holds nothing <into> lacks, so there is nothing to merge."*
-- **How stikk tells, one rule at every version stikk plans at, read from a field, never from the sentence:**
-  - **if prikk says `right.operation_count` 0 means exactly *nothing to adopt*,** stikk reads that, and asks for no
-    new `action` value;
-  - **if it doesn't,** stikk asks for `nothing-to-adopt`, and branches on it from the version that adds it. Below that
-    version, the card keeps today's Confirm and prikk's refusal, which the handoff records.
-- **The handoff takes this decision only once prikk has answered.** If the answer hasn't come, the rest of the
-  handoff goes ahead and this decision waits.
+- **stikk reads `right.operation_count` 0 as *nothing to adopt*,** from the plan's JSON, never from the sentence.
+  prikk answered on 2026-12-20 (letter 051): it means exactly what `merge` refuses as *no patches to adopt*, at every
+  version with `merge-plan-v1` (0.60 to 0.69). A patch always holds at least one operation, and at 0.69 the patches
+  both sides hold are not counted. prikk writes the promise into its `json.md` and pins it with a test in 0.70, and
+  adds no `nothing-to-adopt` value.
+- **One rule, from `MERGE_PLAN_JSON_FROM_MINOR` (0.60) up.** Below 0.60 the plan is text only, and stikk reads one
+  line of it (RFC 047). There the card keeps today's Confirm and prikk's refusal: no reader uses that prikk (owner,
+  *no users yet*).
+- **A seal on the right branch between the plan and Confirm can still change the answer,** as with any plan. prikk
+  then refuses in its own words, as it does today.
 
 ## Q1 — A criss-cross: prikk names two baselines
 
@@ -247,7 +250,7 @@ prove, and refuses, naming no block, only where it proves none (F6). The answer 
   - **the run that fails it:** the notice at 0.68, read as a duplicate.
 - **Decision 5:** the agreement test, and the race at 0.68.
 - **Decision 6:** the race, at both versions.
-- **Decision 7,** once prikk has answered:
+- **Decision 7:**
   - **(suite)** a branch holding nothing new, and a branch already merged, at 0.69 and 0.67: no Confirm, and the
     sentence;
   - **the run that fails it:** the card with the rule removed offers Confirm, and prikk refuses.

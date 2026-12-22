@@ -671,7 +671,7 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   **accepted 2026-12-15 with Q1 answered A:** the window draws in software on every machine, so no graphics driver can
   stop it, measured against RFC 082's bound first. A missing library is named
   before the window opens, and `libxkbcommon` under Wayland is settled by a key press. **Its handoff follows the
-  Snora upgrade below.** The aarch64 Linux build waits for it;
+  Snora upgrades below, RFC 085's and RFC 087's,** and RFC 086's. The aarch64 Linux build waits for it;
 - **the multilingual RFC is written during 0.24.0** (Japanese first, right-to-left later), so its unknowns are
   measured before 0.25.0 is scoped;
 - **the prikk 0.64 re-baseline,** [RFC 081](rfcs/accepted/081-prikk-0-64-rebaseline.md): **done on `main` 2026-12-08,
@@ -741,8 +741,9 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
     control it draws, the consent checkbox, is never disabled, so 0.73's new disabled look doesn't reach it. **0.74
     restyles disabled buttons.** stikk draws its own disabled style (`stikk-gui-design/src/style.rs`, rule 3)
     because Snora 0.65's fails contrast. **A later step to 0.74** decides whether Snora's makes stikk's redundant.
-- **Snora 0.74.0 is out** (letters received 2026-12-22, `.git-exclude/upstream/snora/receive/0.74.0/`). Not yet
-  scheduled. What it brings to stikk:
+- **Snora 0.74.0 is out** (letters received 2026-12-22, `.git-exclude/upstream/snora/receive/0.74.0/`).
+  **[RFC 087](rfcs/proposed/087-snora-0-74.md) proposed 2026-12-22,** for 0.24.0: its handoff is taken after RFC 086's
+  and before RFC 080's, so RFC 080 measures the app on the Snora it ships with. What it brings to stikk:
   - **one compile change:** `snora::design::control` and `snora::control` take the writing direction as their last
     argument. stikk calls `design::control` twice (`stikk-gui-design/src/style.rs:208`, `:230`), and its window tests
     call `snora::control` twice. The direction has to come from one place, which RFC 069 rule 13's right-to-left work
@@ -750,8 +751,9 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   - **disabled buttons that can be read:** not faded, with a slash beside the words. **Buttons with words are 44 px
     wider in every state**, so nothing moves when one is disabled. This decides whether stikk's own disabled style can
     go, and every card's width is re-measured against rule 4, at 800 × 600 and 1280 × 720;
-  - **Snora's own text input,** whose edge, hint and disabled value meet contrast with no styling. stikk draws one
-    iced `text_input`, the typed confirmation (`stikk-gui/src/card.rs:1706`);
+  - **Snora's own text input,** whose edge, hint and disabled value meet contrast with no styling. stikk draws its
+    three fields (the palette's filter, the typed confirmation, a prompt's field) through one unstyled iced
+    `text_input` (`stikk-gui/src/card.rs:1703`);
   - **0.73's disabled form controls** don't reach stikk: the consent checkbox is never disabled.
 - **The first frame: a correction.** RFC 085 Handoff A recorded **135–162 ms on the owner's desktop**, 5 ms on a
   Linux runner and 206–3586 ms on macOS as the time a dark desktop's reader saw the light preset. **Those are the times

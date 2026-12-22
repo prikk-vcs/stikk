@@ -3,6 +3,7 @@
 **Status.** **Accepted by the project owner 2026-12-15,** with **Q1 answered A: the window draws in software,
 always** (*"Accepted with your recommendation."*; the recommendation was the architect's). **Its handoff is issued
 after RFC 085's Handoff A is approved,** so it measures the Snora that ships and starts from RFC 085's features.
+**Since 2026-12-22 it's taken after RFC 086's and RFC 087's handoffs** (Snora 0.74), for the same reason.
 **Proposed 2026-12-15** by the architect. The owner ruled on 2026-12-03 that this needed an RFC of its own,
 and that the aarch64 Linux desktop app waits for it (RFC 071, *Delivery*). The 0.24.0 scope puts it there, measured on
 runners beside the cards.

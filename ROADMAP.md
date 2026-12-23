@@ -780,6 +780,31 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
 - **RFC 071's build and delivery,** as [RFC 071](rfcs/accepted/071-delivering-the-desktop-app.md) designs and
   measured, **with the Japanese interface**;
 - **then the stores** (Flathub, the Microsoft Store) in RFC 075;
+  - **Its input for Flathub:** logolig's letter of 2026-12-23 to the app teams
+    (`.git-exclude/upstream/logolig/receive/`), on its first publication and its updates. **Flathub's own rules,** read
+    by the architect on `docs.flathub.org` the same day (*Requirements*, and the linter's list), **ask three things of
+    stikk that they don't ask of logolig:**
+    - **A person writes the manifest and every word to Flathub.** *"Flathub manifests must not contain AI-generated
+      or AI-assisted content"*, and disclosure doesn't exempt them. *"AI tools or agents must not open or automate
+      Flathub submission pull requests"*, nor write their commit messages, descriptions, comments or replies. **So the
+      owner writes the manifest and opens and answers the pull request,** as logolig's owner did. The architect and
+      the dev team may prepare and check things in stikk's own repository only, as logolig's CI does. Update pull
+      requests aren't named. logolig treats them the same way, and has asked Flathub.
+    - **The AI-generated code is disclosed, by part and extent,** and reviewers judge it at their discretion. They
+      *"may reject a submission, including without further review"*. Nearly all of stikk is written by the architect
+      and the dev team. logolig was approved after correcting its disclosure from *"None"* to one by area.
+    - **prikk can't stay a host program.** *"Applications that rely on host components … for core functionality
+      will not be accepted."* RFC 071's decision 6 (prikk is installed by the reader) doesn't hold inside Flatpak: a
+      Flatpak stikk would carry its own prikk, built from source in the manifest. That prikk's settings and keys
+      would live in the sandbox's own folders, not the reader's. **Whether that's a second identity beside a prikk
+      the reader already has is RFC 075's first question,** with reading repositories across the home folder
+      (`--filesystem=home` is granted *"on sufficient explanation"*) and Flathub's note that development tools
+      with a broad scope are *"generally not well-suited"* unless upstream submits them.
+  - **What carries over unchanged:** the app ID already matches the window's `application_id`
+    (`stikk-gui/src/lib.rs:1311`). `appstreamcli validate --strict` and `desktop-file-validate` belong in stikk's CI
+    before a submission. A screenshot URL is pinned to a tag. The cargo sources come from the tag's `Cargo.lock`, with
+    the generator pinned by commit and checksum. The update is prepared in CI as evidence only, and a person takes it.
+    RFC 080's software drawing may make `--device=dri` unnecessary.
 - **then prikk 0.57 to 0.63's features** (going back in one step, `uncommit`, undoing a merge, the trust chain and
   more), so both front ends gain them together.
 

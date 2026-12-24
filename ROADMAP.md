@@ -748,7 +748,7 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
 - **Snora 0.74.0 is out** (letters received 2026-12-22, `.git-exclude/upstream/snora/receive/0.74.0/`).
   **[RFC 087](rfcs/accepted/087-snora-0-74.md) accepted 2026-12-22,** for 0.24.0: its handoff is taken after RFC 086's
   and before RFC 080's, so RFC 080 measures the app on the Snora it ships with. **Snora 0.76.0 followed**
-  (2026-12-24): it fixes controls that didn't fit and could still be pressed. **An amendment, proposed the same day,**
+  (2026-12-24): it fixes controls that didn't fit and could still be pressed. **An amendment, accepted the same day,**
   takes the step to 0.76, and measures stikk's cards for the keys a scrolling dialog takes, a control that loses
   focus, and the focus ring's colour. What 0.74 brings to stikk:
   - **one compile change:** `snora::design::control` and `snora::control` take the writing direction as their last

@@ -1,4 +1,4 @@
-# RFC 086 — The prikk 0.68.0 and 0.69.0 re-baseline
+# RFC 086 — The prikk 0.68.0 to 0.70.0 re-baseline
 
 **Status.** **Accepted by the project owner 2026-12-16,** with **Q1 answered A: a criss-cross is declined in
 prikk's words** (*"Yes. Accepted."*; the recommendation was the architect's). Scheduled for 0.24.0.
@@ -14,6 +14,15 @@ covered 0.66 and 0.67. What changes:
   how stikk can tell; prikk's letter 051 answered the same day, and decision 7 reads its answer.
 
 The file was renamed from `086-prikk-0-68-rebaseline.md` with the amendment.
+**Second amendment proposed 2026-12-24** by the architect: prikk 0.70.0 came out (letter 052) before the dev team took
+Handoff A, so the re-baseline covers it too. What changes:
+- the ceiling goes to 0.70, and the suite runs at 0.70, 0.68 and 0.67 (decision 1). **Every case this RFC measured at
+  0.69 gives the same answer at 0.70** (`m70-merge.txt`, `nothing-to-adopt-070.txt`);
+- a nested repository's own store is left out of a commit by prikk, and stikk says so (F8, decision 8);
+- what else 0.70 changes doesn't reach stikk (F9).
+
+**Handoff A v1 is replaced by v2** on acceptance. The file names keep `0-69`, so the links, the handoff's folder and
+the review folder it names stay as they are.
 **Proposed 2026-12-16** by the architect, after prikk 0.68.0 (released 2026-12-16, letter 049). It was written in
 `.git-exclude/reports/086-prikk-0-69-rebaseline/architect/` while the dev team's RFC 085 work held unpushed commits on
 the shared `main`, and moved to `rfcs/accepted/` after they pushed.
@@ -23,6 +32,8 @@ the shared `main`, and moved to `rfcs/accepted/` after they pushed.
 - the architect's measurement, `.git-exclude/reports/086-prikk-0-69-rebaseline/architect/measure.sh`, run on the
   installed prikk 0.68.0 (`m68.txt`), then 0.69.0 (`m69.txt`), and the suite's `ceiling-0.67` (`m67.txt`), and
   `nothing-to-adopt.sh` at 0.67 and 0.69 (`nothing-to-adopt.txt`), in scratch repositories with their own `HOME`;
+- for the second amendment, prikk's letter 052, and on the installed prikk 0.70.0: `measure.sh` again
+  (`m70-merge.txt`), `nothing-to-adopt.sh` (`nothing-to-adopt-070.txt`), and `m70.sh` (`m70.txt`);
 - stikk's code on `main` at `e97b1b8`.
 
 **Tracks:**
@@ -138,19 +149,53 @@ Measured (`nothing-to-adopt.txt`, at 0.67 and 0.69; `m69.txt`, M8):
   was something to adopt. **Whether 0 means exactly *nothing to adopt* is prikk's to say,** and letter 034 asked.
   **Letter 051: it does.** prikk had offered to add an `action` id, `nothing-to-adopt`, in 0.70 (letter 050 §2).
 
+### F8 — prikk 0.70 leaves a nested repository's store out of a commit (second amendment)
+
+Measured (`m70.txt`, W1 to W3):
+- **A worktree holding `sub/.prikk/`** (a repository made inside this one) **is clean at 0.70:** `worktree-status`
+  exits 0, `clean` is `true`, and `changes` is empty. **A new array, `skipped`,** names it: `path` `sub/.prikk`,
+  `kind` `nested-repository`, and `detail` *"a nested repository's own `.prikk`: it is not part of this repository,
+  and commit never reads it"*.
+- **Beside a real change, `skipped` stays,** and `commit --from-worktree` records only the change.
+- **Only the store is skipped.** The nested repository's other files are this repository's files, as before.
+- **At 0.69, prikk listed the store as changes** (letter 052 §1; not measured here, for no 0.69 binary is left on this
+  machine). stikk's Commit there would have offered to record it. No reader uses that prikk (owner, *no users yet*).
+- **stikk reads `clean`, `changes` and `refused_count`, and not `skipped`** (`parse_json.rs`, `worktree_status`). So at
+  0.70 a reader who made a repository inside another sees nothing at all about it, and can't tell whether stikk saw it.
+
+### F9 — What else 0.70 changes doesn't reach stikk (second amendment)
+
+Read against stikk's code, and measured where stikk runs the command (`m70.txt`, B):
+- **`show`'s author line gains a key** (letter 052 §1). stikk runs `show` only with `--format json`
+  (`cli_backend.rs:982`), and reads no `author` object from any report.
+- **`bundle import --adopt` moves a branch.** stikk passes no `--adopt`. Its plain preview and import at 0.70 land the
+  bundle as `remotes/heads/main` with `adopted` `false`, as at 0.69 (B1).
+- **A `--with-ref-log` bundle** previews and imports through stikk's path in the same shape, with the same answer
+  (B2). Its `manifest.scope` and record counts are new fields, and stikk reads none of them. stikk never makes one.
+- **A damaged bundle is refused before anything is written.** `bundle preview` lists `admission-refused` in
+  `import_refusals[]`. **stikk already declines any import whose list isn't empty,** with prikk's messages, and keys on
+  no id (`bundle.rs:573`). The import's own `refusal: "refused"` reaches a reader only in a race. prikk means to give
+  the two one id in 0.71, and that needs nothing of stikk.
+- **New values in open sets** (`author.outcome` `unreadable`; `verify`'s `ways_out[].kind`): stikk reads neither.
+- **`archive import`'s `already_here`,** **`trust author list`,** and a closed standard error: stikk runs none of
+  them.
+
 ## Decisions
 
-### 1. The ceiling to 0.69 (amended)
+### 1. The ceiling to 0.70 (amended twice)
 
-- `VALIDATED_MAX_MINOR` from 67 to 69 (`stikk-prikk/src/version.rs:302`).
-- `ceiling-0.68` and `ceiling-0.69` from prikk's published Linux archives, each checked against its `.sha256`.
-- The suite at 0.69, 0.68 and 0.67. Every live range statement says *"validated through 0.69.0"*, by RFC 063's rule.
+- `VALIDATED_MAX_MINOR` from 67 to 70 (`stikk-prikk/src/version.rs:302`).
+- `ceiling-0.68` and `ceiling-0.70` from prikk's published Linux archives, each checked against its `.sha256`.
+- **The suite at 0.70, 0.68 and 0.67:** the ceiling, the first version where prikk finds the baseline, and the last
+  where stikk's finder runs. **0.69 isn't run:** every case this RFC reads from 0.69 answers the same at 0.70.
+  Every live range statement says *"validated through 0.70.0"*, by RFC 063's rule.
   A released version's record isn't touched.
 - **What 0.69 changes that stikk doesn't use** (letter 050), recorded and not acted on:
   - format 11 is made only on request, and `trust-list-v1` `chain[].action` can say `move-earlier` there. stikk reads
     no chain;
   - `doctor`'s sentences, which stikk shows only in prikk's words;
   - `setup` and a closed standard output: stikk runs no `setup` and no `sync`.
+- **What 0.70 changes that stikk doesn't use** (F9), recorded and not acted on.
 
 ### 2. From 0.68, prikk finds the baseline
 
@@ -214,6 +259,18 @@ decision.
 - **A seal on the right branch between the plan and Confirm can still change the answer,** as with any plan. prikk
   then refuses in its own words, as it does today.
 
+### 8. stikk says what prikk leaves out (second amendment)
+
+- **From 0.70, stikk reads `skipped`,** with a band constant of its own, `WORKTREE_SKIPPED_FROM_MINOR = 70`. At the
+  band it's required, and each entry's `path` and `detail` are required strings. `kind` is carried as prikk's word and
+  never branched on, so a kind prikk adds later is shown, not refused.
+- **The Changes view shows each entry** after the changes, under stikk's heading *"Left out by prikk"*, as the path and
+  prikk's `detail`, verbatim (`ER-02`). **The commit card shows the same lines,** from the same read, so a reader who
+  confirms a commit sees what it won't record.
+- **Decided in core,** so both front ends show it alike. Nothing is offered on these lines: they aren't stikk's to act
+  on.
+- **Below 0.70, nothing changes.** No reader uses that prikk.
+
 ## Q1 — A criss-cross: prikk names two baselines
 
 prikk refuses to pick between two blocks, and says either is accepted. *(At 0.68. From 0.69 prikk merges the one it can
@@ -237,11 +294,11 @@ prove, and refuses, naming no block, only where it proves none (F6). The answer 
 
 ## Evidence plan
 
-**One handoff, after acceptance.** The suite at 0.69, 0.68 and 0.67, and:
+**One handoff, after acceptance.** The suite at 0.70, 0.68 and 0.67, and:
 - **Decision 2:**
   - **(seam)** the argv at 0.68 has no `--baseline-block` on `merge-plan`, and `merge` gets the plan's baseline;
   - **(suite)** the first merge, the second merge from one branch (offered and done, from the block the first merge
-    joined), and the criss-cross (declined at 0.68; offered and done at 0.69, from the plan's baseline);
+    joined), and the criss-cross (declined at 0.68; offered and done at 0.70, from the plan's baseline);
   - **(suite, at 0.67)** the same three: the first offered, the second and the criss-cross declined with stikk's
     sentence;
   - **the run that fails it:** stikk's finder at 0.68 declines the second merge.
@@ -253,10 +310,16 @@ prove, and refuses, naming no block, only where it proves none (F6). The answer 
 - **Decision 5:** the agreement test, and the race at 0.68.
 - **Decision 6:** the race, at both versions.
 - **Decision 7:**
-  - **(suite)** a branch holding nothing new, and a branch already merged, at 0.69 and 0.67: no Confirm, and the
+  - **(suite)** a branch holding nothing new, and a branch already merged, at 0.70 and 0.67: no Confirm, and the
     sentence;
   - **the run that fails it:** the card with the rule removed offers Confirm, and prikk refuses.
-- **`cargo public-api`:** the new band constant, if it's public.
+- **Decision 8:**
+  - **(suite, 0.70)** a repository made inside the worktree: the Changes view and the commit card list it under the
+    heading, with prikk's words; beside a real change, the commit records only the change;
+  - **(parser)** a `skipped` entry with a kind stikk hasn't seen is shown; a missing `skipped` at 0.70 refuses the
+    report;
+  - **the run that fails it:** the lines removed from the view, which the test reads as nothing said.
+- **`cargo public-api`:** the new band constants, if they're public.
 
 ## Changelog
 
@@ -266,4 +329,5 @@ prove, and refuses, naming no block, only where it proves none (F6). The answer 
 - **the remove card no longer says twice that a key stays trusted under its other id,** with prikk 0.68;
 - **with prikk 0.69, a merge between two branches that each merged the other is offered,** where prikk proves it;
 - **a merge with nothing to bring in is no longer offered:** the card says there is nothing to merge;
-- **validated through prikk 0.69.0.**
+- **when prikk 0.70 leaves a repository made inside another out of a commit,** the changes and the commit card say so;
+- **validated through prikk 0.70.0.**

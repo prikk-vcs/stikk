@@ -710,11 +710,11 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
     joined. **prikk has reported them since 0.57** (`log`'s `parent_block_ids`). RFC 086 decision 3 corrects it.
 
   **prikk 0.70.0 followed** (2026-12-24, letter 052), before the dev team took the handoff. **A second amendment,
-  proposed the same day,** takes the ceiling to 0.70, and stikk says when prikk leaves a repository made inside
+  accepted the same day,** takes the ceiling to 0.70, and stikk says when prikk leaves a repository made inside
   another out of a commit. Nothing else in 0.70 reaches stikk.
 
-  **[Handoff A](rfcs/handoffs/086-prikk-0-69-rebaseline/a-the-0-69-rebaseline-handoff-v1.md) issued 2026-12-20,**
-  taken after RFC 085's Handoff A v2 and before RFC 080's, which waits on RFC 085's approval;
+  **[Handoff A v2](rfcs/handoffs/086-prikk-0-69-rebaseline/a-the-0-69-rebaseline-handoff-v2.md) issued 2026-12-24**
+  (v1 of 2026-12-20 was never taken), taken after RFC 085's Handoff A v2, and before RFC 087's and RFC 080's;
 - **the Snora upgrade, to 0.72,** [RFC 085](rfcs/accepted/085-snora-0-72.md), **accepted 2026-12-15**;
   [Handoff A](rfcs/handoffs/085-snora-0-72/a-snora-0-72-handoff-v1.md) issued the same day; **v1 reviewed
   2026-12-16, changes requested** (the focus ring's start edge, cut by the card, and the changelog's words).

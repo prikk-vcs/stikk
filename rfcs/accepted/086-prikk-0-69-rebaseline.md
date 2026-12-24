@@ -14,14 +14,16 @@ covered 0.66 and 0.67. What changes:
   how stikk can tell; prikk's letter 051 answered the same day, and decision 7 reads its answer.
 
 The file was renamed from `086-prikk-0-68-rebaseline.md` with the amendment.
-**Second amendment proposed 2026-12-24** by the architect: prikk 0.70.0 came out (letter 052) before the dev team took
+**Second amendment accepted by the project owner 2026-12-24** (*"Yes. Accepted."*; proposed by the architect the
+same day): prikk 0.70.0 came out (letter 052) before the dev team took
 Handoff A, so the re-baseline covers it too. What changes:
 - the ceiling goes to 0.70, and the suite runs at 0.70, 0.68 and 0.67 (decision 1). **Every case this RFC measured at
   0.69 gives the same answer at 0.70** (`m70-merge.txt`, `nothing-to-adopt-070.txt`);
 - a nested repository's own store is left out of a commit by prikk, and stikk says so (F8, decision 8);
 - what else 0.70 changes doesn't reach stikk (F9).
 
-**Handoff A v1 is replaced by v2** on acceptance. The file names keep `0-69`, so the links, the handoff's folder and
+**[Handoff A v2](../handoffs/086-prikk-0-69-rebaseline/a-the-0-69-rebaseline-handoff-v2.md), issued 2026-12-24,
+replaces v1,** which was never taken. The file names keep `0-69`, so the links, the handoff's folder and
 the review folder it names stay as they are.
 **Proposed 2026-12-16** by the architect, after prikk 0.68.0 (released 2026-12-16, letter 049). It was written in
 `.git-exclude/reports/086-prikk-0-69-rebaseline/architect/` while the dev team's RFC 085 work held unpushed commits on

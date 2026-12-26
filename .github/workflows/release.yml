@@ -6,8 +6,9 @@ name: Release
 #             classify pre-release
 #   verify  → the full CI gate (fmt · clippy -D warnings · test) on the tagged commit
 #   release → create the GitHub Release with notes from CHANGELOG.md
-#   crates  → publish every crate to crates.io via Trusted Publishing (idempotent), behind an
-#             approval environment; short-lived OIDC token, no stored secret
+#   crates  → publish every crate to crates.io via Trusted Publishing (idempotent), in the `release`
+#             environment, which deploys from a version tag and nothing else; short-lived OIDC
+#             token, no stored secret, and no approval click (RFC 088 F1, F4)
 #   build   → `build-release.yml` with `publish: true`: the per-target binaries, checksummed and
 #             provenance-attested, and the four filled installers, all uploaded to the release
 #             (RFC 066 decision 1 -- `release-trial.yml` calls the same file with `publish: false`)

@@ -725,6 +725,11 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   stale if they aren't the ones its card showed, and its result says *Trust unchanged* when nothing changed.
   **[Handoff B](rfcs/handoffs/086-prikk-0-69-rebaseline/b-trust-writes-confirmed-against-the-keys-handoff-v1.md) issued 2026-12-26,** taken after RFC 085's Handoff A v2,
   and before RFC 087's and RFC 080's;
+- **a release starts only from a commit on `main`,** [RFC 088](rfcs/accepted/088-a-release-starts-only-from-main.md),
+  **accepted 2026-12-27** after omriss's letter on its release pipeline. The `release` and `aur` environments
+  accepted any branch until that day; their deployment rules were added and proved the same day.
+  [Handoff A](rfcs/handoffs/088-a-release-starts-only-from-main/a-the-tag-on-main-handoff-v1.md) adds the guard's check and corrects the release
+  documents. It's taken after RFC 086's Handoff B v2, and must be on `main` before the 0.24.0 tag;
 - **the Snora upgrade, to 0.72,** [RFC 085](rfcs/accepted/085-snora-0-72.md), **accepted 2026-12-15**;
   [Handoff A](rfcs/handoffs/085-snora-0-72/a-snora-0-72-handoff-v1.md) issued the same day; **v1 reviewed
   2026-12-16, changes requested** (the focus ring's start edge, cut by the card, and the changelog's words).
@@ -822,6 +827,27 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
     before a submission. A screenshot URL is pinned to a tag. The cargo sources come from the tag's `Cargo.lock`, with
     the generator pinned by commit and checksum. The update is prepared in CI as evidence only, and a person takes it.
     RFC 080's software drawing may make `--device=dri` unnecessary.
+  - **Its input for the Microsoft Store:** omriss's letter of 2026-12-26 to the app teams
+    (`.git-exclude/upstream/omriss/receive/`). Its 0.19.0 tag published to the Store from CI with no hand step after
+    the tag. **The owner created the `microsoft-store` environment on 2026-12-26** with omriss's five secrets
+    (`AZURE_AD_TENANT_ID`, `AZURE_AD_APPLICATION_CLIENT_ID`, `AZURE_AD_APPLICATION_SECRET`, `SELLER_ID`,
+    `STORE_PRODUCT_ID`) and a deployment rule that accepts version tags only (`[0-9]*.[0-9]*.[0-9]*`, which stikk's
+    bare-version tags match). Nothing in stikk's workflows names it yet, and the `STORE_PUBLISH` variable is unset,
+    which keeps it so until RFC 075. **`release` and `aur` were given deployment rules on 2026-12-27** (RFC 088 F1).
+    What RFC 075 takes from the letter:
+    - **one owner act:** the release's authorization in words, recorded before the tag. No approval click repeats it;
+    - **a read-only `store-check` before anything is published:** it signs in, finds the app, and fails if a
+      submission is pending. `msstore publish` deletes a pending draft rather than failing;
+    - **the Store CLI pinned by version and SHA-256,** installed by a script, not the action, which installs `latest`;
+    - **"What's new" set by the release,** in Microsoft's documented order (create, update, upload, commit), with the
+      upload URL masked as the credential it is;
+    - **the Windows path rehearsed on `windows-latest`** in every dry run, against a fake `msstore`;
+    - **the workflow's structure tested by mutation:** a publishing job reachable from a manual run, a check dropped
+      from `needs`, or `id-token: write` outside the crates job, each turns the test red.
+
+    **What stikk has to add that omriss had:** an MSIX at all (RFC 071 decided the Store route is MSIX, signed by the
+    Store). And RFC 071's decision 6, prikk installed by the reader, meets the Store the way it meets Flathub. Whether a
+    Store stikk carries its own prikk is RFC 075's first question for both stores.
 - **then prikk 0.57 to 0.63's features** (going back in one step, `uncommit`, undoing a merge, the trust chain and
   more), so both front ends gain them together.
 

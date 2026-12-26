@@ -284,6 +284,24 @@ output shapes have not been checked against it.
 
 ### Fixed
 
+- **A trust change is confirmed against the keys its card showed, and a result that changed nothing
+  says so.** A card listing this repository's trusted keys could be confirmed long after it was
+  drawn, and nothing between the card and the write looked at the list again: the check stikk makes
+  there covers branches, tags, the queue and the current branch, and trust is in none of them. So a
+  key adopted, removed or retired by another process in between was simply written over. Removing
+  an id another process had already removed left prikk answering *"nothing to do: … (it was
+  removed)"* under a card headed **Trust changed**, with *"Open Verify to see what it says now."*
+  beneath it pointing at a change nobody had made; adopting a key another process had just adopted
+  under the same id said *"Adopted <id>. This repository now trusts 2 maintainer keys."*, and neither
+  sentence was true of that confirmation. **stikk now re-reads the trusted keys just before the
+  write** — every key's id, public key and the defect prikk marks it with, in prikk's order — and
+  where they are not the ones the card listed, **nothing is written and prikk is not even asked**:
+  the card says *the trusted keys changed since this was last previewed*, and offers a fresh
+  preview. **The heading a finished write carries is now decided by stikk's own two readings of the
+  list**, never by prikk's words: *Trust changed* where the list differs, **Trust unchanged** where
+  it does not — and where nothing changed, stikk adds nothing of its own beside prikk's lines. **An
+  adopt that added nothing no longer says it adopted**: prikk reports whether its call is what added
+  the key, and the result says *<id> was already adopted* where it was not.
 - **A key already trusted here is not adopted a second time under another id, and a removal of one
   of two ids says what it really does.** prikk accepts the same public key under two key ids. A
   repository that held one that way was told, on removing one of them, *"prikk will no longer accept

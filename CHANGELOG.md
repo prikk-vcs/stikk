@@ -281,6 +281,14 @@ output shapes have not been checked against it.
   at 2 px. The ring is the same colour and the same width as before; it no longer touches what it
   is marking. **The tick on a confirmation's checkbox is drawn from the toolkit's own font**, so it
   looks the same on every machine instead of taking whatever the system font had.
+- **A release starts only from a commit already on `main`.** A version tag on any other commit — on
+  a branch that never landed, or on a local commit that only looks like the one that did — is
+  refused before anything is published, in a sentence that names the commit, and the tag is left
+  exactly where it is: moving or deleting a tag is the owner's act. (For contributors: nothing a
+  release produces changes. `release.yml`'s `guard` and the weekly release trial read the rule from
+  one script, `.github/scripts/tag-on-main.sh`, which has a test of its own in CI; and the release
+  document now records what guards each publishing environment — a deployment rule that admits only
+  version tags, and `main` for the AUR — with the read-only commands that show it.)
 
 ### Fixed
 

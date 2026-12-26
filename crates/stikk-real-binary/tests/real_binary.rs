@@ -7183,6 +7183,14 @@ fn rfc047_the_baseline_stikk_finds_is_the_one_prikk_merges_from() {
             "0.{}: a Merge block above the shared one is declined, in stikk's own words",
             bin.minor
         );
+        // **The table's cell for this version cites a line of its own**, rather than leaving a
+        // reader to infer the decline from the absence of a record.
+        eprintln!(
+            "RFC 086 §2 RECORD  case=the first merge, then a plan past it  version=0.{}\n  \
+             stikk's own finder declined it: {:?}",
+            bin.minor,
+            stikk_core::MERGED_ALREADY
+        );
     } else {
         // **prikk finds the baseline past a merge, and stikk shows the one prikk planned from.**
         // stikk's own finder is not asked at all here, and could not reach this block: it is the

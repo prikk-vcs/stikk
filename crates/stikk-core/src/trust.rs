@@ -1338,10 +1338,10 @@ pub fn remove_preview(
             //
             // **Decided by the band, not by reading prikk's lines for a note** (`C-T2b`): a plan
             // searched for a sentence would stop saying it the day prikk rewords one.
-            if let Some(other_id) = &also_trusted_as {
-                if minor < stikk_prikk::PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR {
-                    summary.notices.push(stays_trusted_as(other_id));
-                }
+            if let Some(other_id) = &also_trusted_as
+                && minor < stikk_prikk::PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR
+            {
+                summary.notices.push(stays_trusted_as(other_id));
             }
             // **And a failed `key status` costs only this notice** (RFC 035 A3's rule): the
             // removal itself does not depend on knowing whose key this is.

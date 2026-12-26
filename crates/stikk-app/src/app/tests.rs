@@ -6632,6 +6632,84 @@ fn type_into_the_card(app: &mut App, name: &str) {
     }
 }
 
+/// **RFC 086 §1: what the stale trust card offers, and where it lands.**
+///
+/// §1 asks for exactly this check before anything is changed: *does the way out reopen the trust
+/// card for the same row, or fall back to something generic?*
+///
+/// **It reopens the list, not the card** -- and that is recorded here rather than changed. The
+/// stale card's one step is *Preview again*, which is `NextTarget::Refresh` for every cause
+/// (RFC 013 §5: the only correct next step re-runs the **preview**, a read, never the execution),
+/// and over the Trust screen `reload` re-reads the key list in place. The reader is put back on a
+/// **refreshed list** with the card gone.
+///
+/// **Reopening the card for the row would be wrong here**, which is why this is not a finding: the
+/// row is what moved. A removal is stale because the id is no longer in the list, so there may be
+/// no row to draw a card over; an adopt is stale because the key is now in it. A card drawn from
+/// the list stikk has just re-read is the only one that can be true, and the reader asks for it by
+/// choosing the row -- one keystroke from where this lands.
+#[test]
+fn rfc086_a_stale_trust_card_offers_one_preview_again_that_re_reads_the_list() {
+    let (mut app, rx, name) = on_a_typed_confirmation();
+    // **Confirmed, with the name typed**, so the request that goes out is the write itself.
+    type_into_the_card(&mut app, &name);
+    read_to_the_end(&mut app);
+    let _ = app.select();
+    let Request { seq, kind, .. } = next_request(&rx);
+    assert!(
+        matches!(kind, RequestKind::TrustRemoveConfirmExecute { .. }),
+        "{kind:?}"
+    );
+    // **And the list it was drawn from has moved under it**, which is the only answer core gives
+    // back for that.
+    app.apply(Response {
+        seq,
+        kind: ResponseKind::TrustWrite(Err(StikkError::Stale {
+            operation: stikk_core::REMOVE_OPERATION.to_string(),
+            cause: stikk_model::StaleCause::Trust,
+        })),
+    });
+
+    // **Stale, with the trusted keys as the cause** -- never a refusal card, which would put
+    // stikk's own sentence under prikk's label (design review C1).
+    let Some(Overlay::Stale {
+        cause,
+        operation,
+        next_steps,
+        ..
+    }) = app.top_overlay()
+    else {
+        panic!("expected a stale card, got {:?}", app.top_overlay());
+    };
+    assert_eq!(*cause, stikk_model::StaleCause::Trust);
+    assert_eq!(operation, stikk_core::REMOVE_OPERATION);
+    // **One way out, and it is a read.**
+    assert_eq!(
+        next_steps
+            .iter()
+            .map(|step| (step.label.clone(), step.target))
+            .collect::<Vec<_>>(),
+        vec![("Preview again".to_string(), stikk_core::NextTarget::Refresh)],
+    );
+
+    // **And it lands on the trust list, re-read.** Orientation is re-read too, as every refresh
+    // does; what matters is that the screen's own request is the key list and not a generic one.
+    let _ = rx.try_iter().count();
+    app.select();
+    let asked = rx.try_iter().map(|r| r.kind).collect::<Vec<_>>();
+    assert!(
+        asked
+            .iter()
+            .any(|kind| matches!(kind, RequestKind::TrustRead)),
+        "the trust list is re-read: {asked:?}"
+    );
+    assert!(
+        app.top_overlay().is_none(),
+        "and the stale card is gone: {:?}",
+        app.top_overlay()
+    );
+}
+
 /// **A wrong name keeps the card, says why, and sends nothing** (§0.4) — then the right name sends
 /// the request.
 ///

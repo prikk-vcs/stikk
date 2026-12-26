@@ -959,8 +959,9 @@ enum PendingTrust {
     AwaitingPreview(TrustTarget),
     /// The preview armed; `Overlay::Confirmation` awaits the typed key id.
     Confirming {
-        /// Feed this into the matching `*_confirm_and_execute`.
-        token: Box<stikk_core::PreviewToken>,
+        /// Feed this into the matching `*_confirm_and_execute`. **Carries the trusted keys the
+        /// card was drawn from** (RFC 086 decision 6), which is what Confirm checks against.
+        token: Box<stikk_core::TrustToken>,
         /// Must match the preview's.
         target: TrustTarget,
     },
@@ -1665,7 +1666,7 @@ impl App {
     fn arm_trust_confirmation(
         &mut self,
         index: usize,
-        token: Box<stikk_core::PreviewToken>,
+        token: Box<stikk_core::TrustToken>,
         pending: Option<PendingTrust>,
     ) {
         let Some(PendingTrust::AwaitingPreview(target)) = pending else {
@@ -1697,10 +1698,7 @@ impl App {
         // **Core judges before the token leaves** (RFC 079 Handoff C §0.4). A wrong or empty
         // typed name used to be found in the worker, with the card already popped and nowhere to
         // say so; now the card stays, keeps what was typed, and shows core's own sentence.
-        if !self.evidence_is_enough(
-            stikk_core::judge_evidence(&token, &evidence),
-            OperationContext::Trust,
-        ) {
+        if !self.evidence_is_enough(token.judge_evidence(&evidence), OperationContext::Trust) {
             self.pending_trust = Some(PendingTrust::Confirming { token, target });
             return;
         }
@@ -1763,6 +1761,9 @@ impl App {
                         Some(warning) => Overlay::TrustConflict { warning },
                         None => Overlay::TrustResult {
                             printed: outcome.result.printed.clone(),
+                            // **Core's own comparison of its two reads** (RFC 086 decision 6,
+                            // point 2), carried so one title can be drawn from it.
+                            changed_the_list: outcome.result.changed_the_list,
                             see_verify: outcome.result.see_verify,
                             also_trusted_as: outcome.result.also_trusted_as.clone(),
                         },

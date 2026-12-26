@@ -355,7 +355,10 @@ pub enum Overlay {
     TrustResult {
         /// prikk's printed lines, verbatim.
         printed: Vec<String>,
-        /// After a removal, `REMOVED_SEE_VERIFY`; after an adopt, `None`.
+        /// **Whether this write changed the trust list** (RFC 086 decision 6, point 2), as core's
+        /// own two reads answered it -- never prikk's words. The title is drawn from this.
+        changed_the_list: bool,
+        /// After a removal that changed the list, `REMOVED_SEE_VERIFY`; otherwise `None`.
         see_verify: Option<&'static str>,
         /// **RFC 084 decision 5**: where the removed id's key is still trusted under another id,
         /// `stikk_core::also_trusted_as`'s sentence. Drawn **above** `printed`, which stays whole
@@ -578,7 +581,17 @@ impl Overlay {
             Self::TrustPublicKey { .. } => " Adopt a key · public key ",
             Self::TrustKeyId { .. } => " Adopt a key · key id ",
             Self::TrustConflict { .. } => " Two keys, one id ",
-            Self::TrustResult { .. } => " Trust changed ",
+            // **One title for both outcomes** (RFC 086 decision 6, point 2): the heading says what
+            // stikk's reads show, and *Trust changed* over prikk's *"nothing to do: …"* is the
+            // defect (F10) this answers. It describes the list, not who changed it.
+            Self::TrustResult {
+                changed_the_list: true,
+                ..
+            } => " Trust changed ",
+            Self::TrustResult {
+                changed_the_list: false,
+                ..
+            } => " Trust unchanged ",
             Self::BundlePath { .. } => " Open a bundle ",
             Self::SavePath { what, .. } => match what {
                 SavePathKind::File { .. } => " Save this file ",

@@ -258,8 +258,8 @@ pub enum RequestKind {
     },
     /// Confirm and run the adopt this token was previewed for.
     TrustAdoptConfirmExecute {
-        /// The armed token.
-        token: Box<stikk_core::PreviewToken>,
+        /// The armed token, **with the trusted keys its card was drawn from** (RFC 086 decision 6).
+        token: Box<stikk_core::TrustToken>,
         /// The session's signing readiness.
         readiness: stikk_model::Readiness,
         /// The reader's answer -- the typed key id.
@@ -278,8 +278,8 @@ pub enum RequestKind {
     },
     /// Confirm and run the removal this token was previewed for.
     TrustRemoveConfirmExecute {
-        /// The armed token.
-        token: Box<stikk_core::PreviewToken>,
+        /// The armed token, **with the trusted keys its card was drawn from** (RFC 086 decision 6).
+        token: Box<stikk_core::TrustToken>,
         /// The session's signing readiness.
         readiness: stikk_model::Readiness,
         /// The reader's answer -- the typed key id.

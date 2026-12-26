@@ -148,3 +148,21 @@ fn the_warning_bands_label_says_whose_words_it_is() {
         "the two voices are never the same label, which is what `ER-02` is about"
     );
 }
+
+/// **The window's label over what prikk left out is core's own words** (RFC 086 decision 8).
+///
+/// The catalogue cannot read the constant: it is the source a translation works from, so every
+/// template here is a literal by design. This test is therefore what holds the two together --
+/// without it the window would go on saying the old heading the day core's changed, which is the
+/// defect `aee9943` fixed in the terminal's card.
+///
+/// The colon is the window's own, as its sibling labels each carry one
+/// ([`Say::RecordsNotRecorded`], [`Say::RecordsUnmeasured`]); the words before it are core's.
+#[test]
+fn the_left_out_label_is_cores_own_words() {
+    assert_eq!(
+        Say::RecordsLeftOut.template(),
+        format!("{}:", stikk_core::LEFT_OUT_BY_PRIKK),
+        "the window's label and `stikk_core::LEFT_OUT_BY_PRIKK` are the same words"
+    );
+}

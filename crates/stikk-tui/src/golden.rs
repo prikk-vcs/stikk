@@ -1104,6 +1104,26 @@ fn scene_stale(palette: Palette) -> Staged {
         },
     )
 }
+/// **A trust write confirmed against a list that had moved** (RFC 086 decision 6, point 1): the
+/// stale card with the new cause, in core's own words for it.
+///
+/// The words come from `present.rs` rather than from here, so this frame changes the day they do.
+fn scene_stale_trust(palette: Palette) -> Staged {
+    over(
+        palette,
+        Overlay::Stale {
+            operation: stikk_core::REMOVE_OPERATION.to_string(),
+            cause: stikk_model::StaleCause::Trust,
+            headline: stikk_core::stale_headline(stikk_model::StaleCause::Trust).to_string(),
+            gloss: stikk_core::stale_gloss(stikk_model::StaleCause::Trust).to_string(),
+            next_steps: vec![NextStep {
+                label: "Start again from a fresh preview".to_string(),
+                target: NextTarget::Refresh,
+            }],
+            cursor: 0,
+        },
+    )
+}
 fn scene_commit_would_refuse(palette: Palette) -> Staged {
     over(
         palette,
@@ -1437,6 +1457,30 @@ fn scene_trust_result(palette: Palette) -> Staged {
         palette,
         Overlay::TrustResult {
             printed: vec!["maintainer key trusted: maintainer-3".to_string()],
+            changed_the_list: true,
+            see_verify: None,
+            also_trusted_as: None,
+        },
+    )
+}
+/// **What a write that changed nothing leaves on screen** (RFC 086 decision 6, point 2): prikk's
+/// own line, whole, under a heading that agrees with it.
+///
+/// **This is F10's card.** The race it comes from is a second removal of an id another process had
+/// already removed: prikk exits 0, writes nothing, and says so. Until the third amendment this very
+/// line was drawn under *" Trust changed "*, with *"Open Verify to see what it says now."* beneath
+/// it pointing at a change nobody made -- so this frame is the correction, and `see_verify` and
+/// `also_trusted_as` are `None` because stikk adds nothing of its own where nothing changed.
+///
+/// prikk's line is the one `m70-trust.txt` recorded at 0.70 (T3).
+fn scene_trust_result_unchanged(palette: Palette) -> Staged {
+    over(
+        palette,
+        Overlay::TrustResult {
+            printed: vec![
+                "nothing to do: doomed is not adopted any more (it was removed)".to_string(),
+            ],
+            changed_the_list: false,
             see_verify: None,
             also_trusted_as: None,
         },
@@ -1460,6 +1504,7 @@ fn scene_trust_result_two_ids(palette: Palette) -> Staged {
                     .to_string(),
                 "writers will now refuse to build on: heads/main".to_string(),
             ],
+            changed_the_list: true,
             see_verify: Some(stikk_core::REMOVED_SEE_VERIFY),
             also_trusted_as: Some(stikk_core::stays_trusted_as("sealer-again")),
         },
@@ -1559,6 +1604,7 @@ const SCENES: &[(&str, Build)] = &[
     ("ref-picker", scene_ref_picker),
     ("refusal", scene_refusal),
     ("stale", scene_stale),
+    ("stale-trust", scene_stale_trust),
     ("commit-would-refuse", scene_commit_would_refuse),
     (
         "commit-would-refuse-declarations",
@@ -1586,6 +1632,7 @@ const SCENES: &[(&str, Build)] = &[
     ("trust-key-id-declined", scene_trust_key_id_declined),
     ("trust-conflict", scene_trust_conflict),
     ("trust-result", scene_trust_result),
+    ("trust-result-unchanged", scene_trust_result_unchanged),
     ("trust-result-two-ids", scene_trust_result_two_ids),
     ("bundle-path", scene_bundle_path),
     ("tag-message", scene_tag_message),
@@ -1605,6 +1652,10 @@ fn scene_for_overlay(overlay: &Overlay) -> Build {
         Overlay::Operations { .. } => scene_operations,
         Overlay::RefPicker { .. } => scene_ref_picker,
         Overlay::Refusal { .. } => scene_refusal,
+        Overlay::Stale {
+            cause: stikk_model::StaleCause::Trust,
+            ..
+        } => scene_stale_trust,
         Overlay::Stale { .. } => scene_stale,
         Overlay::CommitWouldRefuse { .. } => scene_commit_would_refuse,
         Overlay::CommitWouldRefuseDeclarations { .. } => scene_commit_would_refuse_declarations,
@@ -1626,7 +1677,17 @@ fn scene_for_overlay(overlay: &Overlay) -> Build {
         Overlay::TrustPublicKey { .. } => scene_trust_public_key,
         Overlay::TrustKeyId { .. } => scene_trust_key_id,
         Overlay::TrustConflict { .. } => scene_trust_conflict,
-        Overlay::TrustResult { .. } => scene_trust_result,
+        // **Both headings have a frame** (RFC 086 decision 6, point 2), matched on the field
+        // rather than through `..`: a card drawn under the new heading with no frame of its own
+        // would have been the one this amendment exists to show.
+        Overlay::TrustResult {
+            changed_the_list: true,
+            ..
+        } => scene_trust_result,
+        Overlay::TrustResult {
+            changed_the_list: false,
+            ..
+        } => scene_trust_result_unchanged,
         Overlay::BundlePath { .. } => scene_bundle_path,
         Overlay::TagMessage { .. } => scene_tag_message,
         Overlay::ExportResult { .. } => scene_export_result,

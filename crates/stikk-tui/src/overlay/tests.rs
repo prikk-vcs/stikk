@@ -2001,6 +2001,7 @@ fn cases() -> Vec<Case> {
                     .map(|i| format!("revoked maintainer key: ed25519-6762b6359a650c{i:02}"))
                     .chain(std::iter::once("adopted maintainer keys: 1".to_string()))
                     .collect(),
+                changed_the_list: true,
                 see_verify: Some(stikk_core::REMOVED_SEE_VERIFY),
                 also_trusted_as: None,
             }),

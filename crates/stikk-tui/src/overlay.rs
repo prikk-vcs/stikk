@@ -93,10 +93,12 @@ pub fn render(
             printed,
             see_verify,
             also_trusted_as,
+            ..
         } => render_trust_result(
             printed,
             *see_verify,
             also_trusted_as.as_deref(),
+            overlay.title(),
             palette,
             scroll,
             frame,
@@ -2913,10 +2915,16 @@ fn render_trust_conflict(
 /// id, prikk's lines are true about the id and untrue about the key, and a reader meets stikk's
 /// correction before the lines it corrects -- not after, where it would read as an afterthought to
 /// news they have already taken in.
+///
+/// **The title is the overlay's own** (RFC 086 decision 6, point 2), as
+/// [`render_commit_result`]'s is: this panel held its own copy of *" Trust changed "*, so the
+/// day core began answering *" Trust unchanged "* the terminal would have gone on saying the
+/// first -- the defect Handoff A fixed for the left-out heading, in the same file.
 fn render_trust_result(
     printed: &[String],
     see_verify: Option<&'static str>,
     also_trusted_as: Option<&str>,
+    title: &'static str,
     palette: &Palette,
     scroll: &Scroll,
     frame: &mut Frame,
@@ -2942,7 +2950,7 @@ fn render_trust_result(
     }
 
     Panel {
-        title: " Trust changed ",
+        title,
         width: SEAL_WIDTH,
         prose,
         actions: dismiss(palette),

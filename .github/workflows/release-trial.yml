@@ -22,6 +22,12 @@ name: Release trial
 #                        (`.github/scripts/**`, RFC 072) or the installer templates themselves
 #                        change, because those are the changes a trial exists to catch.
 #
+# **It reads the release's rules, not copies of them** (RFC 072 decision 2, and RFC 088 decision 1):
+# the workspace version comes from `workspace-version.sh`, and the commit it started from is read by
+# `tag-on-main.sh` -- the same two scripts `release.yml`'s `guard` runs. On `main` that second check
+# gates, as it does at a tag; from a hand dispatch on another branch it reports and does not redden the
+# run, because this workflow publishes nothing and a branch is where a trial is most useful.
+#
 # **It cannot publish.** `contents: read` at the top and `contents: read` on the calling job is all
 # it has: no `id-token`, no `attestations`, no `secrets: inherit`, and no environment. A called
 # workflow may not request more than its caller granted, so even a publish step whose gate was
@@ -72,6 +78,27 @@ jobs:
           ws="$(.github/scripts/workspace-version.sh)"
           echo "workspace version: ${ws}"
           echo "version=${ws}" >> "$GITHUB_OUTPUT"
+      - name: The commit this trial started from, read against the release's own rule
+        # **RFC 088 decision 1, in the trial as well as the release**, for the reason the step above
+        # exists: the trial reads the release's own rule rather than a copy of it (RFC 072 decision 2).
+        # If `tag-on-main.sh` ever stopped answering, the weekly run would say so within a week, instead
+        # of a tag finding out mid-publish.
+        #
+        # **On `main` it passes, and it gates.** That is where the schedule runs, where every `push`
+        # trigger of this workflow runs (`branches: [main]`), and where a release prep dispatches it at
+        # the SHA to be tagged -- so a refusal there means the release's own `guard` would refuse that
+        # tag, and the trial is right to go red for it.
+        #
+        # **Dispatched by hand from another branch it refuses, and says so without reddening the run.**
+        # Trying this build from a branch before it lands is exactly what a hand dispatch is for -- the
+        # changes to these very workflows are what the trial exists to catch, and they arrive on a branch
+        # first. This workflow publishes nothing (`contents: read`, no `id-token`, no secrets, no
+        # environment), so there is nothing here for the rule to protect; what it protects is the tag.
+        # A red leg of this trial means the release build is broken, and that meaning is kept intact by
+        # not spending it on a commit nobody is tagging. The guard's own sentence is still printed, and
+        # the step is annotated as a warning.
+        continue-on-error: ${{ github.ref != 'refs/heads/main' }}
+        run: .github/scripts/tag-on-main.sh "$GITHUB_SHA"
 
   trial:
     name: Try the release build

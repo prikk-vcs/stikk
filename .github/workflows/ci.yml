@@ -38,6 +38,34 @@ jobs:
         # a CI failure here is a caught regression before it ships — which is what this is for.
         run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --locked
 
+  # **The release scripts answer for themselves** (RFC 088 decision 1). `.github/scripts/` held no
+  # test at all until `tag-on-main.sh`, whose whole job is to refuse something — and a guard with
+  # no test is a guard nobody has seen fail.
+  #
+  # **Why this workflow and not `release-trial.yml`**, which already runs on every change to
+  # `.github/scripts/**`: that trigger is `branches: [main]`, so the trial reads a script change
+  # only once it has landed. This one runs on every push and every pull request, with no `paths`
+  # filter, so the test runs wherever the change arrives and before it reaches `main` — which is
+  # what *the test runs in CI on every change to `.github/scripts/`* has to mean for a check that
+  # guards releases. The trial still runs the script itself, at the release's own path, and that
+  # is the other half of it.
+  #
+  # **Ubuntu, deliberately.** `/bin/sh` there is dash, not bash, and these scripts are POSIX `sh`
+  # like `workspace-version.sh` beside them; a runner whose `sh` is bash would not test that.
+  scripts:
+    name: the release scripts' own tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Which shell is /bin/sh here?
+        # Evidence, not a gate: the test is only POSIX-checked if the shell that runs it is.
+        run: |
+          set -eu
+          readlink -f /bin/sh
+          /bin/sh --version 2>&1 | head -1 || true
+      - name: tag-on-main.sh -- the guard that keeps a release on main
+        run: .github/scripts/tag-on-main.test.sh
+
   gui:
     name: stikk-gui (${{ matrix.os }})
     # **RFC 070 decision 7's CI job.** The desktop app's headless level runs on all three

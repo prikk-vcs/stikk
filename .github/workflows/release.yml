@@ -2,7 +2,8 @@ name: Release
 
 # Cut a release from a version tag. Tags follow the Rust convention — the bare Cargo version, no `v`
 # prefix (e.g. `0.1.0`, `0.2.0-rc.1`). The flow is, in order:
-#   guard   → the tag must equal the workspace version; classify pre-release
+#   guard   → the tag must equal the workspace version and sit on a commit already on `main`;
+#             classify pre-release
 #   verify  → the full CI gate (fmt · clippy -D warnings · test) on the tagged commit
 #   release → create the GitHub Release with notes from CHANGELOG.md
 #   crates  → publish every crate to crates.io via Trusted Publishing (idempotent), behind an
@@ -11,9 +12,13 @@ name: Release
 #             provenance-attested, and the four filled installers, all uploaded to the release
 #             (RFC 066 decision 1 -- `release-trial.yml` calls the same file with `publish: false`)
 #
-# Nothing publishes until a maintainer pushes a version tag; crates.io publishing additionally waits on
-# the `release` environment (add required reviewers there for a manual gate). See docs/src/contributing/
-# releasing.md for the one-time Trusted Publishing setup and the first manual publish.
+# Nothing publishes until the owner pushes a version tag on a commit already on `main`: `guard` refuses
+# any other tag (RFC 088 decision 1), and every publishing job needs `guard`. **The environments are the
+# second gate, by their deployment rules** -- `release` deploys only from a version tag -- and no reviewer
+# is configured on any of them, deliberately: the owner's authorization before the tag is the release's
+# human act, and a reviewer's click would be the same decision taken twice (RFC 088 F3, F4). See
+# docs/src/contributing/releasing.md for the environments, the one-time Trusted Publishing setup and the
+# first manual publish.
 
 on:
   push:
@@ -57,6 +62,20 @@ jobs:
           else
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: The tagged commit must be on main
+        # **RFC 088 decision 1.** Until now `guard` checked one thing -- that the tag equals the
+        # workspace version -- so a version tag on a commit that never reached `main` published that
+        # commit: the GitHub Release, the crates, the binaries and the AUR packages, none of which can
+        # be taken back (RFC 088 F2). It is an easy mistake to make from a branch or a local commit.
+        #
+        # **In this job, after the version check**, because every publishing job already needs `guard`:
+        # one more step here guards all of them, and a refusal costs the run nothing but this job.
+        #
+        # **The checkout above is left at its default single commit.** The script fetches `main` itself
+        # -- that one ref, no tags, unshallowed where the repository is shallow -- and says in its own
+        # header how much that is and why it is enough. Asking `actions/checkout` for the whole history
+        # would fetch every branch and tag to answer a question about one.
+        run: .github/scripts/tag-on-main.sh "$GITHUB_SHA"
 
   verify:
     name: Gate (fmt · clippy · test)
@@ -116,8 +135,12 @@ jobs:
     name: Publish to crates.io
     needs: [guard, verify]
     runs-on: ubuntu-latest
-    # An approval gate for the irreversible publish: add required reviewers to this environment in the
-    # repo settings to require a manual click before any crate is pushed.
+    # **The environment is the gate, by its deployment rule** (RFC 088 F1): `release` deploys only from a
+    # version tag, so no push on a branch can reach crates.io's trusted publisher -- proved, not assumed
+    # (a one-file branch was refused by the environment before any step ran). **No reviewer is configured,
+    # and that is the ruling rather than an omission** (RFC 088 F4): the owner authorizes the release in
+    # words before the tag, `guard` has already read that the tagged commit is on `main`, and a click
+    # here would be the same decision taken twice.
     environment: release
     permissions:
       contents: read

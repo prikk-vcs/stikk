@@ -5630,8 +5630,15 @@ fn rfc082s_commit_card_says_what_it_records_in_the_window() {
                 "its content and mode changed too".into(),
             ],
         },
+        // **All three of the card's labelled lists, drawn together** (RFC 086 Handoff A review
+        // §2.2). The third one was added by RFC 086 decision 8 and, until this case carried an
+        // entry, no rule of this matrix drew it at any preset or size: every `RecordedChanges` the
+        // window builds left `left_out` empty, so the row at `card.rs` could have been deleted and
+        // the whole window suite would still have passed. The rows come from
+        // `stikk_core::left_out_by_prikk`, the one builder the Changes screen and the terminal's
+        // card use, over prikk 0.70's own shape -- a repository made inside the worktree.
         CommitCase {
-            name: "the two labelled lists",
+            name: "the three labelled lists",
             records: stikk_core::RecordedChanges {
                 changes: vec![stikk_core::RecordedChange::Changed("notes.txt".into())],
                 not_recorded: vec![stikk_core::UnrecordedPath {
@@ -5644,7 +5651,12 @@ fn rfc082s_commit_card_says_what_it_records_in_the_window() {
                     path: "link".into(),
                     detail: String::new(),
                 }],
-                left_out: Vec::new(),
+                left_out: stikk_core::left_out_by_prikk(&[stikk_prikk::SkippedPath {
+                    path: "sub/.prikk".into(),
+                    kind: "nested-repository".into(),
+                    detail: "a nested repository's own `.prikk`: it is not part of this                              repository, and commit never reads it"
+                        .into(),
+                }]),
             },
             message: "one of each",
             notices: Vec::new(),
@@ -5653,6 +5665,8 @@ fn rfc082s_commit_card_says_what_it_records_in_the_window() {
                 "measured".into(),
                 "typechange".into(),
                 "odd/name.txt".into(),
+                "Left out by prikk:".into(),
+                "sub/.prikk".into(),
             ],
         },
         CommitCase {

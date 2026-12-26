@@ -15,6 +15,8 @@ stikk ships from two GitHub Actions workflows, both driven by a version tag or a
 - **Tags are the bare Cargo version — no `v` prefix** (Rust convention): `0.1.0`, `0.2.0-rc.1`. The
   release workflow refuses a tag that does not equal the `[workspace.package] version` in `Cargo.toml`.
 - A tag containing `-` (e.g. `0.2.0-rc.1`) is published as a **pre-release**.
+- **A release starts only from a commit already on `main`.** A version tag on any other commit is
+  refused before anything is published.
 - crates.io publishing is **idempotent**: a crate/version already on crates.io is skipped, so a
   re-run (or a tag cut after a manual first publish) is safe.
 
@@ -61,8 +63,47 @@ repo. crates.io requires a crate to exist before a trusted publisher can be atta
    - Workflow filename: `release.yml`
    - Environment: `release`
 
-3. (Recommended) Add a **manual approval gate**: repository **Settings → Environments → `release` →
-   Required reviewers**. The `crates` job then waits for a click before any publish.
+3. **The environments, and what guards them.** Three environments gate the publishing jobs, and each
+   one is guarded by a **deployment rule** that says which refs may reach it:
+
+   | Environment | Deploys from | Holds |
+   |---|---|---|
+   | `release` | version tags (`[0-9]*.[0-9]*.[0-9]*`) | nothing stored — crates.io's trusted publisher names it |
+   | `aur` | version tags, and `main` | `AUR_SSH_PRIVATE_KEY` |
+   | `microsoft-store` | version tags | the five Store secrets |
+
+   Until 2026-12-27 `release` and `aur` accepted any branch, so a workflow pushed on a branch that
+   named them could ask crates.io for a publishing token or read the AUR key. The rules are set now
+   (RFC 088 F1). Read them back at any time, without touching anything:
+
+   ```sh
+   gh api repos/prikk-vcs/stikk/environments \
+     --jq '.environments[] | "\(.name)\t\([.protection_rules[].type] | join(","))"'
+   gh api repos/prikk-vcs/stikk/environments/release/deployment-branch-policies \
+     --jq '.branch_policies[] | "\(.type)\t\(.name)"'
+   ```
+
+   The first lists every environment with its protection rules — `branch_policy` on each, and no
+   `required_reviewers` — and the second the refs one of them deploys from (swap `release` for `aur`
+   or `microsoft-store`). A fourth environment, `github-pages`, belongs to the Docs workflow and
+   deploys from `main`.
+
+   **No reviewer is configured, and none should be.** The release's human act is the owner's
+   authorization, given in words before the tag; only the owner authorizes releases and tags. A
+   required reviewer would be the same decision taken twice, by the same person, and the repository's
+   one collaborator is an admin who could bypass any rule written against them (RFC 088 F3, F4).
+
+   **A tag must be on a commit that is already on `main`.** `release.yml`'s `guard` reads that before
+   anything is published, with `.github/scripts/tag-on-main.sh`, and refuses any other tag:
+
+   ```text
+   ::error::the tagged commit 1a2b3c4 is not on main: a release starts only from a commit already on main.
+   ```
+
+   Every publishing job needs `guard`, so a refused tag publishes nothing — and it is **left exactly
+   as it is**: deleting or moving a tag is the owner's act, not CI's. `main` cannot be rewritten (the
+   `default` ruleset forbids deleting it, force-pushing it and merge commits on it, with no bypass),
+   so once a commit is on `main` it stays there.
 
 ## A new crate name at a tag (`stikk-app`, 0.22.0)
 
@@ -99,16 +140,24 @@ every other.
 1. Move the `## Unreleased` section of `CHANGELOG.md` under a `## <version> — <date>` heading (em dash,
    no brackets — match the file's own released sections) and set `[workspace.package] version` in
    `Cargo.toml` to the same `<version>`.
-2. Land that on `main` (green CI), then tag and push:
+2. Land that on `main` (green CI), then tag and push. **The tag must name a commit that is already on
+   `main`** — tag the commit you landed, not a local or branch commit that looks the same:
 
    ```sh
    git tag 0.1.0
    git push origin 0.1.0
    ```
 
-3. The **Release** workflow runs: guard → verify → create the GitHub Release → (approve the `release`
-   environment, if gated) publish to crates.io → build and attest the binaries and fill the
-   installers, through `build-release.yml`. The **Docs** workflow refreshes the site from `main`.
+3. The **Release** workflow runs: guard → verify → create the GitHub Release → publish to crates.io
+   → build and attest the binaries and fill the installers, through `build-release.yml`. The **Docs**
+   workflow refreshes the site from `main`.
+
+   **`guard` is two checks, and nothing publishes until both pass**: the tag equals the
+   `[workspace.package] version`, and the tagged commit is on `main` (`tag-on-main.sh`, RFC 088
+   decision 1). Every publishing job needs `guard`. A refused tag is left where it is; move or delete
+   it yourself, and tag the commit on `main`. There is no approval click anywhere in this flow — the
+   environments are guarded by their deployment rules, and the authorization is the one you gave
+   before the tag (see *One-time setup*, step 3).
 
 **Before the tag, every prep runs the release trial.** `release-trial.yml` calls
 `build-release.yml` — the same file step 3 calls — with publishing off: every target is built on

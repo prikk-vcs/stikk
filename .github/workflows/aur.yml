@@ -224,13 +224,19 @@ jobs:
   #
   # **The only job that writes anything outside this runner**, and so the only one that carries
   # the `aur` environment (review v1 C1). It is skipped entirely unless the caller asked for a
-  # push, so a lint run never waits on a reviewer.
+  # push, so a lint run never reaches the key at all.
+  #
+  # **What guards it is the environment's deployment rule** (RFC 088 F1): `aur` deploys from a
+  # version tag or from `main`, and nothing else — so a workflow pushed on any other branch cannot
+  # read the key, which was proved before this line was written rather than assumed. No reviewer is
+  # configured, and that is the ruling rather than an omission (RFC 088 F4): the owner's
+  # authorization before the tag is the release's human act.
   #
   # **Where the owner should store the key**: in this **environment**, not at repository level.
   # The AUR scopes keys to the account, not the package (RFC 051 F4), so this one key can push
-  # prikk's two packages as well as stikk's — an environment secret reaches only this job, and
-  # adding a required reviewer to `aur` then gates every use of it. A repository secret works
-  # too, through `secrets: inherit`, but it is readable by every workflow in the repository.
+  # prikk's two packages as well as stikk's — and an environment secret reaches only this job,
+  # under the rule above. A repository secret works too, through `secrets: inherit`, but it is
+  # readable by every workflow in the repository.
   push:
     name: push to the AUR
     needs: packages

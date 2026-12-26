@@ -1469,7 +1469,8 @@ pub struct TrustWriteResult {
     /// assumption cost: *" Trust changed "* over *"nothing to do: …"*.
     ///
     /// **`false` is the measured claim**, so it is said only where the list really was read twice
-    /// and found equal. A re-read that fails is `true` ([`list_now`]).
+    /// and found equal. A re-read that fails is `true`: stikk cannot say the list stood still when
+    /// it could not read it.
     pub changed_the_list: bool,
     /// After a removal, [`REMOVED_SEE_VERIFY`]. stikk points at Verify and does not run it
     /// (decision 7): Verify can be slow on a large repository.

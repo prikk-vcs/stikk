@@ -1311,16 +1311,20 @@ fn records_rows(lines: &mut Body, palette: &Palette, records: &RecordedChanges) 
     }
     // **Apart, each under its own label** (decision 3; RFC 050 review v1 C1): a fact of another
     // kind never sits among the rows above. Empty for almost every commit.
+    // **What prikk left out of the report altogether** (RFC 086 decision 8): not a change the
+    // commit records, and not a path it declines to record either -- prikk never looked at it.
+    // **The words are core's, read from the constant**, not copied: a card holding its own copy
+    // would keep saying the old heading the day core's changed, and the golden frames would not
+    // notice, because they hold whatever this card drew. The colon is this card's, as its two
+    // siblings' are.
+    let left_out_label = format!("{}:", stikk_core::LEFT_OUT_BY_PRIKK);
     for (label, paths) in [
         ("Not recorded:", &records.not_recorded),
         (
             "stikk hasn't measured what a commit records for these:",
             &records.unmeasured,
         ),
-        // **What prikk left out of the report altogether** (RFC 086 decision 8): not a change the
-        // commit records, and not a path it declines to record either -- prikk never looked at
-        // it. The heading is core's; the colon is this card's, as its two siblings' are.
-        (concat!("Left out by prikk", ":"), &records.left_out),
+        (left_out_label.as_str(), &records.left_out),
     ] {
         if paths.is_empty() {
             continue;

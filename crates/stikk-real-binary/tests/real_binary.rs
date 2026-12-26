@@ -21009,28 +21009,78 @@ fn rfc086_what_prikk_leaves_out_of_a_commit_is_said_in_both_places() {
             bin.minor
         );
     } else {
-        // **Below the band the field does not exist**, so there is nothing to say -- and nothing
-        // is said, rather than a zero being reported.
+        // **Below the band, recorded and left alone** (the handoff: *"record what stikk shows
+        // there, and don't change it"*). prikk below 0.70 does not skip the nested repository at
+        // all: it reports **its internal files, one by one, as ordinary untracked changes**. So:
+        //
+        // - the screen lists them beside the reader's own change, four dozen rows of
+        //   `sub/.prikk/containers/...` under no heading of their own;
+        // - the commit card **promises to record every one of them** -- `New("sub/.prikk/FORMAT")`
+        //   and the rest -- and says nothing about anything being left out, because at this
+        //   version nothing is reported as left out;
+        // - the commit is confirmed, prikk answers `ok`, and **the same files are listed
+        //   afterwards**: prikk never recorded them.
+        //
+        // That is the defect 0.70's `skipped[]` exists for, and it is prikk's, not stikk's: every
+        // word of it comes from prikk's own report. Nothing here is corrected, and the rows below
+        // 0.70 stay exactly as prikk sends them.
         assert!(
             alone_rows.is_empty() && beside_rows.is_empty() && records.left_out.is_empty(),
-            "0.{}: below 0.{} stikk says nothing about it: {alone_rows:?} / {records:?}",
+            "0.{}: below 0.{} stikk says nothing about it, because prikk reports nothing left \
+             out: {alone_rows:?} / {records:?}",
             bin.minor,
             stikk_prikk::WORKTREE_SKIPPED_FROM_MINOR
         );
+        // Two lists of two types -- core's rows on the screen, prikk's own rows afterwards -- so
+        // each is counted where it is read.
+        let on_the_screen = beside
+            .entries
+            .iter()
+            .filter(|entry| entry.path.starts_with("sub/.prikk/"))
+            .count();
+        let left_afterwards = after
+            .entries
+            .iter()
+            .filter(|entry| entry.path.starts_with("sub/.prikk/"))
+            .count();
+        assert!(
+            on_the_screen > 0,
+            "0.{}: prikk reports the nested repository's own files as changes: {:?}",
+            bin.minor,
+            beside.entries
+        );
+        assert!(
+            records
+                .changes
+                .iter()
+                .any(|change| matches!(change, stikk_core::RecordedChange::New(path) if path.starts_with("sub/.prikk/"))),
+            "0.{}: and the card promises to record them: {:?}",
+            bin.minor,
+            records.changes
+        );
+        assert_eq!(
+            left_afterwards, on_the_screen,
+            "0.{}: but the commit recorded none of them, and they are reported again: {:?}",
+            bin.minor, after.entries
+        );
     }
-    // **The commit recorded the change and nothing else**, at every version: prikk never reads a
-    // nested repository's own `.prikk`, which is the fact the sentence states.
+    // **The commit goes through at every version.**
     assert!(
         written.is_ok(),
         "0.{}: the commit goes through: {written:?}",
         bin.minor
     );
-    assert!(
-        after.entries.is_empty(),
-        "0.{}: nothing is left to commit -- so the nested `.prikk` was never a change: {:?}",
-        bin.minor,
-        after.entries
-    );
+    if at_the_band {
+        // **At the band the commit recorded the change and nothing else**: prikk never reads a
+        // nested repository's own `.prikk`, which is the fact the sentence states, and from 0.70
+        // it does not report its files either.
+        assert!(
+            after.entries.is_empty(),
+            "0.{}: nothing is left to commit -- so the nested `.prikk` was never a change: {:?}",
+            bin.minor,
+            after.entries
+        );
+    }
 
     Fixture::clear_env();
 }

@@ -150,7 +150,7 @@ pub use trust::{
     REMOVE_PLAN_LABEL, REMOVE_REFUSES_HISTORY, REMOVE_REFUSES_HISTORY_THIS_ID, REMOVE_YOUR_OWN,
     REMOVED_SEE_VERIFY, RemovePreview, Sealer, SealerTrust, SealerTrustRead, SecurityWarning,
     THE_DEFAULT_ID, TRUST_FROM_MINOR, TWO_KEYS_ONE_ID, TWO_KEYS_ONE_ID_HEADING, TrustRow,
-    TrustView, TrustWriteResult, TrustWriting, TwoKeysOneId, WHAT_TRUST_MEANS,
+    TrustToken, TrustView, TrustWriteResult, TrustWriting, TwoKeysOneId, WHAT_TRUST_MEANS,
     WHERE_TO_GET_THE_KEY, WarningRow, adopt_confirm_and_execute, adopt_preview, adopted_line,
     already_trusted_as, check_key_id, check_key_id_to_adopt, check_public_key, default_key_id,
     invalid_seal_warning, key_id_conflict_warning, key_id_typed, looks_like_a_fingerprint,

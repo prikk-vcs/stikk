@@ -197,7 +197,7 @@ impl TrustView {
     }
 }
 
-/// Read the adopted keys, and mark your own./// Read the adopted keys, and mark your own.
+/// Read the adopted keys, and mark your own.
 ///
 /// **A failed `key status` costs the marking and nothing else** (RFC 035 A3's rule): the list is
 /// prikk's and does not depend on it, so it is still shown, with one line saying why no row is
@@ -208,13 +208,25 @@ impl TrustView {
 /// list becomes [`TrustView::Failed`], because a repository stikk cannot read the trust of is
 /// not a broken session.
 pub fn read(prikk: &impl Prikk, repo: &Path) -> Result<TrustView> {
-    let keys = match prikk.trusted_keys(repo) {
-        Ok(TrustedKeys::Listed(keys)) => keys,
-        Ok(TrustedKeys::Unavailable) => {
+    match prikk.trusted_keys(repo) {
+        Ok(listed) => view_of(prikk, repo, listed),
+        Err(error) => Ok(TrustView::Failed(error.to_string())),
+    }
+}
+
+/// The view of a list **already read**, so a caller that needs the list itself as well reads it
+/// once (RFC 086 decision 6, third amendment).
+///
+/// A trust write's result needs both: the view to draw, and the list to compare with the one its
+/// card was built from. Two reads would be two spawns and, worse, two answers -- the comparison and
+/// the rows beneath it could then disagree on screen.
+fn view_of(prikk: &impl Prikk, repo: &Path, listed: TrustedKeys) -> Result<TrustView> {
+    let keys = match listed {
+        TrustedKeys::Listed(keys) => keys,
+        TrustedKeys::Unavailable => {
             let minor = prikk.handshake()?.version.minor;
             return Ok(TrustView::Unavailable(trust_unavailable(minor)));
         }
-        Err(error) => return Ok(TrustView::Failed(error.to_string())),
     };
     // **The marking is a second read, and a failing one is not fatal.** `key status` is how
     // stikk knows which key is yours (RFC 026); the list stands without it.
@@ -1059,6 +1071,52 @@ pub fn invalid_seal_warning(key_id: &str, trusted_here: Option<&str>) -> Securit
     }
 }
 
+/// **What a trust confirmation was armed with** (RFC 086 decision 6, third amendment): the
+/// preview it was built for, and **the trusted keys the card was drawn from**, both private.
+///
+/// **Commit's [`crate::CommitToken`] is the shape** (RFC 030): a confirmation that re-reads what
+/// its card described needs the card's own reading to compare against, and a caller able to hand in
+/// a different one would make that comparison meaningless. The only way to get one is
+/// [`adopt_preview`] or [`remove_preview`], and the only things that consume one are
+/// [`adopt_confirm_and_execute`] and [`remove_confirm_and_execute`].
+///
+/// **Why the list and not `trust_tip`** (decision 6, point 1): the list is what the card was built
+/// from, and every write prikk makes changes it -- an adopt adds a row, a remove and a retire take
+/// one away (`m70-trust.txt` T2, T6). A tip is a second fact to keep reading.
+#[derive(Debug)]
+pub struct TrustToken {
+    preview: PreviewToken,
+    /// The answer `trusted_keys` gave while this card was built -- `TrustedKeys` whole, so
+    /// `Unavailable` compares as itself rather than as an empty list.
+    keys: TrustedKeys,
+}
+
+impl TrustToken {
+    /// **Core's judgment of the evidence for this confirmation** (RFC 079 Handoff C §0.4), so the
+    /// program can ask before the token leaves and get the answer the worker will give.
+    ///
+    /// Forwards to [`crate::confirm::judge_evidence`], as [`crate::CommitToken`] does -- there is
+    /// still one judgment, and the inner preview stays private.
+    ///
+    /// # Errors
+    /// [`stikk_model::StikkError::Declined`] when the evidence does not satisfy this tier.
+    pub fn judge_evidence(&self, evidence: &Evidence) -> Result<()> {
+        crate::confirm::judge_evidence(&self.preview, evidence)
+    }
+
+    /// The tier this trust write's confirmation must satisfy.
+    #[must_use]
+    pub fn tier(&self) -> stikk_model::Tier {
+        self.preview.tier()
+    }
+
+    /// The fact set the confirmation surface renders, stamped at preview time.
+    #[must_use]
+    pub fn summary(&self) -> &crate::ConfirmationSummary {
+        self.preview.summary()
+    }
+}
+
 /// Whether adopting is offered, and the token that arms it (RFC 056 decision 2).
 #[derive(Debug)]
 pub enum AdoptPreview {
@@ -1072,8 +1130,8 @@ pub enum AdoptPreview {
     TwoKeys(Box<SecurityWarning>),
     /// Armed. Confirm by typing the key id.
     Ready {
-        /// Single-use, step-scoped.
-        token: Box<PreviewToken>,
+        /// Single-use, step-scoped, and carrying the list this card was drawn from.
+        token: Box<TrustToken>,
     },
 }
 
@@ -1084,8 +1142,8 @@ pub enum RemovePreview {
     Blocked(String),
     /// Armed. Confirm by typing the key id.
     Ready {
-        /// Single-use, step-scoped.
-        token: Box<PreviewToken>,
+        /// Single-use, step-scoped, and carrying the list this card was drawn from.
+        token: Box<TrustToken>,
     },
 }
 
@@ -1123,6 +1181,10 @@ pub fn adopt_preview(
         return Ok(AdoptPreview::Blocked(error.to_string()));
     }
     let mut conflict = None;
+    // **The list this card is built from, kept for the token** (RFC 086 decision 6, point 1).
+    // Taken here rather than read again at Confirm: the card's rows and the comparison must be the
+    // same reading, or the check would compare two answers neither of which the reader saw.
+    let mut card_keys = None;
     let (view, token): (ReadView, _) = confirm::preview(
         prikk,
         repo,
@@ -1131,7 +1193,9 @@ pub fn adopt_preview(
             operation: ADOPT_OPERATION,
         },
         || {
-            let keys = match prikk.trusted_keys(repo)? {
+            let listed = prikk.trusted_keys(repo)?;
+            card_keys = Some(listed.clone());
+            let keys = match listed {
                 TrustedKeys::Listed(keys) => keys,
                 TrustedKeys::Unavailable => {
                     let minor = prikk.handshake()?.version.minor;
@@ -1214,8 +1278,15 @@ pub fn adopt_preview(
     }
     Ok(match view {
         ReadView::Blocked(reason) => AdoptPreview::Blocked(reason),
+        // **`Ready` is reached only through the closure above**, which sets `card_keys` before
+        // anything else -- so the `unwrap_or` is a shape the compiler asks for and not a case:
+        // an armed card without a list it was drawn from cannot exist. `Unavailable` is the one
+        // value that can never be wrong here, because a list stikk never got is blocked above.
         ReadView::Ready => AdoptPreview::Ready {
-            token: Box::new(token),
+            token: Box::new(TrustToken {
+                preview: token,
+                keys: card_keys.unwrap_or(TrustedKeys::Unavailable),
+            }),
         },
     })
 }
@@ -1242,6 +1313,8 @@ pub fn remove_preview(
     {
         return Ok(RemovePreview::Blocked(error.to_string()));
     }
+    // As the adopt card's: the list this one is drawn from, kept for the token.
+    let mut card_keys = None;
     let (view, token): (ReadView, _) = confirm::preview(
         prikk,
         repo,
@@ -1250,7 +1323,9 @@ pub fn remove_preview(
             operation: REMOVE_OPERATION,
         },
         || {
-            let keys = match prikk.trusted_keys(repo)? {
+            let listed = prikk.trusted_keys(repo)?;
+            card_keys = Some(listed.clone());
+            let keys = match listed {
                 TrustedKeys::Listed(keys) => keys,
                 TrustedKeys::Unavailable => {
                     let minor = prikk.handshake()?.version.minor;
@@ -1368,7 +1443,10 @@ pub fn remove_preview(
     Ok(match view {
         ReadView::Blocked(reason) => RemovePreview::Blocked(reason),
         ReadView::Ready => RemovePreview::Ready {
-            token: Box::new(token),
+            token: Box::new(TrustToken {
+                preview: token,
+                keys: card_keys.unwrap_or(TrustedKeys::Unavailable),
+            }),
         },
     })
 }
@@ -1381,6 +1459,18 @@ pub struct TrustWriteResult {
     /// The list as it is **now**, re-read through `trusted_keys` — the answer, where prikk's
     /// prose is its account of it.
     pub view: TrustView,
+    /// **Whether this write changed the list** (RFC 086 decision 6, point 2, third amendment):
+    /// [`Self::view`]'s reading compared with the one the confirmation checked against, which is
+    /// the card's own. The heading is drawn from this and from nothing prikk said.
+    ///
+    /// **It is stikk's reads that answer it, not prikk's words** (`C-T2b`). prikk exits 0 whether
+    /// it wrote or not -- *"nothing to do: doomed is not adopted any more"* for a second removal,
+    /// `newly_added` `false` for a second adopt -- and F10 is what reading its heading off the
+    /// assumption cost: *" Trust changed "* over *"nothing to do: …"*.
+    ///
+    /// **`false` is the measured claim**, so it is said only where the list really was read twice
+    /// and found equal. A re-read that fails is `true` ([`list_now`]).
+    pub changed_the_list: bool,
     /// After a removal, [`REMOVED_SEE_VERIFY`]. stikk points at Verify and does not run it
     /// (decision 7): Verify can be slow on a large repository.
     pub see_verify: Option<&'static str>,
@@ -1413,27 +1503,45 @@ pub struct TrustWriteResult {
 pub fn adopt_confirm_and_execute(
     prikk: &impl Prikk,
     repo: &Path,
-    token: PreviewToken,
+    token: TrustToken,
     readiness: stikk_model::Readiness,
     evidence: Evidence,
     key_id: &str,
     public_key: &str,
 ) -> Result<Outcome<TrustWriteResult>> {
-    let confirmed = confirm::confirm(prikk, repo, token, readiness, evidence)?;
+    let TrustToken {
+        preview,
+        keys: previewed,
+    } = token;
+    let confirmed = confirm::confirm(prikk, repo, preview, readiness, evidence)?;
+    // **The list as it is at Confirm** (RFC 086 decision 6, point 1), read inside `execute` just
+    // before the write, as commit re-reads the worktree (`commit.rs`). Carried back out because
+    // the result's heading is decided by comparing it with the list read after the write, and a
+    // third read would be a third answer.
+    let mut at_confirm = None;
     let outcome = confirm::execute(prikk, repo, confirmed, || {
-        prikk.trust_add(repo, key_id, public_key)
+        let now = trust_now(prikk, repo, &previewed, ADOPT_OPERATION)?;
+        let written = prikk.trust_add(repo, key_id, public_key);
+        at_confirm = Some(now);
+        written
     })?;
+    let at_confirm = at_confirm.unwrap_or(previewed);
     // **prikk's own key-id conflict, as the security event it is** (RFC 063 decision 7). It
     // arrives *here* and not from the preview for the removed-id case: that id is not in the
     // trust list, so stikk's guard finds nothing and prikk is the only one who knows (F7).
     // Nothing was written, and the list is re-read all the same so the screen beneath says what
     // is true now.
     if let stikk_prikk::TrustWritten::KeyIdConflict { conflict, message } = &outcome.result {
+        let (view, changed_the_list) = list_now(prikk, repo, &at_confirm)?;
         return Ok(Outcome {
             operation: outcome.operation,
             result: TrustWriteResult {
                 printed: Vec::new(),
-                view: read(prikk, repo)?,
+                view,
+                // **Measured, not assumed.** Nothing was written here, so the list is expected to
+                // be the one Confirm read -- and it is still read and compared, because *expected*
+                // is what the heading used to say and F10 is what that cost.
+                changed_the_list,
                 see_verify: None,
                 // **An adopt never carries it** (RFC 084 decision 5): the sentence is about a
                 // removal, and nothing was removed here.
@@ -1447,19 +1555,36 @@ pub fn adopt_confirm_and_execute(
             },
         });
     }
-    written(prikk, repo, outcome, None, None)
+    written(prikk, repo, outcome, None, None, &at_confirm)
 }
 
 /// What an adopt prikk answered in JSON says to the reader (RFC 063 decision 7, §E0).
 ///
 /// **The count is prikk's**, read from `trust-add-v1` rather than counted by stikk: the list is
 /// re-read right after, and two numbers from two sources would eventually disagree on screen.
+///
+/// **And whether anything was adopted is prikk's too** (RFC 086 decision 6, point 3, third
+/// amendment): `newly_added` is `false` when the id was already adopted with the same key, which
+/// prikk treats as success and answers with exit 0 (`m70-trust.txt` T5). The card blocks that case
+/// before Confirm, so only the race reaches here -- and until this amendment it was told *"Adopted
+/// third. This repository now trusts 2 maintainer keys."*, a sentence untrue of the confirmation
+/// that produced it.
+///
+/// **A field, not prikk's words.** The count's sentence is stikk's own either way; what changes is
+/// which of the two it is.
 #[must_use]
 pub fn adopted_line(added: &stikk_prikk::TrustAdded) -> String {
-    format!(
-        "Adopted {}. This repository now trusts {} maintainer keys.",
-        added.key_id, added.adopted_count
-    )
+    if added.newly_added {
+        format!(
+            "Adopted {}. This repository now trusts {} maintainer keys.",
+            added.key_id, added.adopted_count
+        )
+    } else {
+        format!(
+            "{} was already adopted. This repository trusts {} maintainer keys.",
+            added.key_id, added.adopted_count
+        )
+    }
 }
 
 /// Remove the key this token was previewed for, then re-read the list (decision 3).
@@ -1469,28 +1594,37 @@ pub fn adopted_line(added: &stikk_prikk::TrustAdded) -> String {
 pub fn remove_confirm_and_execute(
     prikk: &impl Prikk,
     repo: &Path,
-    token: PreviewToken,
+    token: TrustToken,
     readiness: stikk_model::Readiness,
     evidence: Evidence,
     key_id: &str,
 ) -> Result<Outcome<TrustWriteResult>> {
-    let confirmed = confirm::confirm(prikk, repo, token, readiness, evidence)?;
-    // **The key under the id being removed, read before the write** (RFC 084 decision 5, amended
-    // 2026-12-14): afterwards the row is gone, and the sentence the result carries names the
-    // *other* id that still holds this key -- which is read from the list re-read after the write,
-    // so the screen says what this repository holds now. A read that fails costs the sentence and
-    // nothing else: the removal does not depend on it, as RFC 035 A3 has it for `key status`.
-    let removed_key = prikk
-        .trusted_keys(repo)
-        .ok()
-        .and_then(|listed| match listed {
+    let TrustToken {
+        preview,
+        keys: previewed,
+    } = token;
+    let confirmed = confirm::confirm(prikk, repo, preview, readiness, evidence)?;
+    // **One read at Confirm, for both jobs** (RFC 086 decision 6, point 1). It is the check -- the
+    // list must still be the card's -- and it is where the removed id's public key comes from, for
+    // the sentence naming the other id that still holds it (RFC 084 decision 5, amended). That key
+    // used to come from a separate read above this, outside `execute` and with its failure
+    // ignored; now a read that fails stops the write, as commit's worktree read does.
+    let mut at_confirm = None;
+    let mut removed_key = None;
+    let outcome = confirm::execute(prikk, repo, confirmed, || {
+        let now = trust_now(prikk, repo, &previewed, REMOVE_OPERATION)?;
+        removed_key = match &now {
             TrustedKeys::Listed(keys) => keys
-                .into_iter()
+                .iter()
                 .find(|key| key.key_id == key_id)
-                .map(|key| key.public_key),
+                .map(|key| key.public_key.clone()),
             TrustedKeys::Unavailable => None,
-        });
-    let outcome = confirm::execute(prikk, repo, confirmed, || prikk.trust_remove(repo, key_id))?;
+        };
+        let written = prikk.trust_remove(repo, key_id);
+        at_confirm = Some(now);
+        written
+    })?;
+    let at_confirm = at_confirm.unwrap_or(previewed);
     written(
         prikk,
         repo,
@@ -1499,7 +1633,62 @@ pub fn remove_confirm_and_execute(
         removed_key
             .as_deref()
             .map(|public_key| (key_id, public_key)),
+        &at_confirm,
     )
+}
+
+/// **The trusted keys at Confirm, or stale** (RFC 086 decision 6, point 1).
+///
+/// Re-reads the list and compares it with the one the card was built from -- each key's id, public
+/// key and defect, in prikk's order, which is `TrustedKeys`'s own equality. **prikk is not run and
+/// nothing is written** where they differ: the caller asks this before the write, inside
+/// `confirm::execute`, exactly as commit's confirmation re-reads the worktree (RFC 030).
+///
+/// **A read that fails stops the write too.** The old code read this list with `.ok()` for a
+/// sentence it could do without; a check cannot be skipped the same way -- a write confirmed
+/// against a list stikk could not read is a write against nothing.
+///
+/// # Errors
+/// [`stikk_model::StikkError::Stale`] with [`stikk_model::StaleCause::Trust`] where the list
+/// changed, or whatever `trusted_keys` raises.
+fn trust_now(
+    prikk: &impl Prikk,
+    repo: &Path,
+    previewed: &TrustedKeys,
+    operation: &'static str,
+) -> Result<TrustedKeys> {
+    let now = prikk.trusted_keys(repo)?;
+    if now != *previewed {
+        return Err(stikk_model::StikkError::Stale {
+            operation: operation.to_string(),
+            cause: stikk_model::StaleCause::Trust,
+        });
+    }
+    Ok(now)
+}
+
+/// The list after a write, and **whether it differs from the one Confirm read** (RFC 086 decision
+/// 6, point 2).
+///
+/// One read answers both, through [`view_of`]: the rows the result draws, and the comparison its
+/// heading is decided by.
+///
+/// **A list stikk cannot read afterwards counts as changed.** *Trust unchanged* is the stronger
+/// claim of the two -- it says stikk read the list and found it the same -- so it is said only
+/// where that happened. prikk was asked to write and did not refuse; what the repository holds now
+/// is simply unknown, and the weaker heading is the honest one.
+fn list_now(
+    prikk: &impl Prikk,
+    repo: &Path,
+    at_confirm: &TrustedKeys,
+) -> Result<(TrustView, bool)> {
+    match prikk.trusted_keys(repo) {
+        Ok(listed) => {
+            let changed = listed != *at_confirm;
+            Ok((view_of(prikk, repo, listed)?, changed))
+        }
+        Err(error) => Ok((TrustView::Failed(error.to_string()), true)),
+    }
 }
 
 /// Shape what a write left behind: prikk's lines, the list re-read, and the pointer a removal
@@ -1510,6 +1699,7 @@ fn written(
     outcome: Outcome<stikk_prikk::TrustWritten>,
     see_verify: Option<&'static str>,
     removed: Option<(&str, &str)>,
+    at_confirm: &TrustedKeys,
 ) -> Result<Outcome<TrustWriteResult>> {
     let printed = match outcome.result {
         stikk_prikk::TrustWritten::Done(lines) => lines,
@@ -1528,7 +1718,7 @@ fn written(
             vec![trust_unavailable(prikk.handshake()?.version.minor)]
         }
     };
-    let view = read(prikk, repo)?;
+    let (view, changed_the_list) = list_now(prikk, repo, at_confirm)?;
     // **What the list holds now** (RFC 084 decision 5, amended 2026-12-14): the removed id's key
     // under another id, named from the re-read rather than from the list the card was drawn from.
     // A removal prikk refused leaves the row in place, and the id removed is excluded, so neither
@@ -1555,11 +1745,16 @@ fn written(
         result: TrustWriteResult {
             printed,
             view,
-            see_verify,
+            changed_the_list,
+            // **Nothing of stikk's own where nothing changed** (RFC 086 decision 6, point 2):
+            // Verify has nothing new to show, and a sentence about what a removal leaves behind
+            // describes a removal that did not happen. prikk's lines stay whole either way
+            // (`ER-02`) -- they are the only thing on that card with something to say.
+            see_verify: see_verify.filter(|_| changed_the_list),
+            also_trusted_as: also_trusted_as.filter(|_| changed_the_list),
             // The conflict is answered before this is reached (RFC 063 decision 7), and a
             // removal cannot produce one.
             warning: None,
-            also_trusted_as,
         },
     })
 }

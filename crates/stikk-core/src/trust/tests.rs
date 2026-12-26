@@ -366,14 +366,14 @@ fn remove(backend: &NullBackend, id: &str) -> RemovePreview {
     remove_preview(backend, Path::new("/repo"), operator(), id).expect("the preview answers")
 }
 
-fn armed_adopt(backend: &NullBackend, id: &str, key: &str) -> PreviewToken {
+fn armed_adopt(backend: &NullBackend, id: &str, key: &str) -> crate::TrustToken {
     match adopt(backend, id, key) {
         AdoptPreview::Ready { token } => *token,
         other => panic!("expected an armed adopt, got {other:?}"),
     }
 }
 
-fn armed_remove(backend: &NullBackend, id: &str) -> PreviewToken {
+fn armed_remove(backend: &NullBackend, id: &str) -> crate::TrustToken {
     match remove(backend, id) {
         RemovePreview::Ready { token } => *token,
         other => panic!("expected an armed removal, got {other:?}"),
@@ -764,9 +764,13 @@ fn a_write_shows_prikks_lines_and_the_list_it_re_reads() {
     );
     assert_eq!(backend.trust_add_calls(), 1);
 
-    // **A removal, on a list with something left after it.** The NullBackend's list does not
-    // change under the write, so the two halves need their own backends.
-    let backend = writing(vec![key(MINE_ID, MINE_KEY), key(THEIRS_ID, THEIRS_KEY)]);
+    // **A removal, on a list with something left after it**, and **the list it leaves** (RFC 086
+    // decision 6, point 2): the row this removal takes away is gone from the read that follows the
+    // write, which is what makes the pointer at Verify true. Until that amendment this backend
+    // answered the same two rows before and after -- a removal that removed nothing -- and the
+    // pointer was carried on the strength of the operation's name alone.
+    let backend = writing(vec![key(MINE_ID, MINE_KEY), key(THEIRS_ID, THEIRS_KEY)])
+        .with_trusted_keys_after_a_write(vec![key(THEIRS_ID, THEIRS_KEY)]);
     let token = armed_remove(&backend, MINE_ID);
     let outcome = remove_confirm_and_execute(
         &backend,
@@ -1203,6 +1207,14 @@ fn two_ids_for_one_key() -> NullBackend {
         key(THEIRS_ID, THEIRS_KEY),
         key(THEIRS_SECOND_ID, THEIRS_KEY),
     ])
+    // **And the list after a removal, which is the list without the row it took away** (RFC 086
+    // decision 6, point 2). A fixture that answered the same three rows before and after would be
+    // a removal that removed nothing -- and from this amendment on, a result built from it would
+    // rightly say *Trust unchanged* and carry no sentence about the id that stays.
+    .with_trusted_keys_after_a_write(vec![
+        key(MINE_ID, MINE_KEY),
+        key(THEIRS_SECOND_ID, THEIRS_KEY),
+    ])
 }
 
 /// **A key this repository already trusts is not adopted again under a second id** (RFC 084
@@ -1600,5 +1612,311 @@ fn rfc084_an_id_longer_than_prikk_takes_is_refused_before_prikk_sees_it() {
     assert!(
         crate::check_key_id(&over).is_ok(),
         "a long id that is somehow adopted can still be removed"
+    );
+}
+
+// ====================================== RFC 086 decision 6: confirmed against the keys its card showed
+
+/// **The list changed between the card and Confirm: stale, and prikk is never run** (decision 6,
+/// point 1) -- for an adopt.
+///
+/// This is where *"prikk isn't run"* is proved rather than described: the backend counts every
+/// `trust_add`, and the count is zero.
+#[test]
+fn rfc086_an_adopt_whose_list_moved_is_stale_and_writes_nothing() {
+    let backend = writing(vec![key(MINE_ID, MINE_KEY)]);
+    let token = armed_adopt(&backend, NEW_ID, NEW_KEY);
+    // Someone else adopted a key in between. The change token is untouched: trust is in none of it,
+    // which is the gap this check closes.
+    let moved = backend
+        .clone()
+        .with_trusted_keys(vec![key(MINE_ID, MINE_KEY), key(THEIRS_ID, THEIRS_KEY)]);
+    let err = adopt_confirm_and_execute(
+        &moved,
+        Path::new("/repo"),
+        token,
+        operator(),
+        Evidence::TypedName(NEW_ID.to_string(), Seen::WholeCard),
+        NEW_ID,
+        NEW_KEY,
+    )
+    .expect_err("the trusted keys moved under the card");
+    assert!(
+        matches!(
+            err,
+            stikk_model::StikkError::Stale {
+                cause: stikk_model::StaleCause::Trust,
+                ref operation,
+            } if operation == ADOPT_OPERATION
+        ),
+        "stale, with the trust cause and this operation's own name: {err:?}"
+    );
+    assert_eq!(
+        moved.trust_add_calls(),
+        0,
+        "prikk is not asked to write against a list stikk no longer recognises"
+    );
+}
+
+/// **The same for a removal** (decision 6, point 1), which is the race F10 measured.
+#[test]
+fn rfc086_a_removal_whose_list_moved_is_stale_and_writes_nothing() {
+    let backend = writing(vec![key(MINE_ID, MINE_KEY), key(THEIRS_ID, THEIRS_KEY)]);
+    let token = armed_remove(&backend, THEIRS_ID);
+    // The id was removed by another process between the card and this Confirm -- prikk's own
+    // *"nothing to do: … (it was removed)"* is what used to follow, under *" Trust changed "*.
+    let moved = backend
+        .clone()
+        .with_trusted_keys(vec![key(MINE_ID, MINE_KEY), key(NEW_ID, NEW_KEY)]);
+    let err = remove_confirm_and_execute(
+        &moved,
+        Path::new("/repo"),
+        token,
+        operator(),
+        Evidence::TypedName(THEIRS_ID.to_string(), Seen::WholeCard),
+        THEIRS_ID,
+    )
+    .expect_err("the trusted keys moved under the card");
+    assert!(
+        matches!(
+            err,
+            stikk_model::StikkError::Stale {
+                cause: stikk_model::StaleCause::Trust,
+                ref operation,
+            } if operation == REMOVE_OPERATION
+        ),
+        "stale, with the trust cause: {err:?}"
+    );
+    assert_eq!(moved.trust_remove_calls(), 0, "nothing was written");
+}
+
+/// **A defect prikk marks is part of the comparison** (decision 6, point 1): the same ids and the
+/// same keys, and prikk now says one binding is defective.
+///
+/// The list a reader was shown and the list now are not the same list, and the card said nothing
+/// about a defect. `TrustedKeys`'s own equality covers it, which is why the token holds that type
+/// whole rather than a list of ids.
+#[test]
+fn rfc086_a_defect_appearing_under_the_card_is_a_changed_list() {
+    let backend = writing(vec![key(MINE_ID, MINE_KEY), key(THEIRS_ID, THEIRS_KEY)]);
+    let token = armed_remove(&backend, THEIRS_ID);
+    let moved = backend.clone().with_trusted_keys(vec![
+        key(MINE_ID, MINE_KEY),
+        defective_key(
+            THEIRS_ID,
+            THEIRS_KEY,
+            "public-key-cannot-verify",
+            "this public key can verify nothing",
+        ),
+    ]);
+    let err = remove_confirm_and_execute(
+        &moved,
+        Path::new("/repo"),
+        token,
+        operator(),
+        Evidence::TypedName(THEIRS_ID.to_string(), Seen::WholeCard),
+        THEIRS_ID,
+    )
+    .expect_err("the same ids, and not the same list");
+    assert_eq!(err.class(), "stale");
+    assert_eq!(moved.trust_remove_calls(), 0);
+}
+
+/// **A read that fails at Confirm stops the write** (decision 6, point 1), as commit's worktree
+/// read does.
+///
+/// Before this amendment the only read here was the one that fetched a removed id's public key, and
+/// its failure was ignored (`.ok()`) -- correctly, because the sentence it fed is an extra. A check
+/// cannot be skipped the same way: a write confirmed against a list stikk could not read is a write
+/// confirmed against nothing.
+#[test]
+fn rfc086_a_failed_read_at_confirm_writes_nothing() {
+    let backend = writing(vec![key(MINE_ID, MINE_KEY), key(THEIRS_ID, THEIRS_KEY)]);
+    let token = armed_remove(&backend, THEIRS_ID);
+    let refusing = backend
+        .clone()
+        .with_trusted_keys_refusal("error: precondition not met: the trust file is unreadable");
+    let err = remove_confirm_and_execute(
+        &refusing,
+        Path::new("/repo"),
+        token,
+        operator(),
+        Evidence::TypedName(THEIRS_ID.to_string(), Seen::WholeCard),
+        THEIRS_ID,
+    )
+    .expect_err("the list could not be read");
+    assert_eq!(
+        err.class(),
+        "refusal",
+        "prikk's own words reach the reader, not a stale card: {err}"
+    );
+    assert_eq!(refusing.trust_remove_calls(), 0, "nothing was written");
+}
+
+/// **A write after which the list is equal says so** (decision 6, point 2): *Trust unchanged*, and
+/// stikk adds nothing of its own.
+///
+/// prikk's line is the one it really prints for a second removal (`m70-trust.txt` T3): exit 0,
+/// nothing written, and the key list and tip untouched.
+#[test]
+fn rfc086_a_write_that_changed_nothing_says_so_and_adds_nothing() {
+    let backend = trusting(vec![key(MINE_ID, MINE_KEY), key(THEIRS_ID, THEIRS_KEY)])
+        .with_trust_write(vec![
+            "nothing to do: ed25519-9c0a44b1d2e3f501 is not adopted any more (it was removed)"
+                .to_string(),
+        ]);
+    let token = armed_remove(&backend, THEIRS_ID);
+    let outcome = remove_confirm_and_execute(
+        &backend,
+        Path::new("/repo"),
+        token,
+        operator(),
+        Evidence::TypedName(THEIRS_ID.to_string(), Seen::WholeCard),
+        THEIRS_ID,
+    )
+    .expect("the removal runs");
+    assert!(
+        !outcome.result.changed_the_list,
+        "stikk read the list twice and found it the same"
+    );
+    assert_eq!(
+        outcome.result.see_verify, None,
+        "there is nothing new for Verify to show"
+    );
+    assert_eq!(
+        outcome.result.also_trusted_as, None,
+        "and no sentence about what a removal left behind, because none happened"
+    );
+    assert_eq!(
+        outcome.result.printed,
+        vec![
+            "nothing to do: ed25519-9c0a44b1d2e3f501 is not adopted any more (it was removed)"
+                .to_string(),
+        ],
+        "prikk's line is shown whole either way (`ER-02`)"
+    );
+}
+
+/// **A write after which the list differs says *that*** (decision 6, point 2), and a removal keeps
+/// its pointer at Verify.
+#[test]
+fn rfc086_a_write_that_changed_the_list_says_so_and_keeps_its_pointer() {
+    let backend = writing(vec![key(MINE_ID, MINE_KEY), key(THEIRS_ID, THEIRS_KEY)])
+        // The row this removal takes away, gone from the read that follows the write.
+        .with_trusted_keys_after_a_write(vec![key(MINE_ID, MINE_KEY)]);
+    let token = armed_remove(&backend, THEIRS_ID);
+    let outcome = remove_confirm_and_execute(
+        &backend,
+        Path::new("/repo"),
+        token,
+        operator(),
+        Evidence::TypedName(THEIRS_ID.to_string(), Seen::WholeCard),
+        THEIRS_ID,
+    )
+    .expect("the removal runs");
+    assert!(
+        outcome.result.changed_the_list,
+        "the list stikk read after the write is not the one it confirmed against"
+    );
+    assert_eq!(
+        outcome.result.see_verify,
+        Some(crate::REMOVED_SEE_VERIFY),
+        "a removal that changed the list points at Verify, as it always did"
+    );
+    assert_eq!(
+        outcome.result.view,
+        TrustView::Listed {
+            rows: vec![crate::TrustRow {
+                key_id: MINE_ID.to_string(),
+                public_key: MINE_KEY.to_string(),
+                yours: true,
+                soundness: KeySoundness::Sound,
+            }],
+            own_key_unknown: None,
+        },
+        "and the rows beneath are the same reading the heading was decided from"
+    );
+}
+
+/// **An adopt that added nothing says so** (decision 6, point 3).
+///
+/// prikk answers `newly_added` `false` with exit 0 when the id was already adopted with the same key
+/// (`m70-trust.txt` T5). The card blocks that before Confirm (`ALREADY_TRUSTED`), so only the race
+/// reaches this line -- and it used to read *"Adopted …. This repository now trusts 2 maintainer
+/// keys."*, which was untrue of the confirmation that produced it.
+#[test]
+fn rfc086_an_adopt_that_added_nothing_does_not_say_adopted() {
+    let added = stikk_prikk::TrustAdded {
+        key_id: NEW_ID.to_string(),
+        public_key: NEW_KEY.to_string(),
+        newly_added: false,
+        adopted_count: 2,
+    };
+    assert_eq!(
+        crate::adopted_line(&added),
+        "ed25519-6762b6359a650c0a was already adopted. This repository trusts 2 maintainer keys.",
+    );
+    // **And the one that did add says what it always said**, word for word.
+    let first = stikk_prikk::TrustAdded {
+        newly_added: true,
+        ..added
+    };
+    assert_eq!(
+        crate::adopted_line(&first),
+        "Adopted ed25519-6762b6359a650c0a. This repository now trusts 2 maintainer keys.",
+    );
+}
+
+/// **The three stale causes say three different things** (decision 6, point 1), so the new words
+/// cannot drift into another's.
+///
+/// The headline and the gloss are core's, and both front ends draw them.
+#[test]
+fn rfc086_each_stale_cause_has_its_own_words() {
+    use stikk_model::StaleCause::{Repository, Trust, Worktree};
+    let headlines = [
+        crate::stale_headline(Repository),
+        crate::stale_headline(Worktree),
+        crate::stale_headline(Trust),
+    ];
+    let glosses = [
+        crate::stale_gloss(Repository),
+        crate::stale_gloss(Worktree),
+        crate::stale_gloss(Trust),
+    ];
+    for words in [headlines, glosses] {
+        for (i, one) in words.iter().enumerate() {
+            for (j, other) in words.iter().enumerate() {
+                assert!(
+                    i == j || one != other,
+                    "two causes say the same thing: {one:?}"
+                );
+            }
+        }
+    }
+    assert_eq!(
+        crate::stale_headline(Trust),
+        ": the trusted keys changed since this was last previewed.",
+        "RFC 086 decision 6's own words"
+    );
+    assert!(
+        crate::stale_gloss(Trust)
+            .starts_with("The keys this repository trusts aren't the ones this preview listed:"),
+        "{}",
+        crate::stale_gloss(Trust)
+    );
+    assert!(
+        crate::stale_gloss(Trust).contains("Nothing was written."),
+        "the reader is told that first: {}",
+        crate::stale_gloss(Trust)
+    );
+    // **And the model's own word for the cause**, which is what an error prints.
+    assert_eq!(
+        stikk_model::StikkError::Stale {
+            operation: REMOVE_OPERATION.to_string(),
+            cause: Trust,
+        }
+        .to_string(),
+        "stale: Remove key's preview no longer matches the trusted keys",
     );
 }

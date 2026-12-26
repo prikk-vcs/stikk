@@ -25,7 +25,8 @@ Handoff A, so the re-baseline covers it too. What changes:
 **[Handoff A v2](../handoffs/086-prikk-0-69-rebaseline/a-the-0-69-rebaseline-handoff-v2.md), issued 2026-12-24,
 replaces v1,** which was never taken. The file names keep `0-69`, so the links, the handoff's folder and
 the review folder it names stay as they are.
-**Third amendment proposed by the architect 2026-12-26.** Handoff A measured the race decision 6 asked about, and
+**Third amendment accepted by the project owner 2026-12-26** (*"Yes. Accepted."*; proposed by the architect the
+same day). Handoff A measured the race decision 6 asked about, and
 stikk's card is wrong in it at every version (F10). What changes:
 - **at Confirm, a trust write re-reads the trusted keys,** and is stale if they aren't the ones its card showed
   (decision 6). prikk is not run, and nothing is written;

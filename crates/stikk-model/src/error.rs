@@ -189,6 +189,14 @@ pub enum StaleCause {
     /// verdict on them, or rename declarations — no longer matches what the preview listed. Refs, tags
     /// and the queue may be exactly as they were.
     Worktree,
+    /// A trust write's re-read of the adopted keys (RFC 086 decision 6, third amendment): the list
+    /// prikk reports — each key's id, public key and defect, in prikk's order — no longer matches
+    /// the one the card was built from. A key was adopted, removed or retired in between.
+    ///
+    /// **Not covered by [`Self::Repository`]**: the change token reads branches, tags, the queue and
+    /// prikk's current branch, and trust is in none of them. A trust write is the only operation
+    /// this cause belongs to, as [`Self::Worktree`] belongs to commit.
+    Trust,
 }
 
 impl fmt::Display for StikkError {
@@ -207,6 +215,7 @@ impl fmt::Display for StikkError {
                 let what = match cause {
                     StaleCause::Repository => "the repository",
                     StaleCause::Worktree => "the worktree",
+                    StaleCause::Trust => "the trusted keys",
                 };
                 write!(f, "stale: {operation}'s preview no longer matches {what}")
             }

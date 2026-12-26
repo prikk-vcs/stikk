@@ -841,6 +841,10 @@ pub fn stale_headline(cause: stikk_model::StaleCause) -> &'static str {
         stikk_model::StaleCause::Worktree => {
             ": the worktree changed since this was last previewed."
         }
+        // **RFC 086 decision 6, third amendment**, word for word as the decision gives it.
+        stikk_model::StaleCause::Trust => {
+            ": the trusted keys changed since this was last previewed."
+        }
     }
 }
 
@@ -859,6 +863,11 @@ pub fn stale_gloss(cause: stikk_model::StaleCause) -> &'static str {
              was added or removed, a path's status or prikk's verdict on it changed, or its rename \
              declarations changed. Nothing was committed. Previewing again shows what a commit would \
              author now, which is the only safe way forward."
+        }
+        stikk_model::StaleCause::Trust => {
+            "The keys this repository trusts aren't the ones this preview listed: a key was adopted, \
+             removed or retired since. Nothing was written. Previewing again shows what this change \
+             would do now, which is the only safe way forward."
         }
     }
 }

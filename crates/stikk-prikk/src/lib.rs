@@ -29,11 +29,12 @@ pub use version::{
     CLOSED_BRANCH_SET_ASIDE_FROM_MINOR, CLOSED_CURRENT_BRANCH_NAMED_FROM_MINOR,
     CURRENT_BRANCH_FROM_MINOR, DIFF_FROM_MINOR, EXCHANGE_FROM_MINOR, FILES_FROM_MINOR,
     IMPORT_REFUSALS_FROM_MINOR, JSON_REPORTS_FROM_MINOR, KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR,
-    MERGE_INTO_CURRENT_FROM_MINOR, MERGE_PLAN_JSON_FROM_MINOR, ORIENTATION_JSON_FROM_MINOR,
-    PATCH_PATH_AT_PATCH_FROM_MINOR, REMOVAL_PLAN_FROM_MINOR, SEAL_OUTCOMES_FROM_MINOR,
+    MERGE_FINDS_BASE_FROM_MINOR, MERGE_INTO_CURRENT_FROM_MINOR, MERGE_PLAN_JSON_FROM_MINOR,
+    ORIENTATION_JSON_FROM_MINOR, PATCH_PATH_AT_PATCH_FROM_MINOR,
+    PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR, REMOVAL_PLAN_FROM_MINOR, SEAL_OUTCOMES_FROM_MINOR,
     TREE_FROM_MINOR, TRUST_ADD_JSON_FROM_MINOR, UNPUBLISHED_BRANCH_FROM_MINOR, Version,
-    WARNING_COUNTS_FROM_MINOR, WRITERS_REFUSE_UNTRUSTED_HISTORY_FROM_MINOR,
-    validated_ceiling_display,
+    WARNING_COUNTS_FROM_MINOR, WORKTREE_SKIPPED_FROM_MINOR,
+    WRITERS_REFUSE_UNTRUSTED_HISTORY_FROM_MINOR, validated_ceiling_display,
 };
 
 use std::path::Path;
@@ -802,6 +803,28 @@ pub enum MergePlan {
         /// carries. There is no `--format json` for this command — asking for one is a usage
         /// error (F1) — and prose is not a schema.
         printed: Vec<String>,
+        /// **The baseline this plan was computed from, as prikk's own full id** (RFC 086 decision
+        /// 2; `FR-080`).
+        ///
+        /// From the document's `baseline_block_id` at prikk ≥ [`crate::MERGE_PLAN_JSON_FROM_MINOR`]
+        /// — which is the block *prikk* chose at ≥ [`crate::MERGE_FINDS_BASE_FROM_MINOR`], and the
+        /// one stikk gave below that. Below the JSON band there is no document, so it is the id
+        /// stikk passed, which is the only baseline such a plan can have been computed from.
+        ///
+        /// **The plan's own baseline is the one stikk shows**, and the one the merge is then run
+        /// with: a card that showed a different id from the plan beneath it would be showing two
+        /// answers to one question.
+        baseline: String,
+        /// **How many operations the adopted side holds that the other lacks**
+        /// (`right.operation_count`), `None` below [`crate::MERGE_PLAN_JSON_FROM_MINOR`] where
+        /// there is no document.
+        ///
+        /// **`Some(0)` means there is nothing to adopt** — prikk's own promise, pinned by its test
+        /// from 0.70 and true of every `merge-plan-v1` from 0.60 (letter 051, RFC 086 decision 7):
+        /// it means exactly what `merge` refuses as *"no patches to adopt"*, because a patch always
+        /// holds at least one operation. A count, not a sentence: stikk reads this and never
+        /// [`Self::Read::action_message`], which is prose.
+        right_operations: Option<u64>,
         /// The verdict: from the document's `outcome` at prikk ≥
         /// [`crate::MERGE_PLAN_JSON_FROM_MINOR`], and from the printed `evidence outcome:` line
         /// below it.
@@ -814,6 +837,22 @@ pub enum MergePlan {
         /// **prikk's own sentence for the next step** (`action_message`), shown verbatim and
         /// never matched on. `None` below the band.
         action_message: Option<String>,
+    },
+    /// **prikk will not pick a baseline, and names no block to pick** (`merge-base-ambiguous`,
+    /// exit 1, RFC 086 decision 2 and Q1 answered A).
+    ///
+    /// Two shapes, one variant, because what a reader can do about them is the same. At 0.68 the
+    /// refusal names both newest common blocks and says either is accepted; from 0.69 prikk merges
+    /// a criss-cross it can prove and refuses, naming no block, only where it proves none (F6).
+    /// **prikk's message travels whole** either way, under stikk's heading, and nothing is offered:
+    /// a reader who knows which history they mean has
+    /// `prikk merge-plan --baseline-block <id>`, and one who does not cannot learn it from two
+    /// hashes.
+    ///
+    /// Read from the refusal document's **id**, never from its words.
+    Ambiguous {
+        /// prikk's own sentence, verbatim (`ER-02`).
+        message: String,
     },
     /// Below [`crate::CURRENT_BRANCH_FROM_MINOR`]. stikk spawned nothing and says so in its own
     /// voice (`C-T4d`).
@@ -2664,8 +2703,8 @@ pub trait Prikk: Send + Sync {
     /// [`stikk_model::StikkError::NotReady`], raised before prikk runs.
     fn switch_branch(&self, repo: &Path, name: &str) -> Result<SwitchResult>;
 
-    /// Read prikk's merge plan for two sides from a baseline (design `FR-080`; category
-    /// `read-state`; RFC 047 decision 1) — `merge-plan --baseline-block <baseline> --left-ref
+    /// Read prikk's merge plan for two sides (design `FR-080`; category `read-state`; RFC 047
+    /// decision 1, RFC 086 decision 2) — `merge-plan [--baseline-block <baseline>] --left-ref
     /// <left> --right-ref <right>`.
     ///
     /// **Read-only, and exit 0 for any verdict** (F1): a plan that refuses the merge is a
@@ -2676,11 +2715,22 @@ pub trait Prikk: Send + Sync {
     /// **No `--format json`**: asking for one is a usage error (exit 2, measured). The plan is
     /// prose, kept verbatim, and exactly one line of it is read — see [`MergeOutcome`].
     ///
-    /// **The baseline is the caller's** (F2). prikk exposes no parents in `log`'s JSON and does
-    /// no merge-base discovery of its own, so it refuses a baseline that is not an ancestor of
-    /// both tips rather than finding one. A *wrong* baseline is not harmless: it can report a
-    /// `Conflict` the true base proves `Confluent`. `stikk_core::merge_baseline` is the only
-    /// thing that should choose one.
+    /// **Who chooses the baseline is a band** (RFC 086 decision 2).
+    ///
+    /// - **`None` asks prikk to find it**, and is allowed only at
+    ///   [`crate::MERGE_FINDS_BASE_FROM_MINOR`] and above, where `merge-plan` without the flag
+    ///   exits 0 and names the block it chose. Below that band a `None` is **stikk's own defect**,
+    ///   not prikk's: the seam returns an error that says so and **never spawns prikk without the
+    ///   flag**, because 0.67 answers a usage error there and a usage error is not a thing to show
+    ///   a reader.
+    /// - **`Some(id)` is the caller's own baseline**, which is what every prikk below the band
+    ///   needs. prikk refuses one that is not an ancestor of both tips rather than finding another.
+    ///   A *wrong* baseline is not harmless: it can report a `Conflict` the true base proves
+    ///   `Confluent`. Below the band `stikk_core::merge_baseline` is the only thing that should
+    ///   choose one.
+    ///
+    /// Either way **the plan's own `baseline` comes back in [`MergePlan::Read`]**, and that is the
+    /// id a reader is shown and the merge is run with.
     ///
     /// **Banded at [`crate::CURRENT_BRANCH_FROM_MINOR`]**: below it nothing is spawned and the
     /// answer is [`MergePlan::Unavailable`] (decision 7).
@@ -2689,9 +2739,20 @@ pub trait Prikk: Send + Sync {
     /// [`stikk_model::StikkError`], classified as for [`Prikk::diff`]: a baseline that is not an
     /// ancestor, or one no block id names, is prikk's refusal, verbatim (`ER-02`). A plan whose
     /// `evidence outcome:` line is missing, repeated, or names a word stikk does not know is an
-    /// **environment** error (`UD-02`: refuse, never guess).
-    fn merge_plan(&self, repo: &Path, baseline: &str, left: &str, right: &str)
-    -> Result<MergePlan>;
+    /// **environment** error (`UD-02`: refuse, never guess) — as is a `None` baseline below
+    /// [`crate::MERGE_FINDS_BASE_FROM_MINOR`], which is stikk asking for something this prikk
+    /// cannot do.
+    ///
+    /// **`merge-base-ambiguous` is not an error here**: it is [`MergePlan::Ambiguous`], read from
+    /// the refusal document's id, so the view can show prikk's words with no Confirm. Every other
+    /// refusal keeps the path it has.
+    fn merge_plan(
+        &self,
+        repo: &Path,
+        baseline: Option<&str>,
+        left: &str,
+        right: &str,
+    ) -> Result<MergePlan>;
 
     /// Merge `from` into `into` from `baseline`: `prikk merge --allow-no-audit --baseline-block
     /// <baseline> --into <into> --from <from>`.

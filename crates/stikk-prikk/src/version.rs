@@ -490,6 +490,60 @@ pub const TRUST_ADD_JSON_FROM_MINOR: u32 = 56;
 /// own sentence for the next step, shown verbatim.
 pub const MERGE_PLAN_JSON_FROM_MINOR: u32 = 60;
 
+/// The first prikk minor that **finds a merge's baseline itself**: prikk 0.68 (RFC 086 decision 2,
+/// measured in `m68.txt` M1 to M6).
+///
+/// At or above it `merge-plan` without `--baseline-block` exits 0 and its document's
+/// `baseline_block_id` names the block prikk chose — *"the newest block both branches reach"* in
+/// its printed line — so stikk asks for the plan without a baseline and shows the one prikk
+/// planned from (`FR-080`). **Below it the flag is required**: 0.67 exits 2,
+/// *"merge-plan requires --baseline-block"*, so [`crate::MergePlan`]'s own reader refuses a `None`
+/// baseline there as a stikk defect rather than spawning prikk without the flag.
+///
+/// **What this band buys is the merge stikk declines today**: a second merge from a branch that
+/// has merged before. stikk's own finder reads 200 blocks of each lineage and will not name a
+/// baseline with a merge above the shared block, because prikk's `log` lists the mainline only
+/// — so from here the finder is not asked at all, and the 200-block limit (`stikk-core`'s
+/// `merge::MERGE_LINEAGE_LIMIT`) plays no part in a merge.
+///
+/// **It is not [`PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR`]**, although both are 68 (RFC 086 decision
+/// 4). One is about a merge's baseline and the other about a trust plan's wording; they are two
+/// facts about one release, and a single constant would make a later prikk that moved one of them
+/// move the other.
+pub const MERGE_FINDS_BASE_FROM_MINOR: u32 = 68;
+
+/// The first prikk minor whose **remove plan names the other id itself**: prikk 0.68 (RFC 086
+/// decision 4, F4, from prikk's letter 049 §2).
+///
+/// At or above it `trust maintainer remove --plan-only` says, for a key another id also holds,
+/// *"note: the key of `<id>` is also adopted as `<other>`: removing `<id>` ends only that id, and
+/// the key still seals, and what it signs counts, as `<other>`"*, with a *to stop it:* line after
+/// it. stikk prints prikk's lines whole (`ER-02`), so at the band **stikk's own notice is not
+/// added**: the reader would read one fact twice, in two wordings. Below it, 0.67's plan says
+/// nothing about the other id and stikk's notice is the only place it is said.
+///
+/// **Decided by the band, never by reading prikk's words for the note** (decision 4): a reader of
+/// prose cannot tell a missing note from a reworded one.
+///
+/// **Its own constant, not [`WRITERS_REFUSE_UNTRUSTED_HISTORY_FROM_MINOR`] (66) and not
+/// [`MERGE_FINDS_BASE_FROM_MINOR`]** (68, the same number): the handoff asked whether the last two
+/// are one fact, and they are not. One is what a trust plan says, the other what a merge plan
+/// finds; prikk could move either alone.
+pub const PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR: u32 = 68;
+
+/// The first prikk minor that says **what it left out of a commit**: prikk 0.70 (RFC 086 decision
+/// 8, F8, measured in `m70.txt` W1 to W3).
+///
+/// At or above it `worktree-status-report-v1` carries a `skipped` array, and a nested repository's
+/// own `.prikk` is in it rather than among the `changes`: `path` `sub/.prikk`, `kind`
+/// `nested-repository`, and a `detail` of prikk's own words. **At the band the array is
+/// required** — a report without it is refused, as every other always-present field is — and
+/// below the band it is not read at all.
+///
+/// **`kind` is carried, never matched on**, so a kind prikk adds later is shown rather than
+/// refused. stikk branches on nothing in the entry; it draws the path and prikk's sentence.
+pub const WORKTREE_SKIPPED_FROM_MINOR: u32 = 70;
+
 /// The first prikk minor whose **`bundle verify` answers in JSON**: prikk 0.60 (RFC 076 decision
 /// 5).
 ///

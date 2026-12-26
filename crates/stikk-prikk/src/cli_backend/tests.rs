@@ -2151,7 +2151,7 @@ fn merge_plan_sends_the_three_arguments_and_no_format_flag() {
     retrying_transient_exec_busy(|| {
         backend.merge_plan(
             std::path::Path::new("."),
-            "88f34150e099",
+            Some("88f34150e099"),
             "heads/main",
             "heads/feature",
         )
@@ -2184,7 +2184,7 @@ fn a_plans_lines_are_kept_verbatim_and_the_verdict_read_apart() {
         let out = retrying_transient_exec_busy(|| {
             backend.merge_plan(
                 std::path::Path::new("."),
-                "b",
+                Some("b"),
                 "heads/main",
                 "heads/feature",
             )
@@ -2239,7 +2239,7 @@ fn an_unreadable_verdict_is_a_shape_error_not_a_guess() {
         let error = retrying_transient_exec_busy(|| {
             backend.merge_plan(
                 std::path::Path::new("."),
-                "b",
+                Some("b"),
                 "heads/main",
                 "heads/feature",
             )
@@ -2265,7 +2265,7 @@ fn an_unknown_verdict_is_escaped_in_the_message() {
     let error = retrying_transient_exec_busy(|| {
         backend.merge_plan(
             std::path::Path::new("."),
-            "b",
+            Some("b"),
             "heads/main",
             "heads/feature",
         )
@@ -2294,7 +2294,7 @@ fn every_merge_plan_refusal_carries_prikks_words() {
         let error = retrying_transient_exec_busy(|| {
             backend.merge_plan(
                 std::path::Path::new("."),
-                "b",
+                Some("b"),
                 "heads/main",
                 "heads/feature",
             )
@@ -2314,7 +2314,7 @@ fn below_the_band_a_merge_plan_spawns_nothing() {
     let out = retrying_transient_exec_busy(|| {
         backend.merge_plan(
             std::path::Path::new("."),
-            "b",
+            Some("b"),
             "heads/main",
             "heads/feature",
         )
@@ -2325,6 +2325,254 @@ fn below_the_band_a_merge_plan_spawns_nothing() {
         recorded_argv(&argv).is_empty(),
         "no merge-plan was run: {:?}",
         recorded_argv(&argv)
+    );
+}
+
+/// A fake prikk that answers **two different payloads**: the document when `--format json` is
+/// among its arguments, the printed plan otherwise.
+///
+/// [`fake_plan_prikk`] answers one payload to every call, which is why every test using it runs at
+/// 0.53 -- below [`crate::MERGE_PLAN_JSON_FROM_MINOR`], where the seam asks once. A test of
+/// RFC 086's band has to run at 0.68, where it asks twice, and a document returned to the text
+/// call would be read as prikk's printed lines.
+#[cfg(unix)]
+fn fake_plan_prikk_json(
+    tag: &str,
+    version: &str,
+    text: &str,
+    document: &str,
+    code: i32,
+) -> (std::path::PathBuf, std::path::PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = std::env::temp_dir().join(format!("stikk-mergeplan-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+    let argv = dir.join("argv");
+    let plain = dir.join("text");
+    let json = dir.join("json");
+    std::fs::write(&plain, text).expect("write the text payload");
+    std::fs::write(&json, document).expect("write the document");
+    let script = dir.join("fake-prikk.sh");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\n\
+             : >> \"{argv}\"\n\
+             if [ \"$1\" = \"--version\" ]; then echo 'prikk {version}'; exit 0; fi\n\
+             want_json=no\n\
+             for a in \"$@\"; do\n\
+             printf '%s\\n' \"$a\" >> \"{argv}\"\n\
+             if [ \"$a\" = \"json\" ]; then want_json=yes; fi\n\
+             done\n\
+             if [ \"$want_json\" = yes ]; then cat \"{json}\"; else cat \"{plain}\"; fi\n\
+             exit {code}\n",
+            argv = argv.display(),
+            plain = plain.display(),
+            json = json.display(),
+            version = version,
+            code = code,
+        ),
+    )
+    .expect("write the fake prikk script");
+    let mut perms = std::fs::metadata(&script)
+        .expect("stat the script")
+        .permissions();
+    perms.set_mode(0o755);
+    std::fs::set_permissions(&script, perms).expect("make the script executable");
+    (script, argv)
+}
+
+/// prikk 0.68's own plan for the second merge from one branch, as `m68.txt` M5 recorded it --
+/// **the baseline is prikk's own**, chosen with no flag given, and `right.operation_count` is 1.
+#[cfg(unix)]
+const PLAN_DOCUMENT_0_68: &str = r#"{
+  "schema_version": "merge-plan-v1",
+  "baseline_block_id": "8e366600af6983125795383910de331cfbf7bdb9c6b6ed7649a5ce4616d72e11",
+  "left": {"selector": "ref heads/main", "target_block_id": "fce", "operation_count": 2},
+  "right": {"selector": "ref heads/b1", "target_block_id": "689", "operation_count": 1},
+  "status": "confluent-subset",
+  "outcome": "confluent",
+  "reason": "proven_confluent",
+  "action": "review-then-merge",
+  "action_message": "review the evidence, then run 'prikk merge' to execute",
+  "items": []
+}"#;
+
+/// prikk 0.68's own refusal for a criss-cross, as `m68.txt` M6 recorded it -- both blocks named,
+/// and *"either is accepted as the baseline, so prikk does not pick one"*.
+#[cfg(unix)]
+const AMBIGUOUS_DOCUMENT_0_68: &str = r#"{"schema_version": "refusal-v1", "command": "merge-plan", "refusal": "merge-base-ambiguous", "reason": null, "message": "precondition not met: ref heads/b2 and ref heads/b3 have 2 newest Blocks in common, 3583481c9433f453a6080a240e004d3dc50ac400067d6bfeea43bc655363d55d and 666edbb67c18ccf52ee05b2a3c9c577a17db399e8fd1a5be2f5c34edfaadf85d; either is accepted as the baseline, so prikk does not pick one: `prikk merge-plan --baseline-block <block> --left-ref heads/b2 --right-ref heads/b3` shows what each would do, and `--baseline-block <block>` names the one to use", "details": null}"#;
+
+/// **At the band the argv carries no `--baseline-block`, and the plan's baseline is prikk's**
+/// (RFC 086 decision 2).
+#[cfg(unix)]
+#[test]
+fn rfc086_at_the_band_a_plan_is_asked_for_with_no_baseline() {
+    let (script, argv) = fake_plan_prikk_json(
+        "atband",
+        "0.68.0",
+        "merge plan\nbaseline block: 8e366600af69, the newest block both branches reach\n\
+         evidence outcome: Confluent\n",
+        PLAN_DOCUMENT_0_68,
+        0,
+    );
+    let backend = CliBackend::with_program(&script);
+    let out = retrying_transient_exec_busy(|| {
+        backend.merge_plan(std::path::Path::new("."), None, "heads/main", "heads/b1")
+    })
+    .expect("a plan reads");
+    let recorded = recorded_argv(&argv);
+    assert!(
+        !recorded.iter().any(|arg| arg == "--baseline-block"),
+        "0.68 finds the baseline itself: {recorded:?}"
+    );
+    assert_eq!(
+        recorded,
+        vec![
+            "merge-plan",
+            "--left-ref",
+            "heads/main",
+            "--right-ref",
+            "heads/b1",
+            "merge-plan",
+            "--left-ref",
+            "heads/main",
+            "--right-ref",
+            "heads/b1",
+            "--format",
+            "json",
+        ],
+        "the text run, then the document, each without the flag"
+    );
+    let crate::MergePlan::Read {
+        baseline,
+        right_operations,
+        ..
+    } = out
+    else {
+        panic!("0.68 answers a plan");
+    };
+    assert_eq!(
+        baseline, "8e366600af6983125795383910de331cfbf7bdb9c6b6ed7649a5ce4616d72e11",
+        "the document's `baseline_block_id`, which stikk never passed"
+    );
+    assert_eq!(right_operations, Some(1), "`right.operation_count`");
+}
+
+/// **Below the band the flag is still sent** (RFC 086 decision 2), and a plan asked for without
+/// one there is stikk's own defect, with prikk never run.
+#[cfg(unix)]
+#[test]
+fn rfc086_below_the_band_the_baseline_is_stikks_and_a_missing_one_is_a_defect() {
+    // **0.67 is above the JSON band and below this one**, so the seam asks twice there as well:
+    // the document it reads is the plan computed from *stikk's* baseline, which is what M2
+    // measured (*"the plan names the baseline it was given"*).
+    let document = PLAN_DOCUMENT_0_68.replace(
+        "8e366600af6983125795383910de331cfbf7bdb9c6b6ed7649a5ce4616d72e11",
+        "88f34150e099",
+    );
+    let (script, argv) = fake_plan_prikk_json("belowband", "0.67.0", CONFLUENT_PLAN, &document, 0);
+    let backend = CliBackend::with_program(&script);
+    let out = retrying_transient_exec_busy(|| {
+        backend.merge_plan(
+            std::path::Path::new("."),
+            Some("88f34150e099"),
+            "heads/main",
+            "heads/feature",
+        )
+    })
+    .expect("a plan reads");
+    let crate::MergePlan::Read { baseline, .. } = out else {
+        panic!("0.67 answers a plan");
+    };
+    assert_eq!(
+        baseline, "88f34150e099",
+        "below the band the plan's baseline is the one stikk gave"
+    );
+    let recorded = recorded_argv(&argv);
+    assert!(
+        recorded
+            .windows(2)
+            .any(|pair| pair == ["--baseline-block".to_string(), "88f34150e099".to_string()]),
+        "0.67 requires the flag: {recorded:?}"
+    );
+
+    let (script, argv) = fake_plan_prikk("nobaseline", "0.67.0", CONFLUENT_PLAN, "", 0);
+    let backend = CliBackend::with_program(&script);
+    let error = retrying_transient_exec_busy(|| {
+        backend.merge_plan(
+            std::path::Path::new("."),
+            None,
+            "heads/main",
+            "heads/feature",
+        )
+    })
+    .expect_err("below the band a plan with no baseline is stikk's bug");
+    assert_eq!(error.class(), "environment", "{error}");
+    assert!(
+        error.to_string().contains("stikk defect"),
+        "it names whose fault it is: {error}"
+    );
+    assert!(
+        !recorded_argv(&argv).iter().any(|arg| arg == "merge-plan"),
+        "prikk is never run without the flag below the band: {:?}",
+        recorded_argv(&argv)
+    );
+}
+
+/// **A criss-cross prikk will not pick a baseline for is read by its id**, and prikk's message
+/// travels whole (RFC 086 decision 2, Q1 answered A).
+#[cfg(unix)]
+#[test]
+fn rfc086_a_criss_cross_is_read_from_the_refusals_id() {
+    let (script, _argv) = fake_plan_prikk_json(
+        "ambiguous",
+        "0.68.0",
+        "error: precondition not met: ref heads/b2 and ref heads/b3 have 2 newest Blocks in \
+         common\n",
+        AMBIGUOUS_DOCUMENT_0_68,
+        1,
+    );
+    let backend = CliBackend::with_program(&script);
+    let out = retrying_transient_exec_busy(|| {
+        backend.merge_plan(std::path::Path::new("."), None, "heads/b2", "heads/b3")
+    })
+    .expect("an ambiguous baseline is an answer, not an error");
+    let crate::MergePlan::Ambiguous { message } = out else {
+        panic!("expected the ambiguous variant, got {out:?}");
+    };
+    assert!(
+        message.contains("2 newest Blocks in common")
+            && message.contains("either is accepted as the baseline")
+            && message.contains("3583481c9433f453a6080a240e004d3dc50ac400067d6bfeea43bc655363d55d"),
+        "prikk's message, whole: {message}"
+    );
+}
+
+/// **Every other refusal of a plan keeps the path it had** (RFC 086 decision 2): a baseline that
+/// is not an ancestor is still prikk's refusal, classified from its own text.
+#[cfg(unix)]
+#[test]
+fn rfc086_any_other_plan_refusal_is_still_a_refusal() {
+    let other = r#"{"schema_version": "refusal-v1", "command": "merge-plan", "refusal": "baseline-not-ancestor", "reason": null, "message": "precondition not met: baseline Block ff06 is not an ancestor of target Block c9ba", "details": null}"#;
+    let (script, _argv) = fake_plan_prikk_json(
+        "otherrefusal",
+        "0.68.0",
+        "error: precondition not met: baseline Block ff06 is not an ancestor of target Block \
+         c9ba\n",
+        other,
+        1,
+    );
+    let backend = CliBackend::with_program(&script);
+    let error = retrying_transient_exec_busy(|| {
+        backend.merge_plan(std::path::Path::new("."), None, "heads/main", "heads/b1")
+    })
+    .expect_err("a refusal");
+    assert_eq!(error.class(), "refusal", "{error}");
+    assert!(
+        error.to_string().contains("is not an ancestor of target"),
+        "prikk's words: {error}"
     );
 }
 

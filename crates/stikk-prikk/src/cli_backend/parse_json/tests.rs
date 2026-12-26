@@ -5701,9 +5701,15 @@ fn a_refusal_document_with_no_message_is_an_error_not_a_report() {
 /// what decides whether a merge may be run.
 #[test]
 fn a_merge_plan_document_is_read_by_its_closed_ids() {
+    // `baseline_block_id` and `right.operation_count` are required of every `merge-plan-v1`
+    // (RFC 086 decisions 2 and 7): prikk has carried both since 0.60, measured at every ceiling
+    // from 0.60 to 0.70, and stikk now decides the card from the second. They are in the fixture
+    // for that reason, and the tests that follow still turn only on the three closed sets.
     let document = |status: &str, outcome: &str, action: &str| {
         format!(
-            r#"{{"schema_version":"merge-plan-v1","status":"{status}","outcome":"{outcome}",
+            r#"{{"schema_version":"merge-plan-v1","baseline_block_id":"8e366600af69",
+               "left":{{"operation_count":2}},"right":{{"operation_count":1}},
+               "status":"{status}","outcome":"{outcome}",
                "action":"{action}","action_message":"review the evidence, then run 'prikk merge' to execute"}}"#
         )
     };
@@ -5716,6 +5722,14 @@ fn a_merge_plan_document_is_read_by_its_closed_ids() {
     assert_eq!(plan.status, crate::MergeStatus::ConfluentSubset);
     assert_eq!(plan.outcome, crate::MergeOutcome::Confluent);
     assert_eq!(plan.action, crate::MergeAction::ReviewThenMerge);
+    assert_eq!(
+        plan.baseline, "8e366600af69",
+        "prikk's own baseline (RFC 086 §2)"
+    );
+    assert_eq!(
+        plan.right_operations, 1,
+        "what the adopted side holds (RFC 086 §4)"
+    );
     assert_eq!(
         plan.action_message, "review the evidence, then run 'prikk merge' to execute",
         "prikk's own sentence, verbatim"
@@ -5772,6 +5786,47 @@ fn a_merge_plan_document_is_read_by_its_closed_ids() {
             said.contains(field) && said.contains("something-new")
                 || said.contains("do-something-new"),
             "{field}: the error names the field and the value it did not know: {said}"
+        );
+    }
+}
+
+/// **The two fields RFC 086 made the plan turn on are required** (decisions 2 and 7): a document
+/// without either is an environment error naming it, not a plan read with a guess in it.
+///
+/// **The run that fails it:** either field read as optional. A missing baseline defaulted to the
+/// empty string would make the card's *"the baseline moved"* check compare nothing to the shown
+/// id; a missing `right` defaulted to 0 would block every merge as having nothing to adopt.
+#[test]
+fn rfc086_a_plan_without_its_baseline_or_its_right_side_is_refused() {
+    let full = r#"{"schema_version":"merge-plan-v1","baseline_block_id":"8e366600af69",
+       "left":{"operation_count":2},"right":{"operation_count":1},
+       "status":"confluent-subset","outcome":"confluent","action":"review-then-merge",
+       "action_message":"review the evidence, then run 'prikk merge' to execute"}"#;
+    merge_plan(full).expect("the whole document reads");
+
+    for (what, text) in [
+        (
+            "baseline_block_id",
+            full.replace(r#""baseline_block_id":"8e366600af69","#, ""),
+        ),
+        (
+            "right",
+            full.replace(r#""right":{"operation_count":1},"#, ""),
+        ),
+        (
+            "operation_count",
+            full.replace(r#""right":{"operation_count":1}"#, r#""right":{}"#),
+        ),
+    ] {
+        let err = merge_plan(&text).expect_err("a plan missing a field stikk decides on");
+        assert!(
+            matches!(err, StikkError::Environment { .. }),
+            "{what}: {err:?}"
+        );
+        let said = err.to_string();
+        assert!(
+            said.contains(what) || said.contains("anything to merge"),
+            "{what}: the error says which field is missing: {said}"
         );
     }
 }

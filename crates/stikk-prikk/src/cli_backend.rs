@@ -94,6 +94,16 @@ const ABSENT_REF_CLAUSE: &str = "does not exist in this repository";
 /// has had since RFC 053.
 const NOT_A_REPOSITORY_REFUSAL: &str = "not-a-repository";
 
+/// **The one `merge-plan` refusal that is an answer rather than a fault** (RFC 086 decision 2, Q1
+/// answered A): prikk will not choose between several newest common blocks, or proves the merge
+/// from none of the ones it tried.
+///
+/// Read as an **id**, never from prikk's words, exactly as [`NOT_A_REPOSITORY_REFUSAL`] is: at 0.68
+/// the message names both blocks and at 0.69 and later it names none (RFC 086 F6), and a reader of
+/// the prose could not tell either from any other precondition. The view shows prikk's message
+/// whole, with no Confirm.
+const MERGE_BASE_AMBIGUOUS_REFUSAL: &str = "merge-base-ambiguous";
+
 /// Whether prikk's output carries [`ABSENT_REF_CLAUSE`]. prikk writes this refusal to stderr with an
 /// empty stdout (measured at 0.45.0 and 0.46.0); both streams are read so the match does not depend on
 /// which one a future prikk picks.
@@ -1107,37 +1117,74 @@ impl Prikk for CliBackend {
     fn merge_plan(
         &self,
         repo: &Path,
-        baseline: &str,
+        baseline: Option<&str>,
         left: &str,
         right: &str,
     ) -> Result<crate::MergePlan> {
-        if Prikk::handshake(self)?.version.minor < crate::CURRENT_BRANCH_FROM_MINOR {
+        let minor = Prikk::handshake(self)?.version.minor;
+        if minor < crate::CURRENT_BRANCH_FROM_MINOR {
             return Ok(crate::MergePlan::Unavailable);
         }
-        let args = [
-            "merge-plan",
-            "--baseline-block",
-            baseline,
-            "--left-ref",
-            left,
-            "--right-ref",
-            right,
-        ];
+        // **A missing baseline below the band is stikk's defect, and prikk is not spawned**
+        // (RFC 086 decision 2). 0.67 answers `merge-plan requires --baseline-block` with exit 2,
+        // which is a usage error -- the one class stikk never shows a reader, because it means
+        // stikk built the wrong argv. Saying so here names the caller's mistake instead.
+        if baseline.is_none() && minor < crate::MERGE_FINDS_BASE_FROM_MINOR {
+            return Err(StikkError::environment_msg(format!(
+                "stikk asked prikk 0.{minor} for a merge plan without a baseline block, and only                  prikk 0.{} and later find one themselves. This is a stikk defect, not a                  repository fault.",
+                crate::MERGE_FINDS_BASE_FROM_MINOR
+            )));
+        }
+        let mut args = vec!["merge-plan"];
+        if let Some(id) = baseline {
+            args.extend(["--baseline-block", id]);
+        }
+        args.extend(["--left-ref", left, "--right-ref", right]);
         // **The text is still what the screen shows** (RFC 047 decision 2): prikk's plan, printed
         // and in order. What the document adds at 0.60 is the verdict read from an id instead of
         // a line, and prikk's own sentence for the next step (RFC 076 decision 4). So both are
         // asked for at 0.60 and above, and the text alone below it.
-        let printed = printed_lines(&self.run(Some(repo), RequestCategory::ReadState, args)?);
-        if Prikk::handshake(self)?.version.minor < crate::MERGE_PLAN_JSON_FROM_MINOR {
+        //
+        // **The text run's exit is caught rather than classified** (RFC 086 decision 2), so the
+        // one refusal that is an answer -- `merge-base-ambiguous`, which only a plan with no
+        // baseline can meet -- can be told from every refusal that is not. `run` would hand the
+        // exit to the classifier, which reads prose; the id is in the document, and the document
+        // is what decides. Every other refusal still goes through that same classifier, with the
+        // text run's own two streams, exactly as it did before this band.
+        let (text, text_err, ok) = self.run_capturing(Some(repo), args.clone())?;
+        if !ok {
+            if minor >= crate::MERGE_PLAN_JSON_FROM_MINOR {
+                let mut json_args = args.clone();
+                json_args.extend(["--format", "json"]);
+                let (document, _, _) = self.run_capturing(Some(repo), json_args)?;
+                if let Some((id, message)) = parse_json::refusal_id_and_message(&document)?
+                    && id == MERGE_BASE_AMBIGUOUS_REFUSAL
+                {
+                    return Ok(crate::MergePlan::Ambiguous { message });
+                }
+            }
+            return Err(classify::classify(
+                &text,
+                &text_err,
+                RequestCategory::ReadState,
+            ));
+        }
+        let printed = printed_lines(&text);
+        if minor < crate::MERGE_PLAN_JSON_FROM_MINOR {
             return Ok(crate::MergePlan::Read {
                 outcome: evidence_outcome(&printed)?,
                 status: None,
                 action: None,
                 action_message: None,
+                // **Below the JSON band the baseline is the one stikk passed**, which the check
+                // above has proved is `Some`: there is no document to read prikk's own from, and
+                // a plan asked for with a baseline was computed from that baseline.
+                baseline: baseline.unwrap_or_default().to_string(),
+                right_operations: None,
                 printed,
             });
         }
-        let mut json_args = args.to_vec();
+        let mut json_args = args;
         json_args.extend(["--format", "json"]);
         let document = self.run(Some(repo), RequestCategory::ReadState, json_args)?;
         let plan = parse_json::merge_plan(&document)?;
@@ -1146,6 +1193,8 @@ impl Prikk for CliBackend {
             status: Some(plan.status),
             action: Some(plan.action),
             action_message: Some(plan.action_message),
+            baseline: plan.baseline,
+            right_operations: Some(plan.right_operations),
             printed,
         })
     }

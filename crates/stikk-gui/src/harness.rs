@@ -2244,6 +2244,9 @@ pub fn merge_plan_view() -> stikk_core::MergePlanView {
         // sentence to say about it (`not_confluent`).
         next_step: None,
         outcome: stikk_prikk::MergeOutcome::Conflict,
+        // One operation to adopt: a plan with none is blocked before the card (RFC 086 §4), so
+        // the worst case to draw is a plan that does bring something in.
+        right_operations: Some(1),
     }
 }
 

@@ -512,9 +512,11 @@ ships nothing in 0.22.0, and 0.22.0 promises no GUI.
   empty quote and never a row the reader cannot reach on a card that does not scroll.
 - **Merge, read-only** (`FR-080/081`, [RFC 047](rfcs/done/047-merge.md)): mark a branch, select another, `M` — and
   prikk's own plan for the pair, word for word, against the baseline block stikk found. **stikk names a baseline
-  only where it can name the true one**: prikk reports no parent ids, so past a merge there is nothing to follow,
-  and where stikk cannot it says so and names the prikk command that takes a baseline you choose. Four merges are
-  declined before prikk is asked, each in stikk's own words.
+  only where it can name the true one**: past a merge stikk's own finder has nothing to follow, and where it cannot
+  name one it says so and names the prikk command that takes a baseline you choose. Four merges are
+  declined before prikk is asked, each in stikk's own words. *(**Corrected 2026-12-26, RFC 086 decision 3:** this row
+  gave prikk's reporting as the reason — *"prikk reports no parent ids"* — and prikk has reported them, in `log`'s
+  `parent_block_ids`, since 0.57. The limit was stikk's finder, and from prikk 0.68 prikk finds the base itself.)*
 - **Merge, execution** (`FR-082`, RFC 047): `Enter` merges, at seal's tier, behind a card that names the branch
   merged from, the branch merged into, the baseline and the tip being adopted, with prikk's plan beneath it.
   **Every guard is re-asked at the moment you confirm**, not reused from when the view opened, and nothing is
@@ -690,7 +692,8 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   10,000-row card, and the terminal reaching the last row of a text longer than 65,535 rows. **Complete for 0.24.0;**
 - **prikk 0.66.0 and 0.67.0 are out** (2026-12-10 and 2026-12-12; letters 046 and 048), so one re-baseline covers
   both: [RFC 084](rfcs/accepted/084-prikk-0-67-rebaseline.md), accepted 2026-12-13. **Handoff A is done on main
-  (2026-12-14), and RFC 084 is complete for 0.24.0.** The validated range is through `0.67.0`. Besides, stikk:
+  (2026-12-14), and RFC 084 is complete for 0.24.0.** The range **it** set was through `0.67.0`, raised again by
+  RFC 086 below. Besides, stikk:
   - won't adopt a key under a second id, and where a repository already holds one twice, its remove card says what
     is true: what was signed under the removed id stops counting, and the key stays trusted under the other;
   - shows on the remove card what prikk says a removal stops;

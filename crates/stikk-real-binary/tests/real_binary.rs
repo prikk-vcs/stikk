@@ -7573,7 +7573,7 @@ fn rfc047_below_the_band_the_merge_plan_is_unavailable() {
     let repo = fixture.repo().to_path_buf();
 
     let plan = backend
-        .merge_plan(&repo, &"0".repeat(64), "heads/main", "heads/main")
+        .merge_plan(&repo, Some(&"0".repeat(64)), "heads/main", "heads/main")
         .unwrap_or_else(|e| panic!("0.{}: merge_plan: {e}", bin.minor));
     assert_eq!(
         plan,
@@ -8080,7 +8080,7 @@ impl Prikk for CountingWrites {
     fn merge_plan(
         &self,
         repo: &std::path::Path,
-        baseline: &str,
+        baseline: Option<&str>,
         left: &str,
         right: &str,
     ) -> stikk_model::Result<stikk_prikk::MergePlan> {

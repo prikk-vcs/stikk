@@ -2101,16 +2101,38 @@ pub(super) fn merge_plan(text: &str) -> Result<MergePlanDocument> {
         outcome,
         action,
         action_message: value.str_field("action_message")?.to_string(),
+        // **The baseline prikk planned from** (RFC 086 decision 2): the block prikk chose at
+        // 0.68 and above, and the one stikk gave below it. Required at every version that has
+        // this document -- `baseline_block_id` is in `merge-plan-v1` from 0.60 and was in every
+        // plan measured at 0.67, 0.68, 0.69 and 0.70 -- so it is read strictly, like `status`.
+        baseline: value.str_field("baseline_block_id")?.to_string(),
+        // **What the adopted side holds that the other lacks** (RFC 086 decision 7). Read
+        // strictly: a missing field, or one that is not a number, is a refusal of the document,
+        // as every other field of this shape is. **`0` means nothing to adopt**, which prikk
+        // promised in letter 051 and pins with a test from 0.70; stikk reads the count and never
+        // `action_message`, which is prose.
+        right_operations: value
+            .get("right")
+            .ok_or_else(|| {
+                StikkError::environment_msg(
+                    "prikk's merge plan has no `right` side, so stikk cannot tell whether there \
+                     is anything to merge.",
+                )
+            })?
+            .u64_field("operation_count")?,
     })
 }
 
-/// What [`merge_plan`] read: the three ids and prikk's sentence.
+/// What [`merge_plan`] read: the three ids, prikk's sentence, the baseline and the adopted side's
+/// own count.
 #[derive(Debug)]
 pub(super) struct MergePlanDocument {
     pub(super) status: crate::MergeStatus,
     pub(super) outcome: crate::MergeOutcome,
     pub(super) action: crate::MergeAction,
     pub(super) action_message: String,
+    pub(super) baseline: String,
+    pub(super) right_operations: u64,
 }
 
 /// `prikk bundle verify --format json` (`bundle-verify-v1`), prikk ≥

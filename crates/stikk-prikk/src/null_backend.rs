@@ -580,6 +580,13 @@ impl NullBackend {
     }
 
     /// Answer [`Prikk::merge_plan`] with prikk's lines and the verdict they carry (RFC 047).
+    ///
+    /// **The plan names the baseline it was asked with**, as prikk's own does below
+    /// [`crate::MERGE_FINDS_BASE_FROM_MINOR`] (measured at 0.68, M2: *"the plan names the baseline
+    /// it was given"*). A caller that asked with `None` gets an empty one, which is what a test of
+    /// the band above wants to see unless it scripts a baseline of prikk's own with
+    /// [`Self::with_merge_plan_baseline`]. `right_operations` is `None`, the shape below
+    /// [`crate::MERGE_PLAN_JSON_FROM_MINOR`]; [`Self::with_merge_plan_adopting`] sets a count.
     #[must_use]
     pub fn with_merge_plan(mut self, printed: Vec<String>, outcome: crate::MergeOutcome) -> Self {
         self.merge_plan = Ok(crate::MergePlan::Read {
@@ -588,6 +595,45 @@ impl NullBackend {
             status: None,
             action: None,
             action_message: None,
+            baseline: String::new(),
+            right_operations: None,
+        });
+        self
+    }
+
+    /// Script the baseline the plan reports, **whatever the caller asked with** — prikk 0.68 and
+    /// above, which find one themselves (RFC 086 decision 2).
+    ///
+    /// Use it to show a view the block *prikk* chose rather than the one stikk passed, which is
+    /// the whole point of the band: the two differ exactly where stikk's own finder would have
+    /// declined.
+    #[must_use]
+    pub fn with_merge_plan_baseline(mut self, baseline: impl Into<String>) -> Self {
+        if let Ok(crate::MergePlan::Read { baseline: at, .. }) = &mut self.merge_plan {
+            *at = baseline.into();
+        }
+        self
+    }
+
+    /// Script `right.operation_count`, what the adopted side holds that the other lacks (RFC 086
+    /// decision 7). **`0` is *nothing to adopt*.**
+    #[must_use]
+    pub fn with_merge_plan_adopting(mut self, operations: u64) -> Self {
+        if let Ok(crate::MergePlan::Read {
+            right_operations, ..
+        }) = &mut self.merge_plan
+        {
+            *right_operations = Some(operations);
+        }
+        self
+    }
+
+    /// Answer [`Prikk::merge_plan`] with prikk's `merge-base-ambiguous` refusal (RFC 086 decision
+    /// 2, Q1 answered A) — a criss-cross prikk will not pick a baseline for.
+    #[must_use]
+    pub fn with_merge_plan_ambiguous(mut self, message: impl Into<String>) -> Self {
+        self.merge_plan = Ok(crate::MergePlan::Ambiguous {
+            message: message.into(),
         });
         self
     }
@@ -1157,10 +1203,36 @@ impl Prikk for NullBackend {
     fn merge_plan(
         &self,
         _repo: &Path,
-        _baseline: &str,
+        baseline: Option<&str>,
         _left: &str,
         _right: &str,
     ) -> Result<crate::MergePlan> {
+        let plan = deliver(&self.merge_plan)?;
+        // **A scripted plan with no baseline of its own names the one it was asked with**, which
+        // is what prikk does below [`crate::MERGE_FINDS_BASE_FROM_MINOR`] (M2). A script that
+        // *does* carry one -- [`Scripted::with_merge_plan_baseline`] -- keeps it, so a test of
+        // the band can show prikk choosing a block stikk never passed.
+        if let crate::MergePlan::Read {
+            baseline: at,
+            printed,
+            outcome,
+            status,
+            action,
+            action_message,
+            right_operations,
+        } = plan
+            && at.is_empty()
+        {
+            return Ok(crate::MergePlan::Read {
+                baseline: baseline.unwrap_or_default().to_string(),
+                printed,
+                outcome,
+                status,
+                action,
+                action_message,
+                right_operations,
+            });
+        }
         deliver(&self.merge_plan)
     }
 

@@ -102,7 +102,7 @@ impl Prikk for SlowOrientation {
     fn merge_plan(
         &self,
         repo: &Path,
-        baseline: &str,
+        baseline: Option<&str>,
         left: &str,
         right: &str,
     ) -> Result<stikk_prikk::MergePlan> {

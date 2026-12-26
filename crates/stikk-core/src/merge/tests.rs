@@ -890,3 +890,164 @@ fn rfc084_a_closed_current_branch_is_the_current_branch_here_too() {
         IntoCurrentBranch::No
     );
 }
+
+// ------------------------------------- RFC 086 decisions 2, 3 and 7
+
+/// **From prikk 0.68 the baseline is prikk's, and no history is read for one** (RFC 086 decision
+/// 2).
+///
+/// The lineages here are the ones stikk's own finder **declines**: `heads/feature` holds a merge
+/// block above the shared one, which is `MERGED_ALREADY`'s case and the merge stikk has refused
+/// for five releases. At the band it is offered, from the block prikk names.
+///
+/// **The run that fails it:** the finder asked at 0.68 — the test below pins both sides of the
+/// band from one pair of lineages, so a band read the wrong way round fails by name.
+#[test]
+fn rfc086_at_the_band_prikk_finds_the_baseline_and_stikk_shows_it() {
+    let merged = lineage(
+        "heads/feature",
+        vec![block("ff1", 4, "Merge", 2), block("88f34150", 1, "Root", 0)],
+    );
+    let scripted = |minor: u32| {
+        sharing_backend()
+            .with_version(0, minor, 0)
+            .with_history_of("heads/feature", merged.clone())
+            .with_merge_plan(
+                vec!["baseline block: 8e366600af69".into()],
+                MergeOutcome::Confluent,
+            )
+            // prikk's own choice: the block the first merge joined, which stikk never passed and
+            // its finder would never reach.
+            .with_merge_plan_baseline("8e366600af69")
+            .with_merge_plan_adopting(1)
+    };
+
+    let MergePlanRead::Read(view) = merge_plan_view(
+        &scripted(stikk_prikk::MERGE_FINDS_BASE_FROM_MINOR),
+        Path::new("."),
+        "heads/main",
+        "heads/feature",
+        50,
+    )
+    .expect("a plan at the band") else {
+        panic!("at the band the merge is offered, not declined");
+    };
+    assert_eq!(
+        view.baseline, "8e366600af69",
+        "the plan's own baseline, which is prikk's"
+    );
+
+    // One below it, the same repository is declined by stikk's own finder, in stikk's words.
+    assert_eq!(
+        merge_plan_view(
+            &scripted(stikk_prikk::MERGE_FINDS_BASE_FROM_MINOR - 1),
+            Path::new("."),
+            "heads/main",
+            "heads/feature",
+            50,
+        )
+        .expect("a read below the band"),
+        MergePlanRead::Declined(MERGED_ALREADY.to_string()),
+    );
+}
+
+/// **The sentence tells the truth** (RFC 086 decision 3): it no longer says prikk does not report
+/// which blocks a merge joined — which was false, and measured false at 0.67 and 0.68 — and it
+/// names the version from which stikk can find a baseline after a merge.
+///
+/// **The way out is one text**, shared with the ambiguous-baseline sentence.
+#[test]
+fn rfc086_the_declined_sentence_says_what_is_true() {
+    assert!(
+        !MERGED_ALREADY.contains("prikk does not report"),
+        "the false clause is gone: {MERGED_ALREADY}"
+    );
+    assert!(
+        MERGED_ALREADY.contains(
+            "stikk finds a baseline after a merge only with prikk 0.68 or \
+                                 later"
+        ),
+        "{MERGED_ALREADY}"
+    );
+    assert!(
+        MERGED_ALREADY.ends_with(BASELINE_YOU_CHOOSE),
+        "the way out is the shared clause: {MERGED_ALREADY}"
+    );
+    assert!(
+        MERGED_ALREADY.contains(&format!(
+            "prikk 0.{} or later",
+            stikk_prikk::MERGE_FINDS_BASE_FROM_MINOR
+        )),
+        "the sentence names the band's own number: {MERGED_ALREADY}"
+    );
+    // `LINEAGE_TRUNCATED` is shown below the band too, and is unchanged.
+    assert!(LINEAGE_TRUNCATED.contains("no shared block"));
+}
+
+/// **A criss-cross prikk will not pick a baseline for is declined in prikk's words** (RFC 086
+/// decision 2, Q1 answered A), under stikk's heading, with the shared way out after it.
+#[test]
+fn rfc086_an_ambiguous_baseline_is_declined_in_prikks_words() {
+    let prikks_words = "precondition not met: ref heads/b2 and ref heads/b3 have 2 newest Blocks \
+                        in common, 3583 and 666e; either is accepted as the baseline, so prikk \
+                        does not pick one";
+    let backend = sharing_backend()
+        .with_version(0, 68, 0)
+        .with_merge_plan_ambiguous(prikks_words);
+    let MergePlanRead::Declined(reason) =
+        merge_plan_view(&backend, Path::new("."), "heads/main", "heads/feature", 50)
+            .expect("an ambiguous baseline is a read, not an error")
+    else {
+        panic!("no Confirm for a baseline prikk will not pick");
+    };
+    assert!(reason.starts_with(AMBIGUOUS_BASELINE), "{reason}");
+    assert!(
+        reason.contains(prikks_words),
+        "prikk's words, whole: {reason}"
+    );
+    assert!(reason.ends_with(BASELINE_YOU_CHOOSE), "{reason}");
+}
+
+/// **A merge with nothing to adopt is not offered** (RFC 086 decision 7): `Some(0)` blocks the
+/// card with stikk's sentence, `Some(1)` and `None` do not.
+///
+/// **The run that fails it:** the rule removed. Such a plan is `confluent` — prikk proves it,
+/// because there is nothing to disagree about — so the outcome check could never catch it, and
+/// the card offered a Confirm that prikk then refused with *"no patches to adopt"* (measured at
+/// 0.67, 0.69 and 0.70).
+#[test]
+fn rfc086_a_merge_with_nothing_to_adopt_is_blocked_before_the_outcome() {
+    let plan = |operations: Option<u64>| {
+        let backend = mergeable().with_merge_plan(
+            vec!["evidence outcome: Confluent".into()],
+            MergeOutcome::Confluent,
+        );
+        match operations {
+            Some(count) => backend.with_merge_plan_adopting(count),
+            None => backend,
+        }
+    };
+    assert_eq!(
+        blocked_for(&plan(Some(0)), "88f34150"),
+        nothing_to_merge("heads/feature", "heads/main"),
+        "0 operations: stikk's own sentence, naming both branches"
+    );
+    for operations in [Some(1), Some(2), None] {
+        assert!(
+            matches!(
+                preview(&plan(operations), "88f34150"),
+                MergePreview::Ready { .. }
+            ),
+            "{operations:?} is something to adopt"
+        );
+    }
+}
+
+/// The sentence itself, as RFC 086 decision 7 words it.
+#[test]
+fn rfc086_the_nothing_to_merge_sentence_names_both_branches() {
+    assert_eq!(
+        nothing_to_merge("heads/feature", "heads/main"),
+        "heads/feature holds nothing heads/main lacks, so there is nothing to merge."
+    );
+}

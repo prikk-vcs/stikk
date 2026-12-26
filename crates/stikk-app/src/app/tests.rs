@@ -3885,6 +3885,7 @@ fn a_plan_opens_the_view_and_a_decline_is_a_banner() {
                 lines: vec!["merge plan".into(), "evidence outcome: Confluent".into()],
                 outcome: stikk_prikk::MergeOutcome::Confluent,
                 next_step: None,
+                right_operations: Some(1),
             },
         )))),
     });
@@ -3930,6 +3931,7 @@ fn enter_on_the_plan_merges_only_when_prikk_proved_it_confluent() {
                 )],
                 outcome,
                 next_step: None,
+                right_operations: Some(1),
             },
         ))))
     };
@@ -4009,6 +4011,7 @@ fn a_merge_preview_arms_tier_three_or_blocks_to_a_banner() {
                 lines: vec!["evidence outcome: Confluent".into()],
                 outcome: stikk_prikk::MergeOutcome::Confluent,
                 next_step: None,
+                right_operations: Some(1),
             },
         )))),
     });
@@ -4120,6 +4123,7 @@ fn a_landed_merge_shows_prikks_lines_and_re_reads() {
                 lines: vec!["evidence outcome: Confluent".into()],
                 outcome: stikk_prikk::MergeOutcome::Confluent,
                 next_step: None,
+                right_operations: Some(1),
             },
         )))),
     });
@@ -6169,6 +6173,7 @@ fn a_merge_confirmation_does_not_inherit_the_loading_cards_reading() {
                 lines: vec!["evidence outcome: Confluent".into()],
                 outcome: stikk_prikk::MergeOutcome::Confluent,
                 next_step: None,
+                right_operations: Some(1),
             },
         )))),
     });

@@ -197,6 +197,7 @@ fn the_merge_plan_is_inert_and_scrolls() {
                 lines: vec!["merge plan".into()],
                 next_step: None,
                 outcome: stikk_prikk::MergeOutcome::Confluent,
+                right_operations: Some(1),
             },
         )))),
     });

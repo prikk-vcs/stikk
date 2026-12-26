@@ -5,13 +5,18 @@
 //!
 //! Two things prikk leaves to its caller shape everything here.
 //!
-//! - **The baseline block is the caller's**, and prikk exposes no parents to find it from (F2):
-//!   `log --format json` lists the mainline only, with `kind` and `parent_count` but no parent
-//!   ids, and prikk's own guide defers merge-base discovery. So [`merge_baseline`] names one only
-//!   where it can name the **true** one, and says why when it cannot. **A wrong baseline is not
-//!   harmless**: measured at 0.52, a baseline older than the true merge base turned a pair the
-//!   true base proves `Confluent` into a `Conflict` — and prikk records the baseline on the merge
-//!   block, where `verify` re-derives the real one and reports the disagreement.
+//! - **Who finds the baseline block changed at prikk 0.68** (RFC 086 decision 2). From there
+//!   `merge-plan` finds it itself and names it, so stikk asks for the plan without one and shows
+//!   prikk's. Below that band the baseline is the caller's, and [`merge_baseline`] names one only
+//!   where it can name the **true** one, from `log`, which lists the mainline only — so it says
+//!   why it cannot after an earlier merge. **A wrong baseline is not harmless**: measured at 0.52,
+//!   a baseline older than the true merge base turned a pair the true base proves `Confluent` into
+//!   a `Conflict` — and prikk records the baseline on the merge block, where `verify` re-derives
+//!   the real one and reports the disagreement.
+//!
+//!   **`log` does report a merge block's parents, and has since prikk 0.57** (RFC 086 F2,
+//!   measured): `parent_block_ids`, both of them. What stikk's own finder lacks is not the data
+//!   but a lineage walk that follows them, and from 0.68 it needs neither.
 //! - **A merge into the branch you are on leaves the worktree behind its new tip** (F3). prikk
 //!   allows it and writes no file; `worktree-status` then reports the adopted file *missing*, the
 //!   next commit would queue its deletion, and `branch switch` refuses because the worktree is
@@ -49,15 +54,54 @@ pub enum MergeBaseline {
     None(String),
 }
 
-/// **Why stikk will not name a baseline after an earlier merge** (decision 3).
+/// **The way out of every baseline stikk will not name**: the prikk command that takes one the
+/// reader chooses (RFC 086 decision 3).
+///
+/// **One constant, two sentences.** [`MERGED_ALREADY`] and [`AMBIGUOUS_BASELINE`] both end with
+/// it, and they ended with the same clause written twice until this handoff. A way out a reader
+/// is given in two wordings is two commands to them.
+pub const BASELINE_YOU_CHOOSE: &str = baseline_you_choose!();
+
+/// The clause's **one text**, as a macro, so [`MERGED_ALREADY`] can end with it and still be a
+/// `const` a test can compare against: `concat!` takes literals, and a second copy of a sentence
+/// is how two wordings of one way out begin.
+macro_rules! baseline_you_choose {
+    () => {
+        "`prikk merge-plan --baseline-block <id>` takes one you choose yourself."
+    };
+}
+use baseline_you_choose;
+
+/// **Why stikk will not name a baseline after an earlier merge, below prikk 0.68** (RFC 047
+/// decision 3, reworded by RFC 086 decision 3).
 ///
 /// The rule that makes the latest shared block *provably* the merge base is that every block
-/// above it has one parent. A merge block above it breaks that: the true base could be older,
-/// and prikk publishes no parent ids for stikk to follow. Rather than guess — and a guess here
-/// is a plan that may say `Conflict` where the truth is `Confluent` — stikk declines.
-pub const MERGED_ALREADY: &str = "one of these branches has already merged, and prikk does not report which blocks a merge \
-     joined. stikk will not guess a baseline, because the wrong one makes prikk's plan wrong. \
-     `prikk merge-plan --baseline-block <id>` takes one you choose yourself.";
+/// above it has one parent. A merge block above it breaks that: the true base could be older, and
+/// stikk's own finder reads `log`, which lists the mainline only. Rather than guess — and a guess
+/// here is a plan that may say `Conflict` where the truth is `Confluent` — stikk declines.
+///
+/// **The old sentence said prikk does not report which blocks a merge joined, and that was
+/// false** (RFC 086 F2, measured at 0.67 and 0.68): `log --format json` gives a merge block's
+/// `parent_block_ids`, both of them, and has since prikk 0.57. What is true is narrower, and it
+/// is what the sentence says now: **stikk** finds no baseline across a merge below 0.68, and from
+/// 0.68 prikk finds one itself — which is why this sentence is shown **below that band only**.
+pub const MERGED_ALREADY: &str = concat!(
+    "one of these branches has already merged, and stikk finds a baseline after a merge only ",
+    "with prikk 0.68 or later. It will not guess one, because the wrong one makes prikk's plan ",
+    "wrong. ",
+    baseline_you_choose!()
+);
+
+/// **Why stikk shows no Confirm for a criss-cross prikk will not pick a baseline for** (RFC 086
+/// decision 2, Q1 answered A) — stikk's heading over prikk's own message.
+///
+/// prikk's words follow this, whole (`ER-02`), and they differ by version: at 0.68 they name both
+/// newest common blocks and say either is accepted; from 0.69 prikk merges the criss-cross it can
+/// prove and refuses, naming no block, only where it proves none (F6). stikk adds no judgement of
+/// its own to either — a reader who knows which history they mean has
+/// [`BASELINE_YOU_CHOOSE`], and one who does not cannot learn it from two hashes.
+pub const AMBIGUOUS_BASELINE: &str =
+    "prikk will not choose a baseline for these two branches, and says why:";
 
 /// **Why stikk will not name a baseline for two lineages with nothing in common.**
 pub const NO_SHARED_BLOCK: &str =
@@ -123,7 +167,8 @@ pub struct MergePlanView {
     pub from: String,
     /// The branch it would be brought into -- the selected one, `--into`.
     pub into: String,
-    /// The baseline block the plan was computed from, **as prikk's own full id**.
+    /// The baseline block the plan was computed from, **as prikk's own full id** — and **from
+    /// prikk 0.68 the block prikk chose**, not one stikk found (RFC 086 decision 2).
     ///
     /// Full, not shortened: this is the string the merge itself is run with, and a short id is a
     /// display form, not an argument. [`Self::baseline_short`] is what the reader sees.
@@ -137,6 +182,14 @@ pub struct MergePlanView {
     /// 0.60), shown verbatim under the prose rule and never matched on. `None` below that
     /// version, where prikk's plan carries no such sentence of its own.
     pub next_step: Option<String>,
+    /// **What the adopted side holds that the other lacks** (`right.operation_count`, prikk ≥
+    /// 0.60; RFC 086 decision 7). `None` below that version, where there is no document.
+    ///
+    /// **`Some(0)` is *nothing to adopt***, which is prikk's own promise (letter 051) and not a
+    /// reading of its sentence. The Merge plan view shows it nowhere: it is a count, and the
+    /// sentence a reader needs is prikk's own *"nothing to merge"* at 0.69 and above, already
+    /// among [`Self::lines`]. What it decides is the **card** — see [`nothing_to_merge`].
+    pub right_operations: Option<u64>,
 }
 
 impl MergePlanView {
@@ -248,17 +301,30 @@ pub const PLAN_UNAVAILABLE: &str = "this prikk does not offer a merge plan.";
 
 /// prikk's plan for merging `from` into `into`, or stikk's reason for not asking.
 ///
-/// **The baseline is found first, and a plan is asked for only when it is truthful** (decision 3):
-/// a plan computed from the wrong baseline is not a weaker answer than none, it is a wrong one
-/// (F2, measured).
+/// **Who finds the baseline is a band** (RFC 086 decision 2).
 ///
-/// `limit` is how many blocks of each lineage to read; [`merge_baseline`] treats a lineage that
-/// came back full as possibly truncated.
+/// - **At prikk ≥ [`stikk_prikk::MERGE_FINDS_BASE_FROM_MINOR`] prikk finds it**, so stikk asks for
+///   the plan with no baseline at all and **reads no history for one**. The 200-block limit plays
+///   no part in a merge there, and neither does [`merge_baseline`]: the merge stikk declined for
+///   five releases — the second from a branch that has merged before — is offered, from the block
+///   the first merge joined, because prikk names it.
+/// - **Below the band stikk's own finder runs**, exactly as it did: the baseline is found first,
+///   and a plan is asked for only when it is truthful (RFC 047 decision 3), because a plan
+///   computed from the wrong baseline is not a weaker answer than none, it is a wrong one (F2,
+///   measured).
+///
+/// **Either way the view shows the plan's own baseline** (`FR-080`), which is what the merge is
+/// then run with.
+///
+/// `limit` is how many blocks of each lineage to read below the band; [`merge_baseline`] treats a
+/// lineage that came back full as possibly truncated.
 ///
 /// # Errors
-/// Propagates every [`stikk_model::StikkError`] the two history reads and the plan raise. A
-/// refusal is **not** turned into a decline here: a branch prikk will not list is a fact the
-/// reader should see in prikk's own words (`ER-02`), not behind a sentence of stikk's.
+/// Propagates every [`stikk_model::StikkError`] the history reads and the plan raise. A refusal is
+/// **not** turned into a decline here: a branch prikk will not list is a fact the reader should see
+/// in prikk's own words (`ER-02`), not behind a sentence of stikk's. The one exception is
+/// `merge-base-ambiguous`, which the seam reads as [`MergePlan::Ambiguous`] rather than a refusal,
+/// and which becomes a decline carrying prikk's message whole (Q1 answered A).
 pub fn merge_plan_view(
     prikk: &impl Prikk,
     repo: &Path,
@@ -266,30 +332,46 @@ pub fn merge_plan_view(
     from: &str,
     limit: usize,
 ) -> Result<MergePlanRead> {
-    let into_lineage = prikk.history(repo, into, limit)?;
-    let from_lineage = prikk.history(repo, from, limit)?;
-    let baseline = match merge_baseline(&into_lineage, &from_lineage, limit) {
-        MergeBaseline::Found(block_id) => block_id,
-        MergeBaseline::None(why) => return Ok(MergePlanRead::Declined(why)),
+    let minor = prikk.handshake()?.version.minor;
+    let asked = if minor >= stikk_prikk::MERGE_FINDS_BASE_FROM_MINOR {
+        None
+    } else {
+        let into_lineage = prikk.history(repo, into, limit)?;
+        let from_lineage = prikk.history(repo, from, limit)?;
+        match merge_baseline(&into_lineage, &from_lineage, limit) {
+            MergeBaseline::Found(block_id) => Some(block_id),
+            MergeBaseline::None(why) => return Ok(MergePlanRead::Declined(why)),
+        }
     };
     // **`--left-ref` is `into` and `--right-ref` is `from`**, the order the merge itself takes
     // them in (`--into`, `--from`), so the plan shown is the plan of the merge offered.
-    Ok(match prikk.merge_plan(repo, &baseline, into, from)? {
-        MergePlan::Read {
-            printed,
-            outcome,
-            action_message,
-            ..
-        } => MergePlanRead::Read(Box::new(MergePlanView {
-            from: from.to_string(),
-            into: into.to_string(),
-            baseline,
-            lines: printed,
-            outcome,
-            next_step: action_message,
-        })),
-        MergePlan::Unavailable => MergePlanRead::Declined(PLAN_UNAVAILABLE.to_string()),
-    })
+    Ok(
+        match prikk.merge_plan(repo, asked.as_deref(), into, from)? {
+            MergePlan::Read {
+                printed,
+                outcome,
+                action_message,
+                baseline,
+                right_operations,
+                ..
+            } => MergePlanRead::Read(Box::new(MergePlanView {
+                from: from.to_string(),
+                into: into.to_string(),
+                baseline,
+                lines: printed,
+                outcome,
+                next_step: action_message,
+                right_operations,
+            })),
+            // **prikk's words, under stikk's heading, with the way out after them** (Q1 answered
+            // A). Nothing of prikk's message is read to build this: the seam decided by the
+            // refusal's id.
+            MergePlan::Ambiguous { message } => MergePlanRead::Declined(format!(
+                "{AMBIGUOUS_BASELINE} {message} {BASELINE_YOU_CHOOSE}"
+            )),
+            MergePlan::Unavailable => MergePlanRead::Declined(PLAN_UNAVAILABLE.to_string()),
+        },
+    )
 }
 
 /// An object id, shortened the way History, seal and RFC 044's previews already shorten one.
@@ -347,6 +429,28 @@ pub fn not_confluent(outcome: MergeOutcome) -> String {
          full reasoning.",
         outcome.name()
     )
+}
+
+/// **Why stikk will not offer a merge that would bring nothing in** (RFC 086 decision 7), given
+/// the two branches the card already names.
+///
+/// **Decided by a count, never by a sentence**: the plan's `right.operation_count` is 0, which
+/// prikk promised means exactly what `merge` refuses as *"no patches to adopt"* (letter 051), at
+/// every version with a `merge-plan-v1` document. A patch always holds at least one operation.
+/// prikk's own *"nothing to merge"* sentence arrives only at 0.69, and reading it would be reading
+/// prose to decide something.
+///
+/// **The names are interpolated bare**, as [`crate::confirm::branch_notice`]'s are: core decides
+/// the words and the front end draws them under the prose rule. The card restates both refs as
+/// target ids beside it, which is where a reader checks an exact name.
+///
+/// **What this replaces is an offer prikk then refuses.** Before it, the card offered Confirm on a
+/// `confluent` plan with nothing to adopt, the reader confirmed, and prikk answered *"heads/b1 has
+/// no patches to adopt since baseline `<id>`"* — measured at 0.67, 0.69 and 0.70 alike. The shape is
+/// older than the band: a branch holding nothing new reaches it at every version.
+#[must_use]
+pub fn nothing_to_merge(from: &str, into: &str) -> String {
+    format!("{from} holds nothing {into} lacks, so there is nothing to merge.")
 }
 
 /// **Why stikk will not merge from a baseline that moved** (§2).
@@ -416,6 +520,15 @@ pub fn merge_preview(
         // and the view both show, which is the form the caller was handed.
         if plan.baseline_short() != shown_baseline {
             return Ok(blocked(THE_BASELINE_MOVED));
+        }
+        // **Nothing to adopt is asked before the outcome** (RFC 086 decision 7). Such a plan *is*
+        // `confluent` -- prikk proves it, because there is nothing to disagree about -- so an
+        // outcome check could never catch it, and the card offered Confirm for a merge prikk then
+        // refused. One rule, at `MERGE_PLAN_JSON_FROM_MINOR` and above: below it the plan is text
+        // only, stikk reads one line of it, and the card keeps today's Confirm and prikk's own
+        // refusal after it (no reader is on that prikk).
+        if plan.right_operations == Some(0) {
+            return Ok(blocked(&nothing_to_merge(&from, &into)));
         }
         if !plan.outcome.is_confluent() {
             return Ok(blocked(&not_confluent(plan.outcome)));

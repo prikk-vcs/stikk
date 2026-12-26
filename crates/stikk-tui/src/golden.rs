@@ -410,6 +410,8 @@ fn merge_plan() -> stikk_core::MergePlanView {
             .collect(),
         next_step: None,
         outcome: stikk_prikk::MergeOutcome::Confluent,
+        // One operation to adopt: a plan with none is blocked before the card (RFC 086 §4).
+        right_operations: Some(1),
     }
 }
 

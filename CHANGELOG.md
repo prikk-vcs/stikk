@@ -142,10 +142,12 @@ output shapes have not been checked against it.
 - **The security event a window draws, and the one card it will not let you dismiss with `Enter`**:
   when two different public keys claim one id, the card shows both keys whole, side by side under
   their own labels, and `Esc` is the way out. There is nothing on it to approve.
-- **stikk now validates prikk 0.63.** The whole real-binary suite runs against it, at 0.63 and at
-  0.62 — 122 cases at each end, with the floor still at 0.28. prikk 0.63 makes the trust chain's
-  anchor, so every repository its `init` makes is a **format-10** one and prikk 0.62 and earlier
-  refuse to open one; stikk already says what that refusal establishes, in prikk's own words.
+- **stikk now validates prikk 0.70**, and 0.63 along the way. The whole real-binary suite runs
+  against every ceiling this release raised to: 122 cases at each of 0.63 and 0.62, and 153 at each
+  of 0.70, 0.68 and 0.67, with the floor still at 0.28 throughout. prikk 0.63 makes the trust
+  chain's anchor, so every repository its `init` makes is a **format-10** one and prikk 0.62 and
+  earlier refuse to open one; stikk already says what that refusal establishes, in prikk's own
+  words.
 - **Verify says how many warnings prikk printed that stikk doesn't show.** prikk 0.63 counts every
   kind of warning it printed, and leaves the verdict sound. stikk draws two of those kinds itself
   (the temporary files an interrupted write left); for the rest it now says how many there were
@@ -224,8 +226,8 @@ output shapes have not been checked against it.
   refusal of what you asked for. prikk 0.65 says so in words stikk can read — *".prikk is a
   symbolic link … use the directory itself"* — and `extract`, which reads prikk's refusal
   documents directly, now agrees with every other screen about the same folder at 0.64 too.
-- **The validated prikk range is now 0.28 through 0.67**, checked against the released binaries rather than
-  their changelogs. Of 0.66's and 0.67's changes, the ones that reach what you see are above; **three of
+- **The validated prikk range is now 0.28 through 0.70**, checked against the released binaries rather than
+  their changelogs. Of 0.66 to 0.70's changes, the ones that reach what you see are above; **three of
   0.64's reach it too, and stikk needed no new screen or sentence for any of them.** **A file whose mode you changed is a
   change**: make a committed file executable and the Changes view lists it, with prikk's own words for why —
   *"tracked file mode differs from the baseline (now executable)"* — and Commit records it. prikk 0.63 called

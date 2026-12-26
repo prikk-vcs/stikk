@@ -778,6 +778,54 @@ fn every_result_cards_entry_is_its_way_out() {
     println!("§5: {measured} cards that are read, each with its way out as its entry");
 }
 
+/// **RFC 086 §2: the window draws the heading the program chose, for both outcomes.**
+///
+/// The card's heading is `Overlay::title()`'s (`card.rs`, the panel's one `design::title`), so the
+/// window needs nothing of its own for a second heading -- which is exactly the claim that wants a
+/// run behind it. **Both words are drawn here**, in a real window: *Trust changed* over the writes
+/// that moved the list, *Trust unchanged* over the one that did not.
+///
+/// **Why the drawn texts and not the overlay's.** `each_of_the_fourteen_draws_its_result` reads the
+/// title off the program and records it, which says what the program chose and not what the window
+/// put on screen. A window that drew a heading of its own -- as the terminal's panel did until this
+/// handoff -- would pass that rule and fail this one.
+#[test]
+fn rfc086_both_trust_headings_are_the_programs_own_in_the_window() {
+    let mut drawn_headings = Vec::new();
+    for (name, overlay) in harness::writing_cards() {
+        if !matches!(overlay, stikk_app::Overlay::TrustResult { .. }) {
+            continue;
+        }
+        let heading = overlay.title().trim().to_string();
+        let (app, _channel) = harness::loaded_for_test();
+        let mut screen = drawn(app, TALL);
+        screen.stikk_mut().push_card_for_test(overlay);
+        screen.draw();
+        let texts = super::texts_of(&screen);
+        assert!(
+            texts.iter().any(|text| text.trim() == heading),
+            "{name}: the window draws the program's heading {heading:?}; it says:\n{texts:#?}"
+        );
+        drawn_headings.push((name, heading));
+    }
+    println!("RFC 086 §2 RECORD -- the headings this window drew:");
+    for (name, heading) in &drawn_headings {
+        println!("  {name} -> {heading:?}");
+    }
+    // **Both words, not one of them three times.**
+    let mut words: Vec<&str> = drawn_headings
+        .iter()
+        .map(|(_, heading)| heading.as_str())
+        .collect();
+    words.sort_unstable();
+    words.dedup();
+    assert_eq!(
+        words,
+        vec!["Trust changed", "Trust unchanged"],
+        "both outcomes reach the window: {drawn_headings:?}"
+    );
+}
+
 /// **§5, H: prikk's lines are drawn verbatim, each as its own isolated piece** (`ER-02`, rule 12).
 ///
 /// **Verbatim**, because a line of prikk's is prikk's account of what it did and stikk is not its

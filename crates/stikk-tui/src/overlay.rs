@@ -95,10 +95,12 @@ pub fn render(
             also_trusted_as,
             ..
         } => render_trust_result(
-            printed,
-            *see_verify,
-            also_trusted_as.as_deref(),
-            overlay.title(),
+            TrustResultCard {
+                printed,
+                see_verify: *see_verify,
+                also_trusted_as: also_trusted_as.as_deref(),
+                title: overlay.title(),
+            },
             palette,
             scroll,
             frame,
@@ -2909,6 +2911,21 @@ fn render_trust_conflict(
     .render(frame, area);
 }
 
+/// **What a trust result is made of**: prikk's lines, the pointers around them, and the title
+/// the program chose -- one argument, because the title made them four and a renderer of eight
+/// arguments is one clippy stops. An `allow` would have kept the long list and the reason it
+/// grew. Drawn by [`render_trust_result`], which is where all of it is explained.
+struct TrustResultCard<'a> {
+    /// prikk's printed lines, verbatim.
+    printed: &'a [String],
+    /// The pointer a removal that changed the list carries.
+    see_verify: Option<&'static str>,
+    /// RFC 084 decision 5's sentence, drawn above `printed`.
+    also_trusted_as: Option<&'a str>,
+    /// **The overlay's own title**, from `Overlay::title()` -- never a copy made here.
+    title: &'static str,
+}
+
 /// RFC 056 decision 1: prikk's own lines, then the pointer a removal carries.
 ///
 /// **RFC 084 decision 5 puts one sentence above them**: where the key is still trusted under another
@@ -2920,16 +2937,23 @@ fn render_trust_conflict(
 /// [`render_commit_result`]'s is: this panel held its own copy of *" Trust changed "*, so the
 /// day core began answering *" Trust unchanged "* the terminal would have gone on saying the
 /// first -- the defect Handoff A fixed for the left-out heading, in the same file.
+///
+/// **The four facts travel as one [`TrustResultCard`]**, because the title made them four and a
+/// renderer of eight arguments is one clippy stops. An `allow` would have kept the long list and
+/// the reason it grew; the struct names what a trust result is made of.
 fn render_trust_result(
-    printed: &[String],
-    see_verify: Option<&'static str>,
-    also_trusted_as: Option<&str>,
-    title: &'static str,
+    card: TrustResultCard<'_>,
     palette: &Palette,
     scroll: &Scroll,
     frame: &mut Frame,
     area: Rect,
 ) {
+    let TrustResultCard {
+        printed,
+        see_verify,
+        also_trusted_as,
+        title,
+    } = card;
     let mut prose = Body::new();
     if let Some(said) = also_trusted_as {
         prose.prose(Style::default().fg(palette.warn), "  ", said);

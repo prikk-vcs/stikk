@@ -20034,34 +20034,35 @@ fn rfc086_stikks_one_key_one_id_answer_agrees_with_prikks_also_adopted_as() {
     );
 }
 
-/// **RFC 086 decision 5, in the suite: the adopt race.**
+/// **RFC 086 decisions 5 and 6, in the suite: the adopt race, under another id.**
 ///
-/// The key is adopted **elsewhere** between stikk's preview and the reader's Confirm -- the one
-/// case stikk's own guard cannot catch, because when the card was drawn the list did not hold the
-/// key at all. From 0.68 prikk refuses it, and the reader is shown prikk's own words under
-/// stikk's heading, whole.
+/// The key is adopted **elsewhere**, under a different id, between stikk's preview and the reader's
+/// Confirm -- the one case stikk's own one-key-one-id guard cannot catch, because when the card was
+/// drawn the list did not hold the key at all.
 ///
-/// **Nothing is written**, which is asserted rather than assumed: the list after the refusal holds
-/// what prikk adopted, under prikk's id, and not stikk's.
+/// **From the third amendment it is stale** (decision 6, point 1): the list the card was drawn from
+/// is not the list at Confirm, so prikk is never asked. Decision 5 keeps prikk's refusal for the
+/// instant between stikk's read and prikk's write, and that instant is not what this leg measures.
 ///
-/// **The run that fails it:** the same adopt with no race -- `rfc056_adopt`, which goes through.
+/// **At every version, and 0.67 is the one that shows why the check matters**: there prikk would
+/// have *accepted* the second id, leaving one public key under two, which is the state RFC 084
+/// decision 5 exists to keep out. Above 0.68 prikk would refuse it. Either way stikk stops first, so
+/// the reader gets the same card at every version -- which is recorded here at each.
+///
+/// **Nothing is written**, asserted rather than assumed: the list afterwards is what the other
+/// process left, under prikk's id and not stikk's.
+///
+/// **The run that fails it:** the same adopt with no race -- `rfc056_adopt`, which goes through;
+/// and §1's comparison removed, in `fails-without.sh`.
 #[test]
 #[ignore = "real binary"]
-fn rfc086_a_key_adopted_elsewhere_between_the_card_and_confirm_shows_prikks_refusal() {
+fn rfc086_a_key_adopted_elsewhere_under_another_id_is_stale_at_confirm() {
     let _guard = ENV_LOCK
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     Fixture::clear_env();
     let bin = PrikkBin::ceiling();
     if !rfc056_in_band(&bin) {
-        return;
-    }
-    if bin.minor < stikk_prikk::PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR {
-        eprintln!(
-            "RFC 086 §6 NOT RUN at 0.{}: prikk refuses a second id from 0.{}.",
-            bin.minor,
-            stikk_prikk::PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR
-        );
         return;
     }
     let backend = CliBackend::with_program(&bin.path);
@@ -20093,6 +20094,10 @@ fn rfc086_a_key_adopted_elsewhere_between_the_card_and_confirm_shows_prikks_refu
     );
     Fixture::clear_env();
     assert!(raced, "0.{}: prikk adopts it first: {race_said}", bin.minor);
+    let left_by_the_other_process = rfc056_list(&backend, &repo, bin.minor)
+        .iter()
+        .map(|row| row.key_id.clone())
+        .collect::<Vec<_>>();
 
     // 3. **Confirm.**
     fixture.set_maintainer_env();
@@ -20117,48 +20122,268 @@ fn rfc086_a_key_adopted_elsewhere_between_the_card_and_confirm_shows_prikks_refu
     let listed_after = rfc056_list(&backend, &repo, bin.minor);
 
     eprintln!(
-        "RFC 086 §6 RECORD  race=the key adopted elsewhere between the card and Confirm  \
+        "RFC 086 §6 RECORD  race=the key adopted elsewhere, under another id  \
          version=0.{}\n  \
-         stikk's heading for it: {:?}\n  \
+         what prikk would have done with the second id: {}\n  \
+         stikk's headline for it: {:?}\n  \
          what stikk answered: {said}\n  \
          the ids left: {:?}",
         bin.minor,
-        stikk_core::PRIKK_REFUSED_ADOPT,
+        if bin.minor >= stikk_prikk::PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR {
+            "refused it (0.68 and later)"
+        } else {
+            "accepted it, leaving one public key under two ids -- which is what stikk's check \
+             stops here"
+        },
+        stikk_core::stale_headline(stikk_model::StaleCause::Trust),
         listed_after
             .iter()
             .map(|row| row.key_id.clone())
             .collect::<Vec<_>>()
     );
 
+    // **Stale, at every version** (RFC 086 decision 6, point 1, third amendment).
     let error = answered.err().unwrap_or_else(|| {
         panic!(
-            "0.{}: prikk refuses one public key under two ids from 0.{}, so Confirm must not \
-             report a write: {said}",
-            bin.minor,
-            stikk_prikk::PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR
+            "0.{}: the list this card was drawn from had moved, so Confirm must not report a \
+             write: {said}",
+            bin.minor
         )
     });
-    assert_eq!(
-        error.class(),
-        "refusal",
-        "0.{}: prikk's refusal, as a refusal: {error}",
+    assert!(
+        matches!(
+            error,
+            stikk_model::StikkError::Stale {
+                cause: stikk_model::StaleCause::Trust,
+                ref operation,
+            } if operation == stikk_core::ADOPT_OPERATION
+        ),
+        "0.{}: stale with the trust cause, not prikk's refusal -- prikk was never asked: {error:?}",
         bin.minor
     );
-    let message = error.to_string();
-    assert!(
-        message.contains("already adopted") && message.contains("theirs"),
-        "0.{}: prikk's own words, whole, naming the id it is adopted under: {message}",
+    // **Nothing of stikk's was written**, and nothing of the other process's was undone.
+    assert_eq!(
+        listed_after
+            .iter()
+            .map(|row| row.key_id.clone())
+            .collect::<Vec<_>>(),
+        left_by_the_other_process,
+        "0.{}: what the other process left, unchanged by this Confirm",
         bin.minor
     );
     assert!(
         listed_after.iter().any(|row| row.key_id == "theirs")
             && !listed_after.iter().any(|row| row.key_id == "ours"),
-        "0.{}: nothing of stikk's was written: {:?}",
+        "0.{}: prikk's id is there and stikk's is not: {:?}",
         bin.minor,
         listed_after
             .iter()
             .map(|row| row.key_id.clone())
             .collect::<Vec<_>>()
+    );
+}
+
+/// **RFC 086 decision 6, in the suite: the adopt race, under the *same* id.**
+///
+/// The id the reader is adopting is adopted elsewhere, with the same public key, between the card
+/// and Confirm. **prikk calls this success**: exit 0, `newly_added` `false`, nothing written
+/// (`m70-trust.txt` T5) -- so until the third amendment stikk said *"Adopted <id>. This repository
+/// now trusts 2 maintainer keys."* under *" Trust changed "*, and both were untrue of that
+/// confirmation.
+///
+/// **Now it is stale before prikk is asked** (decision 6, point 1), which is the only answer that
+/// is true of it: the list the card described is not the list now. The card itself blocks this case
+/// when it can see it (`ALREADY_TRUSTED`), so only the race reaches Confirm.
+///
+/// **The run that fails it:** §1's comparison removed, in `fails-without.sh` -- prikk is asked, and
+/// answers with the `newly_added` `false` document decision 6 point 3 words.
+#[test]
+#[ignore = "real binary"]
+fn rfc086_a_key_adopted_elsewhere_under_the_same_id_is_stale_at_confirm() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if !rfc056_in_band(&bin) {
+        return;
+    }
+    let backend = CliBackend::with_program(&bin.path);
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+    let (public, _other) = rfc056_another_key(&bin, &backend);
+
+    // 1. **The card**, over a list that holds neither this id nor this key.
+    let preview = stikk_core::adopt_preview(&backend, &repo, rfc056_operator(), "shared", &public)
+        .unwrap_or_else(|e| panic!("0.{}: adopt_preview: {e}", bin.minor));
+    let stikk_core::AdoptPreview::Ready { token } = preview else {
+        panic!("0.{}: expected an armed adopt, got {preview:?}", bin.minor);
+    };
+
+    // 2. **Elsewhere**: the same id, the same key, through prikk itself.
+    fixture.set_maintainer_env();
+    let (raced, race_said) = prikk_run(
+        &bin,
+        &repo,
+        &[
+            "trust",
+            "maintainer",
+            "add",
+            "--key-id",
+            "shared",
+            "--public-key",
+            &public,
+        ],
+    );
+    Fixture::clear_env();
+    assert!(raced, "0.{}: prikk adopts it first: {race_said}", bin.minor);
+    let left_by_the_other_process = rfc056_list(&backend, &repo, bin.minor)
+        .iter()
+        .map(|row| row.key_id.clone())
+        .collect::<Vec<_>>();
+
+    // 3. **Confirm.**
+    fixture.set_maintainer_env();
+    let answered = stikk_core::adopt_confirm_and_execute(
+        &backend,
+        &repo,
+        *token,
+        rfc056_operator(),
+        stikk_core::Evidence::TypedName("shared".to_string(), stikk_core::Seen::WholeCard),
+        "shared",
+        &public,
+    );
+    Fixture::clear_env();
+    let said = match &answered {
+        Ok(outcome) => format!(
+            "stikk went through: changed_the_list={} printed={:?}",
+            outcome.result.changed_the_list, outcome.result.printed
+        ),
+        Err(error) => format!("{}: {error}", error.class()),
+    };
+    let listed_after = rfc056_list(&backend, &repo, bin.minor);
+
+    eprintln!(
+        "RFC 086 §6 RECORD  race=the key adopted elsewhere, under the same id  version=0.{}\n  \
+         what prikk said when it adopted it first: {race_said}\n  \
+         what stikk answered: {said}\n  \
+         the ids left: {:?}",
+        bin.minor,
+        listed_after
+            .iter()
+            .map(|row| row.key_id.clone())
+            .collect::<Vec<_>>()
+    );
+
+    let error = answered
+        .err()
+        .unwrap_or_else(|| panic!("0.{}: the card's list had moved: {said}", bin.minor));
+    assert!(
+        matches!(
+            error,
+            stikk_model::StikkError::Stale {
+                cause: stikk_model::StaleCause::Trust,
+                ref operation,
+            } if operation == stikk_core::ADOPT_OPERATION
+        ),
+        "0.{}: stale, not prikk's `newly_added` false: {error:?}",
+        bin.minor
+    );
+    assert_eq!(
+        listed_after
+            .iter()
+            .map(|row| row.key_id.clone())
+            .collect::<Vec<_>>(),
+        left_by_the_other_process,
+        "0.{}: what the other process left, unchanged by this Confirm",
+        bin.minor
+    );
+}
+
+/// **RFC 086 decision 6, in the suite: a plain adopt and a plain removal still say *changed*.**
+///
+/// The amendment's danger is a check that is right about the races and wrong about the ordinary
+/// case -- a *Trust unchanged* over a write that did change the list would be worse than the heading
+/// it replaced. So both plain writes are measured, with no race at all:
+/// - the list after each really did change, by stikk's own two reads;
+/// - the removal keeps its pointer at Verify, which only a changed list earns.
+///
+/// **At every version**, because nothing here depends on prikk's.
+///
+/// **The run that fails it:** §2's field ignored by the result, in `fails-without.sh`.
+#[test]
+#[ignore = "real binary"]
+fn rfc086_a_plain_adopt_and_a_plain_removal_say_the_list_changed() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if !rfc056_in_band(&bin) {
+        return;
+    }
+    let backend = CliBackend::with_program(&bin.path);
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+    let (public, _other) = rfc056_another_key(&bin, &backend);
+
+    // **The adopt**, through stikk's own card and confirmation.
+    fixture.set_maintainer_env();
+    let preview = stikk_core::adopt_preview(&backend, &repo, rfc056_operator(), "plain", &public)
+        .unwrap_or_else(|e| panic!("0.{}: adopt_preview: {e}", bin.minor));
+    let stikk_core::AdoptPreview::Ready { token } = preview else {
+        panic!("0.{}: expected an armed adopt, got {preview:?}", bin.minor);
+    };
+    let adopted = stikk_core::adopt_confirm_and_execute(
+        &backend,
+        &repo,
+        *token,
+        rfc056_operator(),
+        stikk_core::Evidence::TypedName("plain".to_string(), stikk_core::Seen::WholeCard),
+        "plain",
+        &public,
+    )
+    .unwrap_or_else(|e| panic!("0.{}: the adopt: {e}", bin.minor));
+
+    // **The removal**, of the id just adopted.
+    let removed = rfc056_remove(&backend, &repo, bin.minor, "plain");
+    Fixture::clear_env();
+
+    eprintln!(
+        "RFC 086 §6 RECORD  the plain writes  version=0.{}\n  \
+         adopt:  changed_the_list={}  see_verify={:?}\n    \
+         prikk's own lines: {:?}\n  \
+         remove: changed_the_list={}  see_verify={:?}\n    \
+         prikk's own lines: {:?}",
+        bin.minor,
+        adopted.result.changed_the_list,
+        adopted.result.see_verify,
+        adopted.result.printed,
+        removed.changed_the_list,
+        removed.see_verify,
+        removed.printed
+    );
+
+    assert!(
+        adopted.result.changed_the_list,
+        "0.{}: an adopt that added a row changed the list",
+        bin.minor
+    );
+    assert_eq!(
+        adopted.result.see_verify, None,
+        "0.{}: an adopt un-verifies nothing, as it never did",
+        bin.minor
+    );
+    assert!(
+        removed.changed_the_list,
+        "0.{}: a removal that took a row away changed the list",
+        bin.minor
+    );
+    assert_eq!(
+        removed.see_verify,
+        Some(stikk_core::REMOVED_SEE_VERIFY),
+        "0.{}: and keeps its pointer at Verify",
+        bin.minor
     );
 }
 
@@ -20168,20 +20393,23 @@ fn rfc086_a_key_adopted_elsewhere_between_the_card_and_confirm_shows_prikks_refu
 /// result card then says is recorded at every version, because that is what decision 6 is about:
 /// prikk's own answer travels whole, and stikk adds nothing to it.
 ///
-/// **What this leg was watching for, and found** (RFC 086 §6): a result whose heading claims a
-/// removal prikk says it did not make. Measured at 0.70: prikk's own line is *"nothing to do:
-/// doomed is not adopted any more (it was removed)"*, and the card it arrives on is titled
-/// **" Trust changed "** -- one string in `stikk_app::Overlay::title`, drawn by both front ends
-/// (this crate does not depend on `stikk-app`, so the title is evidenced by this report's grep and
-/// not read here). Nothing was changed by this confirmation, and the heading says it was.
+/// **What this leg found at Handoff A, and what the third amendment did about it** (F10): the
+/// result's heading claimed a removal prikk said it did not make. prikk's own line at 0.70 is
+/// *"nothing to do: doomed is not adopted any more (it was removed)"*, and the card it arrived on
+/// was titled **" Trust changed "**.
 ///
-/// **This leg does not fix that.** RFC 086 §6 says to stop the item, report the words and leave
-/// the decision to the architect, so this records prikk's answer at each version and asserts only
-/// what decision 6 already settles: the id stays gone, and prikk's own answer travels whole. The
-/// heading is recorded beside prikk's lines so the two can be read together.
+/// **Now stikk never gets that far.** The list this card was drawn from no longer holds what it
+/// held, so the confirmation is **stale** with `StaleCause::Trust`, prikk is not run, and the
+/// reader is given stikk's own words and a way to preview again (decision 6, point 1). What the
+/// other process left is what the list holds afterwards -- asserted, so *"nothing was written"* is
+/// measured and not assumed.
+///
+/// **At every version**, because the check is stikk's own reads and prikk's version has nothing to
+/// do with it.
 ///
 /// **The run that fails it:** the same removal with no race -- `rfc056_remove`, which prikk
-/// performs and whose lines say so.
+/// performs and whose lines say so; and §1's comparison removed, in `fails-without.sh`, which is
+/// this card's old heading over prikk's *"nothing to do: …"* again.
 #[test]
 #[ignore = "real binary"]
 fn rfc086_an_id_removed_elsewhere_between_the_card_and_confirm() {
@@ -20224,6 +20452,13 @@ fn rfc086_an_id_removed_elsewhere_between_the_card_and_confirm() {
         "0.{}: prikk removes it first: {remove_said}",
         bin.minor
     );
+    // **What the other process left**, read before Confirm so what follows can be compared with it
+    // rather than with a list written into this test. The fixture's own maintainer id carries a
+    // run number, so the literal would be a different list on every run.
+    let left_by_the_other_process = rfc056_list(&backend, &repo, bin.minor)
+        .iter()
+        .map(|row| row.key_id.clone())
+        .collect::<Vec<_>>();
 
     // 3. **Confirm.**
     fixture.set_maintainer_env();
@@ -20266,32 +20501,44 @@ fn rfc086_an_id_removed_elsewhere_between_the_card_and_confirm() {
             .collect::<Vec<_>>()
     );
 
-    // **The id is gone either way**, and nothing of stikk's put it back.
-    assert!(
-        !listed_after.iter().any(|row| row.key_id == "doomed"),
-        "0.{}: the id stays removed: {:?}",
-        bin.minor,
+    // **The id is gone, and nothing of stikk's put it back or took anything else away**: the list
+    // afterwards is exactly what the other process left.
+    assert_eq!(
         listed_after
             .iter()
             .map(|row| row.key_id.clone())
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>(),
+        left_by_the_other_process,
+        "0.{}: what the other process left, unchanged by this Confirm",
+        bin.minor
     );
-    // **prikk's own answer travels whole** (RFC 086 decision 6), whichever shape it takes: either
-    // prikk's refusal, as a refusal with its words, or prikk's own lines on the result -- never
-    // stikk's summary of either.
-    match &answered {
-        Err(error) => assert_eq!(
-            error.class(),
-            "refusal",
-            "0.{}: prikk's answer, as prikk's: {error}",
-            bin.minor
+    assert!(
+        !listed_after.iter().any(|row| row.key_id == "doomed"),
+        "0.{}: and the id stays removed",
+        bin.minor
+    );
+    // **Stale, with the trusted keys as the cause** (RFC 086 decision 6, point 1, third amendment).
+    let error = answered
+        .err()
+        .unwrap_or_else(|| panic!("0.{}: the card's list had moved: {answer}", bin.minor));
+    assert!(
+        matches!(
+            error,
+            stikk_model::StikkError::Stale {
+                cause: stikk_model::StaleCause::Trust,
+                ref operation,
+            } if operation == stikk_core::REMOVE_OPERATION
         ),
-        Ok(outcome) => assert!(
-            !outcome.result.printed.is_empty(),
-            "0.{}: prikk's own lines, not stikk's silence",
-            bin.minor
-        ),
-    }
+        "0.{}: stikk's own check, in its own words: {error:?}",
+        bin.minor
+    );
+    // **And the words a reader is given are core's**, the same ones both front ends draw.
+    assert_eq!(
+        stikk_core::stale_headline(stikk_model::StaleCause::Trust),
+        ": the trusted keys changed since this was last previewed.",
+        "0.{}: the headline this stale card carries",
+        bin.minor
+    );
 }
 
 // =================================================================================================

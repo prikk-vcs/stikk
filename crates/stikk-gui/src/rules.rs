@@ -5654,7 +5654,8 @@ fn rfc082s_commit_card_says_what_it_records_in_the_window() {
                 left_out: stikk_core::left_out_by_prikk(&[stikk_prikk::SkippedPath {
                     path: "sub/.prikk".into(),
                     kind: "nested-repository".into(),
-                    detail: "a nested repository's own `.prikk`: it is not part of this                              repository, and commit never reads it"
+                    detail: "a nested repository's own `.prikk`: it is not part of this \
+                             repository, and commit never reads it"
                         .into(),
                 }]),
             },

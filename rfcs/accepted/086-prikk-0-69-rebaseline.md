@@ -25,6 +25,15 @@ Handoff A, so the re-baseline covers it too. What changes:
 **[Handoff A v2](../handoffs/086-prikk-0-69-rebaseline/a-the-0-69-rebaseline-handoff-v2.md), issued 2026-12-24,
 replaces v1,** which was never taken. The file names keep `0-69`, so the links, the handoff's folder and
 the review folder it names stay as they are.
+**Third amendment proposed by the architect 2026-12-26.** Handoff A measured the race decision 6 asked about, and
+stikk's card is wrong in it at every version (F10). What changes:
+- **at Confirm, a trust write re-reads the trusted keys,** and is stale if they aren't the ones its card showed
+  (decision 6). prikk is not run, and nothing is written;
+- **the result's heading says what stikk's own reads show:** *Trust changed* or *Trust unchanged* (decision 6);
+- **an adopt that added nothing doesn't say "Adopted"** (decision 6);
+- decision 5's race is caught by the same check, before prikk is asked.
+
+It's taken as Handoff B, after Handoff A is approved.
 **Proposed 2026-12-16** by the architect, after prikk 0.68.0 (released 2026-12-16, letter 049). It was written in
 `.git-exclude/reports/086-prikk-0-69-rebaseline/architect/` while the dev team's RFC 085 work held unpushed commits on
 the shared `main`, and moved to `rfcs/accepted/` after they pushed.
@@ -36,7 +45,12 @@ the shared `main`, and moved to `rfcs/accepted/` after they pushed.
   `nothing-to-adopt.sh` at 0.67 and 0.69 (`nothing-to-adopt.txt`), in scratch repositories with their own `HOME`;
 - for the second amendment, prikk's letter 052, and on the installed prikk 0.70.0: `measure.sh` again
   (`m70-merge.txt`), `nothing-to-adopt.sh` (`nothing-to-adopt-070.txt`), and `m70.sh` (`m70.txt`);
-- stikk's code on `main` at `e97b1b8`.
+- stikk's code on `main` at `e97b1b8`;
+- for the third amendment:
+  - Handoff A's record of the race at 0.70, 0.68 and 0.67 (its review request v1, F1, and the suite's
+    `RFC 086 §6 RECORD` lines);
+  - `m70-trust.sh` (`m70-trust.txt`) on the installed prikk 0.70.0;
+  - stikk's code at `aee9943`.
 
 **Tracks:**
 - RFC 063's re-baseline rule;
@@ -46,7 +60,9 @@ the shared `main`, and moved to `rfcs/accepted/` after they pushed.
 **Touches:**
 - `stikk-prikk`: the ceiling, one band constant and `merge_plan`;
 - `stikk-core`: `merge.rs`, and the remove card in `trust.rs`;
-- the range statements, `requirements.md`'s FR-084, `CHANGELOG.md` and `ROADMAP.md`.
+- the range statements, `requirements.md`'s FR-084, `CHANGELOG.md` and `ROADMAP.md`;
+- for the third amendment: `stikk-model`'s `StaleCause`, `stikk-core`'s trust confirmations and `present.rs`, and
+  `stikk-app`'s result-card title.
 
 ## Summary
 
@@ -120,7 +136,7 @@ Measured (`m68.txt`, M1 to M6):
 - **`remove` of an id that isn't adopted** says *"nothing to do: …"* at 0.68 (*"maintainer key was not trusted"* at
   0.67), exit 0 on both (T3). **A retired id isn't in `trust maintainer list`** at either version (T4), so stikk never
   offers to remove it. **One path is left:** an id removed elsewhere between the preview and Confirm. Whether stikk's
-  result then claims a removal prikk says it didn't make hasn't been measured.
+  result then claims a removal prikk says it didn't make hadn't been measured. *(Handoff A measured it: it does, F10.)*
 - **`doctor`'s new warning:** stikk doesn't run `doctor`.
 - **`verify` beside a trust change** (letter 049 §3): 0 of 469 at 0.67, already.
 - **A received signature's `created_at`** (§6): stikk doesn't run `sync accept`, and names no such refusal.
@@ -182,6 +198,35 @@ Read against stikk's code, and measured where stikk runs the command (`m70.txt`,
 - **`archive import`'s `already_here`,** **`trust author list`,** and a closed standard error: stikk runs none of
   them.
 
+### F10 — A trust write that changed nothing is headed *Trust changed* (third amendment)
+
+- **Handoff A measured decision 6's race** at 0.70, 0.68 and 0.67: an id removed in another process between the card
+  and Confirm. stikk runs the removal, prikk writes nothing, and the card is headed *" Trust changed "*
+  (`stikk-app/src/overlay.rs:581`, one title for every outcome) over prikk's only line:
+  - 0.70 and 0.68: *"nothing to do: doomed is not adopted any more (it was removed)"*;
+  - 0.67: *"maintainer key was not trusted: doomed"*.
+
+  The heading contradicts the line under it. The card also adds *"Open Verify to see what it says now."*, which points
+  at a change this confirmation didn't make.
+- **The cause is that nothing at Confirm reads the trusted keys.** `confirm` and `execute` compare the change token,
+  which covers branches, tags, the queue and the current branch (`cli_backend.rs:1023`), not trust. Commit has the
+  same kind of gap for the worktree, and RFC 030 closed it there: commit's confirmation re-reads the worktree and is
+  stale with `StaleCause::Worktree` when it no longer matches the card (`commit.rs:625`). A trust write has no such
+  check.
+- **The same gap lets an adopt race through** (decision 5): the key adopted elsewhere between the card and Confirm.
+  - Under another id (0.68 and later), prikk refuses, and the reader sees prikk's refusal.
+  - Under the same id, prikk exits 0 with `newly_added` `false` and changes nothing (`m70-trust.txt` T5). stikk's
+    result then says *"Adopted third. This repository now trusts 2 maintainer keys."* (`adopted_line`,
+    `trust.rs:1458`) under *Trust changed*. Both are untrue of this confirmation. The card blocks that case before
+    Confirm (`ALREADY_TRUSTED`), so only the race reaches it.
+- **What prikk 0.70 does when nothing changes** (`m70-trust.txt`):
+  - a second `remove` of an id, and a `remove` of an id never adopted, exit 0 with *"nothing to do: …"*, and the key
+    list and `trust_tip` are unchanged (T3, T4);
+  - a second `add` of the same key under the same id exits 0 with `newly_added` `false`, and nothing changes (T5);
+  - every write that changes trust changes the key list stikk reads (`keys[]`). A retired key leaves it (T6).
+- **`trust maintainer remove` has no `--format json`** at 0.70, so prikk gives no id-level answer for whether a
+  removal happened. Its words aren't stikk's to read (`C-T2b`).
+
 ## Decisions
 
 ### 1. The ceiling to 0.70 (amended twice)
@@ -237,14 +282,54 @@ wrong. `prikk merge-plan --baseline-block <id>` takes one you choose yourself."*
 - **`already_trusted_as` stays.** It answers at every version, so it's the one place that decides. stikk doesn't read
   `also_adopted_as`.
 - **At 0.68, a test shows the two agree:** for each key in a list, stikk's answer and prikk's `also_adopted_as`.
-- **The race** (the key adopted elsewhere between preview and Confirm) shows prikk's refusal, whole, under
-  `PRIKK_REFUSED_ADOPT`. It's measured at 0.68.
+- **The race** (the key adopted elsewhere between preview and Confirm) **is stale at Confirm** (decision 6, third
+  amendment), and prikk isn't asked. prikk's refusal, whole, under `PRIKK_REFUSED_ADOPT`, stays for the instant
+  between stikk's read and prikk's write. *(It was shown for the whole race until the third amendment. Measured at
+  0.68.)*
 
-### 6. Measured, and changed only if wrong
+### 6. A trust write is confirmed against the keys its card showed (third amendment)
 
-**An id removed elsewhere between the preview and Confirm,** at 0.67 and 0.68: the result card's words. **If stikk's
-heading claims a removal that prikk says it didn't make,** the handoff reports it, and the architect amends this
-decision.
+*It was "measured, and changed only if wrong": if stikk's heading claimed a removal that prikk said it didn't make, the
+handoff reported it, and the architect amended this decision. Handoff A measured it, and it was wrong (F10).*
+
+**1. At Confirm, stikk re-reads the trusted keys.** It does so inside `execute`, just before the write, as commit
+re-reads the worktree (RFC 030).
+- It compares them with the list the card was built from: each key's id, public key and prikk's defect, in prikk's
+  order (`TrustedKeys`, as stikk reads it).
+- **If they differ, the confirmation is stale,** with a new cause, `StaleCause::Trust`. prikk isn't run, nothing is
+  written, and stikk says so in its own words:
+  - headline: *": the trusted keys changed since this was last previewed."*
+  - explanation: *"The keys this repository trusts aren't the ones this preview listed: a key was adopted, removed or
+    retired since. Nothing was written. Previewing again shows what this change would do now, which is the only safe
+    way forward."*
+- **For both trust writes,** adopt and remove.
+- **The same read gives a removal its key's public key.** It replaces the separate read before the write, whose
+  failure is ignored today. **If the read fails, nothing is written,** as with commit's worktree read.
+- **`trust_tip` isn't read.** The key list is what the card was built from, and every write measured changes it
+  (F10). A field read is a field stikk must keep reading.
+
+**2. The result's heading says what stikk's own reads show,** never what prikk's words say.
+- core compares the list read in point 1 with the list it already re-reads after the write:
+  - **different:** *" Trust changed "*;
+  - **equal:** *" Trust unchanged "*.
+- **Decided in core,** as a field of `TrustWriteResult`, with one title in `stikk-app` that both front ends draw.
+- **When nothing changed, stikk adds nothing of its own:** no *"Open Verify …"* pointer, since there is nothing new for
+  Verify to show, and no notice. prikk's lines are shown whole, as always.
+- **The heading describes the list, not who changed it.** After point 1, *Trust unchanged* is reached only if prikk
+  writes nothing. A change by someone else in the instant between stikk's read and prikk's write would show as
+  *Trust changed*, and that is still true of the list.
+
+**3. An adopt that added nothing says so.** prikk's `newly_added` (adopt's JSON, from 0.56) decides the line:
+- `true`: *"Adopted <id>. This repository now trusts <n> maintainer keys."* (as today);
+- `false`: *"<id> was already adopted. This repository trusts <n> maintainer keys."*
+
+It's a field, not prikk's words. With point 2, the card's heading and its line agree.
+
+**What this doesn't change:**
+- the cards before Confirm, and what they block;
+- prikk's lines, shown whole on every result;
+- the change token, which still covers branches, tags, the queue and the current branch. A trust check there would cost
+  a spawn on every token, for a fact only a trust write needs.
 
 ### 7. A merge with nothing to adopt isn't offered (amendment)
 
@@ -296,7 +381,8 @@ prove, and refuses, naming no block, only where it proves none (F6). The answer 
 
 ## Evidence plan
 
-**One handoff, after acceptance.** The suite at 0.70, 0.68 and 0.67, and:
+**Handoff A, after acceptance, and Handoff B for the third amendment, after A is approved.** The suite at 0.70, 0.68
+and 0.67, and:
 - **Decision 2:**
   - **(seam)** the argv at 0.68 has no `--baseline-block` on `merge-plan`, and `merge` gets the plan's baseline;
   - **(suite)** the first merge, the second merge from one branch (offered and done, from the block the first merge
@@ -309,8 +395,20 @@ prove, and refuses, naming no block, only where it proves none (F6). The answer 
   - a two-id repository made with the 0.67 binary, then planned and removed with 0.68 and with 0.67. The card's
     words, verbatim, in both;
   - **the run that fails it:** the notice at 0.68, read as a duplicate.
-- **Decision 5:** the agreement test, and the race at 0.68.
-- **Decision 6:** the race, at both versions.
+- **Decision 5:** the agreement test, and the race at 0.68 (A). In B, that race leg expects stale, not prikk's
+  refusal.
+- **Decision 6** (A measured the race at 0.70, 0.68 and 0.67; B makes the change):
+  - **(suite, 0.70 and 0.67)** the id removed in another process between the card and Confirm: stale, with the trust
+    cause and stikk's words, and the key list after Confirm is what the other process left;
+  - **(suite, 0.70)** the key adopted in another process between the card and Confirm, under the same id and under
+    another id: stale both times;
+  - **(core, scripted backend)** a list that changed between the card and Confirm: stale, and **no write asked of the
+    backend**, which is where "prikk isn't run" is proved. A write after which the list is equal: *" Trust unchanged "*,
+    with no Verify pointer. One after which it differs: *" Trust changed "*. An adopt with `newly_added` `false`:
+    point 3's line. A key-list read that fails before the write: the error, and no write asked of the backend;
+  - **(both front ends)** the *" Trust unchanged "* card in the golden frames and in the window's theme-by-size rules;
+  - **the run that fails it:** point 1 removed, so the race reaches prikk and the card reads *" Trust changed "* over
+    *"nothing to do: …"*. That is F10's own record.
 - **Decision 7:**
   - **(suite)** a branch holding nothing new, and a branch already merged, at 0.70 and 0.67: no Confirm, and the
     sentence;
@@ -321,7 +419,8 @@ prove, and refuses, naming no block, only where it proves none (F6). The answer 
   - **(parser)** a `skipped` entry with a kind stikk hasn't seen is shown; a missing `skipped` at 0.70 refuses the
     report;
   - **the run that fails it:** the lines removed from the view, which the test reads as nothing said.
-- **`cargo public-api`:** the new band constants, if they're public.
+- **`cargo public-api`:** the new band constants, if they're public. In B, `StaleCause::Trust` and the new field
+  of `TrustWriteResult`: Breaking rows if `cargo public-api diff` says so.
 
 ## Changelog
 
@@ -332,4 +431,6 @@ prove, and refuses, naming no block, only where it proves none (F6). The answer 
 - **with prikk 0.69, a merge between two branches that each merged the other is offered,** where prikk proves it;
 - **a merge with nothing to bring in is no longer offered:** the card says there is nothing to merge;
 - **when prikk 0.70 leaves a repository made inside another out of a commit,** the changes and the commit card say so;
+- **a trust change is confirmed against the keys its card showed:** if they changed since, nothing is written and
+  stikk says so. The result says *Trust unchanged* when nothing changed;
 - **validated through prikk 0.70.0.**

@@ -7172,15 +7172,38 @@ fn rfc047_the_baseline_stikk_finds_is_the_one_prikk_merges_from() {
     );
     Fixture::clear_env();
 
-    // ── after the merge, stikk names no baseline at all (decision 3) ─────────────────────────
+    // ── after the merge: below 0.68 stikk names no baseline at all (RFC 047 decision 3); at
+    //    0.68 and above prikk names one and the merge is offered (RFC 086 decision 2) ──────────
     let after = stikk_core::merge_plan_view(&backend, &repo, "heads/main", "heads/feature", limit)
         .unwrap_or_else(|e| panic!("0.{}: merge_plan_view after the merge: {e}", bin.minor));
-    assert_eq!(
-        after,
-        stikk_core::MergePlanRead::Declined(stikk_core::MERGED_ALREADY.to_string()),
-        "0.{}: a Merge block above the shared one is declined",
-        bin.minor
-    );
+    if bin.minor < stikk_prikk::MERGE_FINDS_BASE_FROM_MINOR {
+        assert_eq!(
+            after,
+            stikk_core::MergePlanRead::Declined(stikk_core::MERGED_ALREADY.to_string()),
+            "0.{}: a Merge block above the shared one is declined, in stikk's own words",
+            bin.minor
+        );
+    } else {
+        // **prikk finds the baseline past a merge, and stikk shows the one prikk planned from.**
+        // stikk's own finder is not asked at all here, and could not reach this block: it is the
+        // one the merge above joined, which no lineage read names as shared.
+        let stikk_core::MergePlanRead::Read(plan) = &after else {
+            panic!(
+                "0.{}: from 0.{} the merge is offered, got {after:?}",
+                bin.minor,
+                stikk_prikk::MERGE_FINDS_BASE_FROM_MINOR
+            );
+        };
+        eprintln!(
+            "RFC 086 §2 RECORD  case=the first merge, then a plan past it  version=0.{}\n               prikk's baseline: {}\n               outcome: {:?}  right operations: {:?}",
+            bin.minor, plan.baseline, plan.outcome, plan.right_operations
+        );
+        assert!(
+            plan.outcome.is_confluent() && !plan.baseline.is_empty(),
+            "0.{}: prikk's own plan, from prikk's own baseline: {plan:?}",
+            bin.minor
+        );
+    }
     // And the reason is a real one: feature's lineage really does hold a `Merge` block now, with
     // both signals agreeing — the fixture the core tests pin.
     let lineage = backend
@@ -19411,6 +19434,23 @@ fn rfc084_the_remove_card_carries_prikks_own_removal_plan() {
     );
 }
 
+/// **The binary that can still adopt one public key under a second key id**, or `None`.
+///
+/// Below 0.68 the ceiling itself can. **From 0.68 prikk refuses it** -- *"cannot adopt
+/// sealer-again: this public key is already adopted, as sealer, and a public key is adopted under
+/// one key id only"*, measured at 0.68 and 0.70 -- so the repository this leg is about cannot be
+/// made at the ceiling, and the leg needs the optional maker (RFC 086 §5).
+///
+/// **Only the two adoptions are made with it.** prikk 0.69 makes format 11 on request only, so the
+/// default format is the same at 0.67 and 0.70 and the ceiling writes every block, seal and branch
+/// in this leg, as it always did. What the maker adds is the one state the ceiling refuses.
+fn rfc086_second_id_maker(bin: &PrikkBin) -> Option<PrikkBin> {
+    if bin.minor < stikk_prikk::PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR {
+        return Some(bin.clone());
+    }
+    PrikkBin::before_the_second_id_rule(stikk_prikk::PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR - 1)
+}
+
 /// **RFC 084 §5: one key has one id in stikk.**
 ///
 /// prikk accepts one public key under **two** ids. Up to now stikk did too, and removing one of the
@@ -19448,6 +19488,9 @@ fn rfc084_one_key_under_two_ids_is_said_to_stay_trusted() {
     if !rfc056_in_band(&bin) {
         return;
     }
+    let Some(maker) = rfc086_second_id_maker(&bin) else {
+        return;
+    };
     let backend = CliBackend::with_program(&bin.path);
     let fixture = Fixture::build(&bin);
     let repo = fixture.repo().to_path_buf();
@@ -19459,11 +19502,13 @@ fn rfc084_one_key_under_two_ids_is_said_to_stay_trusted() {
         .map(|row| row.public_key.clone())
         .unwrap_or_else(|| panic!("0.{}: `setup` adopts its own key", bin.minor));
 
-    // **Both ids through prikk itself** -- the second is the adopt stikk now refuses.
+    // **Both ids through prikk itself** -- the second is the adopt stikk now refuses, **and from
+    // prikk 0.68 so does prikk** (RFC 086 §5): the pair is therefore made with the maker, which at
+    // a ceiling below 0.68 is the ceiling itself. Everything after this is the ceiling's.
     fixture.set_maintainer_env();
     for id in ["sealer", "sealer-again"] {
         let (added, said) = prikk_run(
-            &bin,
+            &maker,
             &repo,
             &[
                 "trust",
@@ -19475,7 +19520,11 @@ fn rfc084_one_key_under_two_ids_is_said_to_stay_trusted() {
                 &sealers_public,
             ],
         );
-        assert!(added, "0.{}: prikk adopts {id}: {said}", bin.minor);
+        assert!(
+            added,
+            "0.{}: prikk 0.{} adopts {id}: {said}",
+            bin.minor, maker.minor
+        );
     }
     Fixture::clear_env();
     let listed = rfc056_list(&backend, &repo, bin.minor);
@@ -19638,7 +19687,8 @@ fn rfc084_one_key_under_two_ids_is_said_to_stay_trusted() {
         .collect();
 
     eprintln!(
-        "RFC 084 §5 RECORD  state=one key under two ids, made through prikk  version=0.{}\n  \
+        "RFC 084 §5 / RFC 086 §5 RECORD  state=one key under two ids  read with=0.{}  \
+         made with=0.{}\n  \
          prikk adopted both: {ids_for_that_key:?}\n  \
          stikk's adopt of a third id: {third}\n  \
          the remove card's consequence: {:?}\n  \
@@ -19653,6 +19703,7 @@ fn rfc084_one_key_under_two_ids_is_said_to_stay_trusted() {
          blocks prikk counted under the other id: {}\n  \
          publication-trust findings naming one of them: {faulted:?}",
         bin.minor,
+        maker.minor,
         summary.consequence,
         summary.notices,
         plan.iter()
@@ -19701,13 +19752,30 @@ fn rfc084_one_key_under_two_ids_is_said_to_stay_trusted() {
         "0.{}: the consequence names the id, not the key",
         bin.minor
     );
-    assert_eq!(
-        summary.notices,
-        vec![stikk_core::stays_trusted_as("sealer-again")],
-        "0.{}: prikk's plan is on the card, so stikk's hedge is not -- and the notice names the id \
-         that stays",
-        bin.minor
-    );
+    // **Who says the key stays, at this version** (RFC 086 decision 4). Below 0.68 it is stikk's
+    // notice; from 0.68 prikk's own plan says it, in the lines above, and stikk says nothing --
+    // one fact, said once. prikk's hedge is on neither card: the plan is there at both.
+    if bin.minor < stikk_prikk::PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR {
+        assert_eq!(
+            summary.notices,
+            vec![stikk_core::stays_trusted_as("sealer-again")],
+            "0.{}: prikk's plan says nothing about the other id here, so stikk's notice does",
+            bin.minor
+        );
+    } else {
+        assert!(
+            summary.notices.is_empty(),
+            "0.{}: prikk's own plan says the key stays, so stikk does not say it again: {:?}",
+            bin.minor,
+            summary.notices
+        );
+        assert!(
+            plan.iter().any(|line| line.contains("sealer-again")),
+            "0.{}: and it is prikk's plan that names the surviving id -- otherwise the fact is \
+             now said nowhere: {plan:?}",
+            bin.minor
+        );
+    }
     // **What this leg found.** RFC 084 §5's first text had prikk's plan say *"stops nothing
     // verifying"* for this removal, and `verify` exit 0 after it. Neither is so at either ceiling:
     // **an id travels in every signature**, so a signature made under the removed id no longer
@@ -19721,9 +19789,13 @@ fn rfc084_one_key_under_two_ids_is_said_to_stay_trusted() {
     );
     assert_eq!(
         written.also_trusted_as,
-        Some(stikk_core::stays_trusted_as("sealer-again")),
-        "0.{}: the result says what prikk's lines do not -- the id that stays, from the list \
-         re-read after the write",
+        if bin.minor < stikk_prikk::PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR {
+            Some(stikk_core::stays_trusted_as("sealer-again"))
+        } else {
+            None
+        },
+        "0.{}: the result is banded with the card -- below 0.68 it says what prikk's lines do not, \
+         from the list re-read after the write; at 0.68 prikk's lines say it",
         bin.minor
     );
     assert!(
@@ -19760,6 +19832,1207 @@ fn rfc084_one_key_under_two_ids_is_said_to_stay_trusted() {
         "0.{}: prikk faults what the surviving id signed, so it does not *still count*: {faulted:?}",
         bin.minor
     );
+}
+
+// =================================================================================================
+// RFC 086 §6: one key, one id, and two races
+// =================================================================================================
+
+/// Every id prikk lists under `also_adopted_as` for `key_id`, read from `trust-list-v1` **directly
+/// from prikk**, never through the seam.
+///
+/// **stikk reads none of this** (RFC 086 decision 5): `already_trusted_as` answers at every
+/// version, so it is the one place that decides, and a second source would eventually disagree
+/// with the first on screen. This reads prikk's field only to check that the two agree, which is
+/// what decision 5 rests on -- so it parses the line itself rather than asking the seam for a
+/// field the seam does not read.
+fn rfc086_prikks_also_adopted_as(
+    bin: &PrikkBin,
+    repo: &std::path::Path,
+    key_id: &str,
+) -> Vec<String> {
+    let (listed, text) = prikk_run(
+        bin,
+        repo,
+        &["trust", "maintainer", "list", "--format", "json"],
+    );
+    assert!(listed, "0.{}: prikk lists its keys: {text}", bin.minor);
+    // One object per key, one line each in prikk's own output at 0.68 and 0.70. The key's own
+    // object is the one whose `"key_id"` is this id; its `also_adopted_as` is the array after it.
+    let line = text
+        .lines()
+        .find(|line| line.contains(&format!("\"key_id\": \"{key_id}\"")))
+        .unwrap_or_else(|| {
+            panic!(
+                "0.{}: prikk's list has no object for {key_id}: {text}",
+                bin.minor
+            )
+        });
+    let after = line
+        .split_once("\"also_adopted_as\":")
+        .map(|(_, rest)| rest)
+        .unwrap_or_else(|| {
+            panic!(
+                "0.{}: prikk's list carries no `also_adopted_as` for {key_id}: {line}",
+                bin.minor
+            )
+        });
+    let inside = after
+        .split_once('[')
+        .and_then(|(_, rest)| rest.split_once(']'))
+        .map(|(inside, _)| inside)
+        .unwrap_or_else(|| panic!("0.{}: `also_adopted_as` is not an array: {line}", bin.minor));
+    inside
+        .split(',')
+        .map(|id| id.trim().trim_matches('"').to_string())
+        .filter(|id| !id.is_empty())
+        .collect()
+}
+
+/// **RFC 086 decision 5, in the suite: stikk's answer and prikk's agree, key by key.**
+///
+/// stikk decides *"this key is already trusted, as X"* from the list it has already read -- the
+/// same public key under another key id. prikk 0.68 answers the same question in its own field,
+/// `also_adopted_as`. **stikk does not read it**, and this leg is why that is safe: over a list
+/// holding one key under two ids **and** keys held once, the two answers are the same set.
+///
+/// The two-id repository is made with the maker, for RFC 086 §5's reason: from 0.68 prikk refuses
+/// the second adoption, so the state cannot be built at the ceiling.
+///
+/// **The run that fails it:** a list where prikk and stikk disagree -- which is what this looks
+/// for. Below the band the field does not exist, and the leg says so and does nothing.
+#[test]
+#[ignore = "real binary"]
+fn rfc086_stikks_one_key_one_id_answer_agrees_with_prikks_also_adopted_as() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if !rfc056_in_band(&bin) {
+        return;
+    }
+    if bin.minor < stikk_prikk::PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR {
+        eprintln!(
+            "RFC 086 §6 NOT RUN at 0.{}: `also_adopted_as` arrives at 0.{}.",
+            bin.minor,
+            stikk_prikk::PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR
+        );
+        return;
+    }
+    let Some(maker) = rfc086_second_id_maker(&bin) else {
+        return;
+    };
+    let backend = CliBackend::with_program(&bin.path);
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+
+    // One key held twice, and one held once, in the same list.
+    let (twice, _twice_fixture) = rfc056_another_key(&bin, &backend);
+    let (once, _once_fixture) = rfc056_another_key(&bin, &backend);
+    fixture.set_maintainer_env();
+    for id in ["held-twice", "held-twice-again"] {
+        let (added, said) = prikk_run(
+            &maker,
+            &repo,
+            &[
+                "trust",
+                "maintainer",
+                "add",
+                "--key-id",
+                id,
+                "--public-key",
+                &twice,
+            ],
+        );
+        assert!(
+            added,
+            "0.{}: prikk 0.{} adopts {id}: {said}",
+            bin.minor, maker.minor
+        );
+    }
+    let (added, said) = prikk_run(
+        &bin,
+        &repo,
+        &[
+            "trust",
+            "maintainer",
+            "add",
+            "--key-id",
+            "held-once",
+            "--public-key",
+            &once,
+        ],
+    );
+    assert!(added, "0.{}: prikk adopts held-once: {said}", bin.minor);
+    Fixture::clear_env();
+
+    // stikk's answer for each key, from the list stikk reads: the other ids this list holds the
+    // same public key under.
+    let rows = rfc056_list(&backend, &repo, bin.minor);
+    let mut disagreements: Vec<String> = Vec::new();
+    let mut compared = 0_usize;
+    for row in &rows {
+        let mut stikks: Vec<String> = rows
+            .iter()
+            .filter(|other| other.public_key == row.public_key && other.key_id != row.key_id)
+            .map(|other| other.key_id.clone())
+            .collect();
+        let mut prikks = rfc086_prikks_also_adopted_as(&bin, &repo, &row.key_id);
+        stikks.sort();
+        prikks.sort();
+        compared += 1;
+        eprintln!("  {} -> stikk: {stikks:?}  prikk: {prikks:?}", row.key_id);
+        if stikks != prikks {
+            disagreements.push(format!(
+                "{}: stikk {stikks:?}, prikk {prikks:?}",
+                row.key_id
+            ));
+        }
+    }
+
+    eprintln!(
+        "RFC 086 §6 RECORD  state=one key under two ids and one held once  read with=0.{}  \
+         made with=0.{}\n  \
+         keys compared: {compared}\n  \
+         disagreements: {disagreements:?}",
+        bin.minor, maker.minor
+    );
+
+    assert!(
+        rows.iter().any(|row| row.key_id == "held-twice")
+            && rows.iter().any(|row| row.key_id == "held-twice-again"),
+        "0.{}: the list really does hold one key under two ids: {:?}",
+        bin.minor,
+        rows.iter()
+            .map(|row| row.key_id.clone())
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        rfc086_prikks_also_adopted_as(&bin, &repo, "held-twice"),
+        vec!["held-twice-again".to_string()],
+        "0.{}: prikk's own field names the other id -- otherwise this leg compares two empties",
+        bin.minor
+    );
+    assert!(
+        rfc086_prikks_also_adopted_as(&bin, &repo, "held-once").is_empty(),
+        "0.{}: and says nothing for a key held once",
+        bin.minor
+    );
+    assert!(
+        disagreements.is_empty(),
+        "0.{}: stikk's answer and prikk's must be the same set: {disagreements:?}",
+        bin.minor
+    );
+}
+
+/// **RFC 086 decision 5, in the suite: the adopt race.**
+///
+/// The key is adopted **elsewhere** between stikk's preview and the reader's Confirm -- the one
+/// case stikk's own guard cannot catch, because when the card was drawn the list did not hold the
+/// key at all. From 0.68 prikk refuses it, and the reader is shown prikk's own words under
+/// stikk's heading, whole.
+///
+/// **Nothing is written**, which is asserted rather than assumed: the list after the refusal holds
+/// what prikk adopted, under prikk's id, and not stikk's.
+///
+/// **The run that fails it:** the same adopt with no race -- `rfc056_adopt`, which goes through.
+#[test]
+#[ignore = "real binary"]
+fn rfc086_a_key_adopted_elsewhere_between_the_card_and_confirm_shows_prikks_refusal() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if !rfc056_in_band(&bin) {
+        return;
+    }
+    if bin.minor < stikk_prikk::PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR {
+        eprintln!(
+            "RFC 086 §6 NOT RUN at 0.{}: prikk refuses a second id from 0.{}.",
+            bin.minor,
+            stikk_prikk::PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR
+        );
+        return;
+    }
+    let backend = CliBackend::with_program(&bin.path);
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+    let (public, _other) = rfc056_another_key(&bin, &backend);
+
+    // 1. **The card**, drawn over a list that does not hold this key at all.
+    let preview = stikk_core::adopt_preview(&backend, &repo, rfc056_operator(), "ours", &public)
+        .unwrap_or_else(|e| panic!("0.{}: adopt_preview: {e}", bin.minor));
+    let stikk_core::AdoptPreview::Ready { token } = preview else {
+        panic!("0.{}: expected an armed adopt, got {preview:?}", bin.minor);
+    };
+
+    // 2. **Elsewhere**: the same public key, under another id, through prikk itself.
+    fixture.set_maintainer_env();
+    let (raced, race_said) = prikk_run(
+        &bin,
+        &repo,
+        &[
+            "trust",
+            "maintainer",
+            "add",
+            "--key-id",
+            "theirs",
+            "--public-key",
+            &public,
+        ],
+    );
+    Fixture::clear_env();
+    assert!(raced, "0.{}: prikk adopts it first: {race_said}", bin.minor);
+
+    // 3. **Confirm.**
+    fixture.set_maintainer_env();
+    let answered = stikk_core::adopt_confirm_and_execute(
+        &backend,
+        &repo,
+        *token,
+        rfc056_operator(),
+        stikk_core::Evidence::TypedName("ours".to_string(), stikk_core::Seen::WholeCard),
+        "ours",
+        &public,
+    );
+    Fixture::clear_env();
+    let said = match &answered {
+        Ok(outcome) => format!(
+            "stikk went through: printed={:?} warning={:?}",
+            outcome.result.printed,
+            outcome.result.warning.as_ref().map(|w| format!("{w:?}"))
+        ),
+        Err(error) => format!("{}: {error}", error.class()),
+    };
+    let listed_after = rfc056_list(&backend, &repo, bin.minor);
+
+    eprintln!(
+        "RFC 086 §6 RECORD  race=the key adopted elsewhere between the card and Confirm  \
+         version=0.{}\n  \
+         stikk's heading for it: {:?}\n  \
+         what stikk answered: {said}\n  \
+         the ids left: {:?}",
+        bin.minor,
+        stikk_core::PRIKK_REFUSED_ADOPT,
+        listed_after
+            .iter()
+            .map(|row| row.key_id.clone())
+            .collect::<Vec<_>>()
+    );
+
+    let error = answered.err().unwrap_or_else(|| {
+        panic!(
+            "0.{}: prikk refuses one public key under two ids from 0.{}, so Confirm must not \
+             report a write: {said}",
+            bin.minor,
+            stikk_prikk::PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR
+        )
+    });
+    assert_eq!(
+        error.class(),
+        "refusal",
+        "0.{}: prikk's refusal, as a refusal: {error}",
+        bin.minor
+    );
+    let message = error.to_string();
+    assert!(
+        message.contains("already adopted") && message.contains("theirs"),
+        "0.{}: prikk's own words, whole, naming the id it is adopted under: {message}",
+        bin.minor
+    );
+    assert!(
+        listed_after.iter().any(|row| row.key_id == "theirs")
+            && !listed_after.iter().any(|row| row.key_id == "ours"),
+        "0.{}: nothing of stikk's was written: {:?}",
+        bin.minor,
+        listed_after
+            .iter()
+            .map(|row| row.key_id.clone())
+            .collect::<Vec<_>>()
+    );
+}
+
+/// **RFC 086 decision 6, in the suite: the remove race.**
+///
+/// The id is removed **elsewhere** between stikk's preview and the reader's Confirm. What the
+/// result card then says is recorded at every version, because that is what decision 6 is about:
+/// prikk's own answer travels whole, and stikk adds nothing to it.
+///
+/// **What this leg was watching for, and found** (RFC 086 §6): a result whose heading claims a
+/// removal prikk says it did not make. Measured at 0.70: prikk's own line is *"nothing to do:
+/// doomed is not adopted any more (it was removed)"*, and the card it arrives on is titled
+/// **" Trust changed "** -- one string in `stikk_app::Overlay::title`, drawn by both front ends
+/// (this crate does not depend on `stikk-app`, so the title is evidenced by this report's grep and
+/// not read here). Nothing was changed by this confirmation, and the heading says it was.
+///
+/// **This leg does not fix that.** RFC 086 §6 says to stop the item, report the words and leave
+/// the decision to the architect, so this records prikk's answer at each version and asserts only
+/// what decision 6 already settles: the id stays gone, and prikk's own answer travels whole. The
+/// heading is recorded beside prikk's lines so the two can be read together.
+///
+/// **The run that fails it:** the same removal with no race -- `rfc056_remove`, which prikk
+/// performs and whose lines say so.
+#[test]
+#[ignore = "real binary"]
+fn rfc086_an_id_removed_elsewhere_between_the_card_and_confirm() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if !rfc056_in_band(&bin) {
+        return;
+    }
+    let backend = CliBackend::with_program(&bin.path);
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+    let (public, _other) = rfc056_another_key(&bin, &backend);
+    fixture.set_maintainer_env();
+    rfc056_adopt(&backend, &repo, bin.minor, "doomed", &public);
+    Fixture::clear_env();
+
+    // 1. **The card**, over a list that still holds the id.
+    let preview = stikk_core::remove_preview(&backend, &repo, rfc056_operator(), "doomed")
+        .unwrap_or_else(|e| panic!("0.{}: remove_preview: {e}", bin.minor));
+    let stikk_core::RemovePreview::Ready { token } = preview else {
+        panic!(
+            "0.{}: expected an armed removal, got {preview:?}",
+            bin.minor
+        );
+    };
+
+    // 2. **Elsewhere**: prikk removes it first.
+    fixture.set_maintainer_env();
+    let (removed, remove_said) = prikk_run(
+        &bin,
+        &repo,
+        &["trust", "maintainer", "remove", "--key-id", "doomed"],
+    );
+    Fixture::clear_env();
+    assert!(
+        removed,
+        "0.{}: prikk removes it first: {remove_said}",
+        bin.minor
+    );
+
+    // 3. **Confirm.**
+    fixture.set_maintainer_env();
+    let answered = stikk_core::remove_confirm_and_execute(
+        &backend,
+        &repo,
+        *token,
+        rfc056_operator(),
+        stikk_core::Evidence::TypedName("doomed".to_string(), stikk_core::Seen::WholeCard),
+        "doomed",
+    );
+    Fixture::clear_env();
+    let listed_after = rfc056_list(&backend, &repo, bin.minor);
+    let answer = match &answered {
+        Ok(outcome) => format!(
+            "operation={:?}\n    prikk's own lines:\n{}\n    the sentence above them: {:?}",
+            outcome.operation,
+            outcome
+                .result
+                .printed
+                .iter()
+                .map(|line| format!("      | {line}"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+            outcome.result.also_trusted_as
+        ),
+        Err(error) => format!("{}: {error}", error.class()),
+    };
+
+    eprintln!(
+        "RFC 086 §6 RECORD  race=the id removed elsewhere between the card and Confirm  \
+         version=0.{}\n  \
+         what prikk said when it removed it: {remove_said}\n  \
+         what stikk answered on Confirm:\n    {answer}\n  \
+         the ids left: {:?}",
+        bin.minor,
+        listed_after
+            .iter()
+            .map(|row| row.key_id.clone())
+            .collect::<Vec<_>>()
+    );
+
+    // **The id is gone either way**, and nothing of stikk's put it back.
+    assert!(
+        !listed_after.iter().any(|row| row.key_id == "doomed"),
+        "0.{}: the id stays removed: {:?}",
+        bin.minor,
+        listed_after
+            .iter()
+            .map(|row| row.key_id.clone())
+            .collect::<Vec<_>>()
+    );
+    // **prikk's own answer travels whole** (RFC 086 decision 6), whichever shape it takes: either
+    // prikk's refusal, as a refusal with its words, or prikk's own lines on the result -- never
+    // stikk's summary of either.
+    match &answered {
+        Err(error) => assert_eq!(
+            error.class(),
+            "refusal",
+            "0.{}: prikk's answer, as prikk's: {error}",
+            bin.minor
+        ),
+        Ok(outcome) => assert!(
+            !outcome.result.printed.is_empty(),
+            "0.{}: prikk's own lines, not stikk's silence",
+            bin.minor
+        ),
+    }
+}
+
+// =================================================================================================
+// RFC 086 §2: the criss-cross (decision 2, Q1; the table's rows M7 and the last)
+// =================================================================================================
+
+/// **RFC 086 §2, rows M7 and the last: two branches that have each merged the other.**
+///
+/// Built as the architect's `m70-merge.sh` M6 built it, through prikk itself: `heads/b2` and
+/// `heads/b3` fork from `heads/main`; each seals a block, kept under a ref of its own; then **b2
+/// merges b3's block and b3 merges b2's**, so each branch holds a `Merge` block and the two share
+/// *two* newest blocks. One more block on `heads/b3` gives the plan something to adopt.
+///
+/// What each version then does with a plan for `b2` ← `b3`:
+/// - **0.69 and above:** prikk tries the candidate baselines in block-id order and **proves the
+///   merge from one** (*"one of 2 newest blocks both branches reach"*), so stikk offers it from
+///   the baseline prikk named, and this leg runs it;
+/// - **0.68:** prikk refuses with `merge-base-ambiguous` -- *"either is accepted as the baseline,
+///   so prikk does not pick one"* -- and stikk declines in prikk's own words, under its own
+///   heading, with no Confirm;
+/// - **below 0.68:** stikk's own finder declines first: both lineages hold a `Merge` block above
+///   the shared one, which is §3's sentence.
+///
+/// **The last row of §2's table -- a criss-cross prikk *cannot* prove -- is attempted here and
+/// recorded**, not asserted: one is made by giving both sides of the criss-cross a change to the
+/// same file, and prikk's answer is printed whatever it is. The handoff allows that: *"If you
+/// can't, say so, and the seam test stands for it."* The seam test is
+/// `rfc086_a_criss_cross_is_read_from_the_refusals_id`, over prikk 0.68's captured document.
+///
+/// **The run that fails it:** the band read the wrong way round. At 0.70 the decline arms nothing
+/// and the assertion below panics with prikk's plan; at 0.68 an offer would be stikk picking a
+/// baseline prikk refused to pick.
+#[test]
+#[ignore = "real binary"]
+fn rfc086_a_criss_cross_is_offered_where_prikk_proves_it_and_declined_where_it_will_not() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if !rfc056_in_band(&bin) || bin.minor < stikk_prikk::MERGE_INTO_CURRENT_FROM_MINOR {
+        return;
+    }
+    let fixture = Fixture::build(&bin);
+    let backend = CliBackend::with_program(&bin.path);
+    let repo = fixture.repo().to_path_buf();
+    let limit = stikk_core::MERGE_LINEAGE_LIMIT;
+
+    let seal = |reff: &str, message: &str| {
+        fixture.set_author_env();
+        backend
+            .commit(&repo, reff, message)
+            .unwrap_or_else(|e| panic!("0.{}: commit on {reff}: {e}", bin.minor));
+        fixture.set_maintainer_env();
+        backend
+            .seal(&repo, reff)
+            .unwrap_or_else(|e| panic!("0.{}: seal {reff}: {e}", bin.minor));
+        Fixture::clear_env();
+    };
+    let switch = |target: &str| {
+        fixture.set_maintainer_env();
+        let (ok, said) = prikk_run(&bin, &repo, &["branch", "switch", target]);
+        Fixture::clear_env();
+        assert!(ok, "0.{}: switch to {target}: {said}", bin.minor);
+    };
+    let tip = |reff: &str| -> String {
+        backend
+            .history(&repo, reff, 1)
+            .unwrap_or_else(|e| panic!("0.{}: log {reff}: {e}", bin.minor))
+            .blocks
+            .first()
+            .map(|block| block.block_id.clone())
+            .unwrap_or_else(|| panic!("0.{}: {reff} has a tip", bin.minor))
+    };
+
+    // **The shared root**, then two branches from it.
+    std::fs::write(repo.join("root.txt"), "root\n").expect("write root.txt");
+    seal("heads/main", "the shared block");
+    let shared = tip("heads/main");
+    fixture.set_maintainer_env();
+    for branch in ["heads/b2", "heads/b3"] {
+        prikk_ok(&bin, &repo, &["branch", "create", branch]);
+    }
+    Fixture::clear_env();
+
+    // **One block on each**, each kept under a ref of its own so the other branch can merge it by
+    // name after its own branch has moved on.
+    switch("heads/b2");
+    std::fs::write(repo.join("f.txt"), "f\n").expect("write f.txt");
+    seal("heads/b2", "F, on b2");
+    fixture.set_maintainer_env();
+    prikk_ok(
+        &bin,
+        &repo,
+        &["branch", "create", "heads/f", "--from", "heads/b2"],
+    );
+    Fixture::clear_env();
+    switch("heads/b3");
+    std::fs::write(repo.join("g.txt"), "g\n").expect("write g.txt");
+    seal("heads/b3", "G, on b3");
+    fixture.set_maintainer_env();
+    prikk_ok(
+        &bin,
+        &repo,
+        &["branch", "create", "heads/g", "--from", "heads/b3"],
+    );
+    Fixture::clear_env();
+
+    // **Each merges the other's block**, from the shared root -- the criss-cross itself, made with
+    // prikk directly because stikk is what is being measured over it.
+    fixture.set_maintainer_env();
+    for (into, from) in [("heads/b2", "heads/g"), ("heads/b3", "heads/f")] {
+        let (merged, said) = prikk_run(
+            &bin,
+            &repo,
+            &[
+                "merge",
+                "--allow-no-audit",
+                "--baseline-block",
+                &shared,
+                "--into",
+                into,
+                "--from",
+                from,
+            ],
+        );
+        assert!(
+            merged,
+            "0.{}: prikk merges {from} into {into}: {said}",
+            bin.minor
+        );
+    }
+    Fixture::clear_env();
+
+    // **One more block on b3**, so the plan has something to adopt (the architect's M7).
+    switch("heads/b3");
+    std::fs::write(repo.join("i.txt"), "i\n").expect("write i.txt");
+    seal("heads/b3", "I, on b3");
+    switch("heads/b2");
+
+    // What prikk itself says, with no baseline given, and what stikk does with it.
+    let (prikk_planned, prikks_words) = prikk_run(
+        &bin,
+        &repo,
+        &[
+            "merge-plan",
+            "--left-ref",
+            "heads/b2",
+            "--right-ref",
+            "heads/b3",
+        ],
+    );
+    let read = stikk_core::merge_plan_view(&backend, &repo, "heads/b2", "heads/b3", limit)
+        .unwrap_or_else(|e| panic!("0.{}: merge_plan_view: {e}", bin.minor));
+
+    // **The last row of the table, attempted**: both sides change one file, so no candidate
+    // baseline can prove the merge. Recorded whatever prikk answers.
+    switch("heads/b3");
+    std::fs::write(repo.join("both.txt"), "from b3\n").expect("write both.txt");
+    seal("heads/b3", "both.txt, on b3");
+    switch("heads/b2");
+    std::fs::write(repo.join("both.txt"), "from b2\n").expect("write both.txt");
+    seal("heads/b2", "both.txt, on b2");
+    let (conflicting_planned, conflicting_words) = prikk_run(
+        &bin,
+        &repo,
+        &[
+            "merge-plan",
+            "--left-ref",
+            "heads/b2",
+            "--right-ref",
+            "heads/b3",
+        ],
+    );
+    let conflicting = stikk_core::merge_plan_view(&backend, &repo, "heads/b2", "heads/b3", limit)
+        .unwrap_or_else(|e| panic!("0.{}: merge_plan_view, conflicting: {e}", bin.minor));
+
+    eprintln!(
+        "RFC 086 §2 RECORD  case=a criss-cross (M7, and the attempt at one prikk cannot prove)  \
+         version=0.{}\n  \
+         prikk's own plan, no baseline given: exit=0 is {prikk_planned}\n{}\n  \
+         what stikk made of it: {}\n  \
+         then, with both sides changing one file: exit=0 is {conflicting_planned}\n{}\n  \
+         what stikk made of that: {}",
+        bin.minor,
+        prikks_words
+            .lines()
+            .map(|line| format!("    | {}", line.trim()))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        match &read {
+            stikk_core::MergePlanRead::Read(plan) => format!(
+                "a plan, baseline={}, outcome={:?}, right operations={:?}",
+                plan.baseline, plan.outcome, plan.right_operations
+            ),
+            stikk_core::MergePlanRead::Declined(said) => format!("declined: {said}"),
+        },
+        conflicting_words
+            .lines()
+            .map(|line| format!("    | {}", line.trim()))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        match &conflicting {
+            stikk_core::MergePlanRead::Read(plan) => format!(
+                "a plan, baseline={}, outcome={:?}, right operations={:?}",
+                plan.baseline, plan.outcome, plan.right_operations
+            ),
+            stikk_core::MergePlanRead::Declined(said) => format!("declined: {said}"),
+        },
+    );
+
+    // **The criss-cross really is one**, whatever each version then does with it: both branches
+    // hold a `Merge` block, which is also why stikk's own finder declines below the band.
+    for branch in ["heads/b2", "heads/b3"] {
+        let lineage = backend
+            .history(&repo, branch, limit)
+            .unwrap_or_else(|e| panic!("0.{}: log {branch}: {e}", bin.minor));
+        assert!(
+            lineage
+                .blocks
+                .iter()
+                .any(|block| block.kind == "Merge" && block.parents > 1),
+            "0.{}: {branch} holds a merge block: {:?}",
+            bin.minor,
+            lineage.blocks
+        );
+    }
+
+    if bin.minor < stikk_prikk::MERGE_FINDS_BASE_FROM_MINOR {
+        // **stikk's own finder, below the band**: a merge block above the shared one, declined in
+        // §3's sentence before prikk is asked at all.
+        assert_eq!(
+            read,
+            stikk_core::MergePlanRead::Declined(stikk_core::MERGED_ALREADY.to_string()),
+            "0.{}: stikk's finder declines it",
+            bin.minor
+        );
+    } else if prikk_planned {
+        // **prikk proved it** (0.69 and above, measured at 0.70): stikk offers the merge from the
+        // baseline prikk named, and this runs it.
+        let stikk_core::MergePlanRead::Read(plan) = &read else {
+            panic!(
+                "0.{}: prikk proved the merge, so stikk offers it: {read:?}",
+                bin.minor
+            );
+        };
+        assert!(
+            prikks_words.contains("newest blocks both branches reach"),
+            "0.{}: prikk says it chose among candidates: {prikks_words}",
+            bin.minor
+        );
+        assert!(
+            plan.outcome.is_confluent() && plan.right_operations != Some(0),
+            "0.{}: and there is something to adopt: {plan:?}",
+            bin.minor
+        );
+        assert!(
+            prikks_words.contains(&plan.baseline),
+            "0.{}: the baseline stikk shows is the one prikk planned from: {} / {prikks_words}",
+            bin.minor,
+            plan.baseline
+        );
+    } else {
+        // **prikk would not pick a baseline** (0.68, measured): prikk's own message, whole, under
+        // stikk's heading, with the shared way out after it -- and no Confirm.
+        let stikk_core::MergePlanRead::Declined(said) = &read else {
+            panic!(
+                "0.{}: prikk refused to pick a baseline, so stikk offers nothing: {read:?}",
+                bin.minor
+            );
+        };
+        assert!(
+            said.starts_with(stikk_core::AMBIGUOUS_BASELINE),
+            "0.{}: stikk's heading over prikk's words: {said}",
+            bin.minor
+        );
+        assert!(
+            said.contains(stikk_core::BASELINE_YOU_CHOOSE),
+            "0.{}: and the way out: {said}",
+            bin.minor
+        );
+        // **prikk's words end it**, introduced as prikk's, with nothing of stikk's after them:
+        // measured at 0.70, prikk's refusal ends in a backticked command and no full stop, so a
+        // clause set after it read as part of prikk's own sentence.
+        assert!(
+            said.contains(stikk_core::PRIKKS_OWN_REASON)
+                && (said.ends_with("copy from")
+                    || said.contains("newest Blocks in common")
+                    || said.contains("proven from none of them")),
+            "0.{}: prikk's own sentence travels whole, and last: {said}",
+            bin.minor
+        );
+    }
+}
+
+// =================================================================================================
+// RFC 086 §4: a merge with nothing to adopt isn't offered (decision 7)
+// =================================================================================================
+
+/// **RFC 086 decision 7, in the suite: two worktrees with nothing to bring in.**
+///
+/// - **a branch holding nothing new:** forked from `heads/main` and never sealed on, so prikk's
+///   plan is `confluent` with `right.operation_count` 0 -- there is nothing to disagree about,
+///   which is exactly why the outcome could never catch this;
+/// - **a branch already merged:** sealed on, merged into `heads/main`, then asked for again with
+///   no new work.
+///
+/// **What each version says, and why**, which is what this leg records:
+/// - at **0.70** both are blocked by stikk's own sentence, *"<from> holds nothing <into> lacks, so
+///   there is nothing to merge."*, and no Confirm is armed;
+/// - at **0.67** the first is blocked by the same sentence -- the count arrives from
+///   `merge-plan-v1`, which prikk has carried since 0.60 -- and **the second is declined earlier,
+///   by §3's sentence**: stikk's own finder meets the merge block above the shared one and will not
+///   guess a baseline, so no plan is ever asked for.
+///
+/// **And prikk refuses the merge stikk used to offer**, at every version: asked directly, with the
+/// plan's own baseline, `prikk merge` exits non-zero saying the branch *"has no patches to adopt
+/// since baseline …"*. That is the Confirm a reader used to be able to give.
+///
+/// **The run that fails it:** the rule removed from `merge_preview`. The card then arms over a
+/// `confluent` plan, and the `Ready` match below panics with the token prikk would refuse.
+#[test]
+#[ignore = "real binary"]
+fn rfc086_a_merge_with_nothing_to_adopt_is_not_offered_at_any_version() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if !rfc056_in_band(&bin) || bin.minor < stikk_prikk::MERGE_INTO_CURRENT_FROM_MINOR {
+        return;
+    }
+    let fixture = Fixture::build(&bin);
+    let backend = CliBackend::with_program(&bin.path);
+    let repo = fixture.repo().to_path_buf();
+    let limit = stikk_core::MERGE_LINEAGE_LIMIT;
+
+    let seal = |reff: &str, message: &str| {
+        fixture.set_author_env();
+        backend
+            .commit(&repo, reff, message)
+            .unwrap_or_else(|e| panic!("0.{}: commit on {reff}: {e}", bin.minor));
+        fixture.set_maintainer_env();
+        backend
+            .seal(&repo, reff)
+            .unwrap_or_else(|e| panic!("0.{}: seal {reff}: {e}", bin.minor));
+        Fixture::clear_env();
+    };
+    let switch = |target: &str| {
+        fixture.set_maintainer_env();
+        let (ok, said) = prikk_run(&bin, &repo, &["branch", "switch", target]);
+        Fixture::clear_env();
+        assert!(ok, "0.{}: switch to {target}: {said}", bin.minor);
+    };
+    // The card, asked for exactly as the program asks for it: the plan first, then the preview
+    // over the baseline the plan showed.
+    let card = |from: &str| -> String {
+        match stikk_core::merge_plan_view(&backend, &repo, "heads/main", from, limit)
+            .unwrap_or_else(|e| panic!("0.{}: merge_plan_view from {from}: {e}", bin.minor))
+        {
+            stikk_core::MergePlanRead::Declined(said) => {
+                format!("declined before the plan: {said}")
+            }
+            stikk_core::MergePlanRead::Read(plan) => {
+                let shown = plan.baseline_short();
+                match stikk_core::merge_preview(&backend, &repo, "heads/main", from, &shown, limit)
+                    .unwrap_or_else(|e| panic!("0.{}: merge_preview from {from}: {e}", bin.minor))
+                {
+                    stikk_core::MergePreview::Blocked(reason) => format!(
+                        "blocked, right operations={:?}, outcome={:?}: {reason}",
+                        plan.right_operations, plan.outcome
+                    ),
+                    stikk_core::MergePreview::Ready { .. } => format!(
+                        "OFFERED, right operations={:?}, outcome={:?}",
+                        plan.right_operations, plan.outcome
+                    ),
+                }
+            }
+        }
+    };
+
+    std::fs::write(repo.join("root.txt"), "root\n").expect("write root.txt");
+    seal("heads/main", "the shared block");
+
+    // 1. **A branch holding nothing new.**
+    fixture.set_maintainer_env();
+    prikk_ok(&bin, &repo, &["branch", "create", "heads/empty"]);
+    Fixture::clear_env();
+    let nothing_new = card("heads/empty");
+
+    // 2. **A branch already merged**: sealed on, merged, then asked for again.
+    fixture.set_maintainer_env();
+    prikk_ok(&bin, &repo, &["branch", "create", "heads/done"]);
+    Fixture::clear_env();
+    switch("heads/done");
+    std::fs::write(repo.join("done.txt"), "done\n").expect("write done.txt");
+    seal("heads/done", "the block to merge");
+    switch("heads/main");
+    // **The block both branches part from**, which is `heads/main`'s tip: `heads/done` sealed above
+    // it, and `heads/main` has not moved. A baseline must be an ancestor of both targets, so the
+    // branch's own tip is refused -- measured here as *"is not an ancestor of target"*.
+    let before_merge = backend
+        .history(&repo, "heads/main", 1)
+        .unwrap_or_else(|e| panic!("0.{}: log heads/main: {e}", bin.minor))
+        .blocks
+        .first()
+        .map(|block| block.block_id.clone())
+        .unwrap_or_else(|| panic!("0.{}: heads/main has a tip", bin.minor));
+    fixture.set_maintainer_env();
+    let (merged, merge_said) = prikk_run(
+        &bin,
+        &repo,
+        &[
+            "merge",
+            "--allow-no-audit",
+            "--baseline-block",
+            &before_merge,
+            "--into",
+            "heads/main",
+            "--from",
+            "heads/done",
+        ],
+    );
+    Fixture::clear_env();
+    assert!(merged, "0.{}: the first merge: {merge_said}", bin.minor);
+    let already_merged = card("heads/done");
+
+    // 3. **And what prikk does with the merge stikk no longer offers**, asked directly with the
+    //    baseline prikk's own plan names for `heads/empty`.
+    fixture.set_maintainer_env();
+    let (prikk_merged, prikk_said) = prikk_run(
+        &bin,
+        &repo,
+        &[
+            "merge",
+            "--allow-no-audit",
+            "--baseline-block",
+            // `heads/empty` never moved, so its tip *is* the block both branches part from.
+            &backend
+                .history(&repo, "heads/empty", 1)
+                .unwrap_or_else(|e| panic!("0.{}: log heads/empty: {e}", bin.minor))
+                .blocks
+                .first()
+                .map(|block| block.block_id.clone())
+                .unwrap_or_else(|| panic!("0.{}: heads/empty has a tip", bin.minor)),
+            "--into",
+            "heads/main",
+            "--from",
+            "heads/empty",
+        ],
+    );
+    Fixture::clear_env();
+
+    eprintln!(
+        "RFC 086 §4 RECORD  case=a merge with nothing to adopt  version=0.{}\n  \
+         a branch holding nothing new: {nothing_new}\n  \
+         a branch already merged:      {already_merged}\n  \
+         stikk's own sentence for it:  {:?}\n  \
+         §3's sentence:                {:?}\n  \
+         prikk asked to merge the empty branch anyway: exit=0 is {prikk_merged}\n    | {}",
+        bin.minor,
+        stikk_core::nothing_to_merge("heads/empty", "heads/main"),
+        stikk_core::MERGED_ALREADY,
+        prikk_said.lines().next().unwrap_or("").trim(),
+    );
+
+    // **A branch with nothing new is blocked at every version**, by stikk's own sentence: the
+    // count comes from `merge-plan-v1`, which prikk has carried since 0.60.
+    assert!(
+        nothing_new.starts_with("blocked, right operations=Some(0)"),
+        "0.{}: prikk's own count is 0, and the card is blocked: {nothing_new}",
+        bin.minor
+    );
+    assert!(
+        nothing_new.contains(&stikk_core::nothing_to_merge("heads/empty", "heads/main")),
+        "0.{}: stikk's sentence, naming both branches: {nothing_new}",
+        bin.minor
+    );
+    assert!(
+        nothing_new.contains("outcome=Confluent"),
+        "0.{}: and the plan was `confluent`, which is why the outcome check could not catch it: \
+         {nothing_new}",
+        bin.minor
+    );
+
+    // **The branch already merged**: the same sentence from 0.68, and §3's sentence below it --
+    // there stikk's own finder declines before any plan is asked for.
+    if bin.minor < stikk_prikk::MERGE_FINDS_BASE_FROM_MINOR {
+        assert_eq!(
+            already_merged,
+            format!("declined before the plan: {}", stikk_core::MERGED_ALREADY),
+            "0.{}: §3's sentence comes first here",
+            bin.minor
+        );
+    } else {
+        assert!(
+            already_merged.starts_with("blocked, right operations=Some(0)")
+                && already_merged
+                    .contains(&stikk_core::nothing_to_merge("heads/done", "heads/main")),
+            "0.{}: prikk finds the baseline, and the count then says there is nothing to bring in: \
+             {already_merged}",
+            bin.minor
+        );
+    }
+
+    // **And prikk refuses the merge stikk used to offer**, which is what the rule replaces.
+    assert!(
+        !prikk_merged && prikk_said.contains("no patches to adopt"),
+        "0.{}: prikk's own refusal of it: {prikk_said}",
+        bin.minor
+    );
+}
+
+// =================================================================================================
+// RFC 086 §7: stikk says what prikk leaves out
+// =================================================================================================
+
+/// **RFC 086 decision 8, in the suite: a repository made inside the worktree.**
+///
+/// prikk 0.70 reports it under `skipped` -- *"a nested repository's own `.prikk`: it is not part of
+/// this repository, and commit never reads it"* -- and stikk now says so, under its own heading,
+/// in the Changes view and on the commit card, from one builder.
+///
+/// **Alone, and beside a real change**, because the two are different claims: alone, the worktree
+/// is clean and the only thing to say is what prikk left out; beside a change, the change must
+/// still be the only thing the commit records, which is asserted after Confirm from prikk's own
+/// count of queued operations.
+///
+/// **At 0.67 the same worktree is recorded and nothing changes**: the field does not exist there,
+/// so the list is empty as a version fact and the nested repository's `.prikk` is simply absent
+/// from the report -- measured, not assumed.
+///
+/// **The run that fails it:** the lines removed from `stikk_core::left_out_by_prikk`. Both places
+/// then say nothing, which the assertions below read as nothing said. At 0.67 they say nothing
+/// either, which is the run that proves the band is what decides.
+#[test]
+#[ignore = "real binary"]
+fn rfc086_what_prikk_leaves_out_of_a_commit_is_said_in_both_places() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    if bin.minor < stikk_core::changes::RENAMES_FROM_MINOR {
+        eprintln!(
+            "RFC 086 §7 SKIPPED at 0.{}: below the JSON report.",
+            bin.minor
+        );
+        return;
+    }
+    let backend = CliBackend::with_program(&bin.path);
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+    let at_the_band = bin.minor >= stikk_prikk::WORKTREE_SKIPPED_FROM_MINOR;
+
+    // One tracked, sealed file, so the worktree has a baseline to be clean against.
+    std::fs::write(repo.join("a.txt"), "alpha\n").expect("write a.txt");
+    fixture.set_author_env();
+    backend
+        .commit(&repo, "heads/main", "the first block")
+        .unwrap_or_else(|e| panic!("0.{}: the first commit: {e}", bin.minor));
+    Fixture::clear_env();
+    fixture.set_maintainer_env();
+    prikk_ok(
+        &bin,
+        &repo,
+        &["seal", "--ref", "heads/main", "--allow-no-audit"],
+    );
+    Fixture::clear_env();
+
+    // **A repository made inside the worktree** -- through prikk itself, so the state is one a
+    // reader really reaches rather than one stikk built for itself.
+    let nested = repo.join("sub");
+    std::fs::create_dir_all(&nested).expect("make sub/");
+    let made = std::process::Command::new(&bin.path)
+        .arg("init")
+        .arg(&nested)
+        .status()
+        .unwrap_or_else(|e| panic!("0.{}: spawn prikk init: {e}", bin.minor));
+    assert!(
+        made.success(),
+        "0.{}: prikk makes a repository in sub/",
+        bin.minor
+    );
+
+    // 1. **Alone**: the worktree is otherwise clean.
+    let alone = stikk_core::changes_view(&backend, &repo, "heads/main")
+        .unwrap_or_else(|e| panic!("0.{}: changes_view: {e}", bin.minor))
+        .view;
+    let alone_rows = stikk_core::left_out_by_prikk(&alone.skipped);
+
+    // 2. **Beside a real change.**
+    std::fs::write(repo.join("b.txt"), "beta\n").expect("write b.txt");
+    let beside = stikk_core::changes_view(&backend, &repo, "heads/main")
+        .unwrap_or_else(|e| panic!("0.{}: changes_view: {e}", bin.minor))
+        .view;
+    let beside_rows = stikk_core::left_out_by_prikk(&beside.skipped);
+
+    // 3. **The commit card**, from the same report.
+    fixture.set_author_env();
+    let outcome = stikk_core::commit_preview(&backend, &repo, "heads/main", &a_message())
+        .unwrap_or_else(|e| panic!("0.{}: commit_preview: {e}", bin.minor));
+    let readiness = backend
+        .readiness(&repo)
+        .unwrap_or_else(|e| panic!("0.{}: readiness: {e}", bin.minor))
+        .readiness;
+    Fixture::clear_env();
+    let stikk_core::CommitPreviewOutcome::Ready { preview, token } = outcome else {
+        panic!("0.{}: expected a Ready preview, got {outcome:?}", bin.minor);
+    };
+    let records = stikk_core::what_a_commit_records(&preview.changes);
+
+    // 4. **Confirm**, and what the commit then records.
+    fixture.set_author_env();
+    let written = stikk_core::commit_confirm_and_execute(
+        &backend,
+        &repo,
+        *token,
+        readiness,
+        stikk_core::Evidence::ExplicitYes(stikk_core::Seen::WholeCard),
+    );
+    Fixture::clear_env();
+    let after = backend
+        .worktree_status(&repo, "heads/main")
+        .unwrap_or_else(|e| panic!("0.{}: worktree_status after the commit: {e}", bin.minor));
+
+    eprintln!(
+        "RFC 086 §7 RECORD  state=a repository made inside the worktree  version=0.{}  \
+         at the band={at_the_band}\n  \
+         alone: clean={}  changes={:?}  left out={:?}\n  \
+         beside a change: clean={}  changes={:?}  left out={:?}\n  \
+         the heading over them: {:?}\n  \
+         the commit card records: {:?}\n  \
+         the card's own left-out list: {:?}\n  \
+         the confirmation answered: {}\n  \
+         after it, the report lists: changes={:?}  left out={:?}  tracked={}",
+        bin.minor,
+        alone.clean,
+        alone
+            .entries
+            .iter()
+            .map(|e| e.path.clone())
+            .collect::<Vec<_>>(),
+        alone_rows,
+        beside.clean,
+        beside
+            .entries
+            .iter()
+            .map(|e| e.path.clone())
+            .collect::<Vec<_>>(),
+        beside_rows,
+        stikk_core::LEFT_OUT_BY_PRIKK,
+        records
+            .changes
+            .iter()
+            .map(|change| format!("{change:?}"))
+            .collect::<Vec<_>>(),
+        records.left_out,
+        match &written {
+            Ok(outcome) => format!("ok: {:?}", outcome.operation),
+            Err(error) => format!("{}: {error}", error.class()),
+        },
+        after
+            .entries
+            .iter()
+            .map(|e| e.path.clone())
+            .collect::<Vec<_>>(),
+        after.skipped,
+        after.tracked,
+    );
+
+    assert!(
+        nested.join(".prikk").is_dir(),
+        "0.{}: the nested repository really is there",
+        bin.minor
+    );
+    if at_the_band {
+        // **prikk's own path and sentence, once, in both places.**
+        assert_eq!(
+            alone_rows
+                .iter()
+                .map(|row| row.path.clone())
+                .collect::<Vec<_>>(),
+            vec!["sub/.prikk".to_string()],
+            "0.{}: alone, prikk names its own `.prikk` and nothing else",
+            bin.minor
+        );
+        assert!(
+            alone_rows[0].detail.contains("not part of this repository"),
+            "0.{}: prikk's own sentence, verbatim: {:?}",
+            bin.minor,
+            alone_rows[0].detail
+        );
+        assert!(
+            alone.clean,
+            "0.{}: a path prikk left out is not a change -- the worktree is clean",
+            bin.minor
+        );
+        assert_eq!(
+            beside_rows, alone_rows,
+            "0.{}: the same path, beside a real change",
+            bin.minor
+        );
+        assert_eq!(
+            beside
+                .entries
+                .iter()
+                .map(|e| e.path.clone())
+                .collect::<Vec<_>>(),
+            vec!["b.txt".to_string()],
+            "0.{}: and the nested repository's other files are not changes",
+            bin.minor
+        );
+        assert_eq!(
+            records.left_out, beside_rows,
+            "0.{}: the card says it from the same builder as the screen",
+            bin.minor
+        );
+        assert_eq!(
+            records.changes,
+            vec![stikk_core::RecordedChange::New("b.txt".to_string())],
+            "0.{}: and the commit records only the real change",
+            bin.minor
+        );
+    } else {
+        // **Below the band the field does not exist**, so there is nothing to say -- and nothing
+        // is said, rather than a zero being reported.
+        assert!(
+            alone_rows.is_empty() && beside_rows.is_empty() && records.left_out.is_empty(),
+            "0.{}: below 0.{} stikk says nothing about it: {alone_rows:?} / {records:?}",
+            bin.minor,
+            stikk_prikk::WORKTREE_SKIPPED_FROM_MINOR
+        );
+    }
+    // **The commit recorded the change and nothing else**, at every version: prikk never reads a
+    // nested repository's own `.prikk`, which is the fact the sentence states.
+    assert!(
+        written.is_ok(),
+        "0.{}: the commit goes through: {written:?}",
+        bin.minor
+    );
+    assert!(
+        after.entries.is_empty(),
+        "0.{}: nothing is left to commit -- so the nested `.prikk` was never a change: {:?}",
+        bin.minor,
+        after.entries
+    );
+
+    Fixture::clear_env();
 }
 
 /// **RFC 084 §6: the ids stikk accepts are the ids prikk accepts.**
@@ -20367,16 +21640,20 @@ fn rfc084_every_read_of_a_closed_current_branch_is_recorded() {
 /// time. What a reader is owed there is the baseline prikk uses for the second merge -- the first
 /// merge's result, not the original one -- and stikk reads that baseline from prikk's own plan.
 ///
-/// **What it found:** stikk does not offer the second merge at all. prikk does not report which
-/// blocks a merge joined, so once either branch has merged, stikk declines to guess a baseline and
-/// says so, naming `prikk merge-plan --baseline-block <id>` as the way out (RFC 047's own rule).
-/// This leg measures that the way out works: asked with `heads/main`'s tip as the baseline, prikk
-/// plans the second merge.
+/// **What RFC 084 found:** stikk did not offer the second merge at all. Finding a baseline past a
+/// merge block was more than stikk's own lineage reader could do, so once either branch had merged
+/// it declined to guess and said so, naming `prikk merge-plan --baseline-block <id>` as the way
+/// out (RFC 047's own rule). This leg measured that the way out works: asked with the block the
+/// first merge joined, prikk plans the second merge; asked with `heads/main`'s tip -- the id a
+/// reader can see -- prikk refuses it as *not an ancestor of target*.
 ///
-/// **Recorded, not judged.** Whether stikk should offer more here is RFC 084's to settle.
+/// **RFC 086 decision 2 is the answer to that** (§2's table, row M5): **from prikk 0.68 the second
+/// merge is offered and done**, from the baseline prikk itself names -- which is the block the
+/// first merge joined, the one stikk could not reach. Below 0.68 the decline stays, in §3's
+/// corrected sentence. Both sides are measured here, in one leg, from one repository.
 ///
-/// **The run that fails it:** a stikk that guessed the first merge's baseline would return a plan
-/// here, and the `Declined` match below would panic with it.
+/// **The run that fails it:** stikk's own finder at 0.68. The second merge is declined there, and
+/// the branch below -- 0.67, where the finder really does run -- is that run, in the same leg.
 #[test]
 #[ignore = "real binary"]
 fn rfc084_a_second_merge_from_one_branch_reads_the_new_baseline() {
@@ -20556,20 +21833,75 @@ fn rfc084_a_second_merge_from_one_branch_reads_the_new_baseline() {
         "0.{}: the first merge wrote what it adopted into this worktree",
         bin.minor
     );
-    // **stikk declines the second merge rather than guess a baseline** (RFC 047's own rule), and
-    // says so in a sentence that names what prikk does not report and what a reader can run
-    // instead. Recorded, not judged: whether stikk should offer more here is RFC 084's to settle.
-    let stikk_core::MergePlanRead::Declined(said) = &second else {
-        panic!(
-            "0.{}: measured: stikk declines a second merge from one branch, got {second:?}",
+    if bin.minor < stikk_prikk::MERGE_FINDS_BASE_FROM_MINOR {
+        // **Below 0.68, stikk declines rather than guess a baseline** (RFC 047's own rule), in
+        // §3's corrected sentence: it names the version that lifts the limit, and the prikk
+        // command that takes a baseline the reader chooses.
+        let stikk_core::MergePlanRead::Declined(said) = &second else {
+            panic!(
+                "0.{}: below 0.{} stikk declines a second merge from one branch, got {second:?}",
+                bin.minor,
+                stikk_prikk::MERGE_FINDS_BASE_FROM_MINOR
+            );
+        };
+        assert_eq!(
+            said,
+            stikk_core::MERGED_ALREADY,
+            "0.{}: §3's sentence, whole",
             bin.minor
         );
-    };
-    assert!(
-        said.contains("already merged") && said.contains("merge-plan --baseline-block"),
-        "0.{}: what prikk does not report, and what to run instead: {said}",
-        bin.minor
-    );
+        assert!(
+            said.contains("already merged")
+                && said.contains("merge-plan --baseline-block")
+                && !said.contains("prikk does not report"),
+            "0.{}: the way out, and no false claim about prikk: {said}",
+            bin.minor
+        );
+    } else {
+        // **From 0.68 the second merge is offered, from the block prikk names** (RFC 086 decision
+        // 2) -- and that block is `merged_block`, the one the first merge joined, which stikk's
+        // own finder never reaches and which this test kept only because it was watching.
+        let stikk_core::MergePlanRead::Read(plan) = &second else {
+            panic!(
+                "0.{}: from 0.{} the second merge is offered, got {second:?}",
+                bin.minor,
+                stikk_prikk::MERGE_FINDS_BASE_FROM_MINOR
+            );
+        };
+        assert_eq!(
+            plan.baseline, merged_block,
+            "0.{}: prikk's baseline is the block the first merge joined",
+            bin.minor
+        );
+        assert!(
+            plan.outcome.is_confluent(),
+            "0.{}: and it is a merge prikk will make: {:?}",
+            bin.minor,
+            plan.outcome
+        );
+        // **And it is done.** The second merge runs through stikk, from prikk's own baseline, and
+        // the file the second block carries arrives in the worktree -- which is the whole of what
+        // *"offered, done from the joined block"* claims.
+        let (second_baseline, _) = merge_through_stikk("heads/feature");
+        assert_eq!(
+            second_baseline, merged_block,
+            "0.{}: the merge was run from that same baseline",
+            bin.minor
+        );
+        assert!(
+            repo.join("second.txt").exists(),
+            "0.{}: the second merge adopted the branch's new block into this worktree",
+            bin.minor
+        );
+        eprintln!(
+            "RFC 086 §2 RECORD  case=a second merge from one branch (M5)  version=0.{}\n               prikk's baseline for it: {}\n               the block the first merge joined: {merged_block}\n               outcome: {:?}  right operations: {:?}\n               after the merge, second.txt is in the worktree: {}",
+            bin.minor,
+            plan.baseline,
+            plan.outcome,
+            plan.right_operations,
+            repo.join("second.txt").exists(),
+        );
+    }
     // **And the way out works only with the block prikk does not report.** `heads/main`'s tip --
     // the id a reader can actually see -- is refused as *not an ancestor of target*; the block the
     // first merge joined plans the merge. That is the measurement, and the reason the sentence

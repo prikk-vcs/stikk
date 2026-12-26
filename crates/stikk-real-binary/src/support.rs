@@ -111,6 +111,36 @@ impl PrikkBin {
         Some(Self::resolve(BEFORE_ID_SHAPE_BIN, expected))
     }
 
+    /// The binary from **before prikk refused a second id for one key** -- prikk 0.67 while
+    /// `stikk_prikk::PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR` is 68 -- from
+    /// `STIKK_TEST_PRIKK_BEFORE_SECOND_ID_BIN`.
+    ///
+    /// **A fifth binary, optional, and a *maker*,** for the same reason as
+    /// [`PrikkBin::before_the_id_shape_rule`]: from prikk 0.68 `trust maintainer add` refuses a
+    /// public key that is already adopted (*"a public key is adopted under one key id only"*,
+    /// measured at 0.68 and 0.70), so the repository RFC 084 §5 and RFC 086 §5 are about cannot be
+    /// built at the ceiling at all. It is built with this binary and read with the ceiling, which
+    /// is how a reader meets it: their repository is older than their prikk.
+    ///
+    /// **`None` when the variable is unset**, with the same rule as the other optional makers: the
+    /// leg says so loudly and does nothing else, while a variable set to the wrong version still
+    /// fails. At a ceiling below the band the ceiling is itself a maker and this is not needed.
+    ///
+    /// `expected` is derived by the caller, so a later raise of that constant moves this with it.
+    #[must_use]
+    pub fn before_the_second_id_rule(expected: u32) -> Option<Self> {
+        if env::var_os(BEFORE_SECOND_ID_BIN).is_none() {
+            eprintln!(
+                "NOT RUN: this leg needs prikk 0.{expected} and {BEFORE_SECOND_ID_BIN} is unset."
+            );
+            eprintln!(
+                "Install it and set {BEFORE_SECOND_ID_BIN}=<dir>/bin/prikk to make the fixture; the rest of the suite is unaffected."
+            );
+            return None;
+        }
+        Some(Self::resolve(BEFORE_SECOND_ID_BIN, expected))
+    }
+
     /// Resolve one end of the matrix from its environment variable, confirming the binary really is the
     /// version this suite's matrix names.
     ///
@@ -222,6 +252,10 @@ pub const BELOW_SWITCH_BIN: &str = "STIKK_TEST_PRIKK_BELOW_SWITCH_BIN";
 /// The environment variable naming the binary that can still adopt a key under a
 /// fingerprint-shaped id that is not its own -- see [`PrikkBin::before_the_id_shape_rule`].
 pub const BEFORE_ID_SHAPE_BIN: &str = "STIKK_TEST_PRIKK_BEFORE_ID_SHAPE_BIN";
+
+/// The environment variable naming the binary that can still adopt one public key under a second
+/// key id -- see [`PrikkBin::before_the_second_id_rule`].
+pub const BEFORE_SECOND_ID_BIN: &str = "STIKK_TEST_PRIKK_BEFORE_SECOND_ID_BIN";
 
 /// Whether fixture construction has already failed once in this process (RFC 022 F3/§5).
 static HARNESS_ALREADY_FAILED: AtomicBool = AtomicBool::new(false);

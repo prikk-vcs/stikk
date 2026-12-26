@@ -1691,6 +1691,16 @@ pub fn changes_view() -> stikk_core::ChangesView {
             mode_changed: None,
         }],
         renames: 0,
+        // **What prikk left out** (RFC 086 decision 8), in the view every Changes rule is measured
+        // over: one entry, with prikk's own sentence, so a rule that stops drawing the section
+        // fails rather than passing over an empty list.
+        skipped: vec![stikk_prikk::SkippedPath {
+            path: "sub/.prikk".to_string(),
+            kind: "nested-repository".to_string(),
+            detail: "a nested repository's own `.prikk`: it is not part of this repository, and \
+                     commit never reads it"
+                .to_string(),
+        }],
     }
 }
 
@@ -4956,6 +4966,7 @@ fn dirty_worktree() -> stikk_prikk::WorktreeStatus {
         }],
         queued_elsewhere: None,
         declarations: Vec::new(),
+        skipped: Vec::new(),
     }
 }
 
@@ -5530,6 +5541,7 @@ pub fn on_a_commit_card_past_the_fold() -> App {
                 .collect(),
             not_recorded: Vec::new(),
             unmeasured: Vec::new(),
+            left_out: Vec::new(),
         },
         "the whole module, renamed",
         Vec::new(),
@@ -5564,6 +5576,7 @@ fn on_a_card_recording(total: usize) -> App {
                 .collect(),
             not_recorded: Vec::new(),
             unmeasured: Vec::new(),
+            left_out: Vec::new(),
         },
         "the build folder, by accident",
         Vec::new(),

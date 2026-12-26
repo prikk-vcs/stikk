@@ -272,6 +272,9 @@ pub enum Say {
     RecordsNotRecorded,
     /// The label over paths of a kind stikk has not measured (RFC 082 decision 3).
     RecordsUnmeasured,
+    /// The label over paths prikk left out of the report altogether (RFC 086 decision 8). Its
+    /// words are `stikk_core::LEFT_OUT_BY_PRIKK`'s, which a test holds it to.
+    RecordsLeftOut,
     /// A confirmation's count: written.
     CountWritten,
     /// A confirmation's count: deleted.
@@ -780,6 +783,7 @@ impl Say {
             Self::RecordRenamedAlsoContentAndMode => "{moved} — its content and mode changed too",
             Self::RecordsNotRecorded => "Not recorded:",
             Self::RecordsUnmeasured => "stikk hasn't measured what a commit records for these:",
+            Self::RecordsLeftOut => "Left out by prikk:",
             Self::CountWritten => "written",
             Self::CountDeleted => "deleted",
             Self::PromptEnterOrEsc => "Enter to continue · Esc to cancel",
@@ -1181,6 +1185,7 @@ impl Say {
             Self::RecordRenamedAlsoContentAndMode,
             Self::RecordsNotRecorded,
             Self::RecordsUnmeasured,
+            Self::RecordsLeftOut,
             Self::CountWritten,
             Self::CountDeleted,
             Self::PromptEnterOrEsc,

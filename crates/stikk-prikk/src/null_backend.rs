@@ -296,6 +296,7 @@ impl NullBackend {
                 entries: Vec::new(),
                 queued_elsewhere: None,
                 declarations: Vec::new(),
+                skipped: Vec::new(),
             }),
             worktree_on_reread: None,
             worktree_calls: Arc::new(AtomicUsize::new(0)),

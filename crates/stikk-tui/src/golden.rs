@@ -316,6 +316,16 @@ fn changes() -> stikk_core::ChangesView {
         declarations: Vec::new(),
         declared_renames: Vec::new(),
         renames: 0,
+        // **What prikk left out, in the scene the frames are hashed from** (RFC 086 decision 8):
+        // one entry, with the longest sentence prikk gives for it, so a frame changes if the
+        // section stops being drawn or stops wrapping.
+        skipped: vec![stikk_prikk::SkippedPath {
+            path: "sub/.prikk".to_string(),
+            kind: "nested-repository".to_string(),
+            detail: "a nested repository's own `.prikk`: it is not part of this repository, and \
+                     commit never reads it"
+                .to_string(),
+        }],
     }
 }
 
@@ -970,6 +980,15 @@ fn summary() -> ConfirmationSummary {
                 kind: "typechange".to_string(),
                 path: "odd.txt".to_string(),
                 detail: String::new(),
+            }],
+            // **And what prikk left out** (RFC 086 decision 8), with prikk's own sentence, so a
+            // frame changes if the fourth list stops being drawn.
+            left_out: vec![stikk_core::UnrecordedPath {
+                kind: "nested-repository".to_string(),
+                path: "sub/.prikk".to_string(),
+                detail: "a nested repository's own `.prikk`: it is not part of this repository, \
+                         and commit never reads it"
+                    .to_string(),
             }],
         }),
         asides: Vec::new(),

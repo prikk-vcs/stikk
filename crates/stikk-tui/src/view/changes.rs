@@ -239,6 +239,33 @@ pub fn render(
         }
     }
 
+    // **What prikk left out of the report, after the changes** (RFC 086 decision 8): the rows come
+    // from core's one builder, which the commit card uses too, so the two places say it alike.
+    // Empty below prikk 0.70, where the field does not exist.
+    let left_out = stikk_core::left_out_by_prikk(&view.skipped);
+    if !left_out.is_empty() {
+        lines.push(Line::from(""));
+        for row in wrap_indented(stikk_core::LEFT_OUT_BY_PRIKK, text_width, "  ") {
+            lines.push(Line::from(Span::styled(
+                row,
+                Style::default().fg(palette.warn),
+            )));
+        }
+        for path in &left_out {
+            // The path as this view draws a path, and prikk's own sentence under it, dimmed as
+            // every other note of prikk's on this screen is.
+            for row in wrap_indented(&inert(&path.path), text_width, "    ") {
+                lines.push(Line::from(Span::styled(
+                    row,
+                    Style::default().fg(palette.warn),
+                )));
+            }
+            for row in wrap_indented(&inert(&path.detail), text_width, "      ") {
+                lines.push(Line::from(Span::styled(row, dim)));
+            }
+        }
+    }
+
     // RFC 032 decisions 1 and 2, extended by RFC 034 §3–§4: under the entries, one sentence per
     // declaration — what prikk will do with it instead of a rename, or, for a rename prikk resolves,
     // what else that rename carries. A declaration prikk **refuses** says nothing here: commit is

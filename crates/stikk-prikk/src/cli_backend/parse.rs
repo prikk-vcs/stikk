@@ -511,6 +511,9 @@ pub(super) fn worktree_status(text: &str, prikk_minor: u32) -> Result<WorktreeSt
         entries,
         queued_elsewhere,
         declarations: prose_declarations(text, prikk_minor)?,
+        // RFC 086 decision 8: prose is read only below 0.39, far below the band where prikk
+        // reports what it left out. Empty as a version fact, not an unreported zero.
+        skipped: Vec::new(),
     })
 }
 

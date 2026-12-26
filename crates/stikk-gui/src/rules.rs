@@ -5644,6 +5644,7 @@ fn rfc082s_commit_card_says_what_it_records_in_the_window() {
                     path: "link".into(),
                     detail: String::new(),
                 }],
+                left_out: Vec::new(),
             },
             message: "one of each",
             notices: Vec::new(),
@@ -5782,6 +5783,7 @@ fn ten_thousand_recorded_changes_are_reachable_in_the_window() {
             .collect(),
         not_recorded: Vec::new(),
         unmeasured: Vec::new(),
+        left_out: Vec::new(),
     };
     let build = built.elapsed();
 
@@ -5871,6 +5873,7 @@ fn rfc082b_where_the_windows_time_goes_on_one_event() {
                 .collect(),
             not_recorded: Vec::new(),
             unmeasured: Vec::new(),
+            left_out: Vec::new(),
         };
         Screen::opened_knowing(
             harness::on_a_commit_card(records, "the build folder, by accident", Vec::new()),
@@ -5947,6 +5950,7 @@ fn rfc082b_where_the_windows_time_goes_on_one_event() {
                 .collect(),
             not_recorded: Vec::new(),
             unmeasured: Vec::new(),
+            left_out: Vec::new(),
         };
         harness::on_a_commit_card(records, "the build folder, by accident", Vec::new())
     }

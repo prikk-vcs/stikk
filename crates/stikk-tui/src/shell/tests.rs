@@ -1110,6 +1110,7 @@ fn stocked() -> NullBackend {
             ],
             queued_elsewhere: None,
             declarations: Vec::new(),
+            skipped: Vec::new(),
         })
         .with_trusted_keys(vec![
             stikk_prikk::TrustedKey {
@@ -1165,6 +1166,7 @@ fn stocked_committable() -> NullBackend {
         }],
         queued_elsewhere: None,
         declarations: Vec::new(),
+        skipped: Vec::new(),
     })
 }
 

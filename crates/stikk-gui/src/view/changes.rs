@@ -165,6 +165,24 @@ pub fn view<'a>(
         rows = rows.push(lines);
     }
 
+    // **What prikk left out of the report, after the changes** (RFC 086 decision 8): core's one
+    // builder, which the commit card uses too, so the window says it in both places alike. Empty
+    // below prikk 0.70, where the field does not exist.
+    let left_out = stikk_core::left_out_by_prikk(&view.skipped);
+    if !left_out.is_empty() {
+        rows = rows.push(design::line(tokens));
+        rows = rows.push(design::body(tokens, Say::RecordsLeftOut.template()));
+        for path in &left_out {
+            let mut lines = lines(tokens);
+            lines = lines.push(design::body(tokens, inside(&path.path)));
+            // prikk's own sentence, as this screen draws prikk's other notes.
+            if draws.facts && !path.detail.is_empty() {
+                lines = lines.push(design::meta(tokens, stikk_core::text::inert(&path.detail)));
+            }
+            rows = rows.push(lines);
+        }
+    }
+
     // **One sentence per declaration** (RFC 032 decisions 1 and 2, RFC 034 §3-§4): what prikk will
     // do with it instead of a rename, or what else a rename it resolves carries. A declaration
     // prikk **refuses** says nothing here — commit is prevented instead, and prikk's own refusal is

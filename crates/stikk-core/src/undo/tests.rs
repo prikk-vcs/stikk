@@ -118,6 +118,7 @@ fn clean() -> WorktreeStatus {
         entries: Vec::new(),
         queued_elsewhere: None,
         declarations: Vec::new(),
+        skipped: Vec::new(),
     }
 }
 

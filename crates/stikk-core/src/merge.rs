@@ -100,8 +100,18 @@ pub const MERGED_ALREADY: &str = concat!(
 /// prove and refuses, naming no block, only where it proves none (F6). stikk adds no judgement of
 /// its own to either — a reader who knows which history they mean has
 /// [`BASELINE_YOU_CHOOSE`], and one who does not cannot learn it from two hashes.
+///
+/// **prikk's message is last, and nothing follows it** — [`PRIKKS_OWN_REASON`] is what introduces
+/// it, and the way out comes before. Measured at 0.70, prikk's refusal ends *"… `prikk extract
+/// --ref heads/b3 <new directory>` writes the other's files out to copy from"*, with no full stop:
+/// the way out set after that read as its object, one sentence saying something neither program
+/// said. stikk cannot punctuate prikk's words (`ER-02`), so it puts its own first instead.
 pub const AMBIGUOUS_BASELINE: &str =
-    "prikk will not choose a baseline for these two branches, and says why:";
+    "prikk will not choose a baseline for these two branches, and stikk will not guess one.";
+
+/// **What introduces prikk's own message**, where stikk's sentence has said its piece first (RFC
+/// 086 decision 2). The words after this are prikk's and end the text.
+pub const PRIKKS_OWN_REASON: &str = "prikk's own words:";
 
 /// **Why stikk will not name a baseline for two lineages with nothing in common.**
 pub const NO_SHARED_BLOCK: &str =
@@ -363,11 +373,12 @@ pub fn merge_plan_view(
                 next_step: action_message,
                 right_operations,
             })),
-            // **prikk's words, under stikk's heading, with the way out after them** (Q1 answered
-            // A). Nothing of prikk's message is read to build this: the seam decided by the
-            // refusal's id.
+            // **stikk's sentence, the shared way out, then prikk's words, which end the text**
+            // (Q1 answered A). Nothing of prikk's message is read to build this: the seam decided
+            // by the refusal's id. The order is measured, not chosen for taste -- see
+            // `AMBIGUOUS_BASELINE`.
             MergePlan::Ambiguous { message } => MergePlanRead::Declined(format!(
-                "{AMBIGUOUS_BASELINE} {message} {BASELINE_YOU_CHOOSE}"
+                "{AMBIGUOUS_BASELINE} {BASELINE_YOU_CHOOSE} {PRIKKS_OWN_REASON} {message}"
             )),
             MergePlan::Unavailable => MergePlanRead::Declined(PLAN_UNAVAILABLE.to_string()),
         },

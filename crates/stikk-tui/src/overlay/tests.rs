@@ -3194,6 +3194,7 @@ fn rfc082_the_commit_card_says_what_it_records_at_80x24() {
         ],
         not_recorded: Vec::new(),
         unmeasured: Vec::new(),
+        left_out: Vec::new(),
     });
     card.consequence = CONSEQUENCE.to_string();
     card.history_notice = Some(HISTORY.to_string());
@@ -3273,6 +3274,7 @@ fn rfc082_what_is_not_recorded_is_drawn_apart_from_what_is_at_80x24() {
             path: "odd.txt".to_string(),
             detail: String::new(),
         }],
+        left_out: Vec::new(),
     });
     let text = confirmation_at_80x24(card, Tier::Two);
     println!("--- RFC 082: the two labelled lists, 80×24\n{text}");
@@ -5146,6 +5148,7 @@ fn capture_rfc057_commit_card_at_80_columns() {
                 entries: Vec::new(),
                 queued_elsewhere: None,
                 declarations: Vec::new(),
+                skipped: Vec::new(),
             })
             .with_change_token(stikk_model::ChangeToken::compose(
                 [("heads/main", "0".repeat(64).as_str())],
@@ -6176,6 +6179,7 @@ fn a_card_recording(total: usize) -> Overlay {
             .collect(),
         not_recorded: Vec::new(),
         unmeasured: Vec::new(),
+        left_out: Vec::new(),
     });
     card.message_note = Some("the build folder, by accident".to_string());
     Overlay::Confirmation {
@@ -6208,6 +6212,7 @@ fn rfc082_the_commit_card_at_60x15() {
         ],
         not_recorded: Vec::new(),
         unmeasured: Vec::new(),
+        left_out: Vec::new(),
     });
     card.message_note = Some(
         "a message long enough to wrap at sixty columns, which is the \

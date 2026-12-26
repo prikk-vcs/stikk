@@ -1005,6 +1005,28 @@ pub(super) fn worktree_status(text: &str, prikk_minor: u32) -> Result<WorktreeSt
         None
     };
 
+    // RFC 086 decision 8: what prikk left out of the report, read only inside its own band.
+    let skipped = if prikk_minor >= crate::WORKTREE_SKIPPED_FROM_MINOR {
+        // **Required at the band**, as every other array of this report is: an absent `skipped`
+        // would read as *"prikk left nothing out"*, which is the guess `UD-02` refuses. An empty
+        // array is the report of zero; a missing field is not one.
+        value
+            .array_field("skipped")?
+            .iter()
+            .map(|entry| {
+                Ok(crate::SkippedPath {
+                    path: entry.str_field("path")?.to_string(),
+                    // **prikk's word, carried and never matched on**, so a kind prikk adds later
+                    // is shown rather than refused (`WorktreeEntry::kind`'s rule).
+                    kind: entry.str_field("kind")?.to_string(),
+                    detail: entry.str_field("detail")?.to_string(),
+                })
+            })
+            .collect::<Result<Vec<_>>>()?
+    } else {
+        Vec::new()
+    };
+
     let count = |kind: &str| {
         u64::try_from(entries.iter().filter(|entry| entry.kind == kind).count()).unwrap_or(u64::MAX)
     };
@@ -1022,6 +1044,7 @@ pub(super) fn worktree_status(text: &str, prikk_minor: u32) -> Result<WorktreeSt
         queued_elsewhere,
         entries,
         declarations,
+        skipped,
     })
 }
 

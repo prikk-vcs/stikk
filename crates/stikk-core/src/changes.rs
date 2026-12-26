@@ -567,6 +567,16 @@ pub struct ChangesView {
     pub declared_renames: Vec<DeclaredRename>,
     /// The number of paired declared renames (RFC 032 decision 1).
     pub renames: u64,
+    /// **What prikk left out of this report** (RFC 086 decision 8; prikk >= 0.70): carried as
+    /// prikk reported it, and turned into rows by [`crate::left_out_by_prikk`] -- the one builder
+    /// the commit card uses too, so the two places say it alike.
+    ///
+    /// **Carried so that equality covers it**, as [`Self::declarations`] is: commit's confirmation
+    /// compares the view it re-reads against the one it previewed, and a repository made inside
+    /// the worktree in between changes this list and no entry.
+    ///
+    /// Empty below the band as a version fact, not an unreported zero.
+    pub skipped: Vec<stikk_prikk::SkippedPath>,
 }
 
 impl ChangesView {
@@ -772,7 +782,44 @@ pub(crate) fn from_status(status: WorktreeStatus) -> ChangesView {
         declarations: status.declarations,
         declared_renames,
         renames,
+        skipped: status.skipped,
     }
+}
+
+/// stikk's heading over what prikk left out of a worktree report (RFC 086 decision 8).
+///
+/// **stikk's words, not prikk's** (`C-T2b`): prikk writes a sentence per path and no heading over
+/// them, and these rows must not sit under a *"prikk reported"* band -- the sentences beneath it
+/// are prikk's, the label is stikk's.
+pub const LEFT_OUT_BY_PRIKK: &str = "Left out by prikk";
+
+/// **The rows under [`LEFT_OUT_BY_PRIKK`]** -- the one builder both places use (RFC 086 decision
+/// 8): the Changes view, after the changes, and the commit card, after the changes it will record.
+///
+/// **One builder, because it is one list said twice.** A reader who sees it on the Changes screen
+/// and then on the card is owed the same words in the same order, and two mappings would
+/// eventually differ -- which is the trap RFC 050's review recorded for the three lists beside it.
+///
+/// Each row is prikk's own `kind`, the path, and prikk's `detail` verbatim --
+/// [`crate::confirm::UnrecordedPath`]'s shape, which the front ends already draw: the path through
+/// `identifier`, the detail through `inert`. **prikk's `kind` is carried and matched on by
+/// nothing**, so a kind prikk adds later is shown rather than dropped.
+///
+/// **Empty below prikk 0.70** as a version fact: the seam reads the field only at
+/// [`stikk_prikk::WORKTREE_SKIPPED_FROM_MINOR`] and above, so nothing is said where nothing was
+/// reported (`C-T2c'`).
+#[must_use]
+pub fn left_out_by_prikk(
+    skipped: &[stikk_prikk::SkippedPath],
+) -> Vec<crate::confirm::UnrecordedPath> {
+    skipped
+        .iter()
+        .map(|path| crate::confirm::UnrecordedPath {
+            kind: path.kind.clone(),
+            path: path.path.clone(),
+            detail: path.detail.clone(),
+        })
+        .collect()
 }
 
 /// RFC 032 handoff §3, **in this order**: source present again, then destination absent, then paired.
@@ -992,5 +1039,8 @@ pub fn what_a_commit_records(view: &ChangesView) -> crate::confirm::RecordedChan
             }
         }
     }
+    // **And what prikk left out, after the changes it will record** (RFC 086 decision 8), from the
+    // one builder the Changes view uses.
+    records.left_out = left_out_by_prikk(&view.skipped);
     records
 }

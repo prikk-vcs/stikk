@@ -62,9 +62,10 @@ pub use change_token::{change_token, staleness_notice};
 pub use changes::{
     Authoring, COMMITS_ARE_WHOLE_WORKTREE, ChangeEntry, ChangeKind, ChangesRead, ChangesView,
     DeclarationResolution, DeclarationState, DeclaredRename, Headline, HiddenUntracked,
-    NothingListed, QueuedElsewhere, RENAME_CONTENT_NOTE, RENAMES_FROM_MINOR, RefHistory,
-    RefusedCount, RenameDeclaration, RenameHalf, RenamesClaim, UnpublishedQueue, WarningVoice,
-    changes_view, queued_elsewhere_clauses, warning_voice, what_a_commit_records,
+    LEFT_OUT_BY_PRIKK, NothingListed, QueuedElsewhere, RENAME_CONTENT_NOTE, RENAMES_FROM_MINOR,
+    RefHistory, RefusedCount, RenameDeclaration, RenameHalf, RenamesClaim, UnpublishedQueue,
+    WarningVoice, changes_view, left_out_by_prikk, queued_elsewhere_clauses, warning_voice,
+    what_a_commit_records,
 };
 pub use commit::{
     COMMIT_OPERATION, CommitMessage, CommitPreview, CommitPreviewOutcome, CommitToken,
@@ -99,13 +100,13 @@ pub use history::{
     block_detail, history_view, list_refs,
 };
 pub use merge::{
-    CLOSED_IS_NOT_MERGED, INTO_THE_CURRENT_BRANCH, IntoCurrentBranch, LINEAGE_TRUNCATED,
-    MERGE_FROM_MINOR, MERGE_LINEAGE_LIMIT, MERGE_OPERATION, MERGE_WRITES_THIS_WORKTREE,
-    MERGED_ALREADY, MergeBaseline, MergePlanRead, MergePlanView, MergePreview, MergeTarget,
-    NO_SHARED_BLOCK, PLAN_UNAVAILABLE, SWITCH_TO_SEE_THE_FILES, TAGS_ARE_NOT_MERGED,
-    THE_BASELINE_MOVED, THE_SAME_BRANCH_TWICE, WORK_IS_QUEUED_FOR_INTO, into_current_branch,
-    merge_baseline, merge_confirm_and_execute, merge_plan_view, merge_preview, merge_unavailable,
-    not_confluent,
+    AMBIGUOUS_BASELINE, BASELINE_YOU_CHOOSE, CLOSED_IS_NOT_MERGED, INTO_THE_CURRENT_BRANCH,
+    IntoCurrentBranch, LINEAGE_TRUNCATED, MERGE_FROM_MINOR, MERGE_LINEAGE_LIMIT, MERGE_OPERATION,
+    MERGE_WRITES_THIS_WORKTREE, MERGED_ALREADY, MergeBaseline, MergePlanRead, MergePlanView,
+    MergePreview, MergeTarget, NO_SHARED_BLOCK, PLAN_UNAVAILABLE, PRIKKS_OWN_REASON,
+    SWITCH_TO_SEE_THE_FILES, TAGS_ARE_NOT_MERGED, THE_BASELINE_MOVED, THE_SAME_BRANCH_TWICE,
+    WORK_IS_QUEUED_FOR_INTO, into_current_branch, merge_baseline, merge_confirm_and_execute,
+    merge_plan_view, merge_preview, merge_unavailable, not_confluent, nothing_to_merge,
 };
 pub use orient::{
     MessageFate, OrientationView, PrikkSupport, SigningClaim, SigningRole, SigningWords,

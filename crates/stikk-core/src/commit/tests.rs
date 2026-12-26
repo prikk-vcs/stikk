@@ -24,6 +24,7 @@ fn dirty_worktree() -> WorktreeStatus {
         entries: Vec::new(),
         queued_elsewhere: None,
         declarations: Vec::new(),
+        skipped: Vec::new(),
     }
 }
 
@@ -75,6 +76,7 @@ fn a_clean_worktree_blocks_before_arming_anything() {
         entries: Vec::new(),
         queued_elsewhere: None,
         declarations: Vec::new(),
+        skipped: Vec::new(),
     });
     match commit_preview(
         &backend,
@@ -1478,6 +1480,7 @@ fn the_closed_branch_is_the_reason_given_over_a_clean_worktree() {
         entries: Vec::new(),
         queued_elsewhere: None,
         declarations: Vec::new(),
+        skipped: Vec::new(),
     });
     match commit_preview(
         &backend,

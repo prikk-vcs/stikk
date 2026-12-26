@@ -1317,6 +1317,10 @@ fn records_rows(lines: &mut Body, palette: &Palette, records: &RecordedChanges) 
             "stikk hasn't measured what a commit records for these:",
             &records.unmeasured,
         ),
+        // **What prikk left out of the report altogether** (RFC 086 decision 8): not a change the
+        // commit records, and not a path it declines to record either -- prikk never looked at
+        // it. The heading is core's; the colon is this card's, as its two siblings' are.
+        (concat!("Left out by prikk", ":"), &records.left_out),
     ] {
         if paths.is_empty() {
             continue;

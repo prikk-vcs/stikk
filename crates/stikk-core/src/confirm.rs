@@ -317,6 +317,13 @@ pub struct RecordedChanges {
     /// **It does not block the commit** (RFC 027 Q1, ruled (b)): whether prikk refuses is
     /// prikk's verdict to state, and stikk infers none prikk has not.
     pub unmeasured: Vec<UnrecordedPath>,
+    /// **What prikk left out of the report altogether** (RFC 086 decision 8; prikk >= 0.70),
+    /// built by [`crate::left_out_by_prikk`] from the same list the Changes view shows.
+    ///
+    /// **A fourth list, for the same reason there are three** (RFC 050 review v1 C1): this is not
+    /// a change the commit records, and it is not a path the commit declines to record either --
+    /// prikk never looked at it. Empty below the band as a version fact.
+    pub left_out: Vec<UnrecordedPath>,
 }
 
 /// One change a commit records, in stikk's words rather than prikk's words for the folder

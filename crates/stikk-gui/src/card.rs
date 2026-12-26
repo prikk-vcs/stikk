@@ -1852,6 +1852,9 @@ fn records_rows<'a>(
     for (label, paths) in [
         (Say::RecordsNotRecorded, &records.not_recorded),
         (Say::RecordsUnmeasured, &records.unmeasured),
+        // **What prikk left out of the report altogether** (RFC 086 decision 8), from core's one
+        // builder -- the same rows the Changes screen shows, in the same order.
+        (Say::RecordsLeftOut, &records.left_out),
     ] {
         if paths.is_empty() {
             continue;

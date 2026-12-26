@@ -1002,10 +1002,19 @@ fn rfc086_an_ambiguous_baseline_is_declined_in_prikks_words() {
     };
     assert!(reason.starts_with(AMBIGUOUS_BASELINE), "{reason}");
     assert!(
-        reason.contains(prikks_words),
-        "prikk's words, whole: {reason}"
+        reason.contains(BASELINE_YOU_CHOOSE),
+        "the way out: {reason}"
     );
-    assert!(reason.ends_with(BASELINE_YOU_CHOOSE), "{reason}");
+    // **prikk's words end the text**, with nothing of stikk's after them to be read as part of
+    // prikk's last clause -- see `AMBIGUOUS_BASELINE`'s note and the 0.70 measurement behind it.
+    assert!(
+        reason.ends_with(prikks_words),
+        "prikk's words, whole and last: {reason}"
+    );
+    assert!(
+        reason.contains(&format!("{PRIKKS_OWN_REASON} {prikks_words}")),
+        "and introduced as prikk's: {reason}"
+    );
 }
 
 /// **A merge with nothing to adopt is not offered** (RFC 086 decision 7): `Some(0)` blocks the

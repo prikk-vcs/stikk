@@ -2189,6 +2189,32 @@ pub struct WorktreeStatus {
     /// **Below 0.38 this is empty as a version fact**, not an unreported zero: `prikk mv` does not exist
     /// there, so nothing can be declared.
     pub declarations: Vec<RenameDeclaration>,
+    /// **What prikk left out of this report altogether** (RFC 086 decision 8; prikk >= 0.70, see
+    /// [`WORKTREE_SKIPPED_FROM_MINOR`]): a path that is neither a change nor unchanged, because
+    /// `commit` never reads it.
+    ///
+    /// **Empty below the band as a version fact**, not an unreported zero: the field does not
+    /// exist there, so its absence says nothing about the worktree. At the band the array is
+    /// **required**, and an empty one is prikk saying it left nothing out.
+    ///
+    /// Measured at 0.70 (`m70.txt` W1 to W3): a repository made inside the worktree contributes
+    /// exactly one entry, its own `.prikk`, and its other files stay ordinary changes.
+    pub skipped: Vec<SkippedPath>,
+}
+
+/// One path prikk left out of a worktree report (RFC 086 decision 8; prikk >= 0.70).
+///
+/// **`kind` is prikk's word and nothing matches on it** -- as [`WorktreeEntry::kind`] is -- so a
+/// kind prikk adds later is shown rather than refused. What a reader is told is [`Self::path`] and
+/// [`Self::detail`], which is prikk's own sentence about why it was left out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkippedPath {
+    /// The path, as prikk reports it. Render it inert wherever it is shown, as entries' paths are.
+    pub path: String,
+    /// prikk's own word for why (`nested-repository` at 0.70). **Carried, never matched on.**
+    pub kind: String,
+    /// prikk's own sentence about it, shown verbatim.
+    pub detail: String,
 }
 
 /// One rename recorded with `prikk mv`, which prikk authors into the next commit as a `RenamePath` (RFC

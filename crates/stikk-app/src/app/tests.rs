@@ -183,6 +183,7 @@ fn dirty_changes() -> ChangesView {
         declarations: Vec::new(),
         declared_renames: Vec::new(),
         renames: 0,
+        skipped: Vec::new(),
     }
 }
 
@@ -981,6 +982,7 @@ fn dirty_worktree_status() -> WorktreeStatus {
         entries: Vec::new(),
         queued_elsewhere: None,
         declarations: Vec::new(),
+        skipped: Vec::new(),
     }
 }
 
@@ -5146,6 +5148,7 @@ fn undo_preview_outcome() -> stikk_core::UndoPreviewOutcome {
             entries: Vec::new(),
             queued_elsewhere: None,
             declarations: Vec::new(),
+            skipped: Vec::new(),
         })
         .with_diff_from_to(
             UNDO_PARENT,

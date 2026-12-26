@@ -49,6 +49,7 @@ fn dirty_view() -> ChangesView {
         declarations: Vec::new(),
         declared_renames: Vec::new(),
         renames: 0,
+        skipped: Vec::new(),
     }
 }
 
@@ -138,6 +139,7 @@ fn a_clean_worktree_says_so() {
         declarations: Vec::new(),
         declared_renames: Vec::new(),
         renames: 0,
+        skipped: Vec::new(),
     };
     let text = draw(&view, false);
     assert!(text.contains("clean against the baseline"));
@@ -177,6 +179,7 @@ fn a_hostile_path_is_rendered_inert() {
         declarations: Vec::new(),
         declared_renames: Vec::new(),
         renames: 0,
+        skipped: Vec::new(),
     };
     let text = draw(&view, false);
     assert!(!text.contains('\u{1b}'));
@@ -288,6 +291,7 @@ fn refused_view() -> ChangesView {
         declarations: Vec::new(),
         declared_renames: Vec::new(),
         renames: 0,
+        skipped: Vec::new(),
     }
 }
 
@@ -652,6 +656,7 @@ fn renamed_view() -> ChangesView {
             ),
         ],
         renames: 1,
+        skipped: Vec::new(),
     }
 }
 
@@ -939,6 +944,7 @@ fn one_entry_view(path: &str, note: &str) -> ChangesView {
         declared_renames: Vec::new(),
         renames: 0,
         queued_elsewhere: None,
+        skipped: Vec::new(),
     }
 }
 
@@ -1128,6 +1134,7 @@ fn an_empty_screen_says_which_of_the_three_it_is() {
         declared_renames: Vec::new(),
         renames: 0,
         reff: "heads/main".to_string(),
+        skipped: Vec::new(),
     };
     let text = draw(&view, true);
     assert!(

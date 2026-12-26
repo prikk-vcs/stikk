@@ -1769,6 +1769,7 @@ fn dirty_worktree_status() -> WorktreeStatus {
         entries: Vec::new(),
         queued_elsewhere: None,
         declarations: Vec::new(),
+        skipped: Vec::new(),
     }
 }
 

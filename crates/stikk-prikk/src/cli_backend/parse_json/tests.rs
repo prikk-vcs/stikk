@@ -520,6 +520,34 @@ const WORKTREE_QUEUED_JSON_0_41: &str = r#"{
 }
 "#;
 
+/// `prikk worktree-status --format json` at **0.70.0**, captured by the architect's `m70.sh` (W2):
+/// a repository made inside the worktree, with one real change beside it. The repository path is
+/// the capture's, shortened to `/tmp/repo/.prikk` as the two fixtures above are.
+///
+/// **This is the only 0.70-shaped capture in this file**, and it is here because RFC 086 decision
+/// 8's field exists nowhere below the band.
+const WORKTREE_SKIPPED_JSON_0_70: &str = r#"{
+  "schema_version": "worktree-status-report-v1",
+  "repository": "/tmp/repo/.prikk",
+  "ref": "heads/main",
+  "current_branch": "heads/main",
+  "tracked_files": 1,
+  "unchanged_files": 1,
+  "clean": false,
+  "refused_count": 0,
+  "refused_declaration_count": 0,
+  "queued_elsewhere": null,
+  "behind_ref": null,
+  "changes": [
+    {"path": "b.txt", "kind": "untracked", "detail": "worktree file is not in the baseline", "authoring": "authored", "refusal": null}
+  ],
+  "skipped": [
+    {"path": "sub/.prikk", "kind": "nested-repository", "detail": "a nested repository's own `.prikk`: it is not part of this repository, and commit never reads it"}
+  ],
+  "declarations": []
+}
+"#;
+
 /// `fixture` with `from` replaced once by `to` — and a failure, not a silent no-op, if `from` is not
 /// there, so a variant cannot quietly become a copy of the capture.
 pub(in crate::cli_backend) fn variant(fixture: &str, from: &str, to: &str) -> String {
@@ -528,6 +556,95 @@ pub(in crate::cli_backend) fn variant(fixture: &str, from: &str, to: &str) -> St
         "variant source text {from:?} is not in the fixture"
     );
     fixture.replacen(from, to, 1)
+}
+
+/// **RFC 086 decision 8: what prikk left out, read at 0.70 and not below it.**
+///
+/// - **a kind stikk has not seen is read and carried**, because nothing matches on `kind` -- the
+///   rule [`crate::WorktreeEntry::kind`] already carries, so a kind prikk adds later reaches the
+///   screen instead of refusing the whole report;
+/// - **a report with no `skipped` is refused** at the band: an absent array would read as *"prikk
+///   left nothing out"*, and an empty one is the report of zero (`UD-02`, `C-T2c'`);
+/// - **at 0.69 the field is not read at all**, even when it is there -- the band decides, not the
+///   document.
+///
+/// **The run that fails it:** the reader with the band removed. At 0.69 it would then carry an
+/// entry from a release whose shape this handoff never measured, and the *"no `skipped`"* case
+/// would pass by reading an absence as zero.
+#[test]
+fn rfc086_what_prikk_left_out_is_read_at_0_70_only() {
+    let at_the_band = crate::WORKTREE_SKIPPED_FROM_MINOR;
+
+    let read = worktree_status(WORKTREE_SKIPPED_JSON_0_70, at_the_band).expect("parses at 0.70");
+    assert_eq!(
+        read.skipped,
+        vec![crate::SkippedPath {
+            path: "sub/.prikk".to_string(),
+            kind: "nested-repository".to_string(),
+            detail: "a nested repository's own `.prikk`: it is not part of this repository, and \
+                     commit never reads it"
+                .to_string(),
+        }],
+        "prikk's path, word and sentence, each as prikk wrote it"
+    );
+    assert_eq!(
+        read.entries.len(),
+        1,
+        "and the real change beside it is still a change"
+    );
+
+    // A kind stikk has never seen, carried rather than refused.
+    let unknown = variant(
+        WORKTREE_SKIPPED_JSON_0_70,
+        "\"kind\": \"nested-repository\"",
+        "\"kind\": \"something-prikk-added-later\"",
+    );
+    let read = worktree_status(&unknown, at_the_band).expect("an unknown kind is not a refusal");
+    assert_eq!(
+        read.skipped.first().map(|path| path.kind.as_str()),
+        Some("something-prikk-added-later"),
+        "prikk's word, carried"
+    );
+
+    // No `skipped` at all, at the band: refused, not read as nothing.
+    let missing = variant(
+        WORKTREE_SKIPPED_JSON_0_70,
+        "  \"skipped\": [\n    {\"path\": \"sub/.prikk\", \"kind\": \"nested-repository\", \"detail\": \"a nested repository's own `.prikk`: it is not part of this repository, and commit never reads it\"}\n  ],\n",
+        "",
+    );
+    let err = worktree_status(&missing, at_the_band)
+        .expect_err("at the band an absent `skipped` is a shape error");
+    assert!(matches!(err, StikkError::Environment { .. }), "{err:?}");
+    assert!(err.to_string().contains("skipped"), "{err}");
+
+    // An empty array is the report of zero, and reads.
+    let empty = variant(
+        WORKTREE_SKIPPED_JSON_0_70,
+        "{\"path\": \"sub/.prikk\", \"kind\": \"nested-repository\", \"detail\": \"a nested repository's own `.prikk`: it is not part of this repository, and commit never reads it\"}",
+        "",
+    );
+    assert!(
+        worktree_status(&empty, at_the_band)
+            .expect("an empty array parses")
+            .skipped
+            .is_empty(),
+        "prikk saying it left nothing out"
+    );
+
+    // And one below the band: the field is not read, present or not.
+    assert!(
+        worktree_status(WORKTREE_SKIPPED_JSON_0_70, at_the_band - 1)
+            .expect("parses at 0.69")
+            .skipped
+            .is_empty(),
+        "below the band stikk does not read it, even where prikk sent it"
+    );
+    assert!(
+        worktree_status(&missing, at_the_band - 1)
+            .expect("and a report without it parses below the band")
+            .skipped
+            .is_empty()
+    );
 }
 
 #[test]

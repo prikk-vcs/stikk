@@ -42,6 +42,7 @@ fn dirty_status() -> WorktreeStatus {
         ],
         queued_elsewhere: None,
         declarations: Vec::new(),
+        skipped: Vec::new(),
     }
 }
 
@@ -63,6 +64,8 @@ fn changes_view_maps_a_dirty_status() {
 #[test]
 fn a_dirty_worktree_is_success_not_a_refusal() {
     // RFC 008 finding 2 / UD-05: the seam has already turned prikk's non-zero dirty exit into an
+    // Ok(WorktreeStatus{clean:false
+    // Ok(WorktreeStatus{clean:false    skipped: Vec::new(),
     // Ok(WorktreeStatus{clean:false}); the operation must carry that through as success.
     let backend = NullBackend::supported()
         .with_version(0, 28, 1)
@@ -400,6 +403,7 @@ fn report(entries: Vec<WorktreeEntry>, declarations: Vec<RenameDeclaration>) -> 
         entries,
         queued_elsewhere: None,
         declarations,
+        skipped: Vec::new(),
     }
 }
 
@@ -1626,4 +1630,94 @@ fn the_rows_are_in_prikks_own_order() {
         ],
         "{records:?}"
     );
+}
+
+// ------------------------------------- RFC 086 decision 8: what prikk left out
+
+/// **One builder, two places** (RFC 086 decision 8): the rows the Changes view shows and the rows
+/// the commit card shows are the same list, in the same order, because both come out of
+/// [`left_out_by_prikk`].
+///
+/// **The run that fails it:** the lines removed from the builder. Both places then say nothing,
+/// which this test reads as nothing said — and the empty case below is the run that fails *that*,
+/// because a builder that always answered one row would pass the first half alone.
+#[test]
+fn rfc086_what_prikk_left_out_reaches_both_places_from_one_builder() {
+    let skipped = vec![
+        stikk_prikk::SkippedPath {
+            path: "sub/.prikk".into(),
+            kind: "nested-repository".into(),
+            detail: "a nested repository's own `.prikk`: it is not part of this repository, and \
+                     commit never reads it"
+                .into(),
+        },
+        stikk_prikk::SkippedPath {
+            path: "other/.prikk".into(),
+            kind: "something-prikk-added-later".into(),
+            detail: "prikk's own sentence about it".into(),
+        },
+    ];
+    let status = WorktreeStatus {
+        skipped: skipped.clone(),
+        ..status_of(&[("untracked", "b.txt")])
+    };
+    let view = changes_view(
+        &NullBackend::supported().with_worktree_status(status.clone()),
+        Path::new("/repo"),
+        "heads/main",
+    )
+    .expect("the fixture reads")
+    .view;
+
+    // The Changes view carries prikk's own list, and builds its rows from it.
+    assert_eq!(view.skipped, skipped, "carried as prikk reported it");
+    let on_the_screen = left_out_by_prikk(&view.skipped);
+    assert_eq!(
+        on_the_screen
+            .iter()
+            .map(|path| (path.kind.clone(), path.path.clone(), path.detail.clone()))
+            .collect::<Vec<_>>(),
+        vec![
+            (
+                "nested-repository".to_string(),
+                "sub/.prikk".to_string(),
+                "a nested repository's own `.prikk`: it is not part of this repository, and commit \
+                 never reads it"
+                    .to_string()
+            ),
+            (
+                "something-prikk-added-later".to_string(),
+                "other/.prikk".to_string(),
+                "prikk's own sentence about it".to_string()
+            ),
+        ],
+        "prikk's word, path and sentence, in prikk's order -- a kind stikk has not seen included"
+    );
+
+    // And the commit card's list is the same one, from the same builder.
+    let records = what_a_commit_records(&view);
+    assert_eq!(
+        records.left_out, on_the_screen,
+        "the card and the screen say it alike"
+    );
+    // **Not among the changes, and not among the other two lists** (decision 8, RFC 050 review C1).
+    assert_eq!(
+        records.changes,
+        vec![crate::confirm::RecordedChange::New("b.txt".to_string())],
+        "the real change beside it is the only recorded change"
+    );
+    assert!(records.not_recorded.is_empty() && records.unmeasured.is_empty());
+
+    // The heading is stikk's own words, not prikk's.
+    assert_eq!(LEFT_OUT_BY_PRIKK, "Left out by prikk");
+
+    // **Nothing left out, nothing said** (`C-T2c'`): the empty case, which is also every prikk
+    // below 0.70 — the seam reads the field only at the band, so the list arrives empty there.
+    let nothing = records_of(status_of(&[("untracked", "b.txt")]));
+    assert!(
+        nothing.left_out.is_empty(),
+        "an empty list says nothing: {:?}",
+        nothing.left_out
+    );
+    assert!(left_out_by_prikk(&[]).is_empty());
 }

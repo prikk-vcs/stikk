@@ -4,15 +4,17 @@ All notable changes to stikk are recorded here. Dates are ISO-8601.
 
 ## Unreleased
 
-**The desktop app writes, a closed branch stays closed, and stikk now works with prikk 0.67.**
+**The desktop app writes, a closed branch stays closed, and stikk now works with prikk 0.70.**
 In the window, every operation that needs no text typed into it now runs: a branch switch, a
 merge, a seal, closing a branch and removing a trusted key, each behind the same confirmation the
 terminal draws and none of them confirmable until the card has been read. **Commit, Seal, Undo
 and Branch create are no longer offered over a branch you have closed** — on any prikk stikk
 runs, not only the newest, because up to 0.64 a seal onto a closed branch published and reopened
 it without a word. And **the adopt-key card now says what adopting a key really allows**: a
-sentence stikk had shown since 0.18.0 said the opposite, and it was never true. The version
-stikk has checked its output against is 0.67; a newer prikk still runs, and stikk says its
+sentence stikk had shown since 0.18.0 said the opposite, and it was never true. **With prikk 0.68
+and newer, stikk no longer asks you for a merge's baseline block** — prikk finds it, so the second
+merge from a branch that has merged before is offered where stikk used to decline it. The version
+stikk has checked its output against is 0.70; a newer prikk still runs, and stikk says its
 output shapes have not been checked against it.
 
 ### Breaking
@@ -37,6 +39,22 @@ output shapes have not been checked against it.
   what a row was now matches on the kind, so neither front end decides a row's meaning by reading
   a word back.
 
+- **`Prikk::merge_plan` takes `baseline: Option<&str>`** where it took `&str`. From prikk 0.68
+  stikk asks for no baseline at all — prikk finds the merge base itself — so the seam passes
+  `None` there and `Some(id)` below it. `MergePlan::Read` gained **`baseline: String`**, the
+  baseline the plan was actually made from, and **`right_operations: Option<u64>`**, prikk's own
+  count of what the adopted side holds (`None` below prikk 0.60, where the plan is text only); and
+  `MergePlan` gained **`Ambiguous { message }`** for a criss-cross prikk will not choose a baseline
+  for. An implementor of the seam writes all three; `NullBackend::with_merge_plan_baseline`,
+  `with_merge_plan_adopting` and `with_merge_plan_ambiguous` script them.
+- **`stikk_prikk::WorktreeStatus` gained `skipped: Vec<SkippedPath>`,** what prikk 0.70 left out of
+  a worktree report, with `SkippedPath` carrying prikk's `path`, `kind` and `detail`. Empty below
+  0.70 as a version fact. `stikk_core::ChangesView` carries it too, and
+  `stikk_core::confirm::RecordedChanges` gained **`left_out`**, the rows
+  `stikk_core::left_out_by_prikk` builds from it for the Changes screen and the commit card alike.
+- **`stikk_core::MergePlanView` gained `right_operations: Option<u64>`,** and
+  `stikk_core::nothing_to_merge(from, into)` is the card's sentence where it is `Some(0)`. A
+  front end that built a `MergePlanView` itself fills the field.
 - **A commit's message is a type, and the card's counts are a list.** `stikk_core::commit_preview`
   takes a `&stikk_core::CommitMessage` in place of a `&str`, and
   **`stikk_core::commit_confirm_and_execute` no longer takes a message at all** — the token carries
@@ -159,6 +177,26 @@ output shapes have not been checked against it.
   prikk's own way out for every target.
 - **Merge refuses while a checkout or branch switch has stopped part-way, as Commit, Undo and
   Switch do, and names prikk's command that finishes it.**
+- **With prikk 0.68, a second merge from a branch that has merged before is offered.** stikk used
+  to decline it: finding a baseline past a merge block was more than stikk's own reader could do,
+  so it said so and named the prikk command that takes a baseline you choose. prikk 0.68 finds the
+  baseline itself, and stikk shows the one prikk planned from. **Two branches that have each
+  merged the other** are planned and offered too, where prikk can prove a baseline; where it
+  cannot, stikk says so in prikk's own words, with no Confirm. **Below 0.68 nothing changed**,
+  except the sentence: it no longer says prikk does not report which blocks a merge joined — prikk
+  has reported them since 0.57, and the limit was stikk's own reader.
+- **A merge that would bring nothing in is no longer offered.** stikk showed prikk's plan, offered
+  Confirm, and prikk then refused the merge: *"has no patches to adopt since baseline …"*. The card
+  now says *"<from> holds nothing <into> lacks, so there is nothing to merge."* before it asks
+  anything, from prikk's own count of what the adopted side holds.
+- **With prikk 0.68, the remove card says once that a key stays trusted under its other id.** prikk
+  0.68's own removal plan says it, among the lines the card already shows, so stikk's notice beside
+  them said one fact twice. Below 0.68, where prikk's plan says nothing about the other id, stikk's
+  sentence stays. What the removal *stops* is unchanged at every version.
+- **When prikk 0.70 leaves a path out of a worktree report, stikk says so.** A repository made
+  inside your worktree has its own `.prikk`, which prikk never reads and never commits: the Changes
+  screen and the commit card now list it under **Left out by prikk**, with prikk's own sentence
+  about it, in both front ends. Its other files are ordinary changes, as before.
 - **Adopting a maintainer key lets its holder seal onto, and close, this repository's branches —
   and the card now says so.** Since 0.18.0 stikk's adopt card ended *"It cannot move one of your
   branches."*, and the glossary, the guide and the key-trust gloss said the same in their own

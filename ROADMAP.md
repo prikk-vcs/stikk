@@ -718,12 +718,13 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
 
   **[Handoff A v2](rfcs/handoffs/086-prikk-0-69-rebaseline/a-the-0-69-rebaseline-handoff-v2.md) issued 2026-12-24**
   (v1 of 2026-12-20 was never taken), taken after RFC 085's Handoff A v2, and before RFC 087's and RFC 080's.
-  **Reviewed 2026-12-26, changes requested** (two window tests).
+  **Reviewed 2026-12-26: v1 changes requested** (two window tests), **v2 approved the same day.**
 
   **A third amendment, accepted 2026-12-26,** answers what Handoff A measured: a trust write raced by another process
   was headed *Trust changed* when nothing had changed. At Confirm, a trust write now re-reads the trusted keys and is
-  stale if they aren't the ones its card showed, and its result says *Trust unchanged* when nothing changed. It's
-  taken as Handoff B, after Handoff A is approved;
+  stale if they aren't the ones its card showed, and its result says *Trust unchanged* when nothing changed.
+  **[Handoff B](rfcs/handoffs/086-prikk-0-69-rebaseline/b-trust-writes-confirmed-against-the-keys-handoff-v1.md) issued 2026-12-26,** taken after RFC 085's Handoff A v2,
+  and before RFC 087's and RFC 080's;
 - **the Snora upgrade, to 0.72,** [RFC 085](rfcs/accepted/085-snora-0-72.md), **accepted 2026-12-15**;
   [Handoff A](rfcs/handoffs/085-snora-0-72/a-snora-0-72-handoff-v1.md) issued the same day; **v1 reviewed
   2026-12-16, changes requested** (the focus ring's start edge, cut by the card, and the changelog's words).

@@ -1358,6 +1358,76 @@ fn rfc084_a_removal_of_one_of_two_ids_says_which_id_stays() {
     }
 }
 
+/// **From prikk 0.68 the card says it once, in prikk's words** (RFC 086 decision 4): stikk's notice
+/// is not added to the plan or to the result, because prikk's own remove plan says the same thing
+/// among the lines the card already shows.
+///
+/// **Both places, from the one band**, and both the card and the result: a reader who reads only
+/// the second is owed what the first showed, and at 0.68 that is prikk's sentence, once.
+///
+/// **The consequence sentence is unchanged** at every version — it says what the removal *stops*,
+/// which prikk's plan does not — so it is asserted on both sides of the band here.
+///
+/// **The run that fails it:** the notice at 0.68, which this test reads as the same fact twice.
+/// 0.67 in the same loop is that run: there prikk's plan says nothing about the other id, and the
+/// notice is the only place the reader hears it.
+#[test]
+fn rfc086_from_0_68_prikks_own_plan_says_the_key_stays_and_stikk_does_not() {
+    for (minor, notice_expected) in [
+        (67_u32, true),
+        (stikk_prikk::PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR, false),
+        (70, false),
+    ] {
+        let backend = two_ids_planning(minor);
+
+        // The card.
+        let token = armed_remove(&backend, THEIRS_ID);
+        let summary = token.summary();
+        assert_eq!(
+            summary
+                .notices
+                .contains(&crate::stays_trusted_as(THEIRS_SECOND_ID)),
+            notice_expected,
+            "the notice at 0.{minor}: {:?}",
+            summary.notices
+        );
+        assert_eq!(
+            summary.consequence,
+            crate::REMOVE_REFUSES_HISTORY_THIS_ID,
+            "the consequence is the same at 0.{minor}, on both sides of the band"
+        );
+        assert!(
+            summary
+                .asides
+                .iter()
+                .any(|aside| aside.before == crate::REMOVE_PLAN_LABEL),
+            "prikk's own lines are on the card at 0.{minor}, which is what makes the notice a \
+             repetition"
+        );
+
+        // And the result, banded with it.
+        let token = armed_remove(&backend, THEIRS_ID);
+        let outcome = crate::remove_confirm_and_execute(
+            &backend,
+            Path::new("/repo"),
+            token,
+            operator(),
+            Evidence::TypedName(THEIRS_ID.to_string(), Seen::WholeCard),
+            THEIRS_ID,
+        )
+        .expect("the removal answers");
+        assert_eq!(
+            outcome.result.also_trusted_as.is_some(),
+            notice_expected,
+            "the result's sentence at 0.{minor}"
+        );
+        assert!(
+            !outcome.result.printed.is_empty(),
+            "prikk's own lines stay whole at 0.{minor}"
+        );
+    }
+}
+
 /// **An adopt carries no such sentence** (RFC 084 decision 5): it removes nothing, so there is no
 /// removed id for another to still hold.
 #[test]

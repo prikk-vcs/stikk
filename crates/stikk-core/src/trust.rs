@@ -655,6 +655,14 @@ pub fn already_trusted_as(other_id: &str) -> String {
 ///
 /// **The id is in the sentence**, as [`already_trusted_as`]'s is: it is the one thing a reader
 /// needs in order to go and look, and a notice has no row to put it in.
+///
+/// **Shown below prikk 0.68 only** (RFC 086 decision 4;
+/// [`stikk_prikk::PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR`]). At 0.68 prikk's own remove plan says
+/// this, in its own words, among the lines the card already shows — measured at 0.68 and 0.70
+/// (`m68.txt` T3) — so adding the sentence beside them would say one fact twice, which is what
+/// decision 4 is about. 0.67's plan says nothing about the other id, so the sentence is still
+/// stikk's there. **The consequence sentence above is unchanged at every version**: it says what
+/// the removal *stops*, which prikk's plan does not.
 #[must_use]
 pub fn stays_trusted_as(other_id: &str) -> String {
     format!(
@@ -1323,11 +1331,17 @@ pub fn remove_preview(
             } else {
                 summary.notices = vec![REMOVE_MAY_FAIL_VERIFY.to_string()];
             }
-            // **And where the key is held twice, what stays** (RFC 084 decision 5, amended): the
-            // same sentence the result carries, said before the reader decides rather than only
-            // after.
+            // **And where the key is held twice, what stays** (RFC 084 decision 5, amended) --
+            // **below prikk 0.68 only** (RFC 086 decision 4). From 0.68 prikk's own remove plan
+            // says it, in the lines just above this notice, and the card would then say one fact
+            // twice. 0.67's plan says nothing about the other id, so there the notice stays.
+            //
+            // **Decided by the band, not by reading prikk's lines for a note** (`C-T2b`): a plan
+            // searched for a sentence would stop saying it the day prikk rewords one.
             if let Some(other_id) = &also_trusted_as {
-                summary.notices.push(stays_trusted_as(other_id));
+                if minor < stikk_prikk::PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR {
+                    summary.notices.push(stays_trusted_as(other_id));
+                }
             }
             // **And a failed `key status` costs only this notice** (RFC 035 A3's rule): the
             // removal itself does not depend on knowing whose key this is.
@@ -1519,13 +1533,23 @@ fn written(
     // under another id, named from the re-read rather than from the list the card was drawn from.
     // A removal prikk refused leaves the row in place, and the id removed is excluded, so neither
     // case names the id the reader just typed.
-    let also_trusted_as = removed.and_then(|(removed_id, public_key)| match &view {
-        TrustView::Listed { rows, .. } => rows
-            .iter()
-            .find(|row| row.public_key == public_key && row.key_id != removed_id)
-            .map(|row| stays_trusted_as(&row.key_id)),
-        TrustView::Unavailable(_) | TrustView::Failed(_) => None,
-    });
+    //
+    // **Below prikk 0.68 only** (RFC 086 decision 4), for the reason the card gives: from 0.68
+    // prikk's own lines, carried in `printed` above, say it. The card and the result are banded
+    // together, because a reader who reads only the second is owed what one who read the first
+    // was shown -- and at 0.68 that is prikk's sentence, once, in both.
+    let also_trusted_as =
+        if prikk.handshake()?.version.minor < stikk_prikk::PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR {
+            removed.and_then(|(removed_id, public_key)| match &view {
+                TrustView::Listed { rows, .. } => rows
+                    .iter()
+                    .find(|row| row.public_key == public_key && row.key_id != removed_id)
+                    .map(|row| stays_trusted_as(&row.key_id)),
+                TrustView::Unavailable(_) | TrustView::Failed(_) => None,
+            })
+        } else {
+            None
+        };
     Ok(Outcome {
         operation: outcome.operation,
         result: TrustWriteResult {

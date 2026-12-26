@@ -97,6 +97,10 @@ pub struct NullBackend {
     bundle_export_calls: Arc<AtomicUsize>,
     /// What [`Prikk::trusted_keys`] answers (RFC 054).
     trusted_keys: Scripted<crate::TrustedKeys>,
+    /// **What `trusted_keys` answers once a trust write has run** (RFC 086 decision 6, third
+    /// amendment), where a test scripts one. `None` leaves the list the same before and after,
+    /// which is what every test written before this one expects.
+    trusted_keys_after_a_write: Option<crate::TrustedKeys>,
     /// What the two trust writes answer (RFC 056). **One script for both**, as the three ref
     /// writes share one: a test drives one of them at a time, and the counters below say which
     /// ran.
@@ -247,6 +251,7 @@ impl NullBackend {
             bundle_verify: Ok(crate::BundleVerify::Unavailable),
             bundle_preview: Ok(crate::BundlePreview::Unavailable),
             trusted_keys: Ok(crate::TrustedKeys::Unavailable),
+            trusted_keys_after_a_write: None,
             trust_write: Ok(crate::TrustWritten::Unavailable),
             rename_path: Ok(crate::Renamed::Unavailable),
             rename_path_calls: Arc::new(std::sync::Mutex::new(Vec::new())),
@@ -751,6 +756,21 @@ impl NullBackend {
     #[must_use]
     pub fn with_trusted_keys(mut self, keys: Vec<crate::TrustedKey>) -> Self {
         self.trusted_keys = Ok(crate::TrustedKeys::Listed(keys));
+        self
+    }
+
+    /// **Answer [`Prikk::trusted_keys`] with a different list once a trust write has run** (RFC
+    /// 086 decision 6, third amendment).
+    ///
+    /// A real prikk's list is not the same before and after a write: an adopt adds a row, a remove
+    /// and a retire take one away (`m70-trust.txt` T2, T6). A backend that answers one fixed list
+    /// can show a write that changed **nothing** -- prikk's *"nothing to do: …"* -- but never one
+    /// that changed something, and the heading a trust result carries is decided by exactly that
+    /// difference. **The write itself is unaffected**: what `trust_add` and `trust_remove` answer
+    /// is scripted as before, and only the reads after them see this list.
+    #[must_use]
+    pub fn with_trusted_keys_after_a_write(mut self, keys: Vec<crate::TrustedKey>) -> Self {
+        self.trusted_keys_after_a_write = Some(crate::TrustedKeys::Listed(keys));
         self
     }
 
@@ -1277,6 +1297,14 @@ impl Prikk for NullBackend {
     }
 
     fn trusted_keys(&self, _repo: &Path) -> Result<crate::TrustedKeys> {
+        // **After a write, the list a test scripted for after a write** -- and only where one was
+        // scripted, so nothing else changes meaning. The counters are the backend's own record of
+        // whether a write has run, shared with every clone as they are.
+        if let Some(after) = &self.trusted_keys_after_a_write
+            && self.trust_add_calls() + self.trust_remove_calls() > 0
+        {
+            return Ok(after.clone());
+        }
         deliver(&self.trusted_keys)
     }
 

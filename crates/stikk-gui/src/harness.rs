@@ -2600,6 +2600,61 @@ pub fn on_stale() -> App {
     app
 }
 
+/// **A trust write confirmed against a list that had moved** (RFC 086 decision 6, point 1): the
+/// stale card with the new cause, reached the way a reader reaches it -- the worker's answer to a
+/// trust write, which is where this error comes from.
+///
+/// **Its own fixture rather than a parameter on [`on_stale`]**: the words differ by cause, so a rule
+/// that drew one cause's card has never drawn the other's, and the three causes' sentences are
+/// three sentences to read whole.
+///
+/// **The removal is armed and confirmed first**, which is not ceremony. `apply_trust_write` answers
+/// through `loading_at(seq)` and **drops an answer with no card in flight**, so a fixture that only
+/// opened the Trust view and handed the program this error built an app with no card on it at all --
+/// and every rule reading that fixture would have passed over an empty screen. The assertion at the
+/// end is what says which of the two happened.
+#[must_use]
+pub fn on_stale_trust() -> App {
+    let (mut app, rx) = on_a_remove_key_confirmation();
+    // Read to its end and confirmed by name, as the tier requires -- the same path
+    // `a_wrong_typed_name_keeps_the_card_and_says_why` drives through the window.
+    if let Some(surface) = app.reading_surface() {
+        app.report_reading(stikk_app::Reading {
+            surface,
+            more_above: false,
+            at_end: true,
+        });
+    }
+    for ch in "someone-else".chars() {
+        app.handle(stikk_app::Intent::Input(ch));
+    }
+    let _ = app.select();
+    // **And the list it was drawn from had moved**, which is the only answer core gives for that.
+    answer_latest(
+        &mut app,
+        &rx,
+        ResponseKind::TrustWrite(Err(stikk_model::StikkError::Stale {
+            operation: stikk_core::REMOVE_OPERATION.to_string(),
+            cause: stikk_model::StaleCause::Trust,
+        })),
+    );
+    assert!(
+        matches!(
+            app.top_card(),
+            Some((
+                stikk_app::Overlay::Stale {
+                    cause: stikk_model::StaleCause::Trust,
+                    ..
+                },
+                _
+            ))
+        ),
+        "the fixture reaches the stale card, not an empty screen: {:?}",
+        app.top_card()
+    );
+    app
+}
+
 /// **The session's refusals**, with one in it — reached the way a reader reaches it, after the
 /// refusal that put it there.
 #[must_use]
@@ -3118,9 +3173,13 @@ pub fn facts_of_card(card: &str) -> Vec<String> {
             facts.extend(card.next_steps.iter().map(|step| step.label.clone()));
             facts
         }
-        // stikk's own headline, its gloss, and its steps.
-        "stikk stopped" => {
-            let app = on_stale();
+        // stikk's own headline, its gloss, and its steps -- for each cause that has its own.
+        "stikk stopped" | "stikk stopped: the trusted keys" => {
+            let app = if card == "stikk stopped" {
+                on_stale()
+            } else {
+                on_stale_trust()
+            };
             let Some((
                 stikk_app::Overlay::Stale {
                     headline,
@@ -4691,6 +4750,22 @@ pub fn writing_cards() -> Vec<(&'static str, stikk_app::Overlay)> {
             "a trust write's result",
             stikk_app::Overlay::TrustResult {
                 printed: vec!["adopted maintainer key: ed25519-9c0a44b1d2e3f501".to_string()],
+                changed_the_list: true,
+                see_verify: None,
+                also_trusted_as: None,
+            },
+        ),
+        // **A write that changed nothing** (RFC 086 decision 6, point 2, third amendment): prikk's
+        // own line, whole, under *" Trust unchanged "* -- the heading F10 found saying the
+        // opposite. stikk adds nothing of its own here, so there is no Verify pointer and no
+        // sentence above the line. prikk's words are `m70-trust.txt`'s at 0.70 (T3).
+        (
+            "a trust write that changed nothing",
+            stikk_app::Overlay::TrustResult {
+                printed: vec![
+                    "nothing to do: doomed is not adopted any more (it was removed)".to_string(),
+                ],
+                changed_the_list: false,
                 see_verify: None,
                 also_trusted_as: None,
             },
@@ -4706,6 +4781,7 @@ pub fn writing_cards() -> Vec<(&'static str, stikk_app::Overlay)> {
                     "everything it signed stops verifying (`prikk verify` lists it)".to_string(),
                     "writers will now refuse to build on: heads/main".to_string(),
                 ],
+                changed_the_list: true,
                 see_verify: Some(stikk_core::REMOVED_SEE_VERIFY),
                 also_trusted_as: Some(stikk_core::stays_trusted_as("someone-else-again")),
             },

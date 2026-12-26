@@ -279,10 +279,13 @@ fn body<'a>(overlay: &'a Overlay, stikk: &'a Stikk, tokens: &Tokens) -> Element<
         Overlay::UndoStopped { changed, text } => undo_stopped(changed, text, tokens),
         Overlay::SealResult { result } => seal_result(result, tokens),
         Overlay::SaveResult { saved } => saved_card(saved, tokens),
+        // **The title is `Overlay::title()`'s** (RFC 086 decision 6, point 2), as every card here
+        // takes it -- so *" Trust unchanged "* needs nothing of the window's own.
         Overlay::TrustResult {
             printed,
             see_verify,
             also_trusted_as,
+            ..
         } => trust_result(printed, *see_verify, also_trusted_as.as_deref(), tokens),
         Overlay::ExportResult { printed } => {
             prikks_result(Say::ResultExport, printed, None, tokens)

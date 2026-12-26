@@ -747,7 +747,10 @@ fn the_trust_conflict_takes_no_enter_until_its_close_is_reached() {
 ///
 /// The list is `harness::writing_cards` less the three that are not results, so a result card added
 /// to the program and not here would leave this count short and say so. The twelfth is RFC 084
-/// decision 5's: a trust write's result that names the id a removed key is still trusted under.
+/// decision 5's: a trust write's result that names the id a removed key is still trusted under. The
+/// thirteenth is RFC 086 decision 6's: a trust write that changed nothing, under *Trust
+/// unchanged* -- a heading with its own words needs its own card here, or no rule would ever draw
+/// one.
 #[test]
 fn every_result_cards_entry_is_its_way_out() {
     let mut measured = 0;
@@ -769,8 +772,8 @@ fn every_result_cards_entry_is_its_way_out() {
         measured += 1;
     }
     assert_eq!(
-        measured, 13,
-        "the twelve result cards and the trust conflict"
+        measured, 14,
+        "the thirteen result cards and the trust conflict"
     );
     println!("§5: {measured} cards that are read, each with its way out as its entry");
 }
@@ -1057,7 +1060,7 @@ fn every_writing_cards_entry_and_focus_return() {
         );
         measured += 1;
     }
-    assert_eq!(measured, 15, "the fifteen cards this handoff draws");
+    assert_eq!(measured, 16, "the sixteen cards these handoffs draw");
     println!("§7: rule 6 held on {measured} cards — entry, control and focus return");
 }
 
@@ -1240,6 +1243,7 @@ fn answer_for(name: &str) -> stikk_app::ResponseKind {
             stikk_core::TrustWriteResult {
                 printed: vec!["removed someone-else".to_string()],
                 view: harness::trust_view(),
+                changed_the_list: true,
                 see_verify: Some(stikk_core::REMOVED_SEE_VERIFY),
                 also_trusted_as: None,
                 warning: None,
@@ -1298,6 +1302,7 @@ fn answer_for(name: &str) -> stikk_app::ResponseKind {
             stikk_core::TrustWriteResult {
                 printed: vec!["adopted a key".to_string()],
                 view: harness::trust_view(),
+                changed_the_list: true,
                 see_verify: None,
                 also_trusted_as: None,
                 warning: None,

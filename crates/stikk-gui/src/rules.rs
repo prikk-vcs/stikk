@@ -3633,6 +3633,13 @@ fn cards() -> Vec<Scene> {
         ("the ref picker", harness::on_ref_picker, None),
         ("a refusal", harness::on_refusal, None),
         ("stikk stopped", harness::on_stale, None),
+        // **The same card, the other cause** (RFC 086 decision 6, point 1): its headline and gloss
+        // are their own words, so a rule that drew the worktree's has never drawn these.
+        (
+            "stikk stopped: the trusted keys",
+            harness::on_stale_trust,
+            None,
+        ),
         ("the refusals", harness::on_refusals, None),
         ("the operations", harness::on_operations, None),
         // **Not the loading card**: `on_loading` is a *screen* waiting for its answer
@@ -3796,6 +3803,11 @@ fn every_card_says_what_it_is_for() {
         ("a refusal", harness::on_refusal, "What you can do:"),
         ("stikk stopped", harness::on_stale, "What you can do:"),
         (
+            "stikk stopped: the trusted keys",
+            harness::on_stale_trust,
+            "What you can do:",
+        ),
+        (
             "the refusals with nothing in them",
             harness::on_refusals_with_nothing,
             "no refusals this session",
@@ -3842,6 +3854,11 @@ fn each_card_has_the_entry_its_kind_asks_for() {
         ("the ref picker", harness::on_ref_picker, crate::CARD_ROW),
         ("a refusal", harness::on_refusal, crate::CARD_EXIT),
         ("stikk stopped", harness::on_stale, crate::CARD_EXIT),
+        (
+            "stikk stopped: the trusted keys",
+            harness::on_stale_trust,
+            crate::CARD_EXIT,
+        ),
         ("the refusals", harness::on_refusals, crate::CARD_EXIT),
         ("the operations", harness::on_operations, crate::CARD_EXIT),
         ("the Glossary", harness::on_orientation, crate::CARD_EXIT),

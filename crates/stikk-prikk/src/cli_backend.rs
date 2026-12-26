@@ -1131,7 +1131,9 @@ impl Prikk for CliBackend {
         // stikk built the wrong argv. Saying so here names the caller's mistake instead.
         if baseline.is_none() && minor < crate::MERGE_FINDS_BASE_FROM_MINOR {
             return Err(StikkError::environment_msg(format!(
-                "stikk asked prikk 0.{minor} for a merge plan without a baseline block, and only                  prikk 0.{} and later find one themselves. This is a stikk defect, not a                  repository fault.",
+                "stikk asked prikk 0.{minor} for a merge plan without a baseline block, and \
+                 only prikk 0.{} and later find one themselves. This is a stikk defect, not a \
+                 repository fault.",
                 crate::MERGE_FINDS_BASE_FROM_MINOR
             )));
         }

@@ -729,7 +729,8 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   **accepted 2026-12-27** after omriss's letter on its release pipeline. The `release` and `aur` environments
   accepted any branch until that day; their deployment rules were added and proved the same day.
   [Handoff A](rfcs/handoffs/088-a-release-starts-only-from-main/a-the-tag-on-main-handoff-v1.md) adds the guard's check and corrects the release
-  documents. It's taken after RFC 086's Handoff B v2, and must be on `main` before the 0.24.0 tag;
+  documents. It's taken after RFC 086's Handoff B v2, and must be on `main` before the 0.24.0 tag.
+  **Reviewed 2026-12-27: v1 approved.**
 - **the Snora upgrade, to 0.72,** [RFC 085](rfcs/accepted/085-snora-0-72.md), **accepted 2026-12-15**;
   [Handoff A](rfcs/handoffs/085-snora-0-72/a-snora-0-72-handoff-v1.md) issued the same day; **v1 reviewed
   2026-12-16, changes requested** (the focus ring's start edge, cut by the card, and the changelog's words).

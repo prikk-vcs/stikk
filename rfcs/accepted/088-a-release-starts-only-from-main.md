@@ -4,7 +4,7 @@
 recommendations, made the same day after omriss's letter on its release pipeline. Scheduled for 0.24.0, so the
 0.24.0 tag is the first to pass the new check.
 [Handoff A](../handoffs/088-a-release-starts-only-from-main/a-the-tag-on-main-handoff-v1.md), issued 2026-12-27, is
-taken after RFC 086's Handoff B v2.
+taken after RFC 086's Handoff B v2. **Handoff A v1 was approved 2026-12-27** (`946e884..652cae3`).
 
 **Read** against:
 - omriss's letter of 2026-12-26 to the app teams (`.git-exclude/upstream/omriss/receive/`): §1's `verify` job

@@ -2,7 +2,8 @@
 
 **Companion to:** [RFC 087](../../accepted/087-snora-0-74.md), accepted 2026-12-22, amended 2026-12-24 and 2026-12-27.
 **Issued** 2026-12-27, against `main` at the commit that issues it.
-**Taken after RFC 085 Handoff A v2 is approved, and after RFC 086 Handoff B v2.** Both are yours already. This handoff
+**Taken after RFC 085 Handoff A v2 is approved, after RFC 086 Handoff B v2, and after RFC 089 Handoff A** (the
+last added 2026-12-28, when RFC 089 was accepted). The first two are yours already. This handoff
 starts from the tree they leave: 085's ring fix in `card.rs` moves lines, so every line number below is as at issue,
 and the name beside it is what to find. **RFC 080's handoff follows this one,** so RFC 080 measures the app on the
 Snora it ships with.

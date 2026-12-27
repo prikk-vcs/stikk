@@ -24,13 +24,13 @@ _Open for review; an implementer should not start until an RFC moves to `accepte
 |----|-------|-----------|
 | 004 | [stikk-export report schema](./proposed/004-stikk-export-schema.md) | the versioned shape of stikk-authored report exports |
 | 005 | [Linked-library prikk backend](./proposed/005-linked-library-prikk-backend.md) | a second seam backend, for when prikk's crates stabilize |
-| 089 | [The prikk 0.71.0 re-baseline](./proposed/089-prikk-0-71-rebaseline.md) | the ceiling to 0.71; verify draws what prikk notes about history that doesn't replay, which stikk drops today; **0.24.0** |
 
 ## Accepted
 _Design settled; implementer may start; work has not yet shipped._
 
 | ID | Title | Addresses | Handoff |
 |----|-------|-----------|---------|
+| 089 | [The prikk 0.71.0 re-baseline](./accepted/089-prikk-0-71-rebaseline.md) | the ceiling to 0.71; verify draws what prikk notes about history that doesn't replay, which stikk drops today; **0.24.0** | [A](./handoffs/089-prikk-0-71-rebaseline/a-the-0-71-rebaseline-handoff-v1.md) |
 | 088 | [A release starts only from a commit on `main`](./accepted/088-a-release-starts-only-from-main.md) | the release guard refuses a tag whose commit isn't on `main`; the release documents say how each environment is guarded, and that the owner's authorization is the one human act; **0.24.0** | [A](./handoffs/088-a-release-starts-only-from-main/a-the-tag-on-main-handoff-v1.md) |
 | 087 | [The desktop app on Snora 0.77](./accepted/087-snora-0-74.md) | Snora `=0.72.0` to `=0.77.0` (amended 2026-12-24 and 2026-12-27); Tab is Snora's; the direction from one place; Snora's disabled look where it meets stikk's floors; Snora's text input for stikk's field; the wider buttons, a long name and the first frame measured; **0.24.0** | [A](./handoffs/087-snora-0-74/a-snora-0-77-handoff-v1.md) |
 | 086 | [The prikk 0.68.0 to 0.70.0 re-baseline](./accepted/086-prikk-0-69-rebaseline.md) | the ceiling to 0.70 (amended 2026-12-20, 2026-12-24 and 2026-12-26); from 0.68 prikk finds a merge's baseline, so a second merge from one branch is offered; a criss-cross declined in prikk's words (Q1); the remove card says once that a key stays trusted; the merge decline's false sentence corrected; what prikk leaves out of a commit is shown; a trust write is confirmed against the keys its card showed, and says when nothing changed; **0.24.0** | [A v2](./handoffs/086-prikk-0-69-rebaseline/a-the-0-69-rebaseline-handoff-v2.md) · [B](./handoffs/086-prikk-0-69-rebaseline/b-trust-writes-confirmed-against-the-keys-handoff-v1.md) |

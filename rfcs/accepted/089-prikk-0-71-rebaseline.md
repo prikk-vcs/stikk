@@ -1,8 +1,10 @@
 # RFC 089 — The prikk 0.71.0 re-baseline
 
-**Status.** **Proposed 2026-12-28** by the architect, after prikk 0.71.0 (released 2026-12-28, letter 054). Proposed
-for 0.24.0. Its handoff would be taken after RFC 086's Handoff B v2 and before RFC 087's: it waits on nothing, it is
-small, and it is in the code Handoff B leaves open.
+**Status.** **Accepted by the project owner 2026-12-28** (*"Yes. Accepted."*). The decisions are the architect's
+recommendations. Scheduled for 0.24.0.
+[Handoff A](../handoffs/089-prikk-0-71-rebaseline/a-the-0-71-rebaseline-handoff-v1.md), issued 2026-12-28, is taken after RFC 086's Handoff B v2 and before
+RFC 087's: it waits on nothing, it is small, and it is in the code Handoff B leaves open.
+**Proposed 2026-12-28** by the architect, after prikk 0.71.0 (released 2026-12-28, letter 054).
 
 **Read** against:
 - prikk's letters 053 (2026-12-26) and 054 (2026-12-28), and stikk's reply 035;

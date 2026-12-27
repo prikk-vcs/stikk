@@ -767,7 +767,7 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   (2026-12-24): it fixes controls that didn't fit and could still be pressed. **An amendment, accepted the same day,**
   takes the step to 0.76, and measures stikk's cards for the keys a scrolling dialog takes, a control that loses
   focus, and the focus ring's colour. **Snora 0.77.0 followed** (2026-12-27): its pages answer Tab themselves.
-  **A second amendment, proposed the same day,** takes the step to 0.77: stikk's own Tab call is deleted, and one press
+  **A second amendment, accepted the same day,** takes the step to 0.77: stikk's own Tab call is deleted, and one press
   is measured to move focus one stop on every screen and card. What 0.74 brings to stikk:
   - **one compile change:** `snora::design::control` and `snora::control` take the writing direction as their last
     argument. stikk calls `design::control` twice (`stikk-gui-design/src/style.rs:208`, `:230`), and its window tests

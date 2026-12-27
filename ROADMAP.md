@@ -725,6 +725,10 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   stale if they aren't the ones its card showed, and its result says *Trust unchanged* when nothing changed.
   **[Handoff B](rfcs/handoffs/086-prikk-0-69-rebaseline/b-trust-writes-confirmed-against-the-keys-handoff-v1.md) issued 2026-12-26,** taken after RFC 085's Handoff A v2,
   and before RFC 087's and RFC 080's;
+- **the prikk 0.71.0 re-baseline,** [RFC 089](rfcs/proposed/089-prikk-0-71-rebaseline.md), **proposed 2026-12-28** after
+  letter 054. From 0.71 prikk's `verify` passes received history that doesn't replay and attaches a note, which stikk
+  drops today. The ceiling goes to 0.71, and both front ends draw the note. Its handoff would be taken after RFC 086's
+  Handoff B v2 and before RFC 087's;
 - **a release starts only from a commit on `main`,** [RFC 088](rfcs/accepted/088-a-release-starts-only-from-main.md),
   **accepted 2026-12-27** after omriss's letter on its release pipeline. The `release` and `aur` environments
   accepted any branch until that day; their deployment rules were added and proved the same day.

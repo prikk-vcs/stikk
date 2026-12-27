@@ -768,7 +768,9 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   takes the step to 0.76, and measures stikk's cards for the keys a scrolling dialog takes, a control that loses
   focus, and the focus ring's colour. **Snora 0.77.0 followed** (2026-12-27): its pages answer Tab themselves.
   **A second amendment, accepted the same day,** takes the step to 0.77: stikk's own Tab call is deleted, and one press
-  is measured to move focus one stop on every screen and card. What 0.74 brings to stikk:
+  is measured to move focus one stop on every screen and card.
+  **[Handoff A](rfcs/handoffs/087-snora-0-74/a-snora-0-77-handoff-v1.md) issued 2026-12-27,** taken after RFC 085's Handoff A v2 is
+  approved and RFC 086's Handoff B v2. What 0.74 brings to stikk:
   - **one compile change:** `snora::design::control` and `snora::control` take the writing direction as their last
     argument. stikk calls `design::control` twice (`stikk-gui-design/src/style.rs:208`, `:230`), and its window tests
     call `snora::control` twice. The direction has to come from one place, which RFC 069 rule 13's right-to-left work

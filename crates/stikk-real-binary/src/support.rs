@@ -141,6 +141,38 @@ impl PrikkBin {
         Some(Self::resolve(BEFORE_SECOND_ID_BIN, expected))
     }
 
+    /// The binary that can **seal a block whose state root its own patches do not produce** --
+    /// prikk built from its published source with `prikk-store`'s `test-support` feature, from
+    /// `STIKK_TEST_PRIKK_FORGE_BIN` (RFC 089 decision 4).
+    ///
+    /// **A sixth binary, optional, and a *sender* rather than an end.** prikk's own
+    /// `PRIKK_TEST_FORGE=root` hook exists in no shipped build, and the state RFC 089 is about --
+    /// a block that does not replay, reached by received history and nothing local -- cannot be
+    /// made by any binary a user has. It is made here, exported as a bundle, and **every receiver
+    /// step runs the suite's published binary**: the forging build never stands in for the ceiling
+    /// or the floor, and nothing that ships is built with it.
+    ///
+    /// **`None` when the variable is unset**, with the same rule as the other optional binaries:
+    /// the leg says so loudly and does nothing else, while a variable set to the wrong version
+    /// still fails.
+    ///
+    /// `expected` is derived by the caller, which passes
+    /// [`stikk_prikk::NOT_REPLAYED_NOTES_FROM_MINOR`] -- the version prikk first wrote a note at,
+    /// and the one sender the architect's measurement used for **both** receivers (M4). One build
+    /// therefore serves the run at the ceiling and the run below the band, and a later raise of
+    /// that constant moves it.
+    #[must_use]
+    pub fn forging_sender(expected: u32) -> Option<Self> {
+        if env::var_os(FORGE_BIN).is_none() {
+            eprintln!("NOT RUN: this leg needs prikk 0.{expected} and {FORGE_BIN} is unset.");
+            eprintln!(
+                "Build it with `cargo install prikk --version =0.{expected}.0 --locked --features prikk-store/test-support --root <dir>` and set {FORGE_BIN}=<dir>/bin/prikk; the rest of the suite is unaffected."
+            );
+            return None;
+        }
+        Some(Self::resolve(FORGE_BIN, expected))
+    }
+
     /// Resolve one end of the matrix from its environment variable, confirming the binary really is the
     /// version this suite's matrix names.
     ///
@@ -256,6 +288,11 @@ pub const BEFORE_ID_SHAPE_BIN: &str = "STIKK_TEST_PRIKK_BEFORE_ID_SHAPE_BIN";
 /// The environment variable naming the binary that can still adopt one public key under a second
 /// key id -- see [`PrikkBin::before_the_second_id_rule`].
 pub const BEFORE_SECOND_ID_BIN: &str = "STIKK_TEST_PRIKK_BEFORE_SECOND_ID_BIN";
+
+/// The environment variable naming the forging **sender** -- a prikk built with `prikk-store`'s
+/// `test-support` feature, which is the only build whose `PRIKK_TEST_FORGE=root` hook exists. See
+/// [`PrikkBin::forging_sender`].
+pub const FORGE_BIN: &str = "STIKK_TEST_PRIKK_FORGE_BIN";
 
 /// Whether fixture construction has already failed once in this process (RFC 022 F3/§5).
 static HARNESS_ALREADY_FAILED: AtomicBool = AtomicBool::new(false);

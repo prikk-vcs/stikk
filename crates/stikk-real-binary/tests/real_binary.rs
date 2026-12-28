@@ -22222,3 +22222,386 @@ fn rfc084_a_second_merge_from_one_branch_reads_the_new_baseline() {
         bin.minor
     );
 }
+
+/// Spawn the **forging sender**, with prikk's own `PRIKK_TEST_FORGE=root` hook set or not.
+///
+/// A raw spawn, not the seam: the seam has no way to set that variable and must not grow one --
+/// this is a hook of prikk's test-support build, and stikk's own path never knows it exists. The
+/// signing readiness comes from the fixture's environment, which the child inherits.
+fn rfc089_forge_run(
+    forge: &PrikkBin,
+    repo: &std::path::Path,
+    forging: bool,
+    args: &[&str],
+) -> (bool, String) {
+    let mut command = std::process::Command::new(&forge.path);
+    command.args(args).current_dir(repo);
+    if forging {
+        command.env("PRIKK_TEST_FORGE", "root");
+    }
+    let out = command
+        .output()
+        .unwrap_or_else(|e| panic!("0.{}: spawn the forging sender {args:?}: {e}", forge.minor));
+    let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
+    text.push_str(&String::from_utf8_lossy(&out.stderr));
+    (out.status.success(), text.trim().to_string())
+}
+
+/// **The delivery RFC 089 is about, made by the forging sender**: a sealed `heads/main` whose
+/// second block's state root its own patches do not produce, exported as a bundle, with the
+/// sender's key id and public key so a receiver can adopt it.
+///
+/// `None` when `STIKK_TEST_PRIKK_FORGE_BIN` is unset -- the leg says so and does nothing else.
+///
+/// **The sender is the only thing built with the forging binary.** Every step after the export is
+/// the suite's published binary: the receiver adopts, imports and verifies as a user would.
+///
+/// The sequence is the architect's `m71.sh` M4, command for command: a plain block and seal, then a
+/// second block and seal with the hook set, so **the branch's tip is sound and the block behind it
+/// is not** -- which is what makes the block reachable by received history alone once it is
+/// delivered. The sender's own `verify` fails, because the sender's `heads/main` reaches it; that
+/// is recorded here rather than asserted, since it is prikk's verdict about prikk's own repository.
+fn rfc089_forged_delivery(bin: &PrikkBin) -> Option<(Fixture, std::path::PathBuf, String, String)> {
+    let forge = PrikkBin::forging_sender(stikk_prikk::NOT_REPLAYED_NOTES_FROM_MINOR)?;
+    let sender = Fixture::build(&forge);
+    let from = sender.repo().to_path_buf();
+
+    std::fs::write(from.join("a.txt"), "a\n")
+        .unwrap_or_else(|e| panic!("0.{}: write a.txt: {e}", bin.minor));
+    sender.set_author_env();
+    let (committed, said) = rfc089_forge_run(&forge, &from, false, &["commit", "-m", "a"]);
+    assert!(
+        committed,
+        "0.{}: the sender's first block: {said}",
+        forge.minor
+    );
+    sender.set_maintainer_env();
+    let (sealed, said) = rfc089_forge_run(&forge, &from, false, &["seal", "--allow-no-audit"]);
+    assert!(sealed, "0.{}: the sender's first seal: {said}", forge.minor);
+
+    std::fs::write(from.join("b.txt"), "b\n")
+        .unwrap_or_else(|e| panic!("0.{}: write b.txt: {e}", bin.minor));
+    sender.set_author_env();
+    let (committed, said) = rfc089_forge_run(&forge, &from, true, &["commit", "-m", "b"]);
+    assert!(
+        committed,
+        "0.{}: the block that does not replay: {said}",
+        forge.minor
+    );
+    sender.set_maintainer_env();
+    let (sealed, said) = rfc089_forge_run(&forge, &from, true, &["seal", "--allow-no-audit"]);
+    assert!(sealed, "0.{}: the seal over it: {said}", forge.minor);
+    Fixture::clear_env();
+
+    let bundle = from.join("forged.pbndl");
+    let (exported, said) = rfc089_forge_run(
+        &forge,
+        &from,
+        false,
+        &[
+            "bundle",
+            "export",
+            "--ref",
+            "heads/main",
+            "--output",
+            &bundle.display().to_string(),
+        ],
+    );
+    assert!(exported, "0.{}: the export: {said}", forge.minor);
+
+    let forge_backend = CliBackend::with_program(&forge.path);
+    let row = rfc056_list(&forge_backend, &from, forge.minor)
+        .first()
+        .cloned()
+        .unwrap_or_else(|| panic!("0.{}: the sender adopts its own key", forge.minor));
+
+    let (sound, _) = rfc089_forge_run(&forge, &from, false, &["verify"]);
+    println!(
+        "RFC089-SENDER\t0.{}\tits own verify ok={sound}\t(its heads/main reaches the block)",
+        forge.minor
+    );
+    Some((sender, bundle, row.key_id, row.public_key))
+}
+
+/// Adopt the sender's key, import the forged bundle, and read the verdict stikk shows.
+fn rfc089_received(
+    bin: &PrikkBin,
+    backend: &CliBackend,
+    bundle: &std::path::Path,
+    key_id: &str,
+    public_key: &str,
+) -> (Fixture, Box<stikk_core::Checked>) {
+    let receiver = Fixture::build(bin);
+    prikk_ok(
+        bin,
+        receiver.repo(),
+        &[
+            "trust",
+            "maintainer",
+            "add",
+            "--key-id",
+            key_id,
+            "--public-key",
+            public_key,
+        ],
+    );
+    prikk_ok(
+        bin,
+        receiver.repo(),
+        &["bundle", "import", "--input", &bundle.display().to_string()],
+    );
+    let checked = rfc089_verdict(bin, backend, receiver.repo());
+    (receiver, checked)
+}
+
+/// The verdict as stikk reads it, or a panic naming what prikk answered instead.
+fn rfc089_verdict(
+    bin: &PrikkBin,
+    backend: &CliBackend,
+    repo: &std::path::Path,
+) -> Box<stikk_core::Checked> {
+    let view = stikk_core::verify(backend, repo)
+        .unwrap_or_else(|e| panic!("0.{}: verify: {e}", bin.minor));
+    let stikk_core::VerifyView::Checked(checked) = view else {
+        panic!("0.{}: prikk answered no verdict", bin.minor);
+    };
+    checked
+}
+
+/// **RFC 089 §4: a block that does not replay arrives as a note, and the verdict stays prikk's.**
+///
+/// From prikk 0.71 a repository holding a block whose state root its own patches do not produce
+/// **passes** `verify` when nothing local reaches that block -- exit 0, `ok: true` -- and prikk
+/// attaches one note saying which block it is, what reaches it, and why it did not replay. At 0.70
+/// the same delivery **fails** the verdict with `item-failure` and there is no note to read.
+///
+/// stikk read every attached list by name, so at 0.71 it would have said *prikk reports this
+/// repository sound* and shown nothing of the note (RFC 089 F2). What this leg holds:
+/// - at and above the band, the verdict is sound, **one** note is read, prikk's answer to what
+///   reaches the block is `received`, and the row carries both parts -- stikk's sentence naming the
+///   block, and prikk's own reason, which is not stikk's sentence;
+/// - below the band, **stikk reads no note at all**, whatever prikk answered: the version decides
+///   the read, never the field's absence (RFC 040 decision 2);
+/// - and at exactly 0.70, the verdict prikk fails it with, as measured (M4).
+///
+/// **The run that fails it:** a reader that takes the array wherever it finds one. Below the band
+/// it finds nothing, so it reports a sound repository with no note -- which this leg's 0.70 half
+/// does not catch, because there the verdict fails. It is the 0.71 half that catches it, and
+/// `rfc089_the_band_decides_the_read_not_the_field` in the seam that catches the inverse.
+#[test]
+#[ignore = "real binary"]
+fn rfc089_a_block_that_does_not_replay_arrives_as_a_note_from_0_71() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    let backend = CliBackend::with_program(&bin.path);
+    let Some((_sender, bundle, key_id, public_key)) = rfc089_forged_delivery(&bin) else {
+        return;
+    };
+
+    let (_receiver, checked) = rfc089_received(&bin, &backend, &bundle, &key_id, &public_key);
+
+    if bin.minor < stikk_prikk::NOT_REPLAYED_NOTES_FROM_MINOR {
+        assert!(
+            !checked.ok,
+            "0.{}: below the band prikk fails this verdict: {:?}",
+            bin.minor, checked.conditions
+        );
+        assert!(
+            checked.not_replayed.is_empty(),
+            "0.{}: and stikk reads no note below the band",
+            bin.minor
+        );
+        let failed: Vec<&str> = checked
+            .conditions
+            .iter()
+            .map(|condition| condition.id.as_str())
+            .collect();
+        if bin.minor == stikk_prikk::NOT_REPLAYED_NOTES_FROM_MINOR - 1 {
+            assert!(
+                failed.iter().any(|id| id.contains("item-failure")),
+                "0.70: the verdict prikk fails it with, as measured: {failed:?}"
+            );
+        }
+        println!(
+            "RFC089-NOTE\t0.{}\tok={}\tnotes=0\tconditions={failed:?}",
+            bin.minor, checked.ok
+        );
+        return;
+    }
+
+    assert!(
+        checked.ok,
+        "0.{}: from 0.71 prikk passes this repository: {:?}",
+        bin.minor, checked.conditions
+    );
+    assert_eq!(
+        checked.not_replayed.len(),
+        1,
+        "0.{}: prikk noted the one block it did not replay: {:?}",
+        bin.minor,
+        checked.not_replayed
+    );
+    let row = &checked.not_replayed[0];
+    assert_eq!(
+        row.reach,
+        stikk_prikk::ReachedBy::Received,
+        "0.{}: received history reaches it, and nothing local does",
+        bin.minor
+    );
+    assert_eq!(
+        row.short_id.len(),
+        12,
+        "0.{}: the block is named as every other block is: {}",
+        bin.minor,
+        row.short_id
+    );
+    assert!(
+        row.short_id.chars().all(|c| c.is_ascii_hexdigit()),
+        "0.{}: and the name is prikk's own id: {}",
+        bin.minor,
+        row.short_id
+    );
+    // **Both voices, and they are two.** stikk's sentence says what the four fields establish;
+    // prikk's reason is prose prikk wrote, shown whole and never parsed. If the reader ever let one
+    // stand for the other, this is where it shows.
+    let claim = row.claim();
+    assert!(
+        claim.contains(&row.short_id) && claim.contains("Only received history reaches it."),
+        "0.{}: stikk's own sentence: {claim}",
+        bin.minor
+    );
+    assert!(
+        row.reason.contains(&row.short_id),
+        "0.{}: prikk's reason names the same block: {}",
+        bin.minor,
+        row.reason
+    );
+    assert_ne!(
+        claim, row.reason,
+        "0.{}: stikk's sentence is not prikk's reason",
+        bin.minor
+    );
+    let heading = checked
+        .not_replayed_claim()
+        .unwrap_or_else(|| panic!("0.{}: the heading over one note", bin.minor));
+    assert!(
+        heading.starts_with("1 block(s)"),
+        "0.{}: the heading counts what prikk noted: {heading}",
+        bin.minor
+    );
+    assert!(
+        checked.conditions.is_empty(),
+        "0.{}: and nothing failed: {:?}",
+        bin.minor,
+        checked.conditions
+    );
+    println!(
+        "RFC089-NOTE\t0.{}\tok={}\tnotes={}\treach={:?}\tid={}\treason={}",
+        bin.minor,
+        checked.ok,
+        checked.not_replayed.len(),
+        row.reach,
+        row.short_id,
+        row.reason
+    );
+}
+
+/// **RFC 089 §4: once the received ref is gone, prikk says nothing reaches the block.**
+///
+/// The same delivery, then `prikk received remove remotes/heads/main` -- the one command a reader
+/// has for a received branch they do not want. The block stays in the repository, nothing reaches
+/// it at all, and from 0.71 prikk still passes the repository and still notes the block, with
+/// `reached_by` now `nothing` (M4's second half).
+///
+/// **Why both answers are measured here:** they are the closed set stikk parses, and the sentence
+/// stikk draws differs between them. A reader that collapsed the two would say *received history
+/// reaches it* about a repository where nothing does.
+///
+/// Below the band stikk reads no note, which is all this half claims: the state after that removal
+/// was measured at 0.71 only, so prikk's verdict below it is recorded, not asserted.
+#[test]
+#[ignore = "real binary"]
+fn rfc089_when_nothing_local_reaches_the_block_prikk_says_nothing_does() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    let backend = CliBackend::with_program(&bin.path);
+    let Some((_sender, bundle, key_id, public_key)) = rfc089_forged_delivery(&bin) else {
+        return;
+    };
+
+    let (receiver, _) = rfc089_received(&bin, &backend, &bundle, &key_id, &public_key);
+    let (removed, said) = prikk_run(
+        &bin,
+        receiver.repo(),
+        &["received", "remove", "remotes/heads/main"],
+    );
+    if !removed {
+        assert!(
+            bin.minor < stikk_prikk::NOT_REPLAYED_NOTES_FROM_MINOR,
+            "0.{}: `received remove` is how a reader drops a received branch: {said}",
+            bin.minor
+        );
+        println!("RFC089-NOTHING\t0.{}\tNOT RUN: {said}", bin.minor);
+        return;
+    }
+
+    let checked = rfc089_verdict(&bin, &backend, receiver.repo());
+    if bin.minor < stikk_prikk::NOT_REPLAYED_NOTES_FROM_MINOR {
+        assert!(
+            checked.not_replayed.is_empty(),
+            "0.{}: stikk reads no note below the band",
+            bin.minor
+        );
+        println!(
+            "RFC089-NOTHING\t0.{}\tok={}\tnotes=0",
+            bin.minor, checked.ok
+        );
+        return;
+    }
+
+    assert!(
+        checked.ok,
+        "0.{}: the repository still passes: {:?}",
+        bin.minor, checked.conditions
+    );
+    assert_eq!(
+        checked.not_replayed.len(),
+        1,
+        "0.{}: the note is still there once nothing reaches the block: {:?}",
+        bin.minor,
+        checked.not_replayed
+    );
+    let row = &checked.not_replayed[0];
+    assert_eq!(
+        row.reach,
+        stikk_prikk::ReachedBy::Nothing,
+        "0.{}: prikk's other answer to what reaches it",
+        bin.minor
+    );
+    let claim = row.claim();
+    assert!(
+        claim.contains("Nothing reaches it.") && !claim.contains("received"),
+        "0.{}: and stikk's sentence says that, not the other: {claim}",
+        bin.minor
+    );
+    assert!(
+        !row.reason.trim().is_empty(),
+        "0.{}: prikk's reason, whole",
+        bin.minor
+    );
+    println!(
+        "RFC089-NOTHING\t0.{}\tok={}\tnotes={}\treach={:?}\tid={}\treason={}",
+        bin.minor,
+        checked.ok,
+        checked.not_replayed.len(),
+        row.reach,
+        row.short_id,
+        row.reason
+    );
+}

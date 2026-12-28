@@ -23,6 +23,9 @@ jobs:
       floor: ${{ steps.matrix.outputs.floor }}
       ceiling: ${{ steps.matrix.outputs.ceiling }}
       below_switch: ${{ steps.below_switch.outputs.v }}
+      before_id_shape: ${{ steps.optional.outputs.before_id_shape }}
+      before_second_id: ${{ steps.optional.outputs.before_second_id }}
+      forge: ${{ steps.optional.outputs.forge }}
       msrv: ${{ steps.msrv.outputs.v }}
     steps:
       - uses: actions/checkout@v5
@@ -52,6 +55,38 @@ jobs:
         run: |
           V=$(cargo run --quiet -p stikk-core --example print_below_switch_version)
           echo "v=0.${V}.0" >> "$GITHUB_OUTPUT"
+      - name: Read the optional binaries' versions from the band constants, never hardcode them here
+        id: optional
+        # **The suite's three optional binaries** -- two makers and one sender. Each exists because
+        # the state its leg is about **cannot be made at the ceiling**, so without them those legs
+        # print `NOT RUN:` and measure nothing. Two of them were carried from RFC 086's review to the
+        # next handoff that touches this file; RFC 089 §4 adds the third and is that handoff.
+        #
+        # Each version is **one below the band constant that names when prikk changed**, read out of
+        # `version.rs` the way the MSRV is read out of `Cargo.toml` above -- derived, never restated.
+        # The forging sender is **at** its constant, not below it: it is the version that writes the
+        # note, built from source with the feature whose hook makes the block.
+        #
+        # A constant this cannot read leaves an empty version, which would install nothing and let
+        # every leg that needs it print `NOT RUN:` in a green run -- so the step fails instead.
+        run: |
+          set -euo pipefail
+          minor() {
+            sed -n "s/^pub const $1: u32 = \([0-9]*\);\$/\1/p" crates/stikk-prikk/src/version.rs
+          }
+          ID_SHAPE=$(minor KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR)
+          SECOND_ID=$(minor PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR)
+          FORGE=$(minor NOT_REPLAYED_NOTES_FROM_MINOR)
+          for pair in "KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR=$ID_SHAPE" \
+                      "PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR=$SECOND_ID" \
+                      "NOT_REPLAYED_NOTES_FROM_MINOR=$FORGE"; do
+            case "$pair" in
+              *=) echo "could not read ${pair%=} from crates/stikk-prikk/src/version.rs" >&2; exit 1 ;;
+            esac
+          done
+          echo "before_id_shape=0.$((ID_SHAPE - 1)).0" >> "$GITHUB_OUTPUT"
+          echo "before_second_id=0.$((SECOND_ID - 1)).0" >> "$GITHUB_OUTPUT"
+          echo "forge=0.${FORGE}.0" >> "$GITHUB_OUTPUT"
 
   real-binary:
     name: real prikk (${{ matrix.os }})
@@ -113,6 +148,20 @@ jobs:
           chmod +x "$DEST"/prikk* || true
           # It must be the version the constant named, and say so in the log.
           "$DEST"/prikk${{ matrix.os == 'windows-latest' && '.exe' || '' }} --version
+      - name: Install prikk (before the key-id shape rule — ${{ needs.determine-matrix.outputs.before_id_shape }})
+        # RFC 077 decision 2's maker: from 0.61 prikk refuses an adoption under an id that is not
+        # the key's own, so the repository that leg is about is made with the version before it.
+        run: cargo install prikk --version ${{ needs.determine-matrix.outputs.before_id_shape }} --locked --root ${{ runner.temp }}/prikk-before-id-shape
+      - name: Install prikk (before one key keeps one id — ${{ needs.determine-matrix.outputs.before_second_id }})
+        # RFC 086 §5's maker: from 0.68 prikk refuses to adopt one public key under a second key id.
+        run: cargo install prikk --version ${{ needs.determine-matrix.outputs.before_second_id }} --locked --root ${{ runner.temp }}/prikk-before-second-id
+      - name: Build the forging sender (${{ needs.determine-matrix.outputs.forge }}, with prikk-store/test-support)
+        # **RFC 089 §4.** The state that handoff is about -- a block whose state root its own patches
+        # do not produce -- exists in no shipped build: it is made through prikk's own
+        # `PRIKK_TEST_FORGE=root` hook, which is compiled in only with `prikk-store`'s `test-support`
+        # feature. This build is a **sender**: it makes the bundle, and every receiver step in the
+        # leg runs the ceiling binary installed above, as a user would.
+        run: cargo install prikk --version ${{ needs.determine-matrix.outputs.forge }} --locked --features prikk-store/test-support --root ${{ runner.temp }}/prikk-forge
       - name: Run the real-binary integration suite
         shell: bash
         # --nocapture: every subprocess prikk invocation prints its own output, which is exactly the
@@ -124,3 +173,8 @@ jobs:
           STIKK_TEST_PRIKK_CEILING_BIN: ${{ runner.temp }}/prikk-ceiling/bin/prikk${{ matrix.os == 'windows-latest' && '.exe' || '' }}
           # RFC 074 decision 4's third slot: the band stikk's own switch guard lives in.
           STIKK_TEST_PRIKK_BELOW_SWITCH_BIN: ${{ runner.temp }}/prikk-below-switch/bin/prikk${{ matrix.os == 'windows-latest' && '.exe' || '' }}
+          # The three optional binaries. **Unset, each one's legs print `NOT RUN:` and pass**, so a
+          # green run would hide them; set, they run. RFC 089 §4 names which legs those are.
+          STIKK_TEST_PRIKK_BEFORE_ID_SHAPE_BIN: ${{ runner.temp }}/prikk-before-id-shape/bin/prikk${{ matrix.os == 'windows-latest' && '.exe' || '' }}
+          STIKK_TEST_PRIKK_BEFORE_SECOND_ID_BIN: ${{ runner.temp }}/prikk-before-second-id/bin/prikk${{ matrix.os == 'windows-latest' && '.exe' || '' }}
+          STIKK_TEST_PRIKK_FORGE_BIN: ${{ runner.temp }}/prikk-forge/bin/prikk${{ matrix.os == 'windows-latest' && '.exe' || '' }}

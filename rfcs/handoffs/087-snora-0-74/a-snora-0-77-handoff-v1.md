@@ -37,6 +37,7 @@ Snora it ships with.
 > - `.github/workflows/delivery-probe.yml`'s `appearance` job, for §11. That workflow is dispatch-only, a measurement,
 >   and ships nothing;
 > - §0's two lines in `aur.yml` and `ci.yml`, and nothing else in those workflows;
+> - `deny.toml`: §0.4's one entry, and nothing else;
 > - `CHANGELOG.md`.
 >
 > **Not sanctioned:**
@@ -59,7 +60,27 @@ Snora it ships with.
      environment sits on `push` and not on this job, and drop the reviewer;
    - `ci.yml`'s `scripts` job: delete `/bin/sh --version 2>&1 | head -1 || true`. Dash prints `Illegal option --`, a
      line that looks like an error, and `readlink -f` already answers.
-3. **`real-binary.yml`'s two maker binaries stay carried.** This handoff doesn't touch that workflow.
+3. **`real-binary.yml`'s two maker binaries:** done in RFC 089 Handoff A. Nothing left to carry.
+4. **RUSTSEC-2026-0724, `zbus` 5.19.0** (added 2026-12-28, from RFC 089 A's review §3; **ruled by the owner 2026-12-28**,
+   *"Yes. Approved."*, on the architect's recommendation). An `[advisories] ignore` entry in `deny.toml`, beside
+   RUSTSEC-2026-0370 to -0372, in their shape: a comment block, then the `{ id, reason }` line. It says:
+   - **what it is:** a denial of service. A message whose header carries a field `zbus` doesn't know makes it stop
+     reading the connection. Fixed in `zbus` 6.9.0;
+   - **the two paths,** as the -0370 entry gives them: through Snora's `system-appearance` to `mundy`, and through
+     `iced_winit` to `mundy`. `mundy` 0.2.3 is its newest release, and still on `zbus` 5;
+   - **the reach:** only the desktop app. The `stikk` binary has no `zbus` (`cargo tree -p stikk -i zbus`: show it).
+     On the session bus only a process of the same user can send the app a message, and the worst it can do is stop
+     the window following a later light/dark or contrast change until it's restarted. It writes nothing, and reaches
+     no repository;
+   - **what retires it:** `mundy` or `iced` reaching `zbus` 6.9 or later. And **before the desktop app is published**
+     (RFC 075), it's ruled on again: the app isn't published with it unless the owner says so.
+
+   `cargo deny check` is then green, and §13 shows it. If any other advisory appears, report it before entering it.
+5. **Two phrases in `CHANGELOG.md`** (RFC 089 A's review §4):
+   - *"At prikk 0.70 and below the same repository fails its verdict, as it always did"*: only 0.70 was measured. Say
+     *"At prikk 0.70 the same repository fails its verdict"*;
+   - *"its new repository-format sentence is classified by the clause"*: the id is new (`unsupported-repository-
+     format`), and the sentence is unchanged, which is why stikk's clause still matches. Say so.
 
 ## 1. The build at 0.77, and nothing else (decision 1)
 
@@ -246,7 +267,7 @@ Snora it ships with.
 ## 14. Submit
 
 `.git-exclude/review-request/087-snora-0-77-a/review-request-v1.md`:
-- §0's three items;
+- §0's five items;
 - §1's lock diff, the site table, the warnings, and the suite before any other change;
 - one part per section, §2 to §11, each with its table, its failing run and `fresh.sh`'s verdict;
 - §12's pictures, each named with its cause;

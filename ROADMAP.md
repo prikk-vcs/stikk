@@ -837,6 +837,8 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
     before a submission. A screenshot URL is pinned to a tag. The cargo sources come from the tag's `Cargo.lock`, with
     the generator pinned by commit and checksum. The update is prepared in CI as evidence only, and a person takes it.
     RFC 080's software drawing may make `--device=dri` unnecessary.
+  - **Before the desktop app is published, RUSTSEC-2026-0724 (`zbus`) is ruled on again** (owner, 2026-12-28). It's
+    skipped in `deny.toml` only while the app is unpublished, and nothing in it is fixed yet (RFC 089 A's review §3).
   - **Its input for the Microsoft Store:** omriss's letter of 2026-12-26 to the app teams
     (`.git-exclude/upstream/omriss/receive/`). Its 0.19.0 tag published to the Store from CI with no hand step after
     the tag. **The owner created the `microsoft-store` environment on 2026-12-26** with omriss's five secrets

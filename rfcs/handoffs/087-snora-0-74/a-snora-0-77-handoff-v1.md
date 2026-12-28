@@ -68,19 +68,31 @@ Snora it ships with.
      reading the connection. Fixed in `zbus` 6.9.0;
    - **the two paths,** as the -0370 entry gives them: through Snora's `system-appearance` to `mundy`, and through
      `iced_winit` to `mundy`. `mundy` 0.2.3 is its newest release, and still on `zbus` 5;
-   - **the reach:** only the desktop app. The `stikk` binary has no `zbus` (`cargo tree -p stikk -i zbus`: show it).
-     On the session bus only a process of the same user can send the app a message, and the worst it can do is stop
-     the window following a later light/dark or contrast change until it's restarted. It writes nothing, and reaches
-     no repository;
+   - **the reach:** only the desktop app, and only on Linux. The `stikk` binary has no `zbus`
+     (`cargo tree -p stikk -i zbus`), and the app on Windows and macOS has none either (`cargo tree -p stikk-gui
+     --target <triple> -i zbus -e normal` prints nothing for `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`).
+     Show all three.
+     Only a program in the same desktop session can send the app a message on the session bus, and only a bus that
+     passes such a field on lets it through (the advisory names dbus-broker, and dbus-daemon before 1.13);
+   - **what it would do to the app, said as reasoned, not measured:** the window stops hearing the desktop's appearance.
+     It keeps the preset it has, and **Orientation's theme row would still say it follows the desktop,** which is no
+     longer true until the app is restarted. It writes nothing, and reaches no repository. Nobody has sent the app
+     such a message, and this handoff doesn't ask for it;
    - **what retires it:** `mundy` or `iced` reaching `zbus` 6.9 or later. And **before the desktop app is published**
      (RFC 075), it's ruled on again: the app isn't published with it unless the owner says so.
 
    `cargo deny check` is then green, and §13 shows it. If any other advisory appears, report it before entering it.
-5. **Two phrases in `CHANGELOG.md`** (RFC 089 A's review §4):
-   - *"At prikk 0.70 and below the same repository fails its verdict, as it always did"*: only 0.70 was measured. Say
-     *"At prikk 0.70 the same repository fails its verdict"*;
-   - *"its new repository-format sentence is classified by the clause"*: the id is new (`unsupported-repository-
-     format`), and the sentence is unchanged, which is why stikk's clause still matches. Say so.
+5. **Two phrases in `CHANGELOG.md`** (RFC 089 A's review §4), replaced word for word:
+   - `CHANGELOG.md:226`: *"At prikk 0.70 and below the same repository fails its verdict, as it always did, and there
+     is no note to show."* Only 0.70 was measured. It becomes: *"At prikk 0.70 the same repository fails its verdict,
+     and there is no note to show."*
+   - `CHANGELOG.md:258`–`:259`: *"the refusal ids it renamed are ones stikk never keyed on, and its new
+     repository-format sentence is classified by the clause, as every one before it was."* The sentence isn't new (the
+     code is; RFC 089's finding), and *"keyed on"* and *"classified by the clause"* are words a reader of the changelog
+     doesn't use. It becomes: *"prikk renamed some of its refusal codes, and gave a new code to a repository whose
+     format it can't read. Neither changes what you see: stikk shows each refusal's own message, and still knows a
+     format your prikk can't read by prikk's sentence, which 0.71 kept, so it still tells you to install a newer
+     prikk."*
 
 ## 1. The build at 0.77, and nothing else (decision 1)
 

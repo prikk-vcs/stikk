@@ -223,8 +223,8 @@ not been checked against it.
   that block was dropped. Verify now heads those blocks *"N block(s) that don't replay, which
   nothing local reaches. prikk notes them and doesn't count them against the verdict."* and, for
   each, says whether **received history** reaches it or **nothing** does, with **prikk's own reason
-  under prikk's label**, whole. At prikk 0.70 and below the same repository fails its verdict, as
-  it always did, and there is no note to show.
+  under prikk's label**, whole. At prikk 0.70 the same repository fails its verdict, and there is no
+  note to show.
 - **Adopting a maintainer key lets its holder seal onto, and close, this repository's branches —
   and the card now says so.** Since 0.18.0 stikk's adopt card ended *"It cannot move one of your
   branches."*, and the glossary, the guide and the key-trust gloss said the same in their own
@@ -254,9 +254,10 @@ not been checked against it.
   documents directly, now agrees with every other screen about the same folder at 0.64 too.
 - **The validated prikk range is now 0.28 through 0.71**, checked against the released binaries rather than
   their changelogs. 0.71's one change that reaches what you see is above: the note prikk attaches to a
-  repository it passes but could not replay a block of. Nothing else in 0.71 reaches stikk — the
-  refusal ids it renamed are ones stikk never keyed on, and its new repository-format sentence is
-  classified by the clause, as every one before it was. Of 0.66 to 0.70's changes, the ones that reach what you see are above; **three of
+  repository it passes but could not replay a block of. prikk renamed some of its refusal codes, and
+  gave a new code to a repository whose format it can't read. Neither changes what you see: stikk
+  shows each refusal's own message, and still knows a format your prikk can't read by prikk's
+  sentence, which 0.71 kept, so it still tells you to install a newer prikk. Of 0.66 to 0.70's changes, the ones that reach what you see are above; **three of
   0.64's reach it too, and stikk needed no new screen or sentence for any of them.** **A file whose mode you changed is a
   change**: make a committed file executable and the Changes view lists it, with prikk's own words for why —
   *"tracked file mode differs from the baseline (now executable)"* — and Commit records it. prikk 0.63 called

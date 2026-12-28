@@ -59,10 +59,13 @@ jobs:
       - uses: actions/checkout@v5
       - name: Which shell is /bin/sh here?
         # Evidence, not a gate: the test is only POSIX-checked if the shell that runs it is.
+        # **`readlink -f` is the whole answer** (RFC 088 Handoff A's review, 2026-12-27). A
+        # `/bin/sh --version` line stood here too, and dash — which is what `/bin/sh` is on this
+        # runner — answers it with `Illegal option --`: a line that reads as a broken step in a
+        # green run.
         run: |
           set -eu
           readlink -f /bin/sh
-          /bin/sh --version 2>&1 | head -1 || true
       - name: tag-on-main.sh -- the guard that keeps a release on main
         run: .github/scripts/tag-on-main.test.sh
 

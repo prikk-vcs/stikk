@@ -57,11 +57,13 @@ permissions:
 jobs:
   # ---------------------------------------------------------------- build and lint, always
   #
-  # **No `environment:` here, deliberately** (review v1 C1). A required reviewer on `aur` is the
-  # owner's option (RFC 051 O2), and putting the gate on this job would make every lint run on a
-  # push to `packaging/aur/**` wait for a click — quietly undoing decision 5's *"builds the
-  # templates on every change"*, for a job that pushes nothing. The gate sits on `push` below,
-  # which is the only job that touches anything outside this runner.
+  # **No `environment:` here, deliberately** (review v1 C1). The `aur` environment is a gate on what
+  # leaves this runner, and putting it on this job would make every lint run on a push to
+  # `packaging/aur/**` wait on that gate — quietly undoing decision 5's *"builds the templates on
+  # every change"*, for a job that pushes nothing. The gate sits on `push` below, which is the only
+  # job that touches anything outside this runner. **No reviewer is configured on it** (RFC 088
+  # decision 2): a release is approved once, at the tag, and a second click here would gate a job
+  # that only publishes what that tag already approved.
   packages:
     name: build and lint the AUR packages
     runs-on: ubuntu-latest

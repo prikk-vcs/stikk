@@ -515,6 +515,7 @@ fn a_removal_is_confirmed_by_typing_the_id_and_points_at_verify() {
                 },
                 changed_the_list: true,
                 see_verify: Some(stikk_core::REMOVED_SEE_VERIFY),
+                adopted: None,
                 also_trusted_as: None,
                 warning: None,
             },
@@ -649,6 +650,8 @@ fn rfc063_a_refused_adopt_opens_the_warning_card() {
                 // Nothing was written: prikk refused the adopt, so the list is the card's.
                 changed_the_list: false,
                 see_verify: None,
+                // And nothing was adopted, so stikk counted nothing (review v1 C1).
+                adopted: None,
                 also_trusted_as: None,
                 warning: Some(Box::new(stikk_core::key_id_conflict_warning(
                     stikk_prikk::KeyIdConflict::BoundToRemovedKey,

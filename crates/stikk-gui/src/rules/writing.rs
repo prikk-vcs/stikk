@@ -771,9 +771,11 @@ fn every_result_cards_entry_is_its_way_out() {
         assert_eq!(entry, expected, "{name}'s entry");
         measured += 1;
     }
+    // **Fifteen since review v1 C1**, which added the adopt prikk answers in JSON: a result card
+    // whose only sentence is stikk's own.
     assert_eq!(
-        measured, 14,
-        "the thirteen result cards and the trust conflict"
+        measured, 15,
+        "the fourteen result cards and the trust conflict"
     );
     println!("§5: {measured} cards that are read, each with its way out as its entry");
 }
@@ -1108,7 +1110,8 @@ fn every_writing_cards_entry_and_focus_return() {
         );
         measured += 1;
     }
-    assert_eq!(measured, 16, "the sixteen cards these handoffs draw");
+    // Seventeen since review v1 C1's adopt card joined the list.
+    assert_eq!(measured, 17, "the seventeen cards these handoffs draw");
     println!("§7: rule 6 held on {measured} cards — entry, control and focus return");
 }
 
@@ -1293,6 +1296,7 @@ fn answer_for(name: &str) -> stikk_app::ResponseKind {
                 view: harness::trust_view(),
                 changed_the_list: true,
                 see_verify: Some(stikk_core::REMOVED_SEE_VERIFY),
+                adopted: None,
                 also_trusted_as: None,
                 warning: None,
             },
@@ -1348,10 +1352,19 @@ fn answer_for(name: &str) -> stikk_app::ResponseKind {
         "adopting a key" => stikk_app::ResponseKind::TrustWrite(Ok(outcome(
             stikk_core::ADOPT_OPERATION,
             stikk_core::TrustWriteResult {
-                printed: vec!["adopted a key".to_string()],
+                // **prikk printed nothing for an adopt from 0.56** (review v1 C1), and the
+                // sentence stikk counted travels in its own field, so the writing rules see it
+                // drawn in stikk's voice rather than inside prikk's band.
+                printed: Vec::new(),
                 view: harness::trust_view(),
                 changed_the_list: true,
                 see_verify: None,
+                adopted: Some(stikk_core::adopted_line(&stikk_prikk::TrustAdded {
+                    key_id: "someone-else".to_string(),
+                    public_key: "b".repeat(64),
+                    newly_added: true,
+                    adopted_count: 2,
+                })),
                 also_trusted_as: None,
                 warning: None,
             },
@@ -2941,4 +2954,67 @@ fn a_japanese_commit_message_reaches_the_program_whole() {
         "and retyping it gives the message back"
     );
     println!("§3: {message} reached the program whole, 15 characters in 43 bytes");
+}
+
+/// **RFC 086 Handoff B's review v1, C1: stikk's adopt sentence is never drawn under prikk's label.**
+///
+/// From prikk 0.56 an adopt answers `trust-add-v1` and prints nothing (RFC 063 decision 7). The
+/// sentence core counts from that answer -- *"Adopted <id>. This repository now trusts <n>
+/// maintainer keys."* -- used to travel in `printed`, and this window draws `printed` under
+/// `Label::PrikkReported`. So the reader was told prikk had said what stikk wrote, which is what
+/// `C-T2b` and `ER-02` forbid.
+///
+/// **The drawn texts, not the overlay's**: the claim is about what the window put on screen. The
+/// card is read from `harness::writing_cards()`, the one list every guard here reads, so the
+/// fixture cannot drift from the matrix's.
+///
+/// **The run that fails it** is `fails-without.sh`'s C1 case: the sentence put back into `printed`,
+/// where this rule finds prikk's label standing over it.
+#[test]
+fn rfc086c1_the_adopt_stikk_counted_is_drawn_in_stikks_own_voice() {
+    let (_, overlay) = harness::writing_cards()
+        .into_iter()
+        .find(|(name, _)| *name == "a trust write's result, the adopt counted")
+        .expect("the adopt card is in the list every guard reads");
+    let stikk_app::Overlay::TrustResult {
+        printed, adopted, ..
+    } = &overlay
+    else {
+        panic!("the fixture is a trust result");
+    };
+    assert!(
+        printed.is_empty(),
+        "prikk printed nothing for this adopt: {printed:?}"
+    );
+    let said = adopted
+        .clone()
+        .expect("the fixture carries the sentence stikk counted");
+
+    let (app, _channel) = harness::loaded_for_test();
+    let mut screen = drawn(app, TALL);
+    screen.stikk_mut().push_card_for_test(overlay);
+    screen.draw();
+    let texts = super::texts_of(&screen);
+    // **The wrap collapsed**, as the other drawn-text rules read it: a text's content carries the
+    // layout's own line breaks as runs of spaces, and this rule is not about where this font broke.
+    let collapse = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let drawn_texts: Vec<String> = texts.iter().map(|text| collapse(text)).collect();
+    assert!(
+        drawn_texts.iter().any(|text| text == &collapse(&said)),
+        "stikk's sentence is drawn: {drawn_texts:#?}"
+    );
+    // **And prikk's label is nowhere on this card**: there is nothing of prikk's to head.
+    assert!(
+        !drawn_texts
+            .iter()
+            .any(|text| text == crate::words::Label::PrikkReported.word()),
+        "no label says prikk reported it: {drawn_texts:#?}"
+    );
+    println!(
+        "review v1 C1 RECORD -- the adopt card's texts: {:?}",
+        drawn_texts
+            .iter()
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+    );
 }

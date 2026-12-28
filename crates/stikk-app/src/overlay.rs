@@ -353,8 +353,14 @@ pub enum Overlay {
     /// RFC 056 decision 1: what a trust write left -- prikk's own lines, then the pointer a
     /// removal carries.
     TrustResult {
-        /// prikk's printed lines, verbatim.
+        /// prikk's printed lines, verbatim -- and nothing else (RFC 086 Handoff B's review v1, C1).
+        /// Empty where prikk answered in JSON, which an adopt does from prikk 0.56.
         printed: Vec<String>,
+        /// **stikk's own sentence for what an adopt did**, where prikk answered in JSON:
+        /// `stikk_core::TrustWriteResult::adopted`. Drawn **in stikk's voice**, above prikk's
+        /// band, as `also_trusted_as` is -- it is built from prikk's `key_id` and `adopted_count`,
+        /// and prikk printed no sentence at all. `None` below prikk 0.56, and after a removal.
+        adopted: Option<String>,
         /// **Whether this write changed the trust list** (RFC 086 decision 6, point 2), as core's
         /// own two reads answered it -- never prikk's words. The title is drawn from this.
         changed_the_list: bool,

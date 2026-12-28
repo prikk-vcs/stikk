@@ -1454,8 +1454,24 @@ pub fn remove_preview(
 /// What a finished trust write leaves on screen (decision 1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrustWriteResult {
-    /// prikk's own printed lines, verbatim.
+    /// prikk's own printed lines, verbatim -- **and nothing else** (RFC 086 Handoff B's review v1,
+    /// C1).
+    ///
+    /// **Empty where prikk answered in JSON**, which an adopt does from prikk 0.56 (RFC 063
+    /// decision 7). What stikk counted from that answer is [`Self::adopted`], and it is drawn in
+    /// stikk's voice: both front ends draw this field under prikk's label, so a sentence of
+    /// stikk's placed here is a sentence a reader is told prikk said (`C-T2b`, `ER-02`).
     pub printed: Vec<String>,
+    /// **stikk's own sentence for what an adopt did**, where prikk answered in JSON.
+    ///
+    /// [`adopted_line`]'s words, built from prikk's `key_id` and `adopted_count` -- which is why
+    /// they are stikk's and not prikk's: prikk printed neither sentence. Drawn **in stikk's voice**,
+    /// above prikk's band, as [`Self::also_trusted_as`] is.
+    ///
+    /// **`None` below prikk 0.56**, where an adopt answers in prose and prikk's own lines are in
+    /// [`Self::printed`]; and `None` after a removal, which this says nothing about. The two
+    /// sentences never arrive together: this one is an adopt's, `also_trusted_as` a removal's.
+    pub adopted: Option<String>,
     /// The list as it is **now**, re-read through `trusted_keys` — the answer, where prikk's
     /// prose is its account of it.
     pub view: TrustView,
@@ -1538,6 +1554,9 @@ pub fn adopt_confirm_and_execute(
             operation: outcome.operation,
             result: TrustWriteResult {
                 printed: Vec::new(),
+                // **Nothing was adopted**, so there is nothing for stikk to count: the card here
+                // is prikk's refusal, carried as the security event it is.
+                adopted: None,
                 view,
                 // **Measured, not assumed.** Nothing was written here, so the list is expected to
                 // be the one Confirm read -- and it is still read and compared, because *expected*
@@ -1702,11 +1721,13 @@ fn written(
     removed: Option<(&str, &str)>,
     at_confirm: &TrustedKeys,
 ) -> Result<Outcome<TrustWriteResult>> {
-    let printed = match outcome.result {
-        stikk_prikk::TrustWritten::Done(lines) => lines,
+    let (printed, adopted) = match outcome.result {
+        stikk_prikk::TrustWritten::Done(lines) => (lines, None),
         // **From prikk 0.56 an adopt answers in JSON** (RFC 063 decision 7), so there are no
-        // printed lines to carry: the result says what prikk counted.
-        stikk_prikk::TrustWritten::Adopted(added) => vec![adopted_line(&added)],
+        // printed lines to carry at all -- and the sentence stikk builds from that answer travels
+        // as stikk's own (review v1 C1). It stood in `printed` from `4185b1c`, under prikk's
+        // label in both front ends, telling a reader prikk had said what stikk wrote.
+        stikk_prikk::TrustWritten::Adopted(added) => (Vec::new(), Some(adopted_line(&added))),
         // **The two key-id conflicts never reach here** (RFC 063 decision 7): `adopt_preview`
         // answers them before a confirmation exists, so there is no result to shape. Carried
         // rather than asserted, and as prikk's own refusal, which is what a reader would have
@@ -1715,9 +1736,13 @@ fn written(
             return Err(stikk_model::StikkError::Refusal { message });
         }
         // Unreachable in practice -- the preview is banded -- and said rather than guessed.
-        stikk_prikk::TrustWritten::Unavailable => {
-            vec![trust_unavailable(prikk.handshake()?.version.minor)]
-        }
+        //
+        // **stikk's words, so stikk's field.** `trust_unavailable` is a sentence about the prikk
+        // in use, which prikk never printed; it would read as prikk's under prikk's label.
+        stikk_prikk::TrustWritten::Unavailable => (
+            Vec::new(),
+            Some(trust_unavailable(prikk.handshake()?.version.minor)),
+        ),
     };
     let (view, changed_the_list) = list_now(prikk, repo, at_confirm)?;
     // **What the list holds now** (RFC 084 decision 5, amended 2026-12-14): the removed id's key
@@ -1745,6 +1770,7 @@ fn written(
         operation: outcome.operation,
         result: TrustWriteResult {
             printed,
+            adopted,
             view,
             changed_the_list,
             // **Nothing of stikk's own where nothing changed** (RFC 086 decision 6, point 2):

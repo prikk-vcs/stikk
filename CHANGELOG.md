@@ -339,7 +339,10 @@ not been checked against it.
   list**, never by prikk's words: *Trust changed* where the list differs, **Trust unchanged** where
   it does not — and where nothing changed, stikk adds nothing of its own beside prikk's lines. **An
   adopt that added nothing no longer says it adopted**: prikk reports whether its call is what added
-  the key, and the result says *<id> was already adopted* where it was not.
+  the key, and the result says *<id> was already adopted* where it was not. **And neither sentence
+  is shown as prikk's any more**: from prikk 0.56 an adopt answers in data and prints nothing at
+  all, so what stikk counted from that answer no longer stands under *prikk reported* — the card
+  says it in stikk's own voice, which is whose it is.
 - **A key already trusted here is not adopted a second time under another id, and a removal of one
   of two ids says what it really does.** prikk accepts the same public key under two key ids. A
   repository that held one that way was told, on removing one of them, *"prikk will no longer accept

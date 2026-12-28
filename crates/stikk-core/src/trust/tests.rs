@@ -829,6 +829,10 @@ fn no_card_carries_a_seed_or_a_path() {
 
 /// **From 0.56 the adopt result is prikk's counted answer**, not printed lines: a JSON reply has
 /// none to carry (RFC 063 decision 7, §E0).
+///
+/// **And the sentence stikk counts from it is stikk's** (RFC 086 Handoff B's review v1, C1). This
+/// test asserted it in `printed`, which is where it was until now -- and `printed` is what both
+/// front ends draw under prikk's label, so prikk was credited with a sentence it never printed.
 #[test]
 fn an_adopt_at_0_56_says_what_prikk_counted() {
     let backend = trusting(vec![key(MINE_ID, MINE_KEY)])
@@ -850,11 +854,17 @@ fn an_adopt_at_0_56_says_what_prikk_counted() {
         NEW_KEY,
     )
     .expect("the adopt runs");
+    assert!(
+        outcome.result.printed.is_empty(),
+        "prikk printed nothing: {:?}",
+        outcome.result.printed
+    );
     assert_eq!(
-        outcome.result.printed,
-        vec![format!(
+        outcome.result.adopted,
+        Some(format!(
             "Adopted {NEW_ID}. This repository now trusts 2 maintainer keys."
-        )]
+        )),
+        "and stikk's count is stikk's own, in its own field"
     );
     assert_eq!(outcome.result.warning, None, "nothing is wrong here");
 }
@@ -1918,5 +1928,109 @@ fn rfc086_each_stale_cause_has_its_own_words() {
         }
         .to_string(),
         "stale: Remove key's preview no longer matches the trusted keys",
+    );
+}
+
+/// **An adopt prikk answered in JSON carries stikk's sentence as stikk's** (RFC 086 Handoff B's
+/// review v1, C1).
+///
+/// From prikk 0.56 an adopt answers `trust-add-v1` and **prints nothing at all** (RFC 063 decision
+/// 7). stikk counts that answer into a sentence -- *"Adopted <id>. This repository now trusts <n>
+/// maintainer keys."* -- and until now put it in `printed`, whose doc says *"prikk's own printed
+/// lines, verbatim"* and which both front ends draw under prikk's label. So a reader was told prikk
+/// had said what stikk wrote, which is what `C-T2b` and `ER-02` forbid.
+///
+/// **This is the test that holds the two apart**: `printed` empty, the sentence in `adopted`, for
+/// both of prikk's answers.
+///
+/// **The run that fails it** is `fails-without.sh`'s C1 case: the sentence put back into `printed`.
+#[test]
+fn rfc086c1_an_adopt_answered_in_json_says_nothing_in_prikks_voice() {
+    for (what, newly_added, want) in [
+        (
+            "the key was added",
+            true,
+            "Adopted ed25519-6762b6359a650c0a. This repository now trusts 2 maintainer keys.",
+        ),
+        (
+            "the key was already adopted",
+            false,
+            "ed25519-6762b6359a650c0a was already adopted. This repository trusts 2 maintainer \
+             keys.",
+        ),
+    ] {
+        let added = stikk_prikk::TrustAdded {
+            key_id: NEW_ID.to_string(),
+            public_key: NEW_KEY.to_string(),
+            newly_added,
+            adopted_count: 2,
+        };
+        // **`with_trust_added` answers as prikk 0.56 and newer does**: the document, and no lines.
+        let backend = trusting(vec![key(MINE_ID, MINE_KEY)]).with_trust_added(added.clone());
+        let token = armed_adopt(&backend, NEW_ID, NEW_KEY);
+        let outcome = adopt_confirm_and_execute(
+            &backend,
+            Path::new("/repo"),
+            token,
+            operator(),
+            Evidence::TypedName(NEW_ID.to_string(), Seen::WholeCard),
+            NEW_ID,
+            NEW_KEY,
+        )
+        .expect("the adopt runs");
+        assert!(
+            outcome.result.printed.is_empty(),
+            "{what}: prikk printed nothing, so there is nothing to carry as prikk's: {:?}",
+            outcome.result.printed
+        );
+        assert_eq!(
+            outcome.result.adopted.as_deref(),
+            Some(want),
+            "{what}: stikk's own sentence, in stikk's own field"
+        );
+        // **The words are `adopted_line`'s**, so the two cannot drift apart.
+        assert_eq!(
+            outcome.result.adopted.as_deref(),
+            Some(crate::adopted_line(&added).as_str()),
+            "{what}: and they are the function's, not a second copy"
+        );
+        // **Nothing a removal carries**: this result is an adopt's.
+        assert_eq!(outcome.result.see_verify, None, "{what}: no Verify pointer");
+        assert_eq!(
+            outcome.result.also_trusted_as, None,
+            "{what}: and no sentence about another id"
+        );
+    }
+}
+
+/// **An adopt below prikk 0.56 keeps prikk's own lines in `printed`** (review v1, C1).
+///
+/// There prikk answers in prose, and those lines are prikk's: they stay where they are, under
+/// prikk's label, and stikk's field is `None`. The band is a version fact, not a style.
+#[test]
+fn rfc086c1_an_adopt_prikk_printed_keeps_prikks_lines() {
+    let backend = writing(vec![key(MINE_ID, MINE_KEY)]);
+    let token = armed_adopt(&backend, NEW_ID, NEW_KEY);
+    let outcome = adopt_confirm_and_execute(
+        &backend,
+        Path::new("/repo"),
+        token,
+        operator(),
+        Evidence::TypedName(NEW_ID.to_string(), Seen::WholeCard),
+        NEW_ID,
+        NEW_KEY,
+    )
+    .expect("the adopt runs");
+    assert_eq!(
+        outcome.result.printed,
+        vec![
+            "trusted maintainer key: ed25519-6762b6359a650c0a".to_string(),
+            "adopted maintainer keys: 2".to_string(),
+        ],
+        "prikk's prose is prikk's, and stays whole"
+    );
+    assert_eq!(
+        outcome.result.adopted, None,
+        "and stikk counted nothing of its own"
     );
 }

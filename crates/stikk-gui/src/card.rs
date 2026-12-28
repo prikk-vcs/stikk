@@ -284,9 +284,16 @@ fn body<'a>(overlay: &'a Overlay, stikk: &'a Stikk, tokens: &Tokens) -> Element<
         Overlay::TrustResult {
             printed,
             see_verify,
+            adopted,
             also_trusted_as,
             ..
-        } => trust_result(printed, *see_verify, also_trusted_as.as_deref(), tokens),
+        } => trust_result(
+            printed,
+            *see_verify,
+            adopted.as_deref(),
+            also_trusted_as.as_deref(),
+            tokens,
+        ),
         Overlay::ExportResult { printed } => {
             prikks_result(Say::ResultExport, printed, None, tokens)
         }
@@ -1074,10 +1081,17 @@ fn switch_result<'a>(
 fn trust_result<'a>(
     printed: &[String],
     see_verify: Option<&'static str>,
+    adopted: Option<&'a str>,
     also_trusted_as: Option<&'a str>,
     tokens: &Tokens,
 ) -> Element<'a, Message> {
     let mut rows = Column::new().spacing(tokens.spacing.sm);
+    // **stikk's own sentence for the adopt, in stikk's voice** (review v1 C1), in the terminal's
+    // order and for its reason: it is not prikk's, and `prikks_lines` below draws nothing at all
+    // where prikk answered in JSON, so no `PrikkReported` label stands over an empty band.
+    if let Some(said) = adopted {
+        rows = rows.push(design::body(tokens, said));
+    }
     if let Some(said) = also_trusted_as {
         rows = rows.push(design::body(tokens, said));
     }

@@ -20113,8 +20113,9 @@ fn rfc086_a_key_adopted_elsewhere_under_another_id_is_stale_at_confirm() {
     Fixture::clear_env();
     let said = match &answered {
         Ok(outcome) => format!(
-            "stikk went through: printed={:?} warning={:?}",
+            "stikk went through: prikk's own lines={:?} what stikk counted={:?} warning={:?}",
             outcome.result.printed,
+            outcome.result.adopted,
             outcome.result.warning.as_ref().map(|w| format!("{w:?}"))
         ),
         Err(error) => format!("{}: {error}", error.class()),
@@ -20256,8 +20257,9 @@ fn rfc086_a_key_adopted_elsewhere_under_the_same_id_is_stale_at_confirm() {
     Fixture::clear_env();
     let said = match &answered {
         Ok(outcome) => format!(
-            "stikk went through: changed_the_list={} printed={:?}",
-            outcome.result.changed_the_list, outcome.result.printed
+            "stikk went through: changed_the_list={} prikk's own lines={:?} what stikk \
+             counted={:?}",
+            outcome.result.changed_the_list, outcome.result.printed, outcome.result.adopted
         ),
         Err(error) => format!("{}: {error}", error.class()),
     };
@@ -20352,16 +20354,37 @@ fn rfc086_a_plain_adopt_and_a_plain_removal_say_the_list_changed() {
     eprintln!(
         "RFC 086 §6 RECORD  the plain writes  version=0.{}\n  \
          adopt:  changed_the_list={}  see_verify={:?}\n    \
-         prikk's own lines: {:?}\n  \
+         prikk's own lines: {:?}\n    \
+         what stikk counted: {:?}\n  \
          remove: changed_the_list={}  see_verify={:?}\n    \
-         prikk's own lines: {:?}",
+         prikk's own lines: {:?}\n    \
+         what stikk counted: {:?}",
         bin.minor,
         adopted.result.changed_the_list,
         adopted.result.see_verify,
         adopted.result.printed,
+        adopted.result.adopted,
         removed.changed_the_list,
         removed.see_verify,
-        removed.printed
+        removed.printed,
+        removed.adopted
+    );
+    // **Two labels, because there are two voices** (review v1 C1). From prikk 0.56 an adopt prints
+    // nothing and `prikk's own lines` is `[]` here, with stikk's sentence on the line below it --
+    // which is the whole point: the record says whose each line is, so a reader of the record can
+    // see that prikk said nothing about this adopt at all.
+    assert!(
+        adopted.result.printed.is_empty() != adopted.result.adopted.is_none(),
+        "0.{}: an adopt is answered either in prikk's lines or in stikk's count, never both and \
+         never neither: printed={:?} adopted={:?}",
+        bin.minor,
+        adopted.result.printed,
+        adopted.result.adopted
+    );
+    assert_eq!(
+        removed.adopted, None,
+        "0.{}: a removal counts nothing of stikk's own",
+        bin.minor
     );
 
     assert!(

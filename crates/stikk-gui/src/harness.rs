@@ -4643,7 +4643,8 @@ fn commit_result_fixture() -> stikk_prikk::CommitResult {
 ///
 /// **This list was `cards_not_drawn_yet`**, and each handoff took entries out of it as a card was
 /// drawn: Handoff B took fourteen (the confirmation, the consent, the trust conflict and the
-/// twelve result cards, which are [`writing_cards`]), and these nine were what was left. **They
+/// twelve result cards, which are [`writing_cards`] -- review v1 C1 has since added a thirteenth
+/// result card there, the adopt prikk answers in JSON), and these nine were what was left. **They
 /// are drawn now**, so the list is no longer *what has no reading sensors* — it is the subject of
 /// §1's and §3's measurements: the matrix over the nine, rule 6 for each, and rules 11, 12 and 13.
 #[must_use]
@@ -4815,12 +4816,34 @@ pub fn writing_cards() -> Vec<(&'static str, stikk_app::Overlay)> {
                 })),
             },
         ),
+        // **An adopt below prikk 0.56**: prikk printed its own line, and stikk counts nothing
+        // (review v1 C1).
         (
             "a trust write's result",
             stikk_app::Overlay::TrustResult {
                 printed: vec!["adopted maintainer key: ed25519-9c0a44b1d2e3f501".to_string()],
                 changed_the_list: true,
                 see_verify: None,
+                adopted: None,
+                also_trusted_as: None,
+            },
+        ),
+        // **An adopt from prikk 0.56, which answers in JSON** (RFC 086 Handoff B's review v1, C1):
+        // prikk printed nothing, so there is no `prikk reported` band on this card at all, and the
+        // one sentence on it is stikk's own -- counted from prikk's `key_id` and `adopted_count`,
+        // and drawn in stikk's voice. It stood inside that band until this change.
+        (
+            "a trust write's result, the adopt counted",
+            stikk_app::Overlay::TrustResult {
+                printed: Vec::new(),
+                changed_the_list: true,
+                see_verify: None,
+                adopted: Some(stikk_core::adopted_line(&stikk_prikk::TrustAdded {
+                    key_id: "ed25519-9c0a44b1d2e3f501".to_string(),
+                    public_key: "a".repeat(64),
+                    newly_added: true,
+                    adopted_count: 2,
+                })),
                 also_trusted_as: None,
             },
         ),
@@ -4836,6 +4859,7 @@ pub fn writing_cards() -> Vec<(&'static str, stikk_app::Overlay)> {
                 ],
                 changed_the_list: false,
                 see_verify: None,
+                adopted: None,
                 also_trusted_as: None,
             },
         ),
@@ -4852,6 +4876,7 @@ pub fn writing_cards() -> Vec<(&'static str, stikk_app::Overlay)> {
                 ],
                 changed_the_list: true,
                 see_verify: Some(stikk_core::REMOVED_SEE_VERIFY),
+                adopted: None,
                 also_trusted_as: Some(stikk_core::stays_trusted_as("someone-else-again")),
             },
         ),

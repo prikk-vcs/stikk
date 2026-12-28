@@ -92,12 +92,14 @@ pub fn render(
         Overlay::TrustResult {
             printed,
             see_verify,
+            adopted,
             also_trusted_as,
             ..
         } => render_trust_result(
             TrustResultCard {
                 printed,
                 see_verify: *see_verify,
+                adopted: adopted.as_deref(),
                 also_trusted_as: also_trusted_as.as_deref(),
                 title: overlay.title(),
             },
@@ -2916,10 +2918,13 @@ fn render_trust_conflict(
 /// arguments is one clippy stops. An `allow` would have kept the long list and the reason it
 /// grew. Drawn by [`render_trust_result`], which is where all of it is explained.
 struct TrustResultCard<'a> {
-    /// prikk's printed lines, verbatim.
+    /// prikk's printed lines, verbatim -- empty where prikk answered in JSON.
     printed: &'a [String],
     /// The pointer a removal that changed the list carries.
     see_verify: Option<&'static str>,
+    /// **stikk's own sentence for what an adopt did** (review v1 C1), drawn in stikk's voice above
+    /// prikk's band -- never inside it.
+    adopted: Option<&'a str>,
     /// RFC 084 decision 5's sentence, drawn above `printed`.
     also_trusted_as: Option<&'a str>,
     /// **The overlay's own title**, from `Overlay::title()` -- never a copy made here.
@@ -2951,10 +2956,20 @@ fn render_trust_result(
     let TrustResultCard {
         printed,
         see_verify,
+        adopted,
         also_trusted_as,
         title,
     } = card;
     let mut prose = Body::new();
+    // **stikk's own sentence first, and outside prikk's band** (review v1 C1). From prikk 0.56 an
+    // adopt answers in JSON and prikk prints nothing, so this is the whole of what the card says
+    // about the adopt -- and it stood inside the band below, under *"prikk reported --"*, from
+    // `4185b1c` until now. The two sentences here never arrive together: this one is an adopt's,
+    // `also_trusted_as` a removal's.
+    if let Some(said) = adopted {
+        prose.prose(Style::default().fg(palette.fg), "  ", said);
+        prose.blank();
+    }
     if let Some(said) = also_trusted_as {
         prose.prose(Style::default().fg(palette.warn), "  ", said);
         prose.blank();

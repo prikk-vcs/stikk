@@ -1515,6 +1515,8 @@ fn scene_trust_conflict(palette: Palette) -> Staged {
         },
     )
 }
+/// **An adopt below prikk 0.56, where prikk printed its own line** (review v1 C1): `printed` holds
+/// prikk's prose, and stikk's field is `None`, as it was before an adopt answered in JSON.
 fn scene_trust_result(palette: Palette) -> Staged {
     over(
         palette,
@@ -1522,6 +1524,54 @@ fn scene_trust_result(palette: Palette) -> Staged {
             printed: vec!["maintainer key trusted: maintainer-3".to_string()],
             changed_the_list: true,
             see_verify: None,
+            adopted: None,
+            also_trusted_as: None,
+        },
+    )
+}
+/// **An adopt from prikk 0.56, where prikk answers in JSON** (RFC 086 Handoff B's review v1, C1).
+///
+/// prikk printed nothing, so `printed` is empty and **no `prikk reported --` band is drawn at all**.
+/// The one sentence on the card is stikk's own, counted from prikk's `key_id` and `adopted_count`,
+/// and it is drawn in stikk's voice. Until this change it stood inside that band, so a reader was
+/// told prikk had said it.
+fn scene_trust_result_adopted(palette: Palette) -> Staged {
+    over(
+        palette,
+        Overlay::TrustResult {
+            printed: Vec::new(),
+            changed_the_list: true,
+            see_verify: None,
+            adopted: Some(stikk_core::adopted_line(&stikk_prikk::TrustAdded {
+                key_id: "maintainer-3".to_string(),
+                public_key: id('3'),
+                newly_added: true,
+                adopted_count: 2,
+            })),
+            also_trusted_as: None,
+        },
+    )
+}
+/// **The same adopt, where prikk had already adopted the key** (`newly_added` false): stikk's other
+/// sentence, in the same place and the same voice. prikk wrote nothing here either.
+///
+/// Named `trust-result-unchanged-adopted` because the list did not move, and that is the state
+/// `scene_for_overlay` reaches: a variant is recognized by its name (RFC 076 decision 3).
+fn scene_trust_result_adopted_already(palette: Palette) -> Staged {
+    over(
+        palette,
+        Overlay::TrustResult {
+            printed: Vec::new(),
+            // **The list did not move**, which is what `newly_added` false means, so the heading is
+            // *" Trust unchanged "* and stikk adds no pointer (RFC 086 decision 6, point 2).
+            changed_the_list: false,
+            see_verify: None,
+            adopted: Some(stikk_core::adopted_line(&stikk_prikk::TrustAdded {
+                key_id: "maintainer-3".to_string(),
+                public_key: id('3'),
+                newly_added: false,
+                adopted_count: 2,
+            })),
             also_trusted_as: None,
         },
     )
@@ -1545,6 +1595,8 @@ fn scene_trust_result_unchanged(palette: Palette) -> Staged {
             ],
             changed_the_list: false,
             see_verify: None,
+            // A removal: stikk counts nothing of its own here (review v1 C1).
+            adopted: None,
             also_trusted_as: None,
         },
     )
@@ -1569,6 +1621,7 @@ fn scene_trust_result_two_ids(palette: Palette) -> Staged {
             ],
             changed_the_list: true,
             see_verify: Some(stikk_core::REMOVED_SEE_VERIFY),
+            adopted: None,
             also_trusted_as: Some(stikk_core::stays_trusted_as("sealer-again")),
         },
     )
@@ -1700,6 +1753,11 @@ const SCENES: &[(&str, Build)] = &[
     ("trust-key-id-declined", scene_trust_key_id_declined),
     ("trust-conflict", scene_trust_conflict),
     ("trust-result", scene_trust_result),
+    ("trust-result-adopted", scene_trust_result_adopted),
+    (
+        "trust-result-unchanged-adopted",
+        scene_trust_result_adopted_already,
+    ),
     ("trust-result-unchanged", scene_trust_result_unchanged),
     ("trust-result-two-ids", scene_trust_result_two_ids),
     ("bundle-path", scene_bundle_path),

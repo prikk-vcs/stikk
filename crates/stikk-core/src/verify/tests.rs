@@ -35,6 +35,7 @@ fn report(ok: bool, conditions: Vec<(&str, &str)>, stages: Vec<VerifyStage>) -> 
         stages,
         received_unadopted: Vec::new(),
         closed_branch_set_aside: Vec::new(),
+        not_replayed_notes: Vec::new(),
         publication_trust_issues: Vec::new(),
         temp_files: stikk_prikk::TempFiles::default(),
         warning_counts: stikk_prikk::WarningCounts::not_reported(),
@@ -265,6 +266,7 @@ fn a_run_with_nothing_failing_claims_so() {
         sessions: None,
         received: Vec::new(),
         set_aside: Vec::new(),
+        not_replayed: Vec::new(),
         publications: Vec::new(),
         temps: stikk_prikk::TempFiles::default(),
         warnings: stikk_prikk::WarningCounts::not_reported(),
@@ -293,6 +295,7 @@ fn a_run_with_conditions_claims_their_count() {
         sessions: None,
         received: Vec::new(),
         set_aside: Vec::new(),
+        not_replayed: Vec::new(),
         publications: Vec::new(),
         temps: stikk_prikk::TempFiles::default(),
         warnings: stikk_prikk::WarningCounts::not_reported(),
@@ -345,6 +348,7 @@ fn what_prikk_attached_to_the_verdict_is_one_of_four_claims() {
         sessions: None,
         received: r,
         set_aside: Vec::new(),
+        not_replayed: Vec::new(),
         publications: p,
         temps: stikk_prikk::TempFiles::default(),
         warnings: stikk_prikk::WarningCounts::not_reported(),
@@ -392,6 +396,7 @@ fn prikks_publication_trust_findings_reach_the_view() {
         stages: Vec::new(),
         received_unadopted: Vec::new(),
         closed_branch_set_aside: Vec::new(),
+        not_replayed_notes: Vec::new(),
         publication_trust_issues: vec![
             stikk_prikk::PublicationTrustIssue {
                 code: "PRIKK-TRUST-CHAIN-BROKEN".to_string(),
@@ -463,6 +468,7 @@ fn the_temporary_files_prikk_warned_about_are_one_of_four_claims() {
         sessions: None,
         received: Vec::new(),
         set_aside: Vec::new(),
+        not_replayed: Vec::new(),
         publications: Vec::new(),
         temps: stikk_prikk::TempFiles {
             stale: s,
@@ -513,6 +519,7 @@ fn the_temporary_files_are_claimed_beside_the_verdict_whichever_way_it_went() {
         sessions: None,
         received: Vec::new(),
         set_aside: Vec::new(),
+        not_replayed: Vec::new(),
         publications: Vec::new(),
         temps: temps.clone(),
         warnings: stikk_prikk::WarningCounts::not_reported(),
@@ -570,6 +577,7 @@ fn a_blocking_publication_is_a_failed_condition_and_not_also_an_attachment() {
         stages: Vec::new(),
         received_unadopted: Vec::new(),
         closed_branch_set_aside: Vec::new(),
+        not_replayed_notes: Vec::new(),
         publication_trust_issues: Vec::new(),
         temp_files: stikk_prikk::TempFiles::default(),
         warning_counts: stikk_prikk::WarningCounts::not_reported(),
@@ -625,6 +633,7 @@ fn rfc078_verify_says_how_many_warnings_it_does_not_draw() {
         sessions: None,
         received: Vec::new(),
         set_aside: Vec::new(),
+        not_replayed: Vec::new(),
         publications: Vec::new(),
         temps: stikk_prikk::TempFiles::default(),
         trust_issues: Vec::new(),
@@ -784,5 +793,182 @@ fn rfc084_the_set_aside_heading_counts_and_claims_nothing_about_soundness() {
     assert!(
         !said.contains("sound") && !said.contains("problem"),
         "the verdict is prikk's, and this heading does not touch it: {said}"
+    );
+}
+
+// ------------------- RFC 089 §3: what prikk notes about a block that does not replay
+
+/// **prikk's own reason for such a block**, verbatim from the architect's measurement
+/// (`.git-exclude/reports/089-prikk-0-71-rebaseline/architect/m71.txt`, M4). prikk writes no
+/// sentence for a note, which is why this is the only part of the row that is prikk's words.
+fn rfc089_reason() -> String {
+    format!(
+        "integrity error: format-2 Block {} state root does not match authoritative replay",
+        rfc089_block()
+    )
+}
+
+/// The block prikk noted, as M4 measured it.
+fn rfc089_block() -> String {
+    "072ff21772df37f5ee451ad934ffbfd34aa1f625bfd0edc66771cbe305d337fa".to_string()
+}
+
+/// One note, as prikk 0.71 writes it.
+fn rfc089_note(reached_by: stikk_prikk::ReachedBy) -> stikk_prikk::NotReplayedNote {
+    stikk_prikk::NotReplayedNote {
+        object_id: rfc089_block(),
+        object_type: stikk_prikk::NotReplayedObject::Block,
+        reached_by,
+        reason: rfc089_reason(),
+    }
+}
+
+/// **Each note becomes a row, in prikk's order, and nothing is filtered** (RFC 089 decision 3):
+/// prikk already decided that nothing local reaches each of these, which is why it passed the
+/// repository, and that is not a judgement stikk makes again.
+#[test]
+fn rfc089_what_prikk_noted_becomes_rows() {
+    let mut report = report(true, Vec::new(), Vec::new());
+    report.not_replayed_notes = vec![
+        rfc089_note(stikk_prikk::ReachedBy::Received),
+        rfc089_note(stikk_prikk::ReachedBy::Nothing),
+    ];
+    let checked = checked(report);
+    assert_eq!(checked.not_replayed.len(), 2);
+    assert_eq!(
+        checked.not_replayed[0].reach,
+        stikk_prikk::ReachedBy::Received
+    );
+    assert_eq!(
+        checked.not_replayed[1].reach,
+        stikk_prikk::ReachedBy::Nothing
+    );
+    // **The verdict is prikk's, unchanged**: prikk passed this repository, and so does stikk.
+    assert!(checked.ok, "prikk did not fail this verdict");
+}
+
+/// **stikk's sentence is chosen by what reaches the block, and names it short** (RFC 089
+/// decision 3).
+///
+/// prikk's reason names the whole id, so the row does not repeat it -- the short id is what
+/// History, every preview and every confirmation shorten an id to.
+#[test]
+fn rfc089_the_sentence_says_what_reaches_the_block() {
+    let mut report = report(true, Vec::new(), Vec::new());
+    report.not_replayed_notes = vec![
+        rfc089_note(stikk_prikk::ReachedBy::Received),
+        rfc089_note(stikk_prikk::ReachedBy::Nothing),
+    ];
+    let checked = checked(report);
+    let short: String = rfc089_block()
+        .chars()
+        .take(crate::confirm::SHORT_ID_CHARS)
+        .collect();
+    assert_eq!(
+        checked.not_replayed[0].claim(),
+        format!("Block {short} doesn't replay. Only received history reaches it.")
+    );
+    assert_eq!(
+        checked.not_replayed[1].claim(),
+        format!("Block {short} doesn't replay. Nothing reaches it.")
+    );
+    // **The short id is a name, not prose** (RFC 036): the pieces say which rule draws it, so two
+    // ids that differ only in a repeated character can never look alike.
+    let pieces = checked.not_replayed[0].claim_row();
+    assert_eq!(
+        pieces
+            .iter()
+            .filter(|piece| matches!(piece, Piece::Name(_)))
+            .map(Piece::text)
+            .collect::<Vec<_>>(),
+        vec![short.as_str()],
+        "the block's id is the row's one name: {pieces:?}"
+    );
+    assert_eq!(flatten(&pieces), checked.not_replayed[0].claim());
+}
+
+/// **The two voices are held apart** (RFC 089 decision 3): stikk's sentence and prikk's reason are
+/// separate fields, and neither carries the other's words.
+///
+/// **The run that fails it:** stikk's sentence drawn under prikk's label, which is a front end's
+/// mistake to make -- each front end's own guard is what catches it (`fails-without.sh`, §3).
+#[test]
+fn rfc089_stikks_sentence_and_prikks_reason_are_two_things() {
+    let mut report = report(true, Vec::new(), Vec::new());
+    report.not_replayed_notes = vec![rfc089_note(stikk_prikk::ReachedBy::Received)];
+    let checked = checked(report);
+    let row = &checked.not_replayed[0];
+    assert_eq!(row.reason, rfc089_reason(), "prikk's reason, whole");
+    assert!(
+        !row.reason.contains("Only received history reaches it"),
+        "prikk's reason carries none of stikk's words: {}",
+        row.reason
+    );
+    assert!(
+        !row.claim().contains("integrity error"),
+        "and stikk's sentence carries none of prikk's: {}",
+        row.claim()
+    );
+    // **The whole id is prikk's to name, and stikk's sentence does not repeat it.**
+    assert!(row.reason.contains(&rfc089_block()));
+    assert!(!row.claim().contains(&rfc089_block()));
+}
+
+/// **The heading is core's, counts prikk's notes, and claims nothing about soundness** (RFC 089
+/// decision 3) -- prikk passed the repository, and the verdict above it is prikk's.
+#[test]
+fn rfc089_the_heading_counts_and_leaves_the_verdict_alone() {
+    let mut report = report(true, Vec::new(), Vec::new());
+    assert_eq!(
+        checked(report.clone()).not_replayed_claim(),
+        None,
+        "nothing noted, nothing said"
+    );
+    report.not_replayed_notes = vec![rfc089_note(stikk_prikk::ReachedBy::Received)];
+    let one = checked(report.clone())
+        .not_replayed_claim()
+        .expect("one note, so a heading");
+    assert_eq!(
+        one,
+        "1 block(s) that don't replay, which nothing local reaches. prikk notes them and doesn't \
+         count them against the verdict."
+    );
+    report.not_replayed_notes = vec![
+        rfc089_note(stikk_prikk::ReachedBy::Received),
+        rfc089_note(stikk_prikk::ReachedBy::Nothing),
+        rfc089_note(stikk_prikk::ReachedBy::Nothing),
+    ];
+    let three = checked(report)
+        .not_replayed_claim()
+        .expect("three notes, so a heading");
+    assert!(three.starts_with("3 block(s) that don't replay"), "{three}");
+    assert!(
+        !three.contains("sound") && !three.contains("problem"),
+        "the verdict is prikk's, and this heading does not touch it: {three}"
+    );
+}
+
+/// **A failed verdict shows its notes too** (RFC 089 decision 3, `Checked::attached`'s rule).
+///
+/// prikk can attach a note to a verdict that fails for another reason -- a stopped WAL, a missing
+/// object -- and hiding the notes under the failure would be the same defect in the other
+/// direction: a reader told about one finding and not the other.
+#[test]
+fn rfc089_a_failed_verdict_keeps_its_notes() {
+    let mut report = report(
+        false,
+        vec![(
+            "wal-replay",
+            "the active WAL does not replay to the ref's tip",
+        )],
+        Vec::new(),
+    );
+    report.not_replayed_notes = vec![rfc089_note(stikk_prikk::ReachedBy::Nothing)];
+    let checked = checked(report);
+    assert!(!checked.ok, "the verdict failed, as prikk said");
+    assert_eq!(checked.not_replayed.len(), 1, "and the note is still a row");
+    assert!(
+        checked.not_replayed_claim().is_some(),
+        "and the heading over it is still said"
     );
 }

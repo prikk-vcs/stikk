@@ -103,7 +103,8 @@ const SUPPORTED_MIN_MINOR: u32 = 28;
 /// 31 by RFC 012 F-e, to 32 by RFC 015 §2/§8, to 33 by RFC 017 §8, to 38 by RFC 021, to 41 by RFC 026,
 /// to 42 by RFC 029, to 46 by RFC 034, to 51 by RFC 035, to 52 by RFC 043, to 53 by RFC 049, to 54
 /// by RFC 052, to 55 by RFC 055, to 58 by RFC 063, to 59 by RFC 074, to 60 by RFC 076, to 62 by RFC 077,
-/// to 63 by RFC 078, to 64 by RFC 081, to 65 by RFC 083, to 67 by RFC 084, then to **70 by RFC 086**
+/// to 63 by RFC 078, to 64 by RFC 081, to 65 by RFC 083, to 67 by RFC 084, to 70 by RFC 086, then
+/// to **71 by RFC 089**
 /// — each only after empirical
 /// re-verification against a real released binary, never a changelog). RFC 017's re-verification found no output-shape
 /// drift; it found the classifier's own provenance gap instead (`classify.rs`'s module doc). A
@@ -299,7 +300,7 @@ const SUPPORTED_MIN_MINOR: u32 = 28;
 /// machines, so only 0.54.1 was ever run (RFC 052 F3). What 0.54 changed that stikk shows is prikk's
 /// own fix: `show <block-id>` no longer refuses after consecutive text edits of one file, so Block
 /// and Patch detail open where 0.53 showed prikk's refusal verbatim.
-const VALIDATED_MAX_MINOR: u32 = 70;
+const VALIDATED_MAX_MINOR: u32 = 71;
 
 /// The first prikk minor whose reports stikk reads as **JSON** (prikk 0.39, where `log`, `branch` and
 /// `tag` gained `--format json`; RFC 026 §6).
@@ -676,6 +677,29 @@ pub const REMOVAL_PLAN_FROM_MINOR: u32 = 61;
 ///
 /// **The number lives here and nowhere else**, for the reason [`JSON_REPORTS_FROM_MINOR`] gives.
 pub const CLOSED_BRANCH_SET_ASIDE_FROM_MINOR: u32 = 66;
+
+/// The first prikk minor whose `verify` **notes a block that does not replay instead of failing
+/// over it**: prikk 0.71 (`not_replayed_notes[]` in `verify-report-v1`; RFC 089 decision 2).
+///
+/// A block whose state root its own patches do not produce used to fail the whole verdict wherever
+/// it was. From 0.71, when **nothing local reaches it** -- received history reaches it, or nothing
+/// does -- prikk notes it in this array and **exits 0**. The same delivery at 0.70 exits 1 with
+/// `item-failure` and no note (measured at both, RFC 089 F1, `m71.txt` M4). A block an open branch,
+/// a tag, queued work or a retirement point reaches still fails, and the sender's own `verify`
+/// fails for exactly that reason.
+///
+/// **The band decides the read, never absence**, as [`CLOSED_BRANCH_SET_ASIDE_FROM_MINOR`]'s does.
+/// The array is *always written* from 0.71 -- empty where there is nothing to note, measured on M1
+/// and M3 -- so a 0.71 report that does not carry it is a report stikk does not understand. Read as
+/// absent it would say *nothing noted*, which is a claim about the repository and not about the
+/// version.
+///
+/// **The verdict stays prikk's.** stikk draws each note as information, in its own sentence for
+/// what the fields establish and then prikk's reason whole, and says nothing about whether the
+/// repository is sound: prikk already did (RFC 089 decision 3).
+///
+/// **The number lives here and nowhere else**, for the reason [`JSON_REPORTS_FROM_MINOR`] gives.
+pub const NOT_REPLAYED_NOTES_FROM_MINOR: u32 = 71;
 
 /// The first prikk minor that **refuses an `ed25519-`-shaped key id that is not the key's own**:
 /// prikk 0.61 (RFC 077 §1.3, measured on the suite at 0.62).

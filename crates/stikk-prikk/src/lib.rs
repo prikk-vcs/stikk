@@ -30,7 +30,7 @@ pub use version::{
     CURRENT_BRANCH_FROM_MINOR, DIFF_FROM_MINOR, EXCHANGE_FROM_MINOR, FILES_FROM_MINOR,
     IMPORT_REFUSALS_FROM_MINOR, JSON_REPORTS_FROM_MINOR, KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR,
     MERGE_FINDS_BASE_FROM_MINOR, MERGE_INTO_CURRENT_FROM_MINOR, MERGE_PLAN_JSON_FROM_MINOR,
-    ORIENTATION_JSON_FROM_MINOR, PATCH_PATH_AT_PATCH_FROM_MINOR,
+    NOT_REPLAYED_NOTES_FROM_MINOR, ORIENTATION_JSON_FROM_MINOR, PATCH_PATH_AT_PATCH_FROM_MINOR,
     PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR, REMOVAL_PLAN_FROM_MINOR, SEAL_OUTCOMES_FROM_MINOR,
     TREE_FROM_MINOR, TRUST_ADD_JSON_FROM_MINOR, UNPUBLISHED_BRANCH_FROM_MINOR, Version,
     WARNING_COUNTS_FROM_MINOR, WORKTREE_SKIPPED_FROM_MINOR,
@@ -1517,6 +1517,12 @@ pub struct Verification {
     /// decision 7): records only closed branches reach, signed by a key that does not count here.
     /// Empty below the band, and empty at or above it when prikk reported none.
     pub closed_branch_set_aside: Vec<ClosedBranchSetAside>,
+    /// **What prikk notes about a block that does not replay** (prikk >=
+    /// [`NOT_REPLAYED_NOTES_FROM_MINOR`]; RFC 089 decision 2): a block whose state root its own
+    /// patches do not produce, which no local ref, tag, queued work or retirement point reaches.
+    /// prikk notes it and **passes the repository**. Empty below the band, and empty at or above it
+    /// when prikk noted none.
+    pub not_replayed_notes: Vec<NotReplayedNote>,
     /// **Every ref-publication finding, blocking or not** (prikk ≥ 0.60,
     /// `ref_publication_issues[]`). A publication still in flight is `blocking: false` and the
     /// verdict stays sound; empty below 0.60.
@@ -1665,6 +1671,110 @@ pub struct ClosedBranchSetAside {
     pub ref_name: String,
     /// **prikk's own sentence**, shown verbatim under the prose rule and never parsed.
     pub message: String,
+}
+
+/// **One block prikk could not replay, and does not count against the verdict** (prikk >=
+/// [`NOT_REPLAYED_NOTES_FROM_MINOR`]; RFC 089 decision 2).
+///
+/// **Noted, not failed.** At 0.70 the same delivery failed the verdict with `item-failure`
+/// (measured, RFC 089 F1); from 0.71 prikk exits 0 and writes this note instead, because nothing
+/// local reaches the block -- received history reaches it, or nothing does. A block an open
+/// branch, a tag, queued work or a retirement point reaches still fails, as it always did.
+///
+/// **Four fields, and no sentence.** [`ReceivedUnadopted`] and [`ClosedBranchSetAside`] each carry
+/// prikk's own sentence, which stikk draws whole; this note does not (measured, F1). prikk's text
+/// form builds its sentence from these fields, so stikk cannot quote one from the JSON -- which is
+/// why [`Self::reason`] is prikk's words here and the rest of the row is stikk's own (RFC 089
+/// decision 3).
+///
+/// **Every field is required from 0.71**, and the array with it, decided from the band rather than
+/// from absence.
+///
+/// **No repair and no `argv`.** prikk's text names `received remove` for a received block; stikk
+/// does not run it, and a card that offered it would be a write stikk has not designed (RFC 089
+/// decision 3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotReplayedNote {
+    /// The block prikk could not replay.
+    pub object_id: String,
+    /// What that object is. **A closed set with one value today**, and read as one: stikk's
+    /// sentence says *block*, so a second kind would be a sentence stikk has not written.
+    pub object_type: NotReplayedObject,
+    /// **What reaches it**, which is what stikk's sentence for the row is chosen by.
+    pub reached_by: ReachedBy,
+    /// **prikk's own reason**, shown verbatim under prikk's label and never parsed -- *"what the
+    /// check said"* in prikk's own words (`prikk-store`'s `not_replayed.rs`, read at 0.71.0).
+    pub reason: String,
+}
+
+/// **What a note is about** (prikk >= [`NOT_REPLAYED_NOTES_FROM_MINOR`]).
+///
+/// **A closed set**, read from prikk's own source at 0.71.0, where `block_state.rs` writes `block`
+/// and nothing else. A value outside it is an environment error that names the value: stikk's
+/// sentence names what the object is, and a kind prikk has added is one stikk has no sentence for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotReplayedObject {
+    /// `block`: the only kind prikk notes today.
+    Block,
+}
+
+impl NotReplayedObject {
+    /// prikk's own id for this kind.
+    #[must_use]
+    pub fn as_id(self) -> &'static str {
+        match self {
+            Self::Block => "block",
+        }
+    }
+
+    /// Recognize prikk's id, or `None` for a value outside the closed set.
+    #[must_use]
+    pub fn parse(id: &str) -> Option<Self> {
+        match id {
+            "block" => Some(Self::Block),
+            _ => None,
+        }
+    }
+}
+
+/// **What reaches a block prikk could not replay** (prikk >= [`NOT_REPLAYED_NOTES_FROM_MINOR`]).
+///
+/// **A closed set**, read from prikk's own source at 0.71.0 and measured at both values (RFC 089
+/// F1): a `remotes/` ref reaches it, or nothing does. **Nothing *local* reaches it either way** --
+/// that is prikk's condition for noting a block rather than failing the verdict over it.
+///
+/// A value outside the set is an environment error that names the value, as
+/// [`UnjudgeableReason`]'s is: stikk's sentence for the row is chosen by this, and stikk does not
+/// guess at what a new word means.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReachedBy {
+    /// `received`: a `remotes/` ref holds it. prikk's text names `received remove` here, and
+    /// **the note outlives the ref** -- after that removal the same note says [`Self::Nothing`]
+    /// (measured, F1).
+    Received,
+    /// `nothing`: no ref of any kind reaches it. The objects are still there.
+    Nothing,
+}
+
+impl ReachedBy {
+    /// prikk's own id for this answer.
+    #[must_use]
+    pub fn as_id(self) -> &'static str {
+        match self {
+            Self::Received => "received",
+            Self::Nothing => "nothing",
+        }
+    }
+
+    /// Recognize prikk's id, or `None` for a value outside the closed set.
+    #[must_use]
+    pub fn parse(id: &str) -> Option<Self> {
+        match id {
+            "received" => Some(Self::Received),
+            "nothing" => Some(Self::Nothing),
+            _ => None,
+        }
+    }
 }
 
 /// One thing prikk found wrong with publication trust (`publication_trust_issues[]`).

@@ -99,6 +99,11 @@ pub struct Checked {
     /// not count here. Information attached to a verdict prikk did **not** fail -- and empty below
     /// 0.66, where such a record failed the verdict instead and is a `trust_issues` row.
     pub set_aside: Vec<SetAsideRow>,
+    /// **What prikk noted about a block that does not replay** (prikk >=
+    /// `stikk_prikk::NOT_REPLAYED_NOTES_FROM_MINOR`; RFC 089 decision 2), in prikk's order: a block
+    /// nothing local reaches, which prikk notes while **passing the repository**. Empty below 0.71,
+    /// where the same delivery failed the verdict instead and stikk showed the failure.
+    pub not_replayed: Vec<NotReplayedRow>,
     /// **A ref publication prikk did not fail the verdict over** (prikk ≥ 0.60): in flight, not
     /// broken. A blocking one is already a failed condition and is not repeated here.
     pub publications: Vec<PublicationRow>,
@@ -175,6 +180,62 @@ pub struct SetAsideRow {
     pub message: String,
 }
 
+/// **One block prikk could not replay, which nothing local reaches** (RFC 089 decision 3).
+///
+/// **Noted, not failed.** prikk notes these and still exits 0: nothing local builds on them, so
+/// there is nothing to stop. The same delivery at 0.70 failed the verdict (RFC 089 F1), which is
+/// why this list is empty below the band rather than silent about a failure.
+///
+/// **Two voices, held apart.** prikk writes no sentence for a note -- four fields and no `message`
+/// (F1) -- so [`Self::claim`] is **stikk's own sentence** for what those fields establish, and
+/// [`Self::reason`] is **prikk's**, whole. They are separate so that no front end can join them
+/// into one line: prikk's words are drawn under prikk's label and stikk's never are (`C-T2b`,
+/// `ER-02`).
+///
+/// **No action is offered.** prikk's own text names `received remove` for a received block. stikk
+/// does not run it, and a card that suggested it would be a write stikk has not designed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotReplayedRow {
+    /// **What reaches the block**, as prikk answered -- the one thing [`Self::claim`] is chosen by.
+    pub reach: stikk_prikk::ReachedBy,
+    /// The block, shortened the way History, every preview and every confirmation shorten an id.
+    ///
+    /// **prikk's reason names the whole id today**, so the row does not repeat it -- and the short
+    /// id still names the block if a later reason does not.
+    pub short_id: String,
+    /// **prikk's own reason**, drawn verbatim under prikk's label and never parsed.
+    pub reason: String,
+}
+
+impl NotReplayedRow {
+    /// **stikk's own sentence for the note**, chosen by [`Self::reach`] (RFC 089 decision 3).
+    ///
+    /// The whole sentence is core's, as [`Checked::set_aside_claim`] is: the terminal and the
+    /// window must say the same thing about a verdict prikk did not fail. **No `_` arm** -- a third
+    /// answer from prikk is refused by the seam, never worded by a guess here.
+    #[must_use]
+    pub fn claim(&self) -> String {
+        crate::piece::flatten(&self.claim_row())
+    }
+
+    /// The same sentence **as pieces**: the block's id is a name the repository chose, and the rest
+    /// is stikk's prose, so each is drawn under its own rule (RFC 036).
+    #[must_use]
+    pub fn claim_row(&self) -> Vec<Piece> {
+        let tail = match self.reach {
+            stikk_prikk::ReachedBy::Received => {
+                " doesn't replay. Only received history reaches it."
+            }
+            stikk_prikk::ReachedBy::Nothing => " doesn't replay. Nothing reaches it.",
+        };
+        vec![
+            Piece::said("Block "),
+            Piece::name(&self.short_id),
+            Piece::said(tail),
+        ]
+    }
+}
+
 /// One ref publication prikk reported without failing the verdict over it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PublicationRow {
@@ -211,6 +272,24 @@ impl Checked {
                 "{} record(s) only closed branches reach, signed by a key that does not count \
                  here \u{2014} set aside, still readable",
                 self.set_aside.len()
+            )
+        })
+    }
+
+    /// **What prikk noted, as the heading over the list** (RFC 089 decision 3), or `None` where
+    /// prikk noted nothing.
+    ///
+    /// **The whole sentence is core's**, as [`Self::set_aside_claim`] is, and for the same reason:
+    /// the terminal and the window must say the same thing about a verdict prikk did not fail, and
+    /// a count assembled twice drifts. It says what the list is and **claims nothing about
+    /// soundness** -- prikk passed the repository, and the verdict above it is prikk's, unchanged.
+    #[must_use]
+    pub fn not_replayed_claim(&self) -> Option<String> {
+        (!self.not_replayed.is_empty()).then(|| {
+            format!(
+                "{} block(s) that don't replay, which nothing local reaches. prikk notes them and \
+                 doesn't count them against the verdict.",
+                self.not_replayed.len()
             )
         })
     }
@@ -432,7 +511,7 @@ impl Showing {
     }
 }
 
-/// One failing condition: prikk's id and prikk's sentence./// One failing condition: prikk's id and prikk's sentence.
+/// One failing condition: prikk's id and prikk's sentence.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConditionRow {
     /// prikk's identifier for the condition.
@@ -535,6 +614,19 @@ pub fn checked(report: Verification) -> Checked {
             .iter()
             .map(|item| SetAsideRow {
                 message: item.message.clone(),
+            })
+            .collect(),
+        // **What prikk noted** (RFC 089 decision 3). Nothing is filtered: prikk already decided
+        // that nothing local reaches each of these, which is the whole of why it passed the
+        // repository, and that is not a judgement stikk makes again. **The sentence is chosen
+        // here, once**, from the one field it depends on.
+        not_replayed: report
+            .not_replayed_notes
+            .iter()
+            .map(|note| NotReplayedRow {
+                reach: note.reached_by,
+                short_id: crate::bundle::short_id(&note.object_id),
+                reason: note.reason.clone(),
             })
             .collect(),
         // **Only the ones prikk did not fail the verdict over.** A blocking item is already a

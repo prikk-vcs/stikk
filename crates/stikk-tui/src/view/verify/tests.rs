@@ -65,6 +65,7 @@ fn view(ok: bool, conditions: Vec<(&str, &str)>, stages: Vec<VerifyStage>) -> Ve
         stages,
         received_unadopted: Vec::new(),
         closed_branch_set_aside: Vec::new(),
+        not_replayed_notes: Vec::new(),
         publication_trust_issues: Vec::new(),
         temp_files: stikk_prikk::TempFiles::default(),
         warning_counts: stikk_prikk::WarningCounts::not_reported(),
@@ -319,6 +320,7 @@ fn the_raw_view_is_bounded_and_says_what_it_withheld() {
         stages: Vec::new(),
         received_unadopted: Vec::new(),
         closed_branch_set_aside: Vec::new(),
+        not_replayed_notes: Vec::new(),
         publication_trust_issues: Vec::new(),
         temp_files: stikk_prikk::TempFiles::default(),
         warning_counts: stikk_prikk::WarningCounts::not_reported(),
@@ -445,6 +447,7 @@ fn a_sound_verdict_says_what_prikk_attached_to_it() {
             object_type: "block".to_string(),
         }],
         closed_branch_set_aside: Vec::new(),
+        not_replayed_notes: Vec::new(),
         publication_trust_issues: Vec::new(),
         ref_publication_issues: vec![stikk_prikk::RefPublicationIssue {
             code: "PRIKK-VERIFY-REF-PUBLICATION-IN-FLIGHT".to_string(),
@@ -543,6 +546,7 @@ fn with_temps(ok: bool, temps: stikk_prikk::TempFiles) -> VerifyView {
         stages: all_evaluated(),
         received_unadopted: Vec::new(),
         closed_branch_set_aside: Vec::new(),
+        not_replayed_notes: Vec::new(),
         publication_trust_issues: Vec::new(),
         temp_files: temps,
         warning_counts: stikk_prikk::WarningCounts::not_reported(),
@@ -723,6 +727,7 @@ fn a_publication_trust_failure_says_what_prikk_found() {
         stages: all_evaluated(),
         received_unadopted: Vec::new(),
         closed_branch_set_aside: Vec::new(),
+        not_replayed_notes: Vec::new(),
         publication_trust_issues: vec![stikk_prikk::PublicationTrustIssue {
             code: "PRIKK-TRUST-CHAIN-BROKEN".to_string(),
             message: "the trust chain is damaged (the chain holds 0 record(s) and its witness \
@@ -779,6 +784,7 @@ fn a_per_object_publication_trust_failure_names_the_object_and_the_key() {
         stages: all_evaluated(),
         received_unadopted: Vec::new(),
         closed_branch_set_aside: Vec::new(),
+        not_replayed_notes: Vec::new(),
         publication_trust_issues: vec![stikk_prikk::PublicationTrustIssue {
             code: "PRIKK-TRUST-SIGNED-AFTER-RETIREMENT".to_string(),
             message: "a block was signed after its signer was retired".to_string(),
@@ -903,6 +909,7 @@ fn rfc084_a_sound_verdict_says_what_prikk_set_aside() {
         stages: all_evaluated(),
         received_unadopted: Vec::new(),
         closed_branch_set_aside: Vec::new(),
+        not_replayed_notes: Vec::new(),
         publication_trust_issues: Vec::new(),
         temp_files: stikk_prikk::TempFiles::default(),
         warning_counts: stikk_prikk::WarningCounts::not_reported(),
@@ -959,5 +966,156 @@ fn rfc084_a_sound_verdict_says_what_prikk_set_aside() {
         squeezed.matches(&"c".repeat(64)).count(),
         1,
         "the 64-character id appears once:\n{text}"
+    );
+}
+
+/// **One note, as prikk 0.71 writes it** (RFC 089 F1, `m71.txt` M4) -- prikk's own reason, whole,
+/// and the block it is about.
+fn rfc089_note(reached_by: stikk_prikk::ReachedBy) -> stikk_prikk::NotReplayedNote {
+    stikk_prikk::NotReplayedNote {
+        object_id: "072ff21772df37f5ee451ad934ffbfd34aa1f625bfd0edc66771cbe305d337fa".to_string(),
+        object_type: stikk_prikk::NotReplayedObject::Block,
+        reached_by,
+        reason: "integrity error: format-2 Block \
+                 072ff21772df37f5ee451ad934ffbfd34aa1f625bfd0edc66771cbe305d337fa state root does \
+                 not match authoritative replay"
+            .to_string(),
+    }
+}
+
+/// A report carrying `notes`, sound unless `ok` says otherwise.
+fn rfc089_view(ok: bool, notes: Vec<stikk_prikk::NotReplayedNote>) -> VerifyView {
+    let conditions = if ok {
+        Vec::new()
+    } else {
+        vec![("object-connectivity", "an object is referenced and absent")]
+    };
+    let VerifyView::Checked(mut view) = view(ok, conditions, all_evaluated()) else {
+        unreachable!("the helper builds a checked verdict")
+    };
+    view.not_replayed = notes
+        .iter()
+        .map(|note| stikk_core::NotReplayedRow {
+            reach: note.reached_by,
+            short_id: note.object_id.chars().take(12).collect(),
+            reason: note.reason.clone(),
+        })
+        .collect();
+    VerifyView::Checked(view)
+}
+
+/// **RFC 089 §3: what prikk noted is drawn -- stikk's sentence, then prikk's reason** -- and the
+/// verdict above it stays prikk's.
+///
+/// **The run that fails it:** the same report before the reader read the array, where
+/// `not_replayed` is empty and this view draws the verdict alone -- which is what
+/// `a_sound_repository_reads_as_sound_with_every_stage` still draws.
+#[test]
+fn rfc089_a_sound_verdict_says_what_prikk_noted() {
+    let text = draw(
+        &rfc089_view(
+            true,
+            vec![
+                rfc089_note(stikk_prikk::ReachedBy::Received),
+                rfc089_note(stikk_prikk::ReachedBy::Nothing),
+            ],
+        ),
+        false,
+    );
+    let folded = prose(&text);
+    assert!(
+        folded.contains("prikk reports this repository sound"),
+        "the verdict is prikk's, unchanged:\n{text}"
+    );
+    assert!(
+        folded.contains("2 block(s) that don't replay, which nothing local reaches."),
+        "the heading counts them:\n{text}"
+    );
+    assert!(
+        folded.contains("prikk notes them and doesn't count them against the verdict."),
+        "and says what prikk did with them:\n{text}"
+    );
+    assert!(
+        folded.contains("Block 072ff21772df doesn't replay. Only received history reaches it."),
+        "stikk's sentence for a received block:\n{text}"
+    );
+    assert!(
+        folded.contains("Block 072ff21772df doesn't replay. Nothing reaches it."),
+        "and for one nothing reaches:\n{text}"
+    );
+    assert!(
+        folded.contains("integrity error: format-2 Block"),
+        "prikk's reason, whole:\n{text}"
+    );
+    assert!(
+        folded.contains("state root does not match authoritative replay"),
+        "to its last word:\n{text}"
+    );
+}
+
+/// **RFC 089 §3, the voice guard: prikk's reason is under prikk's label and stikk's sentence is
+/// not** (`ER-02`, `C-T2b`).
+///
+/// prikk writes no sentence for a note, so stikk has one of its own here -- which is exactly the
+/// shape that goes wrong if the two are run together or drawn under one label. **The run that
+/// fails it:** stikk's sentence put under `prikk reported —` (`fails-without.sh`, §3's terminal
+/// case).
+#[test]
+fn rfc089_the_notes_two_voices_are_labelled_in_the_terminal() {
+    let text = draw(
+        &rfc089_view(true, vec![rfc089_note(stikk_prikk::ReachedBy::Received)]),
+        false,
+    );
+    let rows: Vec<&str> = text.lines().collect();
+    let at = |needle: &str| {
+        rows.iter()
+            .position(|row| row.contains(needle))
+            .unwrap_or_else(|| panic!("{needle:?} is drawn:\n{text}"))
+    };
+    let claim = at("Only received history reaches it");
+    // **The label itself, not the condition line.** `prikk reported no failed condition.` is drawn
+    // above this one, and a search for *prikk reported* found that instead -- which is how this
+    // assertion first failed, on a drawing that was right.
+    let label = at(PRIKK_REPORTED);
+    let reason = at("integrity error: format-2 Block");
+    assert!(
+        claim < label,
+        "stikk's sentence comes first, above the label:\n{text}"
+    );
+    assert!(
+        label < reason,
+        "and prikk's reason is under the label that says whose words follow:\n{text}"
+    );
+    // **Never run together**: no row holds both voices.
+    assert!(
+        !rows
+            .iter()
+            .any(|row| row.contains("doesn't replay") && row.contains("integrity error")),
+        "the two voices are two rows:\n{text}"
+    );
+}
+
+/// **RFC 089 §3: a failed verdict keeps its notes** (`Checked::attached`'s rule).
+///
+/// prikk can note a block while failing the verdict for another reason; hiding the note under the
+/// failure would be the same defect in the other direction.
+#[test]
+fn rfc089_a_failed_verdict_still_draws_its_notes() {
+    let text = draw(
+        &rfc089_view(false, vec![rfc089_note(stikk_prikk::ReachedBy::Nothing)]),
+        false,
+    );
+    let folded = prose(&text);
+    assert!(
+        folded.contains("prikk reports 1 problem(s)"),
+        "the verdict is prikk's:\n{text}"
+    );
+    assert!(
+        folded.contains("1 block(s) that don't replay"),
+        "and the note is still drawn:\n{text}"
+    );
+    assert!(
+        folded.contains("Block 072ff21772df doesn't replay. Nothing reaches it."),
+        "with its sentence:\n{text}"
     );
 }

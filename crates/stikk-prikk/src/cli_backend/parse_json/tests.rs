@@ -6087,3 +6087,188 @@ fn rfc084_a_set_aside_item_missing_a_field_is_an_error() {
         assert_eq!(err.class(), "environment", "without `{field}`: {err}");
     }
 }
+
+// ------------------- RFC 089 §2: the notes prikk attaches to a verdict it does not fail
+
+/// **The block prikk noted at 0.71, verbatim from the architect's measurement** --
+/// `.git-exclude/reports/089-prikk-0-71-rebaseline/architect/m71.txt`, M4. The sender's second
+/// block is sealed with a state root its patches do not produce; the receiver imports the bundle
+/// plainly, so the history lands under `remotes/`.
+const RFC089_NOTED_BLOCK: &str = "072ff21772df37f5ee451ad934ffbfd34aa1f625bfd0edc66771cbe305d337fa";
+
+/// **prikk's own reason for it**, verbatim from the same record.
+const RFC089_NOTED_REASON: &str = "integrity error: format-2 Block \
+                                   072ff21772df37f5ee451ad934ffbfd34aa1f625bfd0edc66771cbe305d337fa \
+                                   state root does not match authoritative replay";
+
+/// One `not_replayed_notes[]` item, field by field, so a test can leave **one** of them out
+/// without touching the rest of the document -- where the same names appear in other arrays.
+fn rfc089_note(reached_by: &str, without: Option<&str>) -> String {
+    let fields: Vec<(&str, String)> = vec![
+        ("object_id", format!("\"{RFC089_NOTED_BLOCK}\"")),
+        ("object_type", "\"block\"".to_string()),
+        ("reached_by", format!("\"{reached_by}\"")),
+        ("reason", format!("{RFC089_NOTED_REASON:?}")),
+    ];
+    let body = fields
+        .iter()
+        .filter(|(name, _)| Some(*name) != without)
+        .map(|(name, value)| format!("      \"{name}\": {value}"))
+        .collect::<Vec<_>>()
+        .join(",\n");
+    format!("{{\n{body}\n    }}")
+}
+
+/// A 0.71 report: the captured 0.51 one with **both** of the arrays 0.71 always writes --
+/// `closed_branch_set_aside[]` from 0.66, which this reader requires at 0.71 too, and the notes.
+fn rfc089_report(notes: Option<&str>) -> String {
+    let notes = match notes {
+        None => String::new(),
+        Some(items) => format!("\"not_replayed_notes\": [\n    {items}\n  ],\n  "),
+    };
+    VERIFY_SOUND_0_51.replacen(
+        r#""stages":"#,
+        &format!("\"closed_branch_set_aside\": [],\n  {notes}\"stages\":"),
+        1,
+    )
+}
+
+/// **M4's report, both kinds, read at 0.71** (RFC 089 decision 2).
+///
+/// The `received` note is the one prikk wrote after the plain import; the `nothing` note is the
+/// same note after `received remove remotes/heads/main`, which prikk keeps (*"this note stays, as
+/// the objects do"*). Both carry the same block and the same reason, measured.
+#[test]
+fn rfc089_a_0_71_report_carries_both_kinds_of_note() {
+    for (word, reach) in [
+        ("received", ReachedBy::Received),
+        ("nothing", ReachedBy::Nothing),
+    ] {
+        let text = rfc089_report(Some(&rfc089_note(word, None)));
+        let report = super::verify(&text, 71).expect("a 0.71 report reads");
+        assert_eq!(report.not_replayed_notes.len(), 1, "{word}");
+        let note = &report.not_replayed_notes[0];
+        assert_eq!(note.object_id, RFC089_NOTED_BLOCK, "{word}");
+        assert_eq!(note.object_type, NotReplayedObject::Block, "{word}");
+        assert_eq!(note.reached_by, reach, "{word}");
+        assert_eq!(note.reason, RFC089_NOTED_REASON, "{word}");
+        // **The verdict is prikk's, unchanged**: a report whose only finding is a note exits 0.
+        assert!(report.verdict.ok, "{word}: prikk did not fail this verdict");
+    }
+}
+
+/// **An empty array at 0.71 is nothing noted** -- which is what prikk writes for every repository
+/// that replays (M1 and M3, measured at 0.71).
+#[test]
+fn rfc089_a_0_71_report_with_an_empty_array_has_none() {
+    let report = super::verify(&rfc089_report(Some("")), 71).expect("an empty array reads");
+    assert!(report.not_replayed_notes.is_empty());
+}
+
+/// **The band decides, never absence** (RFC 089 decision 2): a 0.71 report without the array is a
+/// report stikk does not understand, because absence there would read as *nothing noted* -- a
+/// claim about the repository rather than about the version.
+///
+/// **The run that fails it:** the band ignored, so absence reads as no notes
+/// (`fails-without.sh`, §2's first case).
+#[test]
+fn rfc089_a_0_71_report_without_the_array_is_an_error() {
+    let err = super::verify(&rfc089_report(None), 71)
+        .expect_err("a 0.71 report must carry the array prikk 0.71 always writes");
+    assert_eq!(err.class(), "environment", "{err}");
+    assert!(
+        format!("{err}").contains("not_replayed_notes"),
+        "the error names the field: {err}"
+    );
+}
+
+/// **Below the band there is nothing to read**, and nothing is read: a 0.70 report carries no such
+/// array, and that is what 0.70 means -- there the same delivery failed the verdict instead (F1).
+#[test]
+fn rfc089_below_the_band_the_array_is_not_looked_for() {
+    let report = super::verify(&rfc089_report(None), 70).expect("a 0.70 report reads");
+    assert!(report.not_replayed_notes.is_empty());
+    // **And a 0.70 prikk that somehow wrote one is still not read**: the version decides.
+    let text = rfc089_report(Some(&rfc089_note("received", None)));
+    let report = super::verify(&text, 70).expect("still reads");
+    assert!(
+        report.not_replayed_notes.is_empty(),
+        "the band decides, not the document"
+    );
+}
+
+/// **An unknown value in either closed field is an environment error that names it** (RFC 089
+/// decision 2), as `temp_files.unjudgeable[].reason` is: stikk's sentence for the row is chosen by
+/// `reached_by` and says what the object is, so stikk does not guess at a word prikk has added.
+///
+/// **The run that fails it:** `reached_by` read as open text (`fails-without.sh`, §2's second
+/// case).
+#[test]
+fn rfc089_a_note_with_an_unknown_word_is_an_error() {
+    for (field, value) in [
+        ("object_type", "ref-state"),
+        ("reached_by", "queued"),
+        // A word that is no word at all, which is the shape an older reader would have drawn.
+        ("reached_by", ""),
+    ] {
+        let note = rfc089_note("received", None).replace(
+            &format!(
+                "\"{field}\": \"{}\"",
+                if field == "object_type" {
+                    "block"
+                } else {
+                    "received"
+                }
+            ),
+            &format!("\"{field}\": \"{value}\""),
+        );
+        let err = super::verify(&rfc089_report(Some(&note)), 71)
+            .err()
+            .unwrap_or_else(|| panic!("`{field}` {value:?} must be refused"));
+        assert_eq!(err.class(), "environment", "`{field}` {value:?}: {err}");
+        let said = format!("{err}");
+        assert!(
+            said.contains(field) && said.contains(&format!("{value:?}")),
+            "the error names the field and the value: {said}"
+        );
+    }
+}
+
+/// **Every field is required** (RFC 089 decision 2), because each is something the row states as
+/// fact -- the block, what it is, what reaches it, and prikk's own reason.
+#[test]
+fn rfc089_a_note_missing_a_field_is_an_error() {
+    for field in ["object_id", "object_type", "reached_by", "reason"] {
+        let text = rfc089_report(Some(&rfc089_note("received", Some(field))));
+        let err = super::verify(&text, 71)
+            .err()
+            .unwrap_or_else(|| panic!("without `{field}` the report must be refused"));
+        assert_eq!(err.class(), "environment", "without `{field}`: {err}");
+    }
+    // **And an empty `reason` is not a reason**: the row would say a block does not replay and
+    // not what prikk found.
+    let text = rfc089_report(Some(
+        &rfc089_note("received", None).replace(RFC089_NOTED_REASON, ""),
+    ));
+    let err = super::verify(&text, 71).expect_err("an empty `reason` is refused");
+    assert_eq!(err.class(), "environment", "{err}");
+    assert!(
+        format!("{err}").contains("`reason` is empty"),
+        "and says which field: {err}"
+    );
+}
+
+/// **An `object_id` that is not an object id is an error too**, at this boundary as everywhere
+/// else (RFC 009 F2): the row names the block, and a name that cannot be one is not shown.
+#[test]
+fn rfc089_a_note_whose_block_is_not_an_object_id_is_an_error() {
+    let text = rfc089_report(Some(
+        &rfc089_note("received", None).replace(RFC089_NOTED_BLOCK, "not-a-block"),
+    ));
+    let err = super::verify(&text, 71).expect_err("an unrecognized object id is refused");
+    assert_eq!(err.class(), "environment", "{err}");
+    assert!(
+        format!("{err}").contains("object id"),
+        "the error says what it could not read: {err}"
+    );
+}

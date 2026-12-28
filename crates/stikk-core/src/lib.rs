@@ -168,7 +168,8 @@ pub use undo::{
     undo_confirm_and_execute, undo_preview, undo_unavailable, unsafe_path,
 };
 pub use verify::{
-    Attached, Checked, ConditionRow, Conditions, JSON_OMITS, OtherWarnings, PublicationRow,
-    REMOVE_STALE_TEMPS, REMOVE_STALE_TEMPS_PLAN, ReceivedRow, SHOW_PRIKK_WARNINGS, SetAsideRow,
-    Showing, StageRow, TempsFound, TrustIssueRow, VERIFY_FROM_MINOR, VerifyView, checked, verify,
+    Attached, Checked, ConditionRow, Conditions, JSON_OMITS, NotReplayedRow, OtherWarnings,
+    PublicationRow, REMOVE_STALE_TEMPS, REMOVE_STALE_TEMPS_PLAN, ReceivedRow, SHOW_PRIKK_WARNINGS,
+    SetAsideRow, Showing, StageRow, TempsFound, TrustIssueRow, VERIFY_FROM_MINOR, VerifyView,
+    checked, verify,
 };

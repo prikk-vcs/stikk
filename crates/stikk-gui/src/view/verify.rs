@@ -158,6 +158,41 @@ pub fn view<'a>(
         rows = rows.push(fact(tokens, Label::SetAside, aside.into()));
     }
 
+    // **And what prikk noted about a block that doesn't replay** (RFC 089 decision 3): from prikk
+    // 0.71 such a block is noted and the repository passes, where 0.70 failed the verdict over the
+    // same delivery -- so this screen would have drawn *sound* over the one thing prikk said about
+    // it. The count is core's, and **the verdict is prikk's, unchanged**.
+    //
+    // **Two voices, and the window's own words for one of them.** prikk writes no sentence for a
+    // note, so stikk's sentence is the catalog's (the GUI rules' i18n requirement) and prikk's
+    // reason is drawn **under `Label::PrikkReported`** -- the label this app draws over prikk's
+    // words everywhere else, and one stikk's own words are never under (`ER-02`, `C-T2b`). No `_`
+    // arm.
+    if !checked.not_replayed.is_empty() {
+        let mut noted = lines(tokens);
+        noted = noted.push(design::body(
+            tokens,
+            Say::VerifyNotReplayed.fill(&[(
+                "count",
+                &stikk_core::text::inert(&checked.not_replayed.len().to_string()),
+            )]),
+        ));
+        for row in &checked.not_replayed {
+            let says = match row.reach {
+                stikk_prikk::ReachedBy::Received => Say::VerifyNotReplayedReceived,
+                stikk_prikk::ReachedBy::Nothing => Say::VerifyNotReplayedNothing,
+            };
+            noted = noted.push(design::body(
+                tokens,
+                says.fill(&[("id", &inside(&row.short_id))]),
+            ));
+            // **prikk's reason, under the label that says whose words it is**, and whole.
+            noted = noted.push(design::meta(tokens, Label::PrikkReported.word()));
+            noted = noted.push(said(tokens, &row.reason));
+        }
+        rows = rows.push(fact(tokens, Label::NotReplayed, noted.into()));
+    }
+
     // **And the temporary files prikk warned about** (RFC 077 decision 3): prikk 0.61 reports the
     // debris an atomic replace left and leaves the verdict sound, so this screen would have drawn
     // *sound* over files prikk had just named. The claim is core's, the paths are prikk's, and

@@ -433,7 +433,15 @@ pub enum Say {
     /// branches reach, signed by a key that does not count here. The same sentence
     /// `stikk_core::Checked::set_aside_claim` gives the terminal.
     VerifySetAside,
-    /// One set-aside record: the closed branch, what the object is, and the key that signed it.
+    /// **What prikk noted about blocks that do not replay** (RFC 089 decision 3), headed by its
+    /// count. The same sentence `stikk_core::Checked::not_replayed_claim` gives the terminal.
+    VerifyNotReplayed,
+    /// **One such block that only received history reaches** -- stikk's own sentence, because prikk
+    /// writes none for a note. The same sentence `stikk_core::NotReplayedRow::claim` gives the
+    /// terminal.
+    VerifyNotReplayedReceived,
+    /// **One that nothing reaches at all**, which is what prikk says after `received remove`.
+    VerifyNotReplayedNothing,
     /// **One publication-trust finding** (RFC 077 §4, F-A): prikk's code, and prikk's sentence.
     VerifyTrustIssue,
     /// The same, with the object or the key prikk named it about.
@@ -929,6 +937,19 @@ impl Say {
                 "{count} record(s) only closed branches reach, signed by a key that does not count \
                  here — set aside, still readable"
             }
+            // **Noted, not failed** (RFC 089 decision 3): from prikk 0.71 a block nothing local
+            // reaches is noted beside a verdict prikk passed, where 0.70 failed over the same
+            // delivery. **prikk writes no sentence for a note**, so the two rows below are stikk's
+            // own words -- which is why prikk's reason is drawn under prikk's label and these never
+            // are. `the_windows_words_for_a_note_are_cores_own_words` holds all three to core's.
+            Self::VerifyNotReplayed => {
+                "{count} block(s) that don't replay, which nothing local reaches. prikk notes \
+                 them and doesn't count them against the verdict."
+            }
+            Self::VerifyNotReplayedReceived => {
+                "Block {id} doesn't replay. Only received history reaches it."
+            }
+            Self::VerifyNotReplayedNothing => "Block {id} doesn't replay. Nothing reaches it.",
             // **What prikk found wrong with publication trust** (RFC 077 §4, F-A): prikk's
             // condition says only *"repository has publication-trust issues"*, so the finding
             // itself -- a damaged chain, a block signed after its signer was retired -- reaches
@@ -1261,6 +1282,9 @@ impl Say {
             Self::VerifyPublicationsInFlight,
             Self::VerifyReceivedAndPublications,
             Self::VerifySetAside,
+            Self::VerifyNotReplayed,
+            Self::VerifyNotReplayedReceived,
+            Self::VerifyNotReplayedNothing,
             Self::VerifyTrustIssue,
             Self::VerifyTrustIssueAbout,
             Self::VerifyStaleTemps,
@@ -1370,6 +1394,8 @@ pub enum Label {
     Attached,
     /// **What prikk set aside** (RFC 084 decision 7).
     SetAside,
+    /// **What prikk noted about a block that does not replay** (RFC 089 decision 3).
+    NotReplayed,
     /// **prikk's own next step for a merge plan** (RFC 076 decision 4).
     NextStep,
     /// **The temporary files prikk warned about** (RFC 077 decision 3).
@@ -1450,6 +1476,7 @@ impl Label {
             Self::Conditions => "conditions",
             Self::Attached => "also reported",
             Self::SetAside => "set aside",
+            Self::NotReplayed => "noted, not counted",
             Self::NextStep => "prikk's next step",
             Self::TempFiles => "temporary files",
             Self::OtherWarnings => "other warnings",

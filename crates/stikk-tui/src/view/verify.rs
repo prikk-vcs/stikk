@@ -31,6 +31,13 @@ use crate::title::{Position, Title};
 const TOP: &str = "  ";
 const ROW: &str = "    ";
 const DETAIL: &str = "      ";
+/// One step further in than [`DETAIL`]: where prikk's own words sit under the label that names
+/// them (RFC 089 decision 3).
+const QUOTE: &str = "        ";
+
+/// **The label this front end draws over prikk's own words** (`ER-02`), as Changes' warning band
+/// and the refusal card draw it. **stikk's words are never under it.**
+const PRIKK_REPORTED: &str = "prikk reported \u{2014}";
 
 /// Render the Verify view into `area`.
 pub fn render(
@@ -190,6 +197,45 @@ fn verify_lines<'a>(
         for row in &checked.set_aside {
             let text = compose(&[stikk_core::Piece::said(&row.message)]);
             for line in crate::view::wrap_hanging(&text, width, &format!("{ROW}\u{b7} "), DETAIL) {
+                lines.push(Line::from(Span::styled(
+                    line,
+                    Style::default().fg(palette.fg),
+                )));
+            }
+        }
+    }
+
+    // **And what prikk noted about a block that doesn't replay** (RFC 089 decision 3): from prikk
+    // 0.71 a block nothing local reaches is noted and the repository passes, where 0.70 failed the
+    // verdict over the same delivery. So this view would have said *sound* and nothing else over
+    // the one thing prikk said about that block.
+    //
+    // **Two voices, one row each, and never run together** (`C-T2b`, `ER-02`): stikk's own
+    // sentence for what prikk's fields establish, then prikk's reason **under the label that says
+    // whose words follow** -- the same label this front end draws over prikk's text everywhere
+    // else. prikk writes no sentence for a note, which is why stikk has one at all here.
+    if let Some(heading) = checked.not_replayed_claim() {
+        lines.push(Line::from(""));
+        say(&mut lines, &heading, TOP, Style::default().fg(palette.warn));
+        for row in &checked.not_replayed {
+            // **stikk's sentence**, composed from core's pieces so the block's id is drawn under
+            // the identifier rule and the rest as prose (RFC 036).
+            let text = compose(&row.claim_row());
+            for line in crate::view::wrap_hanging(&text, width, &format!("{ROW}\u{b7} "), DETAIL) {
+                lines.push(Line::from(Span::styled(
+                    line,
+                    Style::default().fg(palette.fg),
+                )));
+            }
+            // **And then prikk's, labelled.** stikk's sentence is never under this label.
+            say(
+                &mut lines,
+                PRIKK_REPORTED,
+                DETAIL,
+                Style::default().fg(palette.dim),
+            );
+            let reason = compose(&[stikk_core::Piece::said(&row.reason)]);
+            for line in crate::view::wrap_hanging(&reason, width, QUOTE, QUOTE) {
                 lines.push(Line::from(Span::styled(
                     line,
                     Style::default().fg(palette.fg),

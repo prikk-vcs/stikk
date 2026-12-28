@@ -166,3 +166,54 @@ fn the_left_out_label_is_cores_own_words() {
         "the window's label and `stikk_core::LEFT_OUT_BY_PRIKK` are the same words"
     );
 }
+
+/// **The window's words for a note are core's own words** (RFC 089 §3.4).
+///
+/// The catalogue cannot read core's sentences: it is the source a translation works from, so every
+/// template here is a literal by design. This test is therefore what holds the two together --
+/// without it the window would go on saying the old sentence the day core's changed, which is the
+/// defect `aee9943` fixed in the terminal's card and `the_left_out_label_is_cores_own_words`
+/// guards for a label.
+///
+/// **It holds the set-aside pair too, which nothing held until now.**
+/// `rfc084_sentences_are_drawn_whole_in_the_window` checks that each *word* of core's heading is
+/// somewhere in the drawing, which is a weaker claim: a window saying the same words in another
+/// order, or with another count in them, passes it. Equality is checked here.
+#[test]
+fn the_windows_words_for_a_note_are_cores_own_words() {
+    let stikk_core::VerifyView::Checked(noted) = crate::harness::verify_view_with_notes() else {
+        panic!("the fixture is a run prikk answered");
+    };
+    assert_eq!(noted.not_replayed.len(), 2, "one note of each kind");
+    assert_eq!(
+        Say::VerifyNotReplayed.fill(&[("count", &noted.not_replayed.len().to_string())]),
+        noted
+            .not_replayed_claim()
+            .expect("the fixture carries two notes"),
+        "the window's heading and `Checked::not_replayed_claim` are the same words"
+    );
+    for (row, says) in noted.not_replayed.iter().zip([
+        Say::VerifyNotReplayedReceived,
+        Say::VerifyNotReplayedNothing,
+    ]) {
+        assert_eq!(
+            says.fill(&[("id", &row.short_id)]),
+            row.claim(),
+            "{says:?} and `NotReplayedRow::claim` are the same words"
+        );
+    }
+
+    // **And the pair RFC 084 left unguarded.**
+    let stikk_core::VerifyView::Checked(aside) =
+        crate::harness::verify_view_with_a_set_aside_record()
+    else {
+        panic!("the fixture is a run prikk answered");
+    };
+    assert_eq!(
+        Say::VerifySetAside.fill(&[("count", &aside.set_aside.len().to_string())]),
+        aside
+            .set_aside_claim()
+            .expect("the fixture sets one record aside"),
+        "the window's heading and `Checked::set_aside_claim` are the same words"
+    );
+}

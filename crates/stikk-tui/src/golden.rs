@@ -453,6 +453,7 @@ fn verify() -> stikk_core::VerifyView {
         }),
         received: Vec::new(),
         set_aside: Vec::new(),
+        not_replayed: Vec::new(),
         publications: Vec::new(),
         temps: stikk_prikk::TempFiles::default(),
         warnings: stikk_prikk::WarningCounts::not_reported(),
@@ -508,6 +509,49 @@ fn verify_with_a_set_aside_record() -> stikk_core::VerifyView {
         ),
     }];
     stikk_core::VerifyView::Checked(checked)
+}
+
+/// **A sound verdict with what prikk noted beside it** (RFC 089 decision 3), as prikk 0.71 reports
+/// them: one block reached only by received history, and one nothing reaches at all. Both carry
+/// prikk's own reason, whole, from the architect's M4 measurement.
+fn verify_with_notes() -> stikk_core::VerifyView {
+    let stikk_core::VerifyView::Checked(mut checked) = verify() else {
+        unreachable!("the fixture above is a checked verdict")
+    };
+    checked.not_replayed = vec![
+        not_replayed_row(stikk_prikk::ReachedBy::Received),
+        not_replayed_row(stikk_prikk::ReachedBy::Nothing),
+    ];
+    stikk_core::VerifyView::Checked(checked)
+}
+
+/// **A failed verdict that carries a note too** (RFC 089 decision 3): prikk can note a block while
+/// failing the verdict for another reason, and hiding the note under the failure would be the same
+/// defect in the other direction.
+fn verify_failed_with_a_note() -> stikk_core::VerifyView {
+    let stikk_core::VerifyView::Checked(mut checked) = verify() else {
+        unreachable!("the fixture above is a checked verdict")
+    };
+    checked.ok = false;
+    checked.conditions = vec![stikk_core::ConditionRow {
+        id: "object-connectivity".to_string(),
+        message: "an object is referenced and absent".to_string(),
+    }];
+    checked.not_replayed = vec![not_replayed_row(stikk_prikk::ReachedBy::Nothing)];
+    stikk_core::VerifyView::Checked(checked)
+}
+
+/// One note, with **prikk's own reason** as prikk 0.71 wrote it (RFC 089 F1, `m71.txt` M4) -- the
+/// invented block id of this module, so no reader takes it for a real one.
+fn not_replayed_row(reach: stikk_prikk::ReachedBy) -> stikk_core::NotReplayedRow {
+    stikk_core::NotReplayedRow {
+        reach,
+        short_id: id('d').chars().take(12).collect(),
+        reason: format!(
+            "integrity error: format-2 Block {} state root does not match authoritative replay",
+            id('d')
+        ),
+    }
 }
 
 /// **A failed verdict whose reason is only in prikk's publication-trust rows** (RFC 077 §4,
@@ -885,6 +929,25 @@ fn scene_verify_set_aside(palette: Palette) -> Staged {
         app.open_verify();
         answer(app, rx, |_| {
             ResponseKind::Verify(Ok(verify_with_a_set_aside_record()))
+        });
+    })
+}
+
+/// **Verify with what prikk noted** (RFC 089 decision 3). Its own scene, as `verify-set-aside` is:
+/// a sound verdict with two voices drawn under it is a screen the sound frames do not hold.
+fn scene_verify_not_replayed(palette: Palette) -> Staged {
+    with(palette, |app, rx| {
+        app.open_verify();
+        answer(app, rx, |_| ResponseKind::Verify(Ok(verify_with_notes())));
+    })
+}
+
+/// **And the same note under a verdict that failed** (RFC 089 decision 3).
+fn scene_verify_not_replayed_failed(palette: Palette) -> Staged {
+    with(palette, |app, rx| {
+        app.open_verify();
+        answer(app, rx, |_| {
+            ResponseKind::Verify(Ok(verify_failed_with_a_note()))
         });
     })
 }
@@ -1592,6 +1655,11 @@ const SCENES: &[(&str, Build)] = &[
     ("verify", scene_verify),
     ("verify-received", scene_verify_received),
     ("verify-set-aside", scene_verify_set_aside),
+    ("verify-not-replayed", scene_verify_not_replayed),
+    (
+        "verify-not-replayed-failed",
+        scene_verify_not_replayed_failed,
+    ),
     ("verify-temps", scene_verify_temps),
     ("verify-other-warnings", scene_verify_other_warnings),
     ("verify-trust-issue", scene_verify_trust_issue),

@@ -41,6 +41,21 @@ fn scenes() -> Vec<Scene> {
         ),
     ];
     scenes.extend(reading_screens());
+    // **And Verify with what prikk noted** (RFC 089 §3.5), in both of its shapes: a sound verdict
+    // with one note of each kind, and a failed verdict that carries one too. They are scenes of
+    // the matrix rather than of `every_screen`, which is the list of screens *both* front ends
+    // draw: Verify is already there once, and what these two add is a state of it, so every
+    // theme-by-size rule draws two voices under one heading at every cell.
+    scenes.push((
+        "Verify with what prikk noted",
+        harness::on_verify_with_notes,
+        None,
+    ));
+    scenes.push((
+        "Verify failed, with a note",
+        harness::on_verify_failed_with_a_note,
+        None,
+    ));
     // **And every card** (Handoff D §3.4), each reached the way a reader reaches it.
     scenes.extend(cards());
     scenes
@@ -5469,6 +5484,50 @@ fn rfc084_sentences_are_drawn_whole_in_the_window() {
     );
 }
 
+/// **RFC 089's three new sentences, in the same cells** (decision 3).
+///
+/// The heading over the blocks prikk noted, and stikk's own sentence for each of the two answers
+/// prikk gives to *what reaches it*. Each is text a reader acts on: the heading says that a
+/// **sound** verdict has blocks under it that prikk did not count, and each sentence is the whole
+/// of what tells a reader which block and how far the damage reaches -- prikk writes no sentence
+/// for a note, so if stikk's is cut, nothing says it.
+///
+/// **The words are core's, taken from the view the fixture answers with**, not retyped here: the
+/// window draws its own catalog, and `the_windows_words_for_a_note_are_cores_own_words` is what
+/// holds the two together. This rule is about whether the words reach the reader whole.
+///
+/// **The run that fails it** is RFC 083's and RFC 084's: a sentence that fits the window as it
+/// opens and not the tightest cell of the matrix, in either font. `fonts.sh` runs this rule in
+/// DejaVu Sans and in Noto Sans.
+#[test]
+fn rfc089_sentences_are_drawn_whole_in_the_window() {
+    let stikk_core::VerifyView::Checked(checked) = harness::verify_view_with_notes() else {
+        panic!("the fixture is a run prikk answered");
+    };
+    drawn_whole(
+        "RFC 089",
+        vec![
+            Sentence {
+                name: "the heading over what prikk noted",
+                fixture: harness::on_verify_with_notes,
+                words: checked
+                    .not_replayed_claim()
+                    .expect("the fixture carries two notes"),
+            },
+            Sentence {
+                name: "a block only received history reaches",
+                fixture: harness::on_verify_with_notes,
+                words: checked.not_replayed[0].claim(),
+            },
+            Sentence {
+                name: "a block nothing reaches",
+                fixture: harness::on_verify_with_notes,
+                words: checked.not_replayed[1].claim(),
+            },
+        ],
+    );
+}
+
 /// The cells, the words and the findings, for one rule's worth of sentences.
 fn drawn_whole(label: &str, sentences: Vec<Sentence>) {
     let how_many = sentences.len();
@@ -5488,7 +5547,13 @@ fn drawn_whole(label: &str, sentences: Vec<Sentence>) {
             })
             .filter(|word| word.len() >= 4)
             .collect();
-        assert!(words.len() > 8, "{name}: a sentence, not a word");
+        // **What this is for: a caller that passes an empty or one-word `words`**, which would
+        // make the loop below measure nothing and report green. **Six, not nine** (RFC 089 §3.5):
+        // *"Block <short id> doesn't replay. Nothing reaches it."* is a whole sentence of stikk's
+        // own and counts six words of four characters or more, because the short words a sentence
+        // needs -- *it*, *has*, *no* -- are filtered out before this. RFC 083's and RFC 084's
+        // sentences are three to five times longer and pass either bound.
+        assert!(words.len() >= 6, "{name}: a sentence, not a word");
         for preset in Preset::every() {
             // **The window as it opens, and the tightest cell the matrix uses**: a sentence that
             // fits one and not the other is the defect this is for.
@@ -6739,6 +6804,145 @@ fn rfc084_verify_says_what_prikk_set_aside() {
         "prikk's own sentence, whole: {drawn:?}"
     );
     println!("RFC 084 §7: the window says what prikk set aside, and leaves the verdict alone");
+}
+
+/// **RFC 089 decision 3, H: the window says what prikk noted, in two voices.**
+///
+/// From prikk 0.71 a block whose state root its patches do not produce, and which nothing local
+/// reaches, is noted and the repository **passes**. A screen that drew only the verdict would say
+/// *"prikk reports this repository sound"* over the one thing prikk said about that block -- RFC
+/// 076 decision 3's lesson again, on a third array.
+///
+/// **prikk writes no sentence for a note** (RFC 089 F1), so stikk has one of its own here. That is
+/// exactly the shape `ER-02` is about: stikk's sentence is drawn as the window's own words, and
+/// **prikk's reason under `Label::PrikkReported`**, never the other way round. This guard reads the
+/// order of the texts, which is what says which label each is under.
+///
+/// **The verdict is prikk's, unchanged**, and this guard asserts that too.
+///
+/// **The run that fails it:** stikk's sentence drawn under prikk's label (`fails-without.sh`, §3's
+/// window case), and the same report before the reader read the array, where `not_replayed` is
+/// empty and the screen draws the verdict alone.
+#[test]
+fn rfc089_verify_says_what_prikk_noted_in_two_voices() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let screen = Screen::opened_knowing(
+        harness::on_verify_with_notes(),
+        &settings,
+        size,
+        crate::theme::Desktop::light(),
+    );
+    // **The drawing, with its wrap collapsed.** A text's content carries the layout's own line
+    // breaks as runs of spaces, so a needle of more than one word is a needle about where this
+    // font happened to break -- which is not what this rule is about (the terminal's own tests
+    // read a frame the same way, through `prose`). `drawn_whole` is where every word's presence is
+    // measured cell by cell.
+    let drawn: Vec<String> = screen
+        .survey()
+        .texts
+        .iter()
+        .map(|text| {
+            text.content
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect();
+    let said = |needle: &str| drawn.iter().any(|text| text.contains(needle));
+    let at = |needle: &str| {
+        drawn
+            .iter()
+            .position(|text| text.contains(needle))
+            .unwrap_or_else(|| panic!("{needle:?} is drawn; the screen says:\n{drawn:#?}"))
+    };
+
+    assert!(
+        said("prikk reports this repository sound"),
+        "the verdict is prikk's, unchanged: {drawn:?}"
+    );
+    assert!(
+        said("2 block(s) that don't replay"),
+        "a count heads the rows: {drawn:?}"
+    );
+    assert!(
+        said("prikk notes them and doesn't count them against the verdict."),
+        "and says what prikk did with them: {drawn:?}"
+    );
+    assert!(
+        said("Only received history reaches it."),
+        "stikk's sentence for a received block: {drawn:?}"
+    );
+    assert!(
+        said("Nothing reaches it."),
+        "and for one nothing reaches: {drawn:?}"
+    );
+    assert!(
+        said("state root does not match authoritative replay"),
+        "prikk's reason, to its last word: {drawn:?}"
+    );
+    // **Whose words are whose**: stikk's sentence is above the label, prikk's reason below it.
+    let claim = at("Only received history reaches it.");
+    // **The label itself, as its own text** -- not `prikk reported no failed condition.`, which is
+    // drawn above it and which a substring search finds first (measured, 2026-12-28).
+    let label = drawn
+        .iter()
+        .position(|text| text == crate::words::Label::PrikkReported.word())
+        .unwrap_or_else(|| panic!("prikk's label is drawn; the screen says:\n{drawn:#?}"));
+    let reason = at("state root does not match authoritative replay");
+    assert!(
+        claim < label,
+        "stikk's sentence is not under prikk's label: {drawn:#?}"
+    );
+    assert!(label < reason, "and prikk's reason is: {drawn:#?}");
+    // **And never joined**: no one text holds both voices.
+    assert!(
+        !drawn
+            .iter()
+            .any(|text| text.contains("doesn't replay") && text.contains("integrity error")),
+        "the two voices are two texts: {drawn:#?}"
+    );
+    println!("RFC 089 §3: the window says what prikk noted, each voice under its own label");
+}
+
+/// **RFC 089 decision 3, H: a failed verdict keeps its notes in the window too.**
+///
+/// prikk can note a block while failing the verdict for another reason. **The run that fails it**
+/// is a screen that drew the notes only under a sound verdict, which is the same defect in the
+/// other direction (`Checked::attached`'s rule).
+#[test]
+fn rfc089_a_failed_verdict_keeps_its_notes_in_the_window() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let screen = Screen::opened_knowing(
+        harness::on_verify_failed_with_a_note(),
+        &settings,
+        size,
+        crate::theme::Desktop::light(),
+    );
+    // The wrap collapsed, as in the rule above.
+    let drawn: Vec<String> = screen
+        .survey()
+        .texts
+        .iter()
+        .map(|text| {
+            text.content
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect();
+    let said = |needle: &str| drawn.iter().any(|text| text.contains(needle));
+    assert!(
+        said("prikk reports 2 problem(s)"),
+        "the verdict is prikk's: {drawn:?}"
+    );
+    assert!(
+        said("1 block(s) that don't replay"),
+        "and the note is still drawn: {drawn:?}"
+    );
+    assert!(said("Nothing reaches it."), "with its sentence: {drawn:?}");
+    println!("RFC 089 §3: a failed verdict keeps the notes prikk attached to it");
 }
 
 /// **RFC 084 decision 4, H: the window shows prikk's own removal plan.**

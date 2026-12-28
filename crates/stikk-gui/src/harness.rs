@@ -2871,6 +2871,7 @@ pub fn verify_view() -> stikk_core::VerifyView {
         }),
         received: Vec::new(),
         set_aside: Vec::new(),
+        not_replayed: Vec::new(),
         publications: Vec::new(),
         temps: stikk_prikk::TempFiles::default(),
         warnings: stikk_prikk::WarningCounts::not_reported(),
@@ -2952,6 +2953,74 @@ pub fn verify_view_with_a_set_aside_record() -> stikk_core::VerifyView {
         ),
     }];
     stikk_core::VerifyView::Checked(checked)
+}
+
+/// **A sound verdict with what prikk noted beside it** (RFC 089 decision 3): from prikk 0.71 a
+/// block nothing local reaches is noted and the repository passes, where 0.70 failed the verdict
+/// over the same delivery. Drawn as information, with **the verdict above it prikk's, unchanged**.
+///
+/// **One note of each kind**, because stikk's sentence is chosen by which it is.
+#[must_use]
+pub fn on_verify_with_notes() -> App {
+    let (mut app, rx) = loaded();
+    app.open_verify();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Verify(Ok(verify_view_with_notes())),
+    );
+    app
+}
+
+/// **The same note under a verdict that failed** (RFC 089 decision 3): prikk can note a block while
+/// failing the verdict for another reason, and hiding the note under the failure would be the same
+/// defect in the other direction.
+#[must_use]
+pub fn on_verify_failed_with_a_note() -> App {
+    let (mut app, rx) = loaded();
+    app.open_verify();
+    let stikk_core::VerifyView::Checked(mut checked) = verify_view() else {
+        panic!("the fixture is a run prikk answered");
+    };
+    // `verify_view` is already a failing verdict with two conditions: the note is what is added.
+    checked.not_replayed = vec![not_replayed_row(stikk_prikk::ReachedBy::Nothing)];
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Verify(Ok(stikk_core::VerifyView::Checked(checked))),
+    );
+    app
+}
+
+/// **The view those fixtures answer with**, so a rule can ask core for the sentences it draws
+/// rather than retype them (RFC 089 decision 3).
+#[must_use]
+pub fn verify_view_with_notes() -> stikk_core::VerifyView {
+    let stikk_core::VerifyView::Checked(mut checked) = verify_view() else {
+        panic!("the fixture is a run prikk answered");
+    };
+    checked.ok = true;
+    checked.conditions = Vec::new();
+    checked.not_replayed = vec![
+        not_replayed_row(stikk_prikk::ReachedBy::Received),
+        not_replayed_row(stikk_prikk::ReachedBy::Nothing),
+    ];
+    stikk_core::VerifyView::Checked(checked)
+}
+
+/// One note, with **prikk's own reason** as prikk 0.71 wrote it -- verbatim from the architect's
+/// measurement (`.git-exclude/reports/089-prikk-0-71-rebaseline/architect/m71.txt`, M4), which is
+/// what makes the two voices' widths real in a frame.
+#[must_use]
+pub fn not_replayed_row(reach: stikk_prikk::ReachedBy) -> stikk_core::NotReplayedRow {
+    let block = "072ff21772df37f5ee451ad934ffbfd34aa1f625bfd0edc66771cbe305d337fa";
+    stikk_core::NotReplayedRow {
+        reach,
+        short_id: block.chars().take(12).collect(),
+        reason: format!(
+            "integrity error: format-2 Block {block} state root does not match authoritative replay"
+        ),
+    }
 }
 
 /// **The three temporary files prikk 0.62.0 warned about** (RFC 077 decision 3), measured in

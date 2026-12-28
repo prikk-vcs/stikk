@@ -44,13 +44,14 @@ use crate::{
     ActiveSessions, Authoring, BinaryBlob, BlockRow, BundleConflict, BundleEffect,
     BundlePreviewRead, ClosedBranchSetAside, Comparison, Connectivity, DeclarationResolution, Diff,
     DiffEntry, DiffFile, DiffSide, DiffTarget, EffectKind, ExtractReport, FailedCondition,
-    FileContent, FileMeta, History, ImportRefusal, OperationContent, Orientation, PatchMessage,
-    PatchOperation, PublicationTrustIssue, Queue, QueueTarget, QueueThreshold, QueuedElsewhere,
-    QueuedMessage, QueuedOnSide, QueuedOperation, QueuedPatch, QueuedPath, ReceivedUnadopted,
-    RefEntry, RefPublicationIssue, RenameDeclaration, SealOutcome, SealVerdict, ShownPatch,
-    StageStatus, StaleTemp, StateFile, StateFiles, TempFiles, ThresholdStatus, TrustAdded,
-    TrustedKey, UnjudgeableReason, UnjudgeableTemp, UnpublishedBranch, UnsupportedPath, Verdict,
-    Verification, VerifyStage, WarningCounts, WorktreeEntry, WorktreeStatus,
+    FileContent, FileMeta, History, ImportRefusal, NotReplayedNote, NotReplayedObject,
+    OperationContent, Orientation, PatchMessage, PatchOperation, PublicationTrustIssue, Queue,
+    QueueTarget, QueueThreshold, QueuedElsewhere, QueuedMessage, QueuedOnSide, QueuedOperation,
+    QueuedPatch, QueuedPath, ReachedBy, ReceivedUnadopted, RefEntry, RefPublicationIssue,
+    RenameDeclaration, SealOutcome, SealVerdict, ShownPatch, StageStatus, StaleTemp, StateFile,
+    StateFiles, TempFiles, ThresholdStatus, TrustAdded, TrustedKey, UnjudgeableReason,
+    UnjudgeableTemp, UnpublishedBranch, UnsupportedPath, Verdict, Verification, VerifyStage,
+    WarningCounts, WorktreeEntry, WorktreeStatus,
 };
 
 type Result<T> = std::result::Result<T, StikkError>;
@@ -510,6 +511,45 @@ pub(super) fn verify(text: &str, prikk_minor: u32) -> Result<Verification> {
                 })
                 .collect::<Result<Vec<_>>>()?
         };
+    // **What prikk notes about a block that does not replay** (prikk >=
+    // `NOT_REPLAYED_NOTES_FROM_MINOR`, RFC 089 decision 2): a block nothing local reaches, which
+    // prikk notes while passing the repository. At 0.70 the same delivery failed the verdict.
+    //
+    // **The band decides, never absence**, exactly as `closed_branch_set_aside` above: the array is
+    // always written from 0.71, so a 0.71 report that does not carry it is a report stikk does not
+    // understand. Absence would otherwise read as *nothing noted*, which is a claim about the
+    // repository rather than about the version.
+    //
+    // **`object_type` and `reached_by` are closed sets**, and a value outside either is an
+    // environment error that names it, escaped, as `UnjudgeableReason`'s is: stikk's sentence for
+    // the row is chosen by `reached_by` and says what the object is, so a word prikk has added is
+    // one stikk has no sentence for and must not guess at.
+    let not_replayed_notes = if prikk_minor < crate::version::NOT_REPLAYED_NOTES_FROM_MINOR {
+        Vec::new()
+    } else {
+        value
+            .array_field("not_replayed_notes")?
+            .iter()
+            .map(|item| {
+                Ok(NotReplayedNote {
+                    object_id: object_id_field(item, "object_id")?.to_string(),
+                    object_type: note_word(
+                        item,
+                        "object_type",
+                        NotReplayedObject::parse,
+                        "what kind of object prikk has noted",
+                    )?,
+                    reached_by: note_word(
+                        item,
+                        "reached_by",
+                        ReachedBy::parse,
+                        "what prikk means by a new answer to what reaches a block",
+                    )?,
+                    reason: note_reason(item)?,
+                })
+            })
+            .collect::<Result<Vec<_>>>()?
+    };
     // **The detail behind the `publication-trust` condition** (RFC 077 §4, F-A). Absent means
     // none, as above; `code` and `message` are required, because each is something a row states as
     // fact, and the three that name what the finding is about are optional -- prikk writes `null`
@@ -625,6 +665,7 @@ pub(super) fn verify(text: &str, prikk_minor: u32) -> Result<Verification> {
         stages,
         received_unadopted,
         closed_branch_set_aside,
+        not_replayed_notes,
         publication_trust_issues,
         ref_publication_issues,
         temp_files,
@@ -648,6 +689,43 @@ fn temp_path(item: &Json) -> Result<String> {
         ));
     }
     Ok(path.to_string())
+}
+
+/// One **closed-set** word of a not-replayed note, validated at this boundary (RFC 089 decision 2).
+///
+/// The error names the field and the value, **escaped**, as the unjudgeable temporary file's
+/// `reason` is: prikk's word reaches a reader here, and a control character in it must not reach a
+/// terminal. `what` finishes the sentence that says why stikk refuses the report rather than
+/// drawing something for a word it does not know.
+fn note_word<T>(
+    item: &Json,
+    key: &str,
+    parse: impl Fn(&str) -> Option<T>,
+    what: &str,
+) -> Result<T> {
+    let word = item.str_field(key)?;
+    parse(word).ok_or_else(|| {
+        verify_rule(format!(
+            "notes a block it did not replay that stikk cannot place: `{key}` {}. stikk does not \
+             guess at {what}",
+            crate::escape::quoted(word)
+        ))
+    })
+}
+
+/// A note's `reason`: **required, and never empty** (RFC 089 decision 2).
+///
+/// It is prikk's whole account of what the check said, and the only part of the row that is
+/// prikk's own words. A reader shown a blank one would be told a block does not replay and not
+/// what prikk found.
+fn note_reason(item: &Json) -> Result<String> {
+    let reason = item.str_field("reason")?;
+    if reason.is_empty() {
+        return Err(verify_rule(
+            "notes a block it did not replay whose `reason` is empty".to_string(),
+        ));
+    }
+    Ok(reason.to_string())
 }
 
 /// One stage. **The status word decides which field is required** -- and an unmeasured word

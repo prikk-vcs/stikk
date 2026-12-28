@@ -4,7 +4,7 @@ All notable changes to stikk are recorded here. Dates are ISO-8601.
 
 ## Unreleased
 
-**The desktop app writes, a closed branch stays closed, and stikk now works with prikk 0.70.**
+**The desktop app writes, a closed branch stays closed, and stikk now works with prikk 0.71.**
 In the window, every operation that needs no text typed into it now runs: a branch switch, a
 merge, a seal, closing a branch and removing a trusted key, each behind the same confirmation the
 terminal draws and none of them confirmable until the card has been read. **Commit, Seal, Undo
@@ -13,9 +13,11 @@ runs, not only the newest, because up to 0.64 a seal onto a closed branch publis
 it without a word. And **the adopt-key card now says what adopting a key really allows**: a
 sentence stikk had shown since 0.18.0 said the opposite, and it was never true. **With prikk 0.68
 and newer, stikk no longer asks you for a merge's baseline block** — prikk finds it, so the second
-merge from a branch that has merged before is offered where stikk used to decline it. The version
-stikk has checked its output against is 0.70; a newer prikk still runs, and stikk says its
-output shapes have not been checked against it.
+merge from a branch that has merged before is offered where stikk used to decline it. **And when
+prikk 0.71 passes a repository whose block it could not replay, stikk shows the note prikk
+attached** instead of reporting the repository sound and nothing else. The version stikk has
+checked its output against is 0.71; a newer prikk still runs, and stikk says its output shapes have
+not been checked against it.
 
 ### Breaking
 
@@ -47,6 +49,17 @@ output shapes have not been checked against it.
   `MergePlan` gained **`Ambiguous { message }`** for a criss-cross prikk will not choose a baseline
   for. An implementor of the seam writes all three; `NullBackend::with_merge_plan_baseline`,
   `with_merge_plan_adopting` and `with_merge_plan_ambiguous` script them.
+- **`stikk_prikk::Verification` gained `not_replayed_notes: Vec<NotReplayedNote>`,** what prikk 0.71
+  noted about a block it did not replay: `NotReplayedNote` carries prikk's `object_id`, its
+  `object_type` (`NotReplayedObject`), `reached_by` (`ReachedBy::Received` or `ReachedBy::Nothing`)
+  and prikk's own `reason`. Both words are closed sets with `as_id()` and `parse()`, so a value
+  outside them is an environment error naming it rather than a guess. Empty below prikk 0.71 as a
+  version fact, decided by `stikk_prikk::NOT_REPLAYED_NOTES_FROM_MINOR` and never by whether the
+  field is there. `stikk_core::Checked` carries it as **`not_replayed: Vec<NotReplayedRow>`**, each
+  row holding the short id, prikk's reason and which answer prikk gave, with
+  `NotReplayedRow::claim()` for stikk's own sentence about it (`claim_row()` for its pieces) and
+  `Checked::not_replayed_claim()` for the heading over them. A caller that built either struct
+  itself fills the new field.
 - **`stikk_prikk::WorktreeStatus` gained `skipped: Vec<SkippedPath>`,** what prikk 0.70 left out of
   a worktree report, with `SkippedPath` carrying prikk's `path`, `kind` and `detail`. Empty below
   0.70 as a version fact. `stikk_core::ChangesView` carries it too, and
@@ -142,9 +155,12 @@ output shapes have not been checked against it.
 - **The security event a window draws, and the one card it will not let you dismiss with `Enter`**:
   when two different public keys claim one id, the card shows both keys whole, side by side under
   their own labels, and `Esc` is the way out. There is nothing on it to approve.
-- **stikk now validates prikk 0.70**, and 0.63 along the way. The whole real-binary suite runs
-  against every ceiling this release raised to: 122 cases at each of 0.63 and 0.62, and 153 at each
-  of 0.70, 0.68 and 0.67, with the floor still at 0.28 throughout. prikk 0.63 makes the trust
+- **stikk now validates prikk 0.71**, and 0.63 along the way. The whole real-binary suite runs
+  against every ceiling this release raised to: 122 cases at each of 0.63 and 0.62, 153 at each
+  of 0.70, 0.68 and 0.67, and 157 at each of 0.71 and 0.70, with the floor still at 0.28
+  throughout. Two of those cases are a delivery no shipped prikk can make: the block that does not
+  replay is sealed by a **sender** built from prikk 0.71.0's own source with its test-support
+  feature, and every receiver step runs the published binary, as a user's would. prikk 0.63 makes the trust
   chain's anchor, so every repository its `init` makes is a **format-10** one and prikk 0.62 and
   earlier refuse to open one; stikk already says what that refusal establishes, in prikk's own
   words.
@@ -199,6 +215,16 @@ output shapes have not been checked against it.
   inside your worktree has its own `.prikk`, which prikk never reads and never commits: the Changes
   screen and the commit card now list it under **Left out by prikk**, with prikk's own sentence
   about it, in both front ends. Its other files are ordinary changes, as before.
+- **When prikk 0.71 passes a repository but notes a block it did not replay, Verify shows the
+  note.** From 0.71 prikk no longer fails the verdict over a block whose state root its own patches
+  do not produce when nothing you have reaches that block: it passes the repository and attaches
+  one note about the block instead. stikk read only the lists it already knew, so Verify said
+  *"prikk reports this repository sound"* and nothing else — the one thing prikk had said about
+  that block was dropped. Verify now heads those blocks *"N block(s) that don't replay, which
+  nothing local reaches. prikk notes them and doesn't count them against the verdict."* and, for
+  each, says whether **received history** reaches it or **nothing** does, with **prikk's own reason
+  under prikk's label**, whole. At prikk 0.70 and below the same repository fails its verdict, as
+  it always did, and there is no note to show.
 - **Adopting a maintainer key lets its holder seal onto, and close, this repository's branches —
   and the card now says so.** Since 0.18.0 stikk's adopt card ended *"It cannot move one of your
   branches."*, and the glossary, the guide and the key-trust gloss said the same in their own
@@ -226,8 +252,11 @@ output shapes have not been checked against it.
   refusal of what you asked for. prikk 0.65 says so in words stikk can read — *".prikk is a
   symbolic link … use the directory itself"* — and `extract`, which reads prikk's refusal
   documents directly, now agrees with every other screen about the same folder at 0.64 too.
-- **The validated prikk range is now 0.28 through 0.70**, checked against the released binaries rather than
-  their changelogs. Of 0.66 to 0.70's changes, the ones that reach what you see are above; **three of
+- **The validated prikk range is now 0.28 through 0.71**, checked against the released binaries rather than
+  their changelogs. 0.71's one change that reaches what you see is above: the note prikk attaches to a
+  repository it passes but could not replay a block of. Nothing else in 0.71 reaches stikk — the
+  refusal ids it renamed are ones stikk never keyed on, and its new repository-format sentence is
+  classified by the clause, as every one before it was. Of 0.66 to 0.70's changes, the ones that reach what you see are above; **three of
   0.64's reach it too, and stikk needed no new screen or sentence for any of them.** **A file whose mode you changed is a
   change**: make a committed file executable and the Changes view lists it, with prikk's own words for why —
   *"tracked file mode differs from the baseline (now executable)"* — and Commit records it. prikk 0.63 called

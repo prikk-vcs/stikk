@@ -729,7 +729,7 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   letter 054. From 0.71 prikk's `verify` passes received history that doesn't replay and attaches a note, which stikk
   drops today. The ceiling goes to 0.71, and both front ends draw the note.
   [Handoff A](rfcs/handoffs/089-prikk-0-71-rebaseline/a-the-0-71-rebaseline-handoff-v1.md) issued the same day, taken after RFC 086's Handoff B v2 and
-  before RFC 087's;
+  before RFC 087's, and **v1 was approved 2026-12-28**;
 - **a release starts only from a commit on `main`,** [RFC 088](rfcs/accepted/088-a-release-starts-only-from-main.md),
   **accepted 2026-12-27** after omriss's letter on its release pipeline. The `release` and `aur` environments
   accepted any branch until that day; their deployment rules were added and proved the same day.

@@ -4,6 +4,7 @@
 recommendations. Scheduled for 0.24.0.
 [Handoff A](../handoffs/089-prikk-0-71-rebaseline/a-the-0-71-rebaseline-handoff-v1.md), issued 2026-12-28, is taken after RFC 086's Handoff B v2 and before
 RFC 087's: it waits on nothing, it is small, and it is in the code Handoff B leaves open.
+**Handoff A v1 was approved 2026-12-28** (`2e63abc..7b5c564`).
 **Proposed 2026-12-28** by the architect, after prikk 0.71.0 (released 2026-12-28, letter 054).
 
 **Read** against:

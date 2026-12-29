@@ -26,6 +26,7 @@ jobs:
       before_id_shape: ${{ steps.optional.outputs.before_id_shape }}
       before_second_id: ${{ steps.optional.outputs.before_second_id }}
       forge: ${{ steps.optional.outputs.forge }}
+      before_format_12: ${{ steps.optional.outputs.before_format_12 }}
       msrv: ${{ steps.msrv.outputs.v }}
     steps:
       - uses: actions/checkout@v5
@@ -152,8 +153,25 @@ jobs:
           mkdir -p "$DEST"
           case "$ASSET" in
             *.tar.gz) tar -xzf "$ASSET" -C "$DEST" prikk ;;
-            *.zip)    unzip -o -j "$ASSET" 'prikk.exe' -d "$DEST" ;;
+            # **Git Bash has no `unzip`**: measured on `windows-latest` 2026-12-29 --
+            # `unzip: command not found`, exit 127 (run 52536931346), the first time this step ran
+            # on Windows at all. Windows ships bsdtar, which reads a zip, but Git for Windows puts
+            # its own GNU tar first on PATH and that one cannot; PowerShell's `Expand-Archive` is
+            # the last resort. Each is tried in turn, and all three failing stops the job.
+            *.zip)
+              if command -v unzip >/dev/null 2>&1; then
+                unzip -o -j "$ASSET" 'prikk.exe' -d "$DEST"
+              elif tar -xf "$ASSET" -C "$DEST" prikk.exe 2>/dev/null; then
+                echo "extracted with $(tar --version 2>&1 | head -1)"
+              else
+                powershell -NoProfile -Command \
+                  "Expand-Archive -LiteralPath '$(cygpath -w "$PWD/$ASSET")' -DestinationPath '$(cygpath -w "$DEST")' -Force"
+              fi
+              ;;
           esac
+          # The binary must be there whichever branch ran: an extraction that put it somewhere else
+          # would otherwise be found only by the `--version` line below, as a path error.
+          test -s "$DEST"/prikk${{ matrix.os == 'windows-latest' && '.exe' || '' }}
           chmod +x "$DEST"/prikk* || true
           # It must be the version the constant named, and say so in the log.
           "$DEST"/prikk${{ matrix.os == 'windows-latest' && '.exe' || '' }} --version
@@ -175,7 +193,20 @@ jobs:
         # **RFC 090 §4's reader.** The ceiling makes a format-12 repository and retires its author
         # key; this older prikk is what opens it, so the leg records prikk's own refusal
         # (`unsupported format version: 12`) instead of asserting a refusal nobody ran.
-        run: cargo install prikk --version ${{ needs.determine-matrix.outputs.before_format_12 }} --locked --root ${{ runner.temp }}/prikk-before-format-12
+        shell: bash
+        # **The version is checked before `cargo install` sees it.** The derivation step fails on a
+        # constant it cannot read, but nothing guarded the step between it and here: when this
+        # job's `outputs:` was missing `before_format_12`, the empty value reached `cargo install`,
+        # which answered *"a value is required for --version"* -- a message about a flag, for a
+        # defect in the plumbing (measured on `ubuntu-latest`, run 52536931346).
+        run: |
+          set -euo pipefail
+          VERSION='${{ needs.determine-matrix.outputs.before_format_12 }}'
+          if [ -z "$VERSION" ]; then
+            echo 'the before-format-12 version is empty: determine-matrix did not pass it on' >&2
+            exit 1
+          fi
+          cargo install prikk --version "$VERSION" --locked --root '${{ runner.temp }}/prikk-before-format-12'
       - name: Run the real-binary integration suite
         shell: bash
         # --nocapture: every subprocess prikk invocation prints its own output, which is exactly the

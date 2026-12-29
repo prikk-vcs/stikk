@@ -1522,6 +1522,159 @@ fn marks_below_their_floor(
     found
 }
 
+/// **Decision 3's measurement: Snora 0.77's disabled buttons, against stikk's floors.**
+///
+/// stikk has drawn its own disabled look since RFC 065 measured Snora 0.65's faded one at
+/// 1.48–2.90 : 1 ([`stikk_gui_design::Overrides::disabled_contrast`]). From 0.74 Snora draws one
+/// look for every variant — **no fill, `palette.border` as the edge, a `text_muted` label, and no
+/// fade** (`snora-style`'s `button` module doc, RFC-151) — and rule 3 itself says stikk's own style
+/// stays only *until Snora's own meets the floors*. This measures whether it does, on every preset,
+/// before anything is removed.
+///
+/// **The three parts, and what each is measured against:**
+/// - **the label**, `style.text_color`, against the surface it sits on, at [`label_floor`];
+/// - **the edge**, `style.border.color`, against that surface, at [`mark_floor`]: an edge is a line;
+/// - **the slash**, which the control draws and the style colours. With no fill and an opaque edge,
+///   Snora cuts it in the edge's colour against *the page* —
+///   `slash_colors(style, theme.extended_palette().background.base.color)`
+///   (`snora-interaction-0.77.0/src/slash_face.rs:103`–`:115`, called at
+///   `snora-0.77.0/src/control.rs:504`–`:520`). **stikk cannot call that function**: it is
+///   `snora-interaction`'s, and stikk depends on `snora` alone (F1). So the pair is read from the
+///   style here, and the reading is checked against the style rather than assumed — the branch is
+///   chosen by `background`, which is asserted below.
+///
+/// **Every surface a control of stikk's is drawn on** is measured, not one: the page, a card, and a
+/// raised card, which is the list rule 3's own mark guard reads. The slash is measured against each
+/// of them *and* against the page, because the page is the ground Snora actually cuts it out of
+/// wherever the control sits — the handoff asks for the surface, and the difference is worth having
+/// in the record rather than in a reader's head.
+#[test]
+fn rfc087_snoras_disabled_buttons_meet_stikks_floors() {
+    use iced::widget::button::Status;
+    let ratio = snora::design::contrast::contrast_ratio;
+    // **A style's colours are iced's, a palette's are Snora's**, and the two types carry the same
+    // four sRGB channels in the same range (`snora-design-0.77.0/src/color.rs:17`). Snora converts
+    // one way only (`to_iced_color`, in `snora-style`), so the reading back is a field copy here
+    // rather than a second definition of what a colour is.
+    let as_design = |c: iced::Color| snora::design::Color::rgba(c.r, c.g, c.b, c.a);
+    let mut rows = Vec::new();
+    let mut below = Vec::new();
+    let mut measured = 0_usize;
+
+    for preset in Preset::every() {
+        let high = preset.is_high_contrast();
+        let label_floor = stikk_gui_design::label_floor(high);
+        let mark_floor = stikk_gui_design::mark_floor(high);
+        // **Snora's own style, which is what `without_disabled_contrast` leaves in place**: the
+        // same switch rule 3's failing run uses, so this measures the tree stikk would draw if
+        // its own style were removed.
+        let overrides = harness::stikk_overrides().without_disabled_contrast();
+        let tokens = stikk_gui_design::tokens(preset, overrides);
+        let p = &tokens.palette;
+        let page = p.background;
+
+        for (variant, style) in [
+            (
+                "primary",
+                snora::design::style::button::primary(&tokens, Status::Disabled),
+            ),
+            (
+                "secondary",
+                snora::design::style::button::secondary(&tokens, Status::Disabled),
+            ),
+        ] {
+            // **Read, not trusted** (F3 and the module doc): no fill, an opaque edge. The slash's
+            // colours follow from exactly this, so if Snora ever gives a disabled button a fill
+            // again, this assertion is what says the reading below is no longer the right one.
+            let fill = match style.background {
+                Some(iced::Background::Color(colour)) if colour.a > 0.0 => Some(colour),
+                _ => None,
+            };
+            assert!(
+                fill.is_none(),
+                "{preset:?} {variant}: Snora's disabled style keeps a fill ({fill:?}), so the \
+                 slash is cut out of the fill and this measurement reads the wrong pair"
+            );
+            assert!(
+                style.border.width > 0.0 && style.border.color.a > 0.0,
+                "{preset:?} {variant}: Snora's disabled style has no edge ({:?}), so the slash is \
+                 the label's colour and this measurement reads the wrong pair",
+                style.border
+            );
+            // With no fill and an opaque edge: the slash is the edge's colour, and its gap is the
+            // page (`slash_face.rs:110`).
+            let slash = style.border.color;
+
+            for (surface, where_it_sits) in [
+                (p.background, "the page"),
+                (p.surface, "a card"),
+                (p.surface_raised, "a raised card"),
+            ] {
+                for (part, colour, ground, ground_name, floor) in [
+                    (
+                        "the label",
+                        style.text_color,
+                        surface,
+                        where_it_sits,
+                        label_floor,
+                    ),
+                    (
+                        "the edge",
+                        style.border.color,
+                        surface,
+                        where_it_sits,
+                        mark_floor,
+                    ),
+                    ("the slash", slash, surface, where_it_sits, mark_floor),
+                ] {
+                    let got = ratio(as_design(colour), ground);
+                    let verdict = if got >= floor { "pass" } else { "FAIL" };
+                    rows.push(format!(
+                        "  {preset:?} {variant:<9} {part:<20} on {ground_name:<15} \
+                         {got:5.2} : 1  floor {floor:>3} : 1  {verdict}"
+                    ));
+                    measured += 1;
+                    if got < floor {
+                        below.push(format!(
+                            "{preset:?} {variant} {part} on {ground_name}: {got:.2} : 1, below \
+                             {floor} : 1"
+                        ));
+                    }
+                }
+            }
+            // **The ground Snora actually cuts the slash out of**, wherever the control sits
+            // (`control.rs:508`): the theme's own background base, which is `palette.background`.
+            // Measured once per button, because it does not vary with the surface.
+            let got = ratio(as_design(slash), page);
+            let verdict = if got >= mark_floor { "pass" } else { "FAIL" };
+            rows.push(format!(
+                "  {preset:?} {variant:<9} {:<20} on {:<15} {got:5.2} : 1  floor {mark_floor:>3} \
+                 : 1  {verdict}",
+                "the slash's gap", "the page (Snora)"
+            ));
+            measured += 1;
+            if got < mark_floor {
+                below.push(format!(
+                    "{preset:?} {variant} the slash's gap on the page: {got:.2} : 1, below \
+                     {mark_floor} : 1"
+                ));
+            }
+        }
+    }
+
+    println!(
+        "RFC 087 decision 3 RECORD -- Snora 0.77's disabled buttons, {measured} cells:\n{}",
+        rows.join("\n")
+    );
+    assert!(
+        below.is_empty(),
+        "Snora 0.77's disabled look is below stikk's floors in {} cell(s), so stikk's own style \
+         stays (decision 3's third branch):\n  {}",
+        below.len(),
+        below.join("\n  ")
+    );
+}
+
 /// **Rule 3, H — the marks.** A line, the focus ring and a scrollable's thumb each meet the mark
 /// floor: 3 : 1, and 4.5 : 1 in the high-contrast presets.
 ///

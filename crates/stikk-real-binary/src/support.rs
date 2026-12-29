@@ -141,6 +141,36 @@ impl PrikkBin {
         Some(Self::resolve(BEFORE_SECOND_ID_BIN, expected))
     }
 
+    /// The binary from **before prikk could read a format-12 repository** -- prikk 0.71 while
+    /// `stikk_prikk::AUTHOR_RETIRED_FROM_MINOR` is 72 -- from
+    /// `STIKK_TEST_PRIKK_BEFORE_FORMAT_12_BIN` (RFC 090 decision 4).
+    ///
+    /// **A seventh binary, optional, and a *reader* rather than a maker.** The makers above build a
+    /// repository the ceiling cannot; this one reads a repository the ceiling built and it cannot,
+    /// which is the other way a reader meets a version gap: their prikk is older than the
+    /// repository. RFC 090 F3's repository is format 12, and 0.71 answers
+    /// `unsupported-repository-format` at open -- the leg records that answer rather than assuming
+    /// it.
+    ///
+    /// **`None` when the variable is unset**, with the same rule as every optional binary here:
+    /// the leg says so loudly and does nothing else, while a variable set to the wrong version
+    /// still fails.
+    ///
+    /// `expected` is derived by the caller, so a later raise of that constant moves this with it.
+    #[must_use]
+    pub fn before_format_12(expected: u32) -> Option<Self> {
+        if env::var_os(BEFORE_FORMAT_12_BIN).is_none() {
+            eprintln!(
+                "NOT RUN: this leg needs prikk 0.{expected} and {BEFORE_FORMAT_12_BIN} is unset."
+            );
+            eprintln!(
+                "Install it and set {BEFORE_FORMAT_12_BIN}=<dir>/bin/prikk to read the fixture; the rest of the suite is unaffected."
+            );
+            return None;
+        }
+        Some(Self::resolve(BEFORE_FORMAT_12_BIN, expected))
+    }
+
     /// The binary that can **seal a block whose state root its own patches do not produce** --
     /// prikk built from its published source with `prikk-store`'s `test-support` feature, from
     /// `STIKK_TEST_PRIKK_FORGE_BIN` (RFC 089 decision 4).
@@ -288,6 +318,10 @@ pub const BEFORE_ID_SHAPE_BIN: &str = "STIKK_TEST_PRIKK_BEFORE_ID_SHAPE_BIN";
 /// The environment variable naming the binary that can still adopt one public key under a second
 /// key id -- see [`PrikkBin::before_the_second_id_rule`].
 pub const BEFORE_SECOND_ID_BIN: &str = "STIKK_TEST_PRIKK_BEFORE_SECOND_ID_BIN";
+
+/// The environment variable naming the binary from **before prikk could read format 12** -- see
+/// [`PrikkBin::before_format_12`].
+pub const BEFORE_FORMAT_12_BIN: &str = "STIKK_TEST_PRIKK_BEFORE_FORMAT_12_BIN";
 
 /// The environment variable naming the forging **sender** -- a prikk built with `prikk-store`'s
 /// `test-support` feature, which is the only build whose `PRIKK_TEST_FORGE=root` hook exists. See

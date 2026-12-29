@@ -10193,6 +10193,7 @@ fn rfc056_in_band(bin: &PrikkBin) -> bool {
 fn rfc056_operator() -> stikk_model::Readiness {
     stikk_model::Readiness {
         read_only: false,
+        author_retired: false,
         ..stikk_model::Readiness::none()
     }
 }
@@ -22626,5 +22627,416 @@ fn rfc089_when_nothing_local_reaches_the_block_prikk_says_nothing_does() {
         row.reach,
         row.short_id,
         row.reason
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
+// RFC 090 decision 4 — the suite meets format 12.
+//
+// **Three legs, all at the ceiling**, each saying what it claims below the band rather than
+// skipping silently: a retired author key withholds the author's writes (F3), the seal's card
+// names a retired key's queued patch (F4), and a tracked file replaced by a folder gets prikk's
+// own verdict at each version (F2).
+// ---------------------------------------------------------------------------------------------
+
+/// A format-12 repository with **one sealed block, one queued patch, and its author key retired** —
+/// the repository RFC 090 F3 and F4 are about, built the way `m72.sh` M3 built it.
+///
+/// `None` below [`stikk_prikk::AUTHOR_RETIRED_FROM_MINOR`], where no binary can make format 12; the
+/// caller records what it can at that version instead.
+///
+/// **Nothing here reads key material.** `trust author list` names the id prikk recorded for the key
+/// that signed, and `trust author retire` takes that id: no seed, no `key generate` (`C-I1`).
+fn rfc090_retired_author_repository(bin: &PrikkBin) -> Option<(Fixture, String)> {
+    if bin.minor < stikk_prikk::AUTHOR_RETIRED_FROM_MINOR {
+        return None;
+    }
+    let fixture = Fixture::build(bin);
+    let repo = fixture.repo().to_path_buf();
+    // **Each step under the role prikk asks for it.** prikk refuses a commit signed by a key it
+    // has no author trust for and a seal signed by one it has no maintainer trust for, so the
+    // fixture's own ids are exported around each -- the same discipline every leg here follows,
+    // and the reason `clear_env` is called at both ends.
+    fixture.set_author_env();
+    // One sealed block, then one queued patch — the queued one is what F4 is about, and it is
+    // queued **before** the retirement, which is why prikk's word for it is `retired` and not
+    // `invalid`.
+    prikk_ok(
+        bin,
+        &repo,
+        &[
+            "commit",
+            "--from-worktree",
+            "--ref",
+            "heads/main",
+            "-m",
+            "one",
+        ],
+    );
+    fixture.set_maintainer_env();
+    prikk_ok(bin, &repo, &["seal", "--allow-no-audit"]);
+    Fixture::clear_env();
+    fixture.set_author_env();
+    std::fs::write(repo.join("readme.txt"), "hello again\n")
+        .unwrap_or_else(|e| panic!("0.{}: write: {e}", bin.minor));
+    prikk_ok(
+        bin,
+        &repo,
+        &[
+            "commit",
+            "--from-worktree",
+            "--ref",
+            "heads/main",
+            "-m",
+            "two",
+        ],
+    );
+    Fixture::clear_env();
+    fixture.set_maintainer_env();
+    prikk_ok(bin, &repo, &["format", "upgrade", "--to", "12"]);
+
+    let listed = prikk_ok(bin, &repo, &["trust", "author", "list", "--format", "json"]);
+    let listed = String::from_utf8_lossy(&listed.stdout).to_string();
+    // The id, taken from prikk's own list by the shape prikk writes it in: `"key_id": "<id>"`.
+    let key_id = listed
+        .split("\"key_id\"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').nth(1))
+        .map(str::to_string)
+        .unwrap_or_else(|| {
+            panic!(
+                "0.{}: no author key id in `trust author list`: {listed}",
+                bin.minor
+            )
+        });
+    prikk_ok(
+        bin,
+        &repo,
+        &[
+            "trust",
+            "author",
+            "retire",
+            "--key-id",
+            &key_id,
+            "--reason",
+            "machine lost",
+        ],
+    );
+    Fixture::clear_env();
+    Some((fixture, key_id))
+}
+
+/// **RFC 090 F3: a retired author key withholds the author's writes, and both keys stay usable.**
+///
+/// The case the capability ladder would pass. prikk leaves the retired key `usable: true` with
+/// `reason: null`, so `Capability::derive` makes this session a **Maintainer** — and a Maintainer
+/// may author. What withholds Commit is the author role itself, read from `key status`'s `retired`
+/// (RFC 090 decision 2).
+///
+/// **At 0.71 the same repository is refused at open**, which the leg records with the binary from
+/// before format 12 rather than assuming prikk's answer.
+///
+/// **The run that fails it:** a gate that asks `Capability` instead of the author role. Both keys
+/// are usable here, so the capability is unchanged by the retirement — this leg is the one that
+/// catches it.
+#[test]
+#[ignore = "real binary"]
+fn rfc090_a_retired_author_key_withholds_the_authors_writes() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    let backend = CliBackend::with_program(&bin.path);
+
+    let Some((fixture, key_id)) = rfc090_retired_author_repository(&bin) else {
+        // Below the band: no binary here makes format 12, and the claim at this version is that
+        // prikk refuses the upgrade itself.
+        let fixture = Fixture::build(&bin);
+        let out = std::process::Command::new(&bin.path)
+            .args(["format", "upgrade", "--to", "12"])
+            .current_dir(fixture.repo())
+            .output()
+            .unwrap_or_else(|e| panic!("0.{}: spawn prikk format upgrade: {e}", bin.minor));
+        println!(
+            "RFC090-RETIRED\t0.{}\tbelow the band\tformat upgrade --to 12 exit={:?}",
+            bin.minor,
+            out.status.code()
+        );
+        assert!(
+            !out.status.success(),
+            "0.{}: a prikk below the band cannot make format 12",
+            bin.minor
+        );
+        return;
+    };
+    let repo = fixture.repo().to_path_buf();
+
+    fixture.set_author_env();
+    let report = stikk_prikk::Prikk::readiness(&backend, &repo)
+        .unwrap_or_else(|e| panic!("0.{}: readiness: {e}", bin.minor));
+    Fixture::clear_env();
+    let readiness = report.readiness;
+
+    assert!(
+        readiness.author_retired,
+        "0.{}: prikk said the author key is retired",
+        bin.minor
+    );
+    assert!(
+        matches!(readiness.author, stikk_model::RoleReadiness::Known(_)),
+        "0.{}: and the key itself is still usable: {:?}",
+        bin.minor,
+        readiness.author
+    );
+    let capability = stikk_model::Capability::derive(readiness);
+    assert!(
+        capability.may_author(),
+        "0.{}: the ladder still grants authoring — which is why the gate reads the role",
+        bin.minor
+    );
+
+    // stikk offers no Commit, and the reason is core's.
+    let commit = stikk_core::actions::all()
+        .into_iter()
+        .find(|action| action.id == "op.commit")
+        .unwrap_or_else(|| panic!("the catalog lists op.commit"));
+    assert!(
+        !commit.available_to(readiness),
+        "0.{}: no Commit is offered over a retired author key",
+        bin.minor
+    );
+    let reason = commit
+        .unmet_reason(readiness)
+        .unwrap_or_else(|| panic!("0.{}: a reason is given", bin.minor));
+    assert!(
+        reason.contains("retired the author key"),
+        "0.{}: {reason}",
+        bin.minor
+    );
+
+    // And the sentence the signing line says, with the id prikk gave.
+    let claims = stikk_core::OrientationView {
+        readiness,
+        retired_author_key_id: report.author.key_id.clone(),
+        ..rfc090_view_shell(&backend, &repo, &bin)
+    };
+    assert!(
+        claims
+            .signing_claims()
+            .contains(&stikk_core::SigningClaim::AuthorRetired),
+        "0.{}: the signing line says the key was retired",
+        bin.minor
+    );
+    let sentence = stikk_core::flatten(&stikk_core::author_retired_sentence(
+        report
+            .author
+            .key_id
+            .as_deref()
+            .unwrap_or_else(|| panic!("0.{}: prikk names the key id", bin.minor)),
+    ));
+    assert!(
+        sentence.contains(&key_id),
+        "0.{}: the sentence names the retired id: {sentence}",
+        bin.minor
+    );
+    println!(
+        "RFC090-RETIRED\t0.{}\tretired={}\tusable={:?}\tcapability={:?}\treason={reason}",
+        bin.minor, readiness.author_retired, readiness.author, capability
+    );
+
+    // **At 0.71 the same repository is refused at open**, in prikk's own words.
+    if let Some(older) = PrikkBin::before_format_12(stikk_prikk::AUTHOR_RETIRED_FROM_MINOR - 1) {
+        let older_backend = CliBackend::with_program(&older.path);
+        let refused = stikk_prikk::Prikk::orientation(&older_backend, &repo)
+            .expect_err("0.71 cannot read a format-12 repository");
+        println!(
+            "RFC090-RETIRED-OLDER\t0.{}\tclass={}\t{}",
+            older.minor,
+            refused.class(),
+            refused.to_string().replace('\n', " ")
+        );
+        assert!(
+            refused.to_string().contains("format"),
+            "0.{}: prikk's own answer names the format: {refused}",
+            older.minor
+        );
+    }
+}
+
+/// The orientation view a leg needs around a readiness it has already read — every other field
+/// from prikk, so nothing here is invented.
+fn rfc090_view_shell(
+    backend: &CliBackend,
+    repo: &std::path::Path,
+    bin: &PrikkBin,
+) -> stikk_core::OrientationView {
+    stikk_core::orient(backend, repo).unwrap_or_else(|e| panic!("0.{}: orient: {e}", bin.minor))
+}
+
+/// **RFC 090 F4: the seal's card names a retired key's queued patch, and the seal goes through.**
+///
+/// prikk refuses nothing here, by design — *"the person who seals decides"* — so the card is the
+/// only place the person who seals can learn what they are freezing. The leg reads the card prikk's
+/// own report produced, then confirms it and lets prikk seal.
+///
+/// **The run that fails it:** a card that draws the heading for sound patches, or none for these.
+#[test]
+#[ignore = "real binary"]
+fn rfc090_the_seal_card_names_a_retired_keys_queued_patch() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    let backend = CliBackend::with_program(&bin.path);
+
+    let Some((fixture, _key_id)) = rfc090_retired_author_repository(&bin) else {
+        println!(
+            "RFC090-SEAL\t0.{}\tbelow the band: no format-12 repository, and no author outcome to read",
+            bin.minor
+        );
+        return;
+    };
+    let repo = fixture.repo().to_path_buf();
+
+    // What prikk says about the queued patch, through stikk's own reader.
+    let queue = stikk_prikk::Prikk::queue(&backend, &repo)
+        .unwrap_or_else(|e| panic!("0.{}: queue: {e}", bin.minor));
+    let stikk_prikk::QueueReport::Listed(listed) = &queue else {
+        panic!("0.{}: prikk lists its queued patches: {queue:?}", bin.minor);
+    };
+    assert_eq!(
+        listed.patches.first().map(|patch| patch.author),
+        Some(stikk_prikk::QueuedAuthor::Outcome(
+            stikk_prikk::AuthorOutcome::Retired
+        )),
+        "0.{}: the patch was queued before the retirement",
+        bin.minor
+    );
+
+    fixture.set_maintainer_env();
+    let outcome = stikk_core::seal_preview(&backend, &repo, "heads/main")
+        .unwrap_or_else(|e| panic!("0.{}: seal_preview: {e}", bin.minor));
+    let stikk_core::SealPreviewOutcome::Ready { token } = outcome else {
+        panic!("0.{}: expected a Ready seal preview", bin.minor);
+    };
+    let unsound = token.summary().unsound.clone().unwrap_or_else(|| {
+        panic!(
+            "0.{}: the card names what prikk does not call sound",
+            bin.minor
+        )
+    });
+    assert_eq!(unsound.rows.len(), 1, "0.{}: one patch", bin.minor);
+    let row = &unsound.rows[0];
+    assert_eq!(row.word.as_deref(), Some("retired"), "0.{}", bin.minor);
+    assert_eq!(
+        row.says, "It verifies, but the key that signed it was retired in this repository.",
+        "0.{}",
+        bin.minor
+    );
+    println!(
+        "RFC090-SEAL\t0.{}\theading={}\trow={}\tword={:?}\tsays={}",
+        bin.minor, unsound.heading, row.row, row.word, row.says
+    );
+
+    // **And confirming it seals, exit 0, as prikk does.**
+    let sealed = stikk_core::seal_confirm_and_execute(
+        &backend,
+        &repo,
+        *token,
+        stikk_model::Readiness {
+            author: stikk_model::RoleReadiness::Known(stikk_model::Binding::Matches),
+            maintainer: stikk_model::RoleReadiness::Known(stikk_model::Binding::Matches),
+            read_only: false,
+            author_retired: true,
+        },
+        stikk_core::Evidence::ExplicitYes(stikk_core::Seen::WholeCard),
+        "heads/main",
+    );
+    Fixture::clear_env();
+    let sealed = sealed.unwrap_or_else(|e| panic!("0.{}: the confirmed seal: {e}", bin.minor));
+    println!(
+        "RFC090-SEAL-DONE\t0.{}\tprikk sealed it: {}",
+        bin.minor,
+        format!("{sealed:?}").replace('\n', " ")
+    );
+}
+
+/// **RFC 090 F2: a tracked file replaced by a folder — prikk's own verdict at each version.**
+///
+/// From 0.72 `verify` passes this repository where 0.71 failed it with `stage-failure`, and
+/// `worktree-status` says the same thing at both: the path is `modified`, with prikk's own
+/// *"tracked path is not a regular file"* and a refusal. **This leg asserts only prikk's answer at
+/// the version it is running**, because stikk draws both as prikk gives them and no stikk test
+/// asserted the old verdict.
+#[test]
+#[ignore = "real binary"]
+fn rfc090_a_tracked_file_replaced_by_a_folder_is_prikks_own_verdict() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    let backend = CliBackend::with_program(&bin.path);
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+
+    fixture.set_author_env();
+    prikk_ok(
+        &bin,
+        &repo,
+        &[
+            "commit",
+            "--from-worktree",
+            "--ref",
+            "heads/main",
+            "-m",
+            "one",
+        ],
+    );
+    Fixture::clear_env();
+    fixture.set_maintainer_env();
+    prikk_ok(&bin, &repo, &["seal", "--allow-no-audit"]);
+    Fixture::clear_env();
+
+    // The file goes, a folder takes its place.
+    let tracked = repo.join("readme.txt");
+    std::fs::remove_file(&tracked)
+        .unwrap_or_else(|e| panic!("0.{}: remove the tracked file: {e}", bin.minor));
+    std::fs::create_dir(&tracked)
+        .unwrap_or_else(|e| panic!("0.{}: put a folder in its place: {e}", bin.minor));
+
+    let verdict = stikk_prikk::Prikk::verify(&backend, &repo)
+        .unwrap_or_else(|e| panic!("0.{}: verify: {e}", bin.minor));
+    let status = stikk_prikk::Prikk::worktree_status(&backend, &repo, "heads/main")
+        .unwrap_or_else(|e| panic!("0.{}: worktree_status: {e}", bin.minor));
+    let entry = status
+        .entries
+        .iter()
+        .find(|entry| entry.path == "readme.txt")
+        .unwrap_or_else(|| {
+            panic!(
+                "0.{}: prikk lists the path it cannot read: {:?}",
+                bin.minor, status.entries
+            )
+        });
+    // **prikk's own verdict, whatever it is at this version** (RFC 090 F2): 0.71 fails it with
+    // `stage-failure` and 0.72 passes it, and stikk draws both as prikk gives them.
+    let (ok, conditions) = match &verdict {
+        stikk_prikk::VerifyReport::Listed(report) => (
+            Some(report.verdict.ok),
+            report
+                .verdict
+                .failed_conditions
+                .iter()
+                .map(|condition| condition.id.clone())
+                .collect::<Vec<_>>(),
+        ),
+        stikk_prikk::VerifyReport::Unreported => (None, Vec::new()),
+    };
+    println!(
+        "RFC090-FOLDER\t0.{}\tverify ok={ok:?}\tconditions={conditions:?}\tkind={}\tnote={:?}\tauthoring={:?}",
+        bin.minor, entry.kind, entry.note, entry.authoring
     );
 }

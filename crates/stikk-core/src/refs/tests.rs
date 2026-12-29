@@ -53,6 +53,7 @@ fn maintainer_ready() -> NullBackend {
             author: RoleReadiness::Unknown,
             maintainer: RoleReadiness::Unknown,
             read_only: false,
+            author_retired: false,
         },
         author: stikk_prikk::RoleDetail::default(),
         maintainer: stikk_prikk::RoleDetail::default(),

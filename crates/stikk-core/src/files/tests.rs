@@ -380,6 +380,7 @@ fn read_only_declines_both_saves() {
     use stikk_model::{Readiness, RequestCategory};
     let read_only = Readiness {
         read_only: true,
+        author_retired: false,
         ..Readiness::none()
     };
     assert!(!read_only.may_operate(), "the premise");

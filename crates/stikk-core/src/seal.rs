@@ -191,6 +191,9 @@ fn compute(
             .is_some(),
         // Safeguard 3, from this preview's own Orientation read above.
         branch_notice: crate::confirm::branch_notice(reff, &orientation.current_branch),
+        // **From the same queue read as the count and the list** (RFC 028 decision 4), so the card
+        // and the token describe one instant.
+        unsound: unsound_patches(&queue),
         freezes: Some(frozen_patches(&queue, prikk_minor)),
         history_notice: None,
         declaration_notices: Vec::new(),
@@ -218,6 +221,100 @@ fn compute(
     Ok((SealReadView::Ready, summary))
 }
 
+/// **One patch's row**, as both the frozen list and the unsound block name it (Handoff B §3;
+/// RFC 090 decision 3): `{short id}  {message}`, or the short id alone where prikk reports no
+/// message.
+fn patch_row(patch: &stikk_prikk::QueuedPatch) -> String {
+    let short: String = patch
+        .patch_id
+        .chars()
+        .take(crate::confirm::SHORT_ID_CHARS)
+        .collect();
+    // The Queue view's own message line — one function, so the two never disagree.
+    match crate::queue::message_line(&patch.message) {
+        Some(message) => format!("{short}  {message}"),
+        None => short,
+    }
+}
+
+/// **What stikk says about prikk's verdict on one signature** (RFC 090 decision 3's table).
+///
+/// stikk's own sentence for what prikk's word *establishes*, never a restatement of the word: a
+/// reader who does not know what `unverifiable` means learns here that no key is recorded, and a
+/// reader who does sees prikk's word above it unchanged.
+fn what_the_outcome_means(outcome: stikk_prikk::AuthorOutcome) -> &'static str {
+    match outcome {
+        stikk_prikk::AuthorOutcome::Sound => {
+            "It verifies against the key recorded here for its id."
+        }
+        stikk_prikk::AuthorOutcome::Retired => {
+            "It verifies, but the key that signed it was retired in this repository."
+        }
+        stikk_prikk::AuthorOutcome::Invalid => {
+            "It doesn't verify against the key recorded here for its id, or two keys are recorded \
+             for that id."
+        }
+        stikk_prikk::AuthorOutcome::Unverifiable => {
+            "No key is recorded here for its id, so prikk can't check it."
+        }
+        stikk_prikk::AuthorOutcome::Unreadable => {
+            "prikk couldn't read the keys recorded here, so it didn't check it."
+        }
+    }
+}
+
+/// **What stikk says about a patch that names no author key** (RFC 090 decision 3's table, the
+/// `null` row). prikk has no word for it, so this sentence stands alone.
+const NAMES_NO_AUTHOR_KEY: &str = "It names no author key.";
+
+/// **What prikk does not call sound among the patches this seal would freeze** (RFC 090 decision
+/// 3), from the same queue read as the count and the frozen list.
+///
+/// `None` when there is nothing to say: a prikk that does not report the author
+/// ([`stikk_prikk::QueuedAuthor::NotReported`], below the band), a queue stikk cannot list, or --
+/// **the common case** -- a queue whose every signature prikk calls sound. The card then draws
+/// exactly what it drew before this RFC.
+fn unsound_patches(queue: &QueueReport) -> Option<crate::confirm::UnsoundPatches> {
+    let QueueReport::Listed(listed) = queue else {
+        return None;
+    };
+    let rows: Vec<crate::confirm::UnsoundPatch> = listed
+        .patches
+        .iter()
+        .filter_map(|patch| {
+            let (word, says) = match patch.author {
+                // Not a doubt: prikk was never asked, and saying so here would put every patch of
+                // every older prikk under a heading about signatures (`C-T2c′`).
+                stikk_prikk::QueuedAuthor::NotReported => return None,
+                stikk_prikk::QueuedAuthor::Outcome(stikk_prikk::AuthorOutcome::Sound) => {
+                    return None;
+                }
+                stikk_prikk::QueuedAuthor::NoKey => (None, NAMES_NO_AUTHOR_KEY.to_string()),
+                stikk_prikk::QueuedAuthor::Outcome(outcome) => (
+                    Some(outcome.as_id().to_string()),
+                    what_the_outcome_means(outcome).to_string(),
+                ),
+            };
+            Some(crate::confirm::UnsoundPatch {
+                row: patch_row(patch),
+                word,
+                says,
+            })
+        })
+        .collect();
+    if rows.is_empty() {
+        return None;
+    }
+    Some(crate::confirm::UnsoundPatches {
+        heading: format!(
+            "prikk doesn't call the author's signature sound on {} change(s) here. It seals them \
+             anyway; you decide.",
+            rows.len()
+        ),
+        rows,
+    })
+}
+
 /// What the confirmation names as frozen, from the same queue read as the count (Handoff B §3).
 fn frozen_patches(queue: &QueueReport, prikk_minor: u32) -> FrozenPatches {
     match queue {
@@ -225,22 +322,7 @@ fn frozen_patches(queue: &QueueReport, prikk_minor: u32) -> FrozenPatches {
             "prikk 0.{prikk_minor} does not list queued patches."
         )),
         QueueReport::Listed(listed) => FrozenPatches::Listed {
-            rows: listed
-                .patches
-                .iter()
-                .map(|patch| {
-                    let short: String = patch
-                        .patch_id
-                        .chars()
-                        .take(crate::confirm::SHORT_ID_CHARS)
-                        .collect();
-                    // The Queue view's own message line — one function, so the two never disagree.
-                    match crate::queue::message_line(&patch.message) {
-                        Some(message) => format!("{short}  {message}"),
-                        None => short,
-                    }
-                })
-                .collect(),
+            rows: listed.patches.iter().map(patch_row).collect(),
             foot: listed
                 .patches
                 .iter()
@@ -267,6 +349,7 @@ fn placeholder_summary() -> ConfirmationSummary {
         signing_key_claim: crate::confirm::KeyClaim::None,
         signing_key_is_published_example: false,
         branch_notice: None,
+        unsound: None,
         freezes: None,
         history_notice: None,
         declaration_notices: Vec::new(),

@@ -38,6 +38,7 @@ fn two_patches(message: impl Fn(&str) -> QueuedMessage) -> Queue {
         patches: vec![
             QueuedPatch {
                 patch_id: PATCH_A.to_string(),
+                author: stikk_prikk::QueuedAuthor::NotReported,
                 message: message("add b"),
                 operations: vec![QueuedOperation {
                     kind: "create-file".to_string(),
@@ -47,6 +48,7 @@ fn two_patches(message: impl Fn(&str) -> QueuedMessage) -> Queue {
             },
             QueuedPatch {
                 patch_id: PATCH_B.to_string(),
+                author: stikk_prikk::QueuedAuthor::NotReported,
                 message: message("rename a to c"),
                 operations: vec![QueuedOperation {
                     kind: "rename-path".to_string(),

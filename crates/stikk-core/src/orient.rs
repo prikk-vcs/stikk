@@ -10,6 +10,8 @@
 use std::path::Path;
 
 use stikk_model::{Binding, Capability, Readiness, Result, RoleReadiness};
+
+use crate::Piece;
 use stikk_prikk::Prikk;
 
 /// The lowest prikk version where a commit message actually persists (schema 4, upstream RFC 123;
@@ -203,6 +205,15 @@ pub struct OrientationView {
     /// [`stikk_prikk::Prikk::readiness`]. Carrying the rest here would be a view holding data it does
     /// not render, and it pushed `OrientationState` past the size at which its variants diverge.
     pub stale_seed_variables: stikk_prikk::env::StaleSeedVariables,
+    /// **The author key id this repository retired** (RFC 090 decision 2), for
+    /// [`SigningClaim::AuthorRetired`]'s sentence -- `Some` only when prikk says the key is retired
+    /// *and* gives an id, which it always does at and above the band (it defaults the id to the
+    /// role's own name).
+    ///
+    /// **prikk's text, not stikk's**, so a front end renders it under its identifier rule: the
+    /// sentence is built as [`Piece`](crate::Piece)s by [`author_retired_sentence`] and never as a
+    /// `String` here.
+    pub retired_author_key_id: Option<String>,
     /// prikk's current branch, as `status` reports it (RFC 030 decision 1): not reported below 0.42,
     /// prikk's unresolved text verbatim, or a validated branch. **Carried through unrendered** — RFC 029
     /// Handoff B decides where it shows.
@@ -241,7 +252,7 @@ impl OrientationView {
     }
 }
 
-/// **What stikk can say about one role's signing readiness** (Handoff C §3, A1)./// **What stikk can say about one role's signing readiness** (Handoff C §3, A1).
+/// **What stikk can say about one role's signing readiness** (Handoff C §3, A1).
 ///
 /// The claim, not the words: a front end words each variant, and **the state this is derived from
 /// is read in one place** ([`OrientationView::signing_claims`]). Both front ends used to map
@@ -297,6 +308,31 @@ impl SigningWords {
     }
 }
 
+/// **What stikk says when this repository retired the author key** (RFC 090 decision 2), as
+/// [`Piece`](crate::Piece)s: stikk's own words with the key id as a
+/// [`Name`](crate::Piece::Name).
+///
+/// **Core's sentence, drawn by both front ends**, for the reason [`SigningWords`]'s documentation
+/// gives: thirteen sentences about whether a key can sign were once two copies that agreed
+/// character for character, and this one holds a value in its middle, where two copies drift
+/// first.
+///
+/// **It points at prikk and stops there.** prikk's own text names a seed path and
+/// `prikk key generate`; neither is repeated. stikk manages no key material (`ASM-3`, `DM-N1`),
+/// and the steps for making a key are prikk's to print -- a copy here is a copy that goes stale
+/// the first time prikk changes them, in the one place a reader has no way to check.
+#[must_use]
+pub fn author_retired_sentence(key_id: &str) -> Vec<Piece> {
+    vec![
+        Piece::said("Your author key "),
+        Piece::name(key_id),
+        Piece::said(
+            " was retired in this repository, so prikk won't sign a commit with it. prikk makes a \
+             new one, outside stikk: `prikk key status` says how.",
+        ),
+    ]
+}
+
 /// Which role a claim is being made about — the two differ in exactly one state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SigningRole {
@@ -326,6 +362,18 @@ pub enum SigningClaim {
     /// **A `PRIKK_*_SEED` variable is set and this prikk ignores it** (RFC 026 §4). A user who
     /// exported it has every reason to believe otherwise, so it is said rather than left out.
     StaleSeed,
+    /// **This repository retired the author key** (RFC 090 decision 2), so prikk will not sign a
+    /// commit with it and stikk offers none.
+    ///
+    /// **Said beside the role's own claim, not instead of it.** prikk leaves a retired key
+    /// `usable: true` (RFC 090 F3, measured), so the author row still reads *ready* -- truthfully:
+    /// the key material is fine. What is gone is this repository's acceptance of it, and that is a
+    /// different fact, with its own sentence.
+    ///
+    /// **The words are [`author_retired_sentence`]'s**, and the id it names is
+    /// [`OrientationView::retired_author_key_id`]: a claim carries no text, so that each front end
+    /// renders the id under its own identifier rule.
+    AuthorRetired,
 }
 
 impl OrientationView {
@@ -345,6 +393,9 @@ impl OrientationView {
         ];
         if self.readiness.read_only {
             claims.push(SigningClaim::ReadOnly);
+        }
+        if self.readiness.author_retired {
+            claims.push(SigningClaim::AuthorRetired);
         }
         if self.readiness.author == RoleReadiness::Unverifiable
             || self.readiness.maintainer == RoleReadiness::Unverifiable
@@ -396,6 +447,12 @@ pub fn orient(prikk: &impl Prikk, repo: &Path) -> Result<OrientationView> {
             author: report.author.stale_seed_variable,
             maintainer: report.maintainer.stale_seed_variable,
         },
+        // Only when there is something to say: an id carried for a key that was not retired is an
+        // id a later front end could draw by mistake.
+        retired_author_key_id: readiness
+            .author_retired
+            .then(|| report.author.key_id.clone())
+            .flatten(),
     })
 }
 

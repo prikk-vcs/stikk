@@ -45,6 +45,7 @@ fn author_readiness() -> stikk_model::Readiness {
         author: RoleReadiness::Unknown,
         maintainer: stikk_model::RoleReadiness::NotReady,
         read_only: false,
+        author_retired: false,
     }
 }
 
@@ -276,6 +277,7 @@ fn read_only_refuses_even_with_author_keys_present() {
         author: RoleReadiness::Unknown,
         maintainer: stikk_model::RoleReadiness::NotReady,
         read_only: true,
+        author_retired: false,
     };
     let err = commit_confirm_and_execute(
         &backend,

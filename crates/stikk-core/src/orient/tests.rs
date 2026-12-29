@@ -5,10 +5,81 @@
 
 use std::path::Path;
 
-use stikk_model::Capability;
+use stikk_model::{Binding, Capability, Readiness, RoleReadiness};
 use stikk_prikk::{NullBackend, Orientation};
 
 use super::*;
+
+/// **The retirement is said, beside the role's own claim and not instead of it** (RFC 090 decision
+/// 2, §2.4), and the id it names is the one prikk gave.
+#[test]
+fn a_retired_author_key_is_claimed_with_the_id_prikk_gave() {
+    let backend = NullBackend::supported().with_readiness(stikk_prikk::ReadinessReport {
+        readiness: Readiness {
+            author: RoleReadiness::Known(Binding::Matches),
+            maintainer: RoleReadiness::Known(Binding::Matches),
+            read_only: false,
+            author_retired: true,
+        },
+        author: stikk_prikk::RoleDetail {
+            key_id: Some("ed25519-f9351bae8e9296a5".to_string()),
+            ..stikk_prikk::RoleDetail::default()
+        },
+        maintainer: stikk_prikk::RoleDetail::default(),
+    });
+    let view = orient(&backend, Path::new("/repo")).expect("orients");
+    assert_eq!(
+        view.retired_author_key_id.as_deref(),
+        Some("ed25519-f9351bae8e9296a5")
+    );
+    let claims = view.signing_claims();
+    assert!(claims.contains(&SigningClaim::AuthorRetired));
+    // The author's own row is unchanged: the key material is fine, and saying it is "not ready"
+    // would be false.
+    assert!(claims.contains(&SigningClaim::Author(SigningWords::Ready)));
+}
+
+/// **The id is carried only when there is something to say.** The same session with nothing
+/// retired makes no claim and keeps no id -- an id held for a key that was not retired is one a
+/// front end could draw by mistake.
+#[test]
+fn nothing_retired_carries_no_id_and_makes_no_claim() {
+    let backend = NullBackend::supported().with_readiness(stikk_prikk::ReadinessReport {
+        readiness: Readiness {
+            author: RoleReadiness::Known(Binding::Matches),
+            maintainer: RoleReadiness::Known(Binding::Matches),
+            read_only: false,
+            author_retired: false,
+        },
+        author: stikk_prikk::RoleDetail {
+            key_id: Some("ed25519-f9351bae8e9296a5".to_string()),
+            ..stikk_prikk::RoleDetail::default()
+        },
+        maintainer: stikk_prikk::RoleDetail::default(),
+    });
+    let view = orient(&backend, Path::new("/repo")).expect("orients");
+    assert_eq!(view.retired_author_key_id, None);
+    assert!(!view.signing_claims().contains(&SigningClaim::AuthorRetired));
+}
+
+/// **RFC 090 decision 2's sentence, word for word**, with the id as a name and prikk's own steps
+/// left to prikk.
+#[test]
+fn the_retirement_sentence_is_decision_twos_words_and_points_at_prikk() {
+    let pieces = author_retired_sentence("ed25519-f9351bae8e9296a5");
+    assert_eq!(
+        crate::flatten(&pieces),
+        "Your author key ed25519-f9351bae8e9296a5 was retired in this repository, so prikk won't \
+         sign a commit with it. prikk makes a new one, outside stikk: `prikk key status` says how."
+    );
+    // The id is a name, so each front end renders it under its own identifier rule.
+    assert!(pieces.contains(&Piece::name("ed25519-f9351bae8e9296a5")));
+    // **Nothing of prikk's key-making steps is repeated** (`ASM-3`, `DM-N1`): prikk's own refusal
+    // names a seed path and `prikk key generate`, and both are prikk's to print.
+    let said = crate::flatten(&pieces);
+    assert!(!said.contains(".seed"), "{said}");
+    assert!(!said.contains("key generate"), "{said}");
+}
 
 #[test]
 fn orients_a_clean_repo_as_viewer_by_default() {
@@ -168,6 +239,7 @@ fn the_signing_line_always_claims_both_roles_and_no_more() {
         author: RoleReadiness::Known(Binding::Matches),
         maintainer: RoleReadiness::Known(Binding::Matches),
         read_only: false,
+        author_retired: false,
     });
     assert_eq!(
         view.signing_claims(),
@@ -185,6 +257,7 @@ fn a_read_only_session_is_claimed_after_the_roles() {
         author: RoleReadiness::NotReady,
         maintainer: RoleReadiness::NotReady,
         read_only: true,
+        author_retired: false,
     });
     assert_eq!(view.signing_claims().last(), Some(&SigningClaim::ReadOnly));
 }
@@ -197,16 +270,19 @@ fn an_unverifiable_role_claims_why_once() {
             author: RoleReadiness::Unverifiable,
             maintainer: RoleReadiness::NotReady,
             read_only: false,
+            author_retired: false,
         },
         stikk_model::Readiness {
             author: RoleReadiness::NotReady,
             maintainer: RoleReadiness::Unverifiable,
             read_only: false,
+            author_retired: false,
         },
         stikk_model::Readiness {
             author: RoleReadiness::Unverifiable,
             maintainer: RoleReadiness::Unverifiable,
             read_only: false,
+            author_retired: false,
         },
     ] {
         let claims = with_readiness(readiness).signing_claims();
@@ -228,6 +304,7 @@ fn a_readiness_that_can_be_told_claims_no_cause() {
         author: RoleReadiness::Known(Binding::Matches),
         maintainer: RoleReadiness::Unknown,
         read_only: false,
+        author_retired: false,
     })
     .signing_claims();
     assert!(!claims.contains(&SigningClaim::WhyUnknown));
@@ -240,6 +317,7 @@ fn a_stale_seed_variable_is_claimed_last() {
         author: RoleReadiness::Unverifiable,
         maintainer: RoleReadiness::Unverifiable,
         read_only: true,
+        author_retired: false,
     });
     view.stale_seed_variables = stikk_prikk::env::StaleSeedVariables {
         author: true,

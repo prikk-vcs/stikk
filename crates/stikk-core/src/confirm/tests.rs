@@ -42,6 +42,7 @@ fn summary(target_name: Option<&str>) -> ConfirmationSummary {
         signing_key_claim: KeyClaim::None,
         signing_key_is_published_example: false,
         branch_notice: None,
+        unsound: None,
         freezes: None,
         history_notice: None,
         declaration_notices: Vec::new(),
@@ -91,6 +92,7 @@ fn ready(author: bool, maintainer: bool, read_only: bool) -> Readiness {
             RoleReadiness::NotReady
         },
         read_only,
+        author_retired: false,
     }
 }
 

@@ -398,6 +398,7 @@ fn summary(operation: &str, consequence: &str) -> ConfirmationSummary {
         signing_key_claim: confirm::KeyClaim::None,
         signing_key_is_published_example: false,
         branch_notice: None,
+        unsound: None,
         freezes: None,
         history_notice: None,
         declaration_notices: Vec::new(),

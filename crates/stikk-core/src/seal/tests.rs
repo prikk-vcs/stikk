@@ -26,6 +26,7 @@ fn maintainer_readiness(maintainer: RoleReadiness) -> Readiness {
         author: RoleReadiness::Unknown,
         maintainer,
         read_only: false,
+        author_retired: false,
     }
 }
 
@@ -250,6 +251,7 @@ fn read_only_refuses_even_with_maintainer_keys_present() {
         author: RoleReadiness::Unknown,
         maintainer: RoleReadiness::Unknown,
         read_only: true,
+        author_retired: false,
     };
     let err = seal_confirm_and_execute(
         &backend,
@@ -277,6 +279,7 @@ fn author_only_capability_refuses() {
         author: RoleReadiness::Unknown,
         maintainer: RoleReadiness::NotReady,
         read_only: false,
+        author_retired: false,
     };
     let err = seal_confirm_and_execute(
         &backend,
@@ -386,11 +389,13 @@ fn listed(minor: u32, target: &str) -> stikk_prikk::QueueReport {
         patches: vec![
             stikk_prikk::QueuedPatch {
                 patch_id: PATCH_A.to_string(),
+                author: stikk_prikk::QueuedAuthor::NotReported,
                 message: message("add b"),
                 operations: Vec::new(),
             },
             stikk_prikk::QueuedPatch {
                 patch_id: PATCH_B.to_string(),
+                author: stikk_prikk::QueuedAuthor::NotReported,
                 message: message("rename a to c"),
                 operations: Vec::new(),
             },
@@ -403,6 +408,131 @@ fn ready_summary(backend: &NullBackend) -> ConfirmationSummary {
     match seal_preview(backend, std::path::Path::new("/repo"), "heads/main").expect("reads") {
         SealPreviewOutcome::Ready { token } => token.summary().clone(),
         SealPreviewOutcome::Blocked(reason) => panic!("expected Ready, got Blocked({reason})"),
+    }
+}
+
+/// One queued patch per author state, in RFC 090 decision 3's table order.
+fn listed_with_every_author_state() -> stikk_prikk::QueueReport {
+    let states = [
+        Some(stikk_prikk::QueuedAuthor::Outcome(
+            stikk_prikk::AuthorOutcome::Sound,
+        )),
+        Some(stikk_prikk::QueuedAuthor::Outcome(
+            stikk_prikk::AuthorOutcome::Retired,
+        )),
+        Some(stikk_prikk::QueuedAuthor::Outcome(
+            stikk_prikk::AuthorOutcome::Invalid,
+        )),
+        Some(stikk_prikk::QueuedAuthor::Outcome(
+            stikk_prikk::AuthorOutcome::Unverifiable,
+        )),
+        Some(stikk_prikk::QueuedAuthor::Outcome(
+            stikk_prikk::AuthorOutcome::Unreadable,
+        )),
+        Some(stikk_prikk::QueuedAuthor::NoKey),
+    ];
+    let patches = states
+        .into_iter()
+        .enumerate()
+        .map(|(at, author)| stikk_prikk::QueuedPatch {
+            // A distinct id per row, so a test can tell one row from another.
+            patch_id: format!("{at}{}", &PATCH_A[1..]),
+            author: author.expect("every state is given"),
+            message: stikk_prikk::QueuedMessage::Text(format!("patch {at}")),
+            operations: Vec::new(),
+        })
+        .collect::<Vec<_>>();
+    stikk_prikk::QueueReport::Listed(stikk_prikk::Queue {
+        count: patches.len() as u64,
+        target: stikk_prikk::QueueTarget::Ref("heads/main".to_string()),
+        threshold: Some(stikk_prikk::QueueThreshold {
+            status: stikk_prikk::ThresholdStatus::None,
+            warn: 800,
+            hard_limit: 1000,
+        }),
+        patches,
+        already_sealed_in: None,
+    })
+}
+
+/// **A queue prikk calls sound draws no heading** (RFC 090 decision 3, §3.4) — the common case must
+/// not change, and a card that said *prikk doesn't call this sound on 0 change(s)* would be stikk
+/// inventing a doubt.
+#[test]
+fn a_queue_prikk_calls_sound_says_nothing_about_signatures() {
+    let stikk_prikk::QueueReport::Listed(mut queue) = listed(72, "heads/main") else {
+        panic!("the fixture lists its patches");
+    };
+    for patch in &mut queue.patches {
+        patch.author = stikk_prikk::QueuedAuthor::Outcome(stikk_prikk::AuthorOutcome::Sound);
+    }
+    let backend = ready_backend()
+        .with_version(0, 72, 0)
+        .with_queue(stikk_prikk::QueueReport::Listed(queue));
+    assert_eq!(ready_summary(&backend).unsound, None);
+
+    // And so does a prikk that does not report the author at all.
+    let older = ready_backend()
+        .with_version(0, 59, 0)
+        .with_queue(listed(59, "heads/main"));
+    assert_eq!(ready_summary(&older).unsound, None);
+}
+
+/// **One patch of each kind: every row in prikk's word and stikk's sentence** (RFC 090 decision 3,
+/// §3.4).
+///
+/// The sound one is not among them — it is not a doubt — and the one that names no author key has
+/// stikk's sentence alone, because prikk has no word for it.
+#[test]
+fn every_author_state_prikk_doubts_keeps_its_row_its_word_and_its_sentence() {
+    let backend = ready_backend()
+        .with_version(0, 72, 0)
+        .with_queue(listed_with_every_author_state());
+    let unsound = ready_summary(&backend)
+        .unsound
+        .expect("five of the six are not sound");
+    assert_eq!(
+        unsound.heading,
+        "prikk doesn't call the author's signature sound on 5 change(s) here. It seals them \
+         anyway; you decide."
+    );
+    assert_eq!(unsound.rows.len(), 5, "the sound patch keeps out of it");
+    let words: Vec<Option<&str>> = unsound.rows.iter().map(|row| row.word.as_deref()).collect();
+    assert_eq!(
+        words,
+        vec![
+            Some("retired"),
+            Some("invalid"),
+            Some("unverifiable"),
+            Some("unreadable"),
+            None
+        ],
+        "prikk's own words, in queue order, and none over the patch that names no key"
+    );
+    let says: Vec<&str> = unsound.rows.iter().map(|row| row.says.as_str()).collect();
+    assert_eq!(
+        says,
+        vec![
+            "It verifies, but the key that signed it was retired in this repository.",
+            "It doesn't verify against the key recorded here for its id, or two keys are recorded \
+             for that id.",
+            "No key is recorded here for its id, so prikk can't check it.",
+            "prikk couldn't read the keys recorded here, so it didn't check it.",
+            "It names no author key.",
+        ],
+        "RFC 090 decision 3's table, word for word"
+    );
+    // **Each row names its patch the way the frozen list does** — one function builds both.
+    let stikk_core_rows = match ready_summary(&backend).freezes {
+        Some(crate::confirm::FrozenPatches::Listed { rows, .. }) => rows,
+        other => panic!("the seal lists what it freezes: {other:?}"),
+    };
+    for row in &unsound.rows {
+        assert!(
+            stikk_core_rows.contains(&row.row),
+            "{:?} is not one of the frozen list's rows",
+            row.row
+        );
     }
 }
 

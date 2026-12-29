@@ -184,6 +184,14 @@ pub struct ConfirmationSummary {
     /// it. Computed from the Orientation the preview itself reads, never from a frontend's older copy.
     /// It names refs and may carry prikk's own text, so it renders through `inert` (`C-T2a`).
     pub branch_notice: Option<String>,
+    /// **What prikk does not call sound, named above the frozen list** (RFC 090 decision 3).
+    /// `None` for commit, for a prikk below [`stikk_prikk::version::PATCH_AUTHOR_FROM_MINOR`],
+    /// and -- the common case -- when prikk calls every queued signature sound.
+    ///
+    /// **Information, not a block.** The seal goes ahead: prikk seals a retired key's patch itself
+    /// (measured, RFC 090 F3), and a maintainer who can see what they are freezing is the point of
+    /// the card.
+    pub unsound: Option<UnsoundPatches>,
     /// What a seal freezes, named (RFC 028 decision 4; Handoff B §3). `None` for commit.
     ///
     /// **The one part of the card allowed to give up height** (Handoff B §4): the consequence, its
@@ -559,6 +567,34 @@ pub enum FrozenPatches {
     Unlisted(String),
 }
 
+/// **What prikk does not call sound among the patches a seal would freeze** (RFC 090 decision 3).
+///
+/// **Above the frozen list, not inside it.** The list says *what is frozen*; this says *what prikk
+/// thinks of it*, and a reader meets the doubt before the inventory. The list itself is unchanged,
+/// so the common case -- every signature sound -- draws exactly what it drew before.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnsoundPatches {
+    /// stikk's own heading, with prikk's count in it.
+    pub heading: String,
+    /// One row per patch prikk does not call sound, in queue order.
+    pub rows: Vec<UnsoundPatch>,
+}
+
+/// One patch prikk does not call sound (RFC 090 decision 3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnsoundPatch {
+    /// The patch, in the frozen list's own row form -- `{short id}  {message}`, or the short id
+    /// alone. **The same function builds both**, so the two can never name one patch differently.
+    pub row: String,
+    /// **prikk's own word**, verbatim, under the front end's label for it. `None` where prikk has
+    /// no word: a patch that names no author key (`author: null`) has nothing of prikk's to draw,
+    /// and a label over nothing would read as a missing value rather than an absent question.
+    pub word: Option<String>,
+    /// **stikk's sentence for what prikk's word establishes** (RFC 090 decision 3's table), drawn
+    /// under it.
+    pub says: String,
+}
+
 /// The line a seal confirmation shows when it cannot hold every patch row (Handoff B §3): `unshown` is
 /// exactly the rows not shown, and `total` the queue's patches. The frontend decides only how many rows
 /// fit, never what this says.
@@ -850,6 +886,19 @@ pub fn capability_gate(
     }
     let capability = Capability::derive(readiness);
     match category.signing_requirement() {
+        // **The author role itself, before the capability** (RFC 090 decision 2). prikk leaves a
+        // retired author key `usable: true`, so the capability a retirement withholds nothing from
+        // is the wrong thing to ask: `Capability::derive`'s ladder lets a usable MAINTAINER author,
+        // and in the measured case both keys are usable. Asked first, so the reason a reader is
+        // given is the one that applies.
+        //
+        // **No key id here.** The id is prikk's text, and this detail is rendered under the prose
+        // rule by both front ends (`stikk_core::text::inert`), which does not promise that two ids
+        // look different. The sentence that names the id is the signing line's, where it can be a
+        // `Piece::Name` (RFC 090 Handoff A §2.4).
+        SigningRequirement::Author if readiness.author_retired => Err(StikkError::NotReady {
+            detail: format!("{operation} is not available: this repository retired the author key"),
+        }),
         SigningRequirement::Author if !capability.may_author() => Err(StikkError::NotReady {
             detail: format!("{operation} needs AUTHOR signing readiness"),
         }),

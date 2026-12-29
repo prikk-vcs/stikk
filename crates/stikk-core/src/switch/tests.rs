@@ -280,6 +280,7 @@ fn a_session_with_no_key_may_switch() {
         author: RoleReadiness::NotReady,
         maintainer: RoleReadiness::NotReady,
         read_only: false,
+        author_retired: false,
     };
     assert!(
         crate::capability_gate(
@@ -295,6 +296,7 @@ fn a_session_with_no_key_may_switch() {
         author: RoleReadiness::NotReady,
         maintainer: RoleReadiness::NotReady,
         read_only: true,
+        author_retired: false,
     };
     assert!(
         crate::capability_gate(

@@ -354,6 +354,7 @@ fn writing(keys: Vec<TrustedKey>) -> NullBackend {
 fn operator() -> stikk_model::Readiness {
     stikk_model::Readiness {
         read_only: false,
+        author_retired: false,
         ..stikk_model::Readiness::none()
     }
 }
@@ -519,6 +520,7 @@ fn read_only_declines_both_previews() {
     let backend = writing(vec![key(MINE_ID, MINE_KEY), key(THEIRS_ID, THEIRS_KEY)]);
     let read_only = stikk_model::Readiness {
         read_only: true,
+        author_retired: false,
         ..stikk_model::Readiness::none()
     };
     let said = match adopt_preview(&backend, Path::new("/repo"), read_only, NEW_ID, NEW_KEY)

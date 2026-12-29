@@ -22,7 +22,51 @@ fn readiness(author: bool, maintainer: bool, read_only: bool) -> Readiness {
             RoleReadiness::NotReady
         },
         read_only,
+        author_retired: false,
     }
+}
+
+/// **A repository that can seal still cannot commit once its author key is retired** (RFC 090
+/// decision 2, §2.5).
+///
+/// This is the case RFC 090 F3 measured: both keys `usable`, so `Capability::derive` makes the
+/// session a **Maintainer** -- and a Maintainer may author. Every author-signed entry in the one
+/// catalog is withheld anyway, because the catalog asks `capability_gate`, which asks the author
+/// role itself.
+#[test]
+fn a_retired_author_key_withholds_the_authors_writes_from_a_maintainer_session() {
+    let both_ready = readiness(true, true, false);
+    let retired = Readiness {
+        author_retired: true,
+        ..both_ready
+    };
+    assert_eq!(
+        stikk_model::Capability::derive(retired),
+        stikk_model::Capability::Maintainer,
+        "the measured case: the capability is unchanged by the retirement"
+    );
+
+    let commit = all()
+        .into_iter()
+        .find(|action| action.id == "op.commit")
+        .expect("the catalog lists op.commit");
+    // The run that fails the check: with the same readiness and nothing retired, it is offered.
+    assert!(commit.available_to(both_ready));
+    assert!(!commit.available_to(retired));
+    let reason = commit.unmet_reason(retired).expect("a reason is given");
+    assert!(reason.contains("retired the author key"), "{reason}");
+    // **No key id, and no seed path**: this text is rendered as prose, and the sentence that names
+    // the id is the signing line's (RFC 090 Handoff A §2.4).
+    assert!(!reason.contains("ed25519-"), "{reason}");
+    assert!(!reason.contains(".seed"), "{reason}");
+
+    // Everything the maintainer signs is still offered: a retirement is the author's, not a
+    // read-only session.
+    let seal = all()
+        .into_iter()
+        .find(|action| action.id == "op.seal")
+        .expect("the catalog lists op.seal");
+    assert!(seal.available_to(retired), "the seal is the maintainer's");
 }
 
 #[test]
@@ -495,6 +539,7 @@ fn every_focus_needing_action_gives_the_one_reason() {
         author: RoleReadiness::Unknown,
         maintainer: RoleReadiness::Unknown,
         read_only: false,
+        author_retired: false,
     };
     let mut needed = 0;
     for action in all() {

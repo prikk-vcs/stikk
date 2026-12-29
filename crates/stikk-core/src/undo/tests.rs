@@ -182,6 +182,7 @@ fn author() -> Readiness {
         author: RoleReadiness::Unknown,
         maintainer: RoleReadiness::NotReady,
         read_only: false,
+        author_retired: false,
     }
 }
 
@@ -1107,6 +1108,7 @@ fn the_gate_asks_for_author_readiness_as_commit_does() {
         author: RoleReadiness::NotReady,
         maintainer: RoleReadiness::NotReady,
         read_only: false,
+        author_retired: false,
     };
     let error = undo_confirm_and_execute(
         &backend,
@@ -1122,6 +1124,7 @@ fn the_gate_asks_for_author_readiness_as_commit_does() {
     let (_, token) = ready(preview_of(&backend, scratch.path()));
     let read_only = Readiness {
         read_only: true,
+        author_retired: false,
         ..author()
     };
     let error = undo_confirm_and_execute(

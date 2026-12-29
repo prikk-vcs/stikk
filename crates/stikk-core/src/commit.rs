@@ -497,6 +497,7 @@ fn compute(
             .is_some(),
         // Safeguard 3, from this preview's own Orientation read above.
         branch_notice: crate::confirm::branch_notice(reff, &orientation.current_branch),
+        unsound: None,
         freezes: None,
         history_notice: history.card_line(reff),
         // **RFC 082 decision 4:** `rename_note` existed only to explain the triple count, and
@@ -550,6 +551,7 @@ fn placeholder_summary() -> ConfirmationSummary {
         signing_key_claim: crate::confirm::KeyClaim::None,
         signing_key_is_published_example: false,
         branch_notice: None,
+        unsound: None,
         freezes: None,
         history_notice: None,
         declaration_notices: Vec::new(),

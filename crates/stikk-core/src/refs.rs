@@ -521,6 +521,7 @@ fn preview(
                         .and_then(stikk_model::published_example)
                         .is_some(),
                     branch_notice: None,
+                    unsound: None,
                     freezes: None,
                     history_notice: None,
                     declaration_notices: Vec::new(),
@@ -566,6 +567,7 @@ fn blocked_summary(reason: String) -> ConfirmationSummary {
         signing_key_claim: crate::confirm::KeyClaim::None,
         signing_key_is_published_example: false,
         branch_notice: None,
+        unsound: None,
         freezes: None,
         history_notice: None,
         declaration_notices: Vec::new(),

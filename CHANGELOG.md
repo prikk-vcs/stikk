@@ -120,6 +120,11 @@ against it.
   branch, so `reff`, `object_type`, `object_id` and `key_id` are gone from the row a front end
   draws — `stikk_prikk::ClosedBranchSetAside` keeps every one of them, and the seam still reads the
   shape prikk promised.
+- **`stikk_core::orient::SigningClaim` gained `AuthorRetired`**, so a front end that matches the
+  claims exhaustively names it: stikk's claim that **this repository retired the author key**, said
+  on the signing line after what the two keys themselves say. The enum carries no
+  `#[non_exhaustive]`, which is deliberate — a front end that drew every claim but one would say
+  less about the session than core knows, and the compiler is what stops that.
 - **The window's catalog gained `Say::SigningAuthorRetired` and `Say::ConfirmUnsoundWord`**, so a
   build that matches the catalog exhaustively names them. The first is a bare `{sentence}`, filled
   with what `stikk_core::author_retired_sentence` composed, as `Say::Interrupted` already is: core

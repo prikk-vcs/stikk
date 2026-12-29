@@ -57,15 +57,21 @@ jobs:
           echo "v=0.${V}.0" >> "$GITHUB_OUTPUT"
       - name: Read the optional binaries' versions from the band constants, never hardcode them here
         id: optional
-        # **The suite's three optional binaries** -- two makers and one sender. Each exists because
-        # the state its leg is about **cannot be made at the ceiling**, so without them those legs
-        # print `NOT RUN:` and measure nothing. Two of them were carried from RFC 086's review to the
-        # next handoff that touches this file; RFC 089 §4 adds the third and is that handoff.
+        # **The suite's four optional binaries** -- two makers, one sender and one reader. Each
+        # exists because the state its leg is about cannot be reached at the ceiling alone, so
+        # without them those legs print `NOT RUN:` and measure nothing. Two were carried from RFC
+        # 086's review; RFC 089 §4 added the sender, and RFC 090 §4 adds the reader.
         #
         # Each version is **one below the band constant that names when prikk changed**, read out of
         # `version.rs` the way the MSRV is read out of `Cargo.toml` above -- derived, never restated.
         # The forging sender is **at** its constant, not below it: it is the version that writes the
         # note, built from source with the feature whose hook makes the block.
+        #
+        # **The reader is the other way round.** The makers build a repository the ceiling cannot;
+        # prikk 0.71 *reads* -- or rather refuses -- a format-12 repository the ceiling built, which
+        # is the other way a reader meets a version gap: their prikk is older than the repository.
+        # Its version is one below `AUTHOR_RETIRED_FROM_MINOR`, the constant that says when format
+        # 12 and its retired author key arrived.
         #
         # A constant this cannot read leaves an empty version, which would install nothing and let
         # every leg that needs it print `NOT RUN:` in a green run -- so the step fails instead.
@@ -77,9 +83,11 @@ jobs:
           ID_SHAPE=$(minor KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR)
           SECOND_ID=$(minor PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR)
           FORGE=$(minor NOT_REPLAYED_NOTES_FROM_MINOR)
+          RETIRED=$(minor AUTHOR_RETIRED_FROM_MINOR)
           for pair in "KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR=$ID_SHAPE" \
                       "PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR=$SECOND_ID" \
-                      "NOT_REPLAYED_NOTES_FROM_MINOR=$FORGE"; do
+                      "NOT_REPLAYED_NOTES_FROM_MINOR=$FORGE" \
+                      "AUTHOR_RETIRED_FROM_MINOR=$RETIRED"; do
             case "$pair" in
               *=) echo "could not read ${pair%=} from crates/stikk-prikk/src/version.rs" >&2; exit 1 ;;
             esac
@@ -87,6 +95,7 @@ jobs:
           echo "before_id_shape=0.$((ID_SHAPE - 1)).0" >> "$GITHUB_OUTPUT"
           echo "before_second_id=0.$((SECOND_ID - 1)).0" >> "$GITHUB_OUTPUT"
           echo "forge=0.${FORGE}.0" >> "$GITHUB_OUTPUT"
+          echo "before_format_12=0.$((RETIRED - 1)).0" >> "$GITHUB_OUTPUT"
 
   real-binary:
     name: real prikk (${{ matrix.os }})
@@ -162,6 +171,11 @@ jobs:
         # feature. This build is a **sender**: it makes the bundle, and every receiver step in the
         # leg runs the ceiling binary installed above, as a user would.
         run: cargo install prikk --version ${{ needs.determine-matrix.outputs.forge }} --locked --features prikk-store/test-support --root ${{ runner.temp }}/prikk-forge
+      - name: Install prikk (before format 12 — ${{ needs.determine-matrix.outputs.before_format_12 }})
+        # **RFC 090 §4's reader.** The ceiling makes a format-12 repository and retires its author
+        # key; this older prikk is what opens it, so the leg records prikk's own refusal
+        # (`unsupported format version: 12`) instead of asserting a refusal nobody ran.
+        run: cargo install prikk --version ${{ needs.determine-matrix.outputs.before_format_12 }} --locked --root ${{ runner.temp }}/prikk-before-format-12
       - name: Run the real-binary integration suite
         shell: bash
         # --nocapture: every subprocess prikk invocation prints its own output, which is exactly the
@@ -173,8 +187,10 @@ jobs:
           STIKK_TEST_PRIKK_CEILING_BIN: ${{ runner.temp }}/prikk-ceiling/bin/prikk${{ matrix.os == 'windows-latest' && '.exe' || '' }}
           # RFC 074 decision 4's third slot: the band stikk's own switch guard lives in.
           STIKK_TEST_PRIKK_BELOW_SWITCH_BIN: ${{ runner.temp }}/prikk-below-switch/bin/prikk${{ matrix.os == 'windows-latest' && '.exe' || '' }}
-          # The three optional binaries. **Unset, each one's legs print `NOT RUN:` and pass**, so a
-          # green run would hide them; set, they run. RFC 089 §4 names which legs those are.
+          # The four optional binaries. **Unset, each one's legs print `NOT RUN:` and pass**, so a
+          # green run would hide them; set, they run. RFC 089 §4 and RFC 090 §4 name which legs
+          # those are.
           STIKK_TEST_PRIKK_BEFORE_ID_SHAPE_BIN: ${{ runner.temp }}/prikk-before-id-shape/bin/prikk${{ matrix.os == 'windows-latest' && '.exe' || '' }}
           STIKK_TEST_PRIKK_BEFORE_SECOND_ID_BIN: ${{ runner.temp }}/prikk-before-second-id/bin/prikk${{ matrix.os == 'windows-latest' && '.exe' || '' }}
           STIKK_TEST_PRIKK_FORGE_BIN: ${{ runner.temp }}/prikk-forge/bin/prikk${{ matrix.os == 'windows-latest' && '.exe' || '' }}
+          STIKK_TEST_PRIKK_BEFORE_FORMAT_12_BIN: ${{ runner.temp }}/prikk-before-format-12/bin/prikk${{ matrix.os == 'windows-latest' && '.exe' || '' }}

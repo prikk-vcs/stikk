@@ -4,7 +4,7 @@ All notable changes to stikk are recorded here. Dates are ISO-8601.
 
 ## Unreleased
 
-**The desktop app writes, a closed branch stays closed, and stikk now works with prikk 0.71.**
+**The desktop app writes, a closed branch stays closed, and stikk now works with prikk 0.72.**
 In the window, every operation that needs no text typed into it now runs: a branch switch, a
 merge, a seal, closing a branch and removing a trusted key, each behind the same confirmation the
 terminal draws and none of them confirmable until the card has been read. **Commit, Seal, Undo
@@ -15,9 +15,11 @@ sentence stikk had shown since 0.18.0 said the opposite, and it was never true. 
 and newer, stikk no longer asks you for a merge's baseline block** — prikk finds it, so the second
 merge from a branch that has merged before is offered where stikk used to decline it. **And when
 prikk 0.71 passes a repository whose block it could not replay, stikk shows the note prikk
-attached** instead of reporting the repository sound and nothing else. The version stikk has
-checked its output against is 0.71; a newer prikk still runs, and stikk says its output shapes have
-not been checked against it.
+attached** instead of reporting the repository sound and nothing else. **And where prikk 0.72 has
+retired a repository's author key, stikk offers none of the author's operations** and says why,
+instead of offering a commit prikk will refuse to sign. The version stikk has checked its output
+against is 0.72; a newer prikk still runs, and stikk says its output shapes have not been checked
+against it.
 
 ### Breaking
 
@@ -101,14 +103,28 @@ not been checked against it.
   `stikk_prikk::RemovalPlan` — `Read(Vec<String>)` with prikk's own lines, or `Unavailable` below
   prikk 0.61. An implementor of the seam writes it; `NullBackend::with_trust_remove_plan` scripts it
   in tests.
-- **Three structs gained a field each**, so a caller that builds one from a literal names them:
-  `stikk_prikk::Verification::closed_branch_set_aside`, `stikk_core::verify::Checked::set_aside`
-  (both carrying what prikk set aside on a closed branch, from prikk 0.66) and
-  `stikk_core::trust::TrustWriteResult::also_trusted_as`. **`stikk_core::verify::SetAsideRow`
+- **Seven structs and one enum variant gained fields**, so a caller that builds one from a literal
+  names them: `stikk_prikk::Verification::closed_branch_set_aside`,
+  `stikk_core::verify::Checked::set_aside` (both carrying what prikk set aside on a closed branch,
+  from prikk 0.66), `stikk_core::trust::TrustWriteResult::also_trusted_as`,
+  `stikk_core::trust::TrustWriteResult::stikk_said` and `stikk_app::Overlay::TrustResult::stikk_said`
+  (stikk's own sentence about what a trust write allows, drawn in stikk's voice and never under
+  prikk's label), `stikk_model::Readiness::author_retired` (prikk 0.72: this repository retired its
+  author key — deliberately beside `Capability`, which a retirement does not change),
+  `stikk_prikk::QueuedPatch::author` (`stikk_prikk::QueuedAuthor`: prikk's judgement of the patch's
+  author signature, `NotReported` below prikk 0.60),
+  `stikk_core::confirm::ConfirmationSummary::unsound` (the queued changes prikk does not call
+  sound, which the seal's card draws) and `stikk_core::orient::OrientationView::retired_author_key_id`
+  (the id prikk gave for a retired author key, `None` when none is retired). **`stikk_core::verify::SetAsideRow`
   carries `message` alone**: prikk's sentence already names the record, the key and the closed
   branch, so `reff`, `object_type`, `object_id` and `key_id` are gone from the row a front end
   draws — `stikk_prikk::ClosedBranchSetAside` keeps every one of them, and the seam still reads the
   shape prikk promised.
+- **The window's catalog gained `Say::SigningAuthorRetired` and `Say::ConfirmUnsoundWord`**, so a
+  build that matches the catalog exhaustively names them. The first is a bare `{sentence}`, filled
+  with what `stikk_core::author_retired_sentence` composed, as `Say::Interrupted` already is: core
+  owns the words, and the window does not keep a second copy of them. The second is prikk's label
+  over prikk's own word for a queued change it does not call sound.
 - **`stikk_app::Effect::Scroll` carries how far, and the catalog has two more keys.**
   `Effect::Scroll` gained `by: stikk_app::Step` — `Row`, `Page` or `Edge` — so a front end that
   moved one row per effect now asks the step what to move. `Step::Page` is *as much as the reader
@@ -185,6 +201,24 @@ not been checked against it.
 
 ### Changed
 
+- **Where this repository has retired its author key, stikk offers none of the author's
+  operations** (prikk 0.72, format 12). prikk leaves a retired key *usable* — it verifies what it
+  signed, and the repository still trusts it — so nothing about the key itself says the key is
+  finished; what it will not do is sign anything new. Commit, and every other operation that signs
+  as the author, is therefore withheld with one sentence that names the key and says prikk makes a
+  new one outside stikk. Up to this release stikk offered the commit and prikk refused it after
+  the card had been confirmed.
+- **The seal's card names every queued change prikk does not call sound.** prikk judges each
+  queued patch's author signature and seals them all anyway — the person who seals decides — so
+  the card is the only place that decision can be informed. For each such change it shows prikk's
+  own word (`unverifiable`, `invalid`, `unreadable`, `retired`, or no author key at all) under
+  prikk's label, and one sentence of stikk's for what the word means; a queue prikk calls sound
+  says nothing about signatures at all. prikk has reported this since 0.60, measured rather than
+  taken from its changelog; below 0.60 stikk says nothing, because prikk says nothing.
+- **stikk shows prikk 0.72's verdict on a tracked file replaced by a folder, which is now sound.**
+  Where 0.71 failed the repository with a stage failure, 0.72 passes it: nothing was damaged, and
+  the path is still listed as changed with prikk's own *“tracked path is not a regular file”*
+  beside it. stikk draws each version's answer as prikk gives it.
 - **Over a checkout or switch that stopped part-way, stikk says the one command that finishes
   it.** prikk 0.63 names one, where it used to name two that did not always finish the run — so
   Orientation now says *"… then run:"* above a single command, and *"run one of:"* only where

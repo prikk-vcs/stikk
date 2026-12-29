@@ -211,7 +211,7 @@ pub struct OrientationView {
     /// role's own name).
     ///
     /// **prikk's text, not stikk's**, so a front end renders it under its identifier rule: the
-    /// sentence is built as [`Piece`](crate::Piece)s by [`author_retired_sentence`] and never as a
+    /// sentence is built as [`Piece`]s by [`author_retired_sentence`] and never as a
     /// `String` here.
     pub retired_author_key_id: Option<String>,
     /// prikk's current branch, as `status` reports it (RFC 030 decision 1): not reported below 0.42,
@@ -309,7 +309,7 @@ impl SigningWords {
 }
 
 /// **What stikk says when this repository retired the author key** (RFC 090 decision 2), as
-/// [`Piece`](crate::Piece)s: stikk's own words with the key id as a
+/// [`Piece`]s: stikk's own words with the key id as a
 /// [`Name`](crate::Piece::Name).
 ///
 /// **Core's sentence, drawn by both front ends**, for the reason [`SigningWords`]'s documentation

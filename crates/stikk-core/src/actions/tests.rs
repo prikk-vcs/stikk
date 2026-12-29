@@ -47,7 +47,7 @@ fn a_retired_author_key_withholds_the_authors_writes_from_a_maintainer_session()
     );
 
     let commit = all()
-        .into_iter()
+        .iter()
         .find(|action| action.id == "op.commit")
         .expect("the catalog lists op.commit");
     // The run that fails the check: with the same readiness and nothing retired, it is offered.
@@ -63,7 +63,7 @@ fn a_retired_author_key_withholds_the_authors_writes_from_a_maintainer_session()
     // Everything the maintainer signs is still offered: a retirement is the author's, not a
     // read-only session.
     let seal = all()
-        .into_iter()
+        .iter()
         .find(|action| action.id == "op.seal")
         .expect("the catalog lists op.seal");
     assert!(seal.available_to(retired), "the seal is the maintainer's");

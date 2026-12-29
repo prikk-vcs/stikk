@@ -22798,7 +22798,7 @@ fn rfc090_a_retired_author_key_withholds_the_authors_writes() {
 
     // stikk offers no Commit, and the reason is core's.
     let commit = stikk_core::actions::all()
-        .into_iter()
+        .iter()
         .find(|action| action.id == "op.commit")
         .unwrap_or_else(|| panic!("the catalog lists op.commit"));
     assert!(

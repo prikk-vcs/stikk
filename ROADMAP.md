@@ -735,7 +735,7 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   and commit refuses it, so stikk withholds Commit and says why; and a retired key's queued work is named on the
   seal's confirmation card with prikk's word, refusing nothing. The ceiling goes to 0.72.
   [Handoff A](rfcs/handoffs/090-prikk-0-72-rebaseline/a-the-0-72-rebaseline-handoff-v1.md) issued the same day, taken
-  after RFC 087 Handoff A's fix ruling and before the rest of that handoff;
+  after RFC 087 Handoff A's fix ruling and before the rest of that handoff, and **v2 was approved 2026-12-30**;
 - **a release starts only from a commit on `main`,** [RFC 088](rfcs/accepted/088-a-release-starts-only-from-main.md),
   **accepted 2026-12-27** after omriss's letter on its release pipeline. The `release` and `aur` environments
   accepted any branch until that day; their deployment rules were added and proved the same day.

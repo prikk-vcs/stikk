@@ -4,6 +4,8 @@
 recommendations. Scheduled for 0.24.0.
 [Handoff A](../handoffs/090-prikk-0-72-rebaseline/a-the-0-72-rebaseline-handoff-v1.md), issued 2026-12-29, is taken
 after RFC 087 Handoff A's diagnosis and fix ruling (its review v2), and before the rest of that handoff.
+**Handoff A v2 was approved 2026-12-30** (`2208dfa..751f4ed`); the real-binary suite ran it on Linux, macOS and
+Windows (run `52544964250`).
 **Proposed and accepted 2026-12-29** by the architect, after prikk 0.72.0 (released 2026-12-29, letter 055). It was
 written and accepted as a draft, while the shared `main` held RFC 087 Handoff A's unpushed commits, and committed once
 `main` was free.
@@ -49,10 +51,12 @@ named fields only (`parse_json.rs:959–980`), so an added key passes it. Letter
 | 0.71 | exit 1, `ok false`, `stage-failure` | `modified`, *"tracked path is not a regular file"*, `refused` |
 | 0.72 | exit 0, `ok true`, no condition | the same |
 
-stikk draws both answers as prikk gives them. Its Verify says *"prikk reports this repository sound"*, and its
-changes list still shows the path, with prikk's refusal. Nothing was damaged, and that's what both now say. **No stikk
-test asserts the old verdict** (no hit for `stage-failure` or *"not a regular file"* in the suite). Nothing to change;
-the suite records the new verdict at 0.72, and the old one below.
+stikk draws both answers as prikk gives them. Its Verify says *"prikk reports this repository sound"*, and its changes
+list still shows the path, with prikk's refusal. Nothing was damaged, and that's what both now say. **0.71's
+`stage-failure` is of a repository with work still queued**, as M2's was: with everything sealed, 0.71 called it sound
+too (found by Handoff A's leg, `278c913`). **No stikk test asserts the old verdict** (no hit for `stage-failure` or
+*"not a regular file"* in the suite). Nothing to change; the suite records the new verdict at 0.72, and the old one
+below.
 
 ### F3 — Format 12: a retired author key is `usable`, and commit refuses it
 

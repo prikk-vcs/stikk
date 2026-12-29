@@ -1488,6 +1488,11 @@ fn confirmation<'a>(
     // own merge plan** — each a list this card carries whole. **Nothing is clipped here**: the
     // card scrolls, and rule 8's gate makes reading to the end the condition of confirming, so a
     // list cut short would be a list the reader was told they had read.
+    // **RFC 090 decision 3, above the inventory**: what prikk does not call sound comes before
+    // what is frozen, so a reader meets the doubt before the list.
+    if let Some(unsound) = &summary.unsound {
+        rows = rows.push(unsound_patches(unsound, tokens));
+    }
     if let Some(freezes) = &summary.freezes {
         rows = rows.push(frozen(freezes, tokens));
     }
@@ -1753,6 +1758,31 @@ fn consent_control<'a>(
         acknowledged,
         |_| Message::Press(stikk_core::Key::Space),
     )
+}
+
+/// **What prikk does not call sound** (RFC 090 decision 3), above the frozen list.
+///
+/// Core's heading, then one block per patch: its row, prikk's own word under the band's label for
+/// whose word it is, and stikk's sentence under that. **Whole, never clipped**, for the reason
+/// [`frozen`] gives.
+fn unsound_patches<'a>(
+    unsound: &'a stikk_core::UnsoundPatches,
+    tokens: &Tokens,
+) -> Element<'a, Message> {
+    let mut listed = Column::new()
+        .spacing(tokens.spacing.xs)
+        .push(design::body(tokens, inert(&unsound.heading)));
+    for patch in &unsound.rows {
+        listed = listed.push(prikks_line(tokens, &patch.row));
+        if let Some(word) = &patch.word {
+            listed = listed.push(design::meta(
+                tokens,
+                Say::ConfirmUnsoundWord.fill(&[("word", &inert(word))]),
+            ));
+        }
+        listed = listed.push(design::meta(tokens, inert(&patch.says)));
+    }
+    crate::view::row(tokens, Label::Warning.word(), listed.into())
 }
 
 /// **What a seal freezes** (RFC 028 decision 4): every queued patch it will seal, whole.

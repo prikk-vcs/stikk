@@ -402,6 +402,50 @@ fn the_end_sensors_boundary_is_one_pixel() {
 /// `acknowledged`, and its toggle publishes the catalog's consent intent: a click on it sends the
 /// same message `Space` sends, so the two cannot drift. That is what the two halves below
 /// measure — `press` is the message a pointer on a control produces, and `key` goes through
+/// **The window draws core's own rows for what prikk does not call sound** (RFC 090 decision 3,
+/// §3.3/§3.4), above the frozen list.
+///
+/// The words are core's and the label is the band's; the row with no word of prikk's carries
+/// stikk's sentence alone. **The run that fails it**: the ordinary seal card, whose queue prikk
+/// calls sound, draws none of it.
+#[test]
+fn the_windows_seal_card_draws_what_prikk_does_not_call_sound() {
+    let (app, _channel) = harness::on_a_seal_confirmation_over_unsound_patches();
+    let mut screen = drawn(app, TALL);
+    screen.draw();
+    let texts = super::texts_of(&screen);
+    let said = |needle: &str| texts.iter().any(|text| text.contains(needle));
+    assert!(
+        said("prikk doesn't call the author's signature sound on 2 change(s) here."),
+        "core's heading: {texts:#?}"
+    );
+    assert!(said("prikk reported: retired"), "prikk's word: {texts:#?}");
+    assert!(
+        said("It verifies, but the key that signed it was retired in this repository."),
+        "stikk's sentence: {texts:#?}"
+    );
+    assert!(said("It names no author key."), "the null row: {texts:#?}");
+    assert_eq!(
+        texts
+            .iter()
+            .filter(|text| text.contains("prikk reported:"))
+            .count(),
+        1,
+        "no label over nothing: {texts:#?}"
+    );
+
+    let (app, _channel) = harness::on_a_seal_confirmation();
+    let mut sound = drawn(app, TALL);
+    sound.draw();
+    let texts = super::texts_of(&sound);
+    assert!(
+        !texts
+            .iter()
+            .any(|text| text.contains("prikk doesn't call the author's signature sound")),
+        "a card with nothing to doubt says nothing: {texts:#?}"
+    );
+}
+
 /// `keys::dispatch` as a keyboard does.
 #[test]
 fn the_consent_is_unchecked_until_a_click_or_the_key_checks_it() {
@@ -572,6 +616,55 @@ fn acknowledged(screen: &Screen) -> bool {
 ///
 /// Both halves here: `Enter` with nothing focused sends nothing and the card stays, and `Esc` is
 /// the way out.
+/// **The window offers no Commit while this repository's author key is retired** (RFC 090
+/// decision 2, §2.5), with core's own reason under the entry.
+///
+/// The fixture is the measured case: both keys usable, the capability **Maintainer**, and a
+/// Maintainer may author. The window withholds it because the catalog asks `capability_gate`,
+/// which asks the author role itself.
+///
+/// **The run that fails it**: the same palette with nothing retired draws no such reason, and the
+/// entry is available.
+#[test]
+fn the_window_offers_no_commit_while_the_author_key_is_retired() {
+    let reason = "commit is not available: this repository retired the author key";
+    let mut screen = drawn(harness::on_palette_with_a_retired_author_key(), TALL);
+    for ch in "commit".chars() {
+        screen.type_char(ch);
+    }
+    screen.draw();
+    let texts = super::texts_of(&screen);
+    assert!(
+        texts
+            .iter()
+            .any(|text| text.contains("Commit worktree changes")),
+        "the entry stays visible: {texts:#?}"
+    );
+    assert!(
+        texts.iter().any(|text| text.contains(reason)),
+        "core's reason is drawn under it: {texts:#?}"
+    );
+
+    let mut offered = drawn(harness::on_palette(), TALL);
+    for ch in "commit".chars() {
+        offered.type_char(ch);
+    }
+    offered.draw();
+    let texts = super::texts_of(&offered);
+    assert!(
+        texts
+            .iter()
+            .any(|text| text.contains("Commit worktree changes")),
+        "{texts:#?}"
+    );
+    assert!(
+        !texts
+            .iter()
+            .any(|text| text.contains("retired the author key")),
+        "a session with nothing retired is offered the commit: {texts:#?}"
+    );
+}
+
 #[test]
 fn enter_on_the_trust_conflict_sends_nothing_and_escape_is_the_way_out() {
     let (app, channel) = harness::loaded_for_test();

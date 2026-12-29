@@ -108,11 +108,13 @@ fn two_patch(ids: [&str; 2], message: impl Fn(&str) -> QueuedMessage) -> QueueRe
         patches: vec![
             QueuedPatch {
                 patch_id: ids[0].to_string(),
+                author: stikk_prikk::QueuedAuthor::NotReported,
                 message: message("add b"),
                 operations: vec![op("create-file", vec![path("b.txt")], None)],
             },
             QueuedPatch {
                 patch_id: ids[1].to_string(),
+                author: stikk_prikk::QueuedAuthor::NotReported,
                 message: message("rename a to c"),
                 operations: vec![op(
                     "rename-path",
@@ -176,6 +178,7 @@ fn the_six_queue_captures_render_whole_at_80_columns() {
                 threshold: threshold(ThresholdStatus::None, 800),
                 patches: vec![
                     QueuedPatch {
+                        author: stikk_prikk::QueuedAuthor::NotReported,
                         patch_id:
                             "af0fb3f2d7c2b509c7383a23a1c387a2134fdad26f825f3ad446c0c5a7c59029"
                                 .to_string(),
@@ -190,6 +193,7 @@ fn the_six_queue_captures_render_whole_at_80_columns() {
                         )],
                     },
                     QueuedPatch {
+                        author: stikk_prikk::QueuedAuthor::NotReported,
                         patch_id:
                             "1cab8c21fe1639c54e2f8521ecbfcd53f057bfce9567e0a3991b4a40f222048e"
                                 .to_string(),
@@ -214,6 +218,7 @@ fn the_six_queue_captures_render_whole_at_80_columns() {
                 patches: vec![QueuedPatch {
                     patch_id: "3829ccfb080c07011497119384f429bbcf32395695bfc6030dc3fe20da56f321"
                         .to_string(),
+                    author: stikk_prikk::QueuedAuthor::NotReported,
                     message: QueuedMessage::Text("one patch".to_string()),
                     operations: vec![op("create-file", vec![path("w.txt")], None)],
                 }],
@@ -288,6 +293,7 @@ fn tall_queue() -> QueueView {
     let patches = (1..=12)
         .map(|i| QueuedPatch {
             patch_id: format!("{i:064x}"),
+            author: stikk_prikk::QueuedAuthor::NotReported,
             message: QueuedMessage::Text(format!("patch {i}")),
             operations: vec![op("create-file", vec![path(&format!("p{i}.txt"))], None)],
         })
@@ -506,6 +512,7 @@ fn already_sealed(block: &str) -> QueueReport {
         patches: vec![QueuedPatch {
             patch_id: "71c62d0a05e58564356ee39573c0baba7abac83f87553c0b7f00c417089d2478"
                 .to_string(),
+            author: stikk_prikk::QueuedAuthor::NotReported,
             message: QueuedMessage::Text("one".to_string()),
             operations: vec![op("create-file", vec![path("one.txt")], None)],
         }],

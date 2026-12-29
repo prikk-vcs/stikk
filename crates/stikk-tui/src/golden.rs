@@ -222,6 +222,7 @@ fn orientation() -> stikk_core::OrientationView {
         capability: Capability::derive(readiness),
         readiness,
         stale_seed_variables: stikk_prikk::env::StaleSeedVariables::default(),
+        retired_author_key_id: None,
         current_branch: stikk_model::CurrentBranch::NotReported,
     }
 }
@@ -1004,6 +1005,7 @@ fn summary() -> ConfirmationSummary {
         signing_key_claim: stikk_core::KeyClaim::None,
         signing_key_is_published_example: false,
         branch_notice: None,
+        unsound: None,
         freezes: None,
         history_notice: None,
         declaration_notices: Vec::new(),
@@ -1263,6 +1265,98 @@ fn scene_confirmation(palette: Palette) -> Staged {
         },
     )
 }
+/// **The seal's card, with what prikk does not call sound above what it freezes** (RFC 090
+/// decision 3).
+///
+/// Its own scene, because this card draws two things no other frame holds: **the unsound block** --
+/// stikk's heading, then each doubted patch with prikk's own word and stikk's sentence -- and the
+/// **frozen list** under it, which no scene drew until now. One patch of each doubted kind, in
+/// decision 3's table order, plus the one that names no author key, so a frame changes if any row,
+/// any word or any sentence stops being drawn.
+fn scene_confirmation_unsound(palette: Palette) -> Staged {
+    let row = |tag: char, message: &str| format!("{}  {message}", &id(tag)[..12]);
+    let doubt =
+        |tag: char, message: &str, word: Option<&str>, says: &str| stikk_core::UnsoundPatch {
+            row: row(tag, message),
+            word: word.map(str::to_string),
+            says: says.to_string(),
+        };
+    over(
+        palette,
+        Overlay::Confirmation {
+            summary: Box::new(ConfirmationSummary {
+                operation: "Seal the queue".to_string(),
+                preamble: None,
+                target_ids: vec![stikk_core::TargetId::bare(id('5'))],
+                counts: vec![(stikk_core::CountKind::Patches, 5)],
+                capability: Some(Capability::Maintainer),
+                consequence: long_consequence(),
+                target_name: None,
+                signing_key_id: Some("sealer".to_string()),
+                signing_key_claim: stikk_core::KeyClaim::None,
+                signing_key_is_published_example: false,
+                branch_notice: None,
+                unsound: Some(stikk_core::UnsoundPatches {
+                    heading: "prikk doesn't call the author's signature sound on 5 change(s) \
+                              here. It seals them anyway; you decide."
+                        .to_string(),
+                    rows: vec![
+                        doubt(
+                            'a',
+                            "the retired key's change",
+                            Some("retired"),
+                            "It verifies, but the key that signed it was retired in this \
+                             repository.",
+                        ),
+                        doubt(
+                            'b',
+                            "the invalid signature",
+                            Some("invalid"),
+                            "It doesn't verify against the key recorded here for its id, or two \
+                             keys are recorded for that id.",
+                        ),
+                        doubt(
+                            'c',
+                            "no key recorded",
+                            Some("unverifiable"),
+                            "No key is recorded here for its id, so prikk can't check it.",
+                        ),
+                        doubt(
+                            'd',
+                            "the keys would not read",
+                            Some("unreadable"),
+                            "prikk couldn't read the keys recorded here, so it didn't check it.",
+                        ),
+                        doubt('e', "no author key at all", None, "It names no author key."),
+                    ],
+                }),
+                freezes: Some(stikk_core::FrozenPatches::Listed {
+                    rows: vec![
+                        row('a', "the retired key's change"),
+                        row('b', "the invalid signature"),
+                        row('c', "no key recorded"),
+                        row('d', "the keys would not read"),
+                        row('e', "no author key at all"),
+                    ],
+                    foot: None,
+                }),
+                history_notice: None,
+                declaration_notices: Vec::new(),
+                notices: Vec::new(),
+                message_note: None,
+                materializes: None,
+                undo_plan: None,
+                merge_plan: None,
+                records: None,
+                asides: Vec::new(),
+            }),
+            tier: Tier::Two,
+            typed: String::new(),
+            error: None,
+        },
+    )
+}
+
 /// **The remove card carrying prikk's own removal plan** (RFC 084 decision 4).
 ///
 /// Its own scene beside `confirmation`, because the card draws something none of the others do:
@@ -1306,6 +1400,7 @@ fn remove_card(palette: Palette, consequence: &str, notices: Vec<String>) -> Sta
                 signing_key_claim: stikk_core::KeyClaim::None,
                 signing_key_is_published_example: false,
                 branch_notice: None,
+                unsound: None,
                 freezes: None,
                 history_notice: None,
                 declaration_notices: Vec::new(),
@@ -1735,6 +1830,7 @@ const SCENES: &[(&str, Build)] = &[
     ("palette", scene_palette),
     ("refusals", scene_refusals),
     ("confirmation", scene_confirmation),
+    ("confirmation-unsound", scene_confirmation_unsound),
     ("confirmation-remove-with-a-plan", scene_remove_with_a_plan),
     ("confirmation-remove-two-ids", scene_remove_two_ids),
     ("commit-message", scene_commit_message),
@@ -2014,6 +2110,7 @@ fn adopt_summary() -> ConfirmationSummary {
         signing_key_claim: stikk_core::KeyClaim::None,
         signing_key_is_published_example: false,
         branch_notice: None,
+        unsound: None,
         freezes: None,
         history_notice: None,
         declaration_notices: Vec::new(),

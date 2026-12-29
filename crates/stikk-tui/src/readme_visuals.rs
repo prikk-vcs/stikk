@@ -95,6 +95,7 @@ fn orientation() -> stikk_core::OrientationView {
         capability: stikk_model::Capability::derive(readiness),
         readiness,
         stale_seed_variables: stikk_prikk::env::StaleSeedVariables::default(),
+        retired_author_key_id: None,
         current_branch: stikk_model::CurrentBranch::NotReported,
     }
 }

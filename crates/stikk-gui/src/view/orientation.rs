@@ -144,6 +144,7 @@ fn support(loaded: &OrientationView) -> String {
 fn signing(loaded: &OrientationView) -> String {
     let mut parts: Vec<String> = Vec::new();
     let mut notes: Vec<&'static str> = Vec::new();
+    let mut filled: Vec<String> = Vec::new();
     for claim in loaded.signing_claims() {
         match claim {
             SigningClaim::Author(words) => {
@@ -158,6 +159,17 @@ fn signing(loaded: &OrientationView) -> String {
             SigningClaim::WhyUnknown => notes.push(Say::SigningUnverifiable.template()),
             // RFC 026 §4: the variable is set, this prikk ignores it, and it is not what will sign.
             SigningClaim::StaleSeed => notes.push(Say::SigningStaleSeed.template()),
+            // **Core's sentence, with the id under the identifier rule and its isolates** (RFC 090
+            // decision 2). Held as an owned note, because this one is filled rather than a bare
+            // template -- the only part of it the window chooses is where it goes.
+            SigningClaim::AuthorRetired => {
+                if let Some(key_id) = loaded.retired_author_key_id.as_deref() {
+                    filled.push(Say::SigningAuthorRetired.fill(&[(
+                        "sentence",
+                        &crate::text::composed(&stikk_core::author_retired_sentence(key_id)),
+                    )]));
+                }
+            }
         }
     }
     // **Joined, never formatted** (rule 13's check): each part is a whole template and the
@@ -176,6 +188,14 @@ fn signing(loaded: &OrientationView) -> String {
         text.push_str(Say::NoteSeparator.template());
         text.push(' ');
         text.push_str(note);
+    }
+    // The filled notes, on the same separator: a sentence with a value in it joins the row exactly
+    // as a fixed one does (RFC 090 decision 2).
+    for note in filled {
+        text.push(' ');
+        text.push_str(Say::NoteSeparator.template());
+        text.push(' ');
+        text.push_str(&note);
     }
     text
 }

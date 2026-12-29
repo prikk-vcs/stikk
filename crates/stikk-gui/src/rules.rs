@@ -3681,6 +3681,14 @@ fn cards() -> Vec<Scene> {
             harness::on_the_seal_confirmation,
             None,
         ),
+        // **The same card over a queue prikk does not call sound** (RFC 090 decision 3), for the
+        // reason the remove-key pair below gives: the scene above is at prikk 0.59, below the
+        // author outcome's band, so both cards a reader can meet reach every cell of the matrix.
+        (
+            "the seal confirmation over unsound patches",
+            harness::on_the_seal_confirmation_over_unsound_patches,
+            None,
+        ),
         (
             "the close-branch confirmation",
             harness::on_the_close_branch_confirmation,

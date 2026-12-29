@@ -544,6 +544,18 @@ fn viewer_readiness() -> stikk_model::Readiness {
         author: RoleReadiness::NotReady,
         maintainer: stikk_model::RoleReadiness::NotReady,
         read_only: false,
+        author_retired: false,
+    }
+}
+
+/// A session whose **maintainer** key signs: the capability `Capability::derive` gives when both
+/// keys are usable, which is RFC 090 F3's measured case.
+fn maintainer_readiness() -> stikk_model::Readiness {
+    stikk_model::Readiness {
+        author: stikk_model::RoleReadiness::Known(stikk_model::Binding::Matches),
+        maintainer: stikk_model::RoleReadiness::Known(stikk_model::Binding::Matches),
+        read_only: false,
+        author_retired: false,
     }
 }
 
@@ -597,6 +609,48 @@ fn palette_disables_commit_for_a_viewer_with_the_capability_gate_reason() {
 }
 
 #[test]
+fn palette_disables_commit_for_a_maintainer_whose_author_key_was_retired() {
+    // RFC 090 decision 2, §2.5: the measured case — both keys usable, so the session is a
+    // Maintainer and the capability offers authoring. The palette and `confirm` must still agree,
+    // and they do because both ask `capability_gate`.
+    let overlay = Overlay::Palette {
+        filter: "commit".into(),
+        cursor: 0,
+        ref_focused: true,
+        readiness: stikk_model::Readiness {
+            author_retired: true,
+            ..maintainer_readiness()
+        },
+    };
+    // **Read across the wrap.** The palette's box has its own width, so a reason this long always
+    // takes two rows; the words are what this test is about, so the rows are joined and the box's
+    // own border glyph dropped. The wrapping itself is `text::wrap_indented`'s test.
+    let flatten = |drawn: &str| {
+        drawn
+            .split_whitespace()
+            .filter(|word| *word != "\u{2502}")
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let text = flatten(&draw(&overlay));
+    assert!(text.contains("Commit worktree changes"));
+    assert!(
+        text.contains("commit is not available: this repository retired the author key"),
+        "{text}"
+    );
+
+    // The run that fails the check: the same session with nothing retired offers it.
+    let offered = Overlay::Palette {
+        filter: "commit".into(),
+        cursor: 0,
+        ref_focused: true,
+        readiness: maintainer_readiness(),
+    };
+    let offered = flatten(&draw(&offered));
+    assert!(!offered.contains("retired the author key"), "{offered}");
+}
+
+#[test]
 fn palette_disables_commit_under_read_only_even_with_author_keys_present() {
     let overlay = Overlay::Palette {
         filter: "commit".into(),
@@ -606,6 +660,7 @@ fn palette_disables_commit_under_read_only_even_with_author_keys_present() {
             author: RoleReadiness::Unknown,
             maintainer: stikk_model::RoleReadiness::NotReady,
             read_only: true,
+            author_retired: false,
         },
     };
     let text = draw(&overlay);
@@ -656,6 +711,7 @@ fn summary(target_ids: Vec<&str>, target_name: Option<&str>) -> ConfirmationSumm
         signing_key_claim: stikk_core::KeyClaim::None,
         signing_key_is_published_example: false,
         branch_notice: None,
+        unsound: None,
         freezes: None,
         history_notice: None,
         declaration_notices: Vec::new(),
@@ -668,6 +724,77 @@ fn summary(target_ids: Vec<&str>, target_name: Option<&str>) -> ConfirmationSumm
         records: None,
         asides: Vec::new(),
     }
+}
+
+/// **The seal's card names what prikk does not call sound, above what it freezes** (RFC 090
+/// decision 3, §3.3/§3.4).
+///
+/// One patch of each doubted kind: each keeps its row, prikk's own word under this front end's
+/// label for whose word it is, and stikk's sentence under that. The patch that names no author key
+/// has the sentence alone.
+#[test]
+fn the_cards_unsound_block_draws_every_row_in_prikks_word_and_stikks_sentence() {
+    let mut summary = summary(vec!["heads/main"], None);
+    let unsound = stikk_core::UnsoundPatches {
+        heading: "prikk doesn't call the author's signature sound on 2 change(s) here. It seals \
+                  them anyway; you decide."
+            .to_string(),
+        rows: vec![
+            stikk_core::UnsoundPatch {
+                row: "4a31438918ea  two".to_string(),
+                word: Some("retired".to_string()),
+                says: "It verifies, but the key that signed it was retired in this repository."
+                    .to_string(),
+            },
+            stikk_core::UnsoundPatch {
+                row: "71c62d0a05e5  three".to_string(),
+                word: None,
+                says: "It names no author key.".to_string(),
+            },
+        ],
+    };
+    summary.unsound = Some(unsound);
+    summary.freezes = Some(stikk_core::FrozenPatches::Listed {
+        rows: vec![
+            "4a31438918ea  two".to_string(),
+            "71c62d0a05e5  three".to_string(),
+        ],
+        foot: None,
+    });
+    let overlay = Overlay::Confirmation {
+        summary: Box::new(summary),
+        tier: Tier::Two,
+        typed: String::new(),
+        error: None,
+    };
+    // Tall and wide, so the list gives up nothing and every row is on the screen.
+    let drawn = draw_at(&overlay, 120, 60);
+    let flat = drawn
+        .split_whitespace()
+        .filter(|word| *word != "\u{2502}")
+        .collect::<Vec<_>>()
+        .join(" ");
+    for said in [
+        "prikk doesn't call the author's signature sound on 2 change(s) here.",
+        "4a31438918ea two",
+        "prikk reported: retired",
+        "It verifies, but the key that signed it was retired in this repository.",
+        "It names no author key.",
+    ] {
+        assert!(flat.contains(said), "{said:?} is not drawn:\n{drawn}");
+    }
+    // **No label over nothing**: the patch with no word of prikk's has one label above it, not two.
+    assert_eq!(
+        flat.matches("prikk reported:").count(),
+        1,
+        "only the row with prikk's word carries the label:\n{drawn}"
+    );
+    // **Above the inventory**: the heading comes before the frozen list's own rows.
+    let heading = flat
+        .find("prikk doesn't call")
+        .expect("the heading is drawn");
+    let listed = flat.rfind("71c62d0a05e5 three").expect("the list is drawn");
+    assert!(heading < listed, "the doubt is met before the inventory");
 }
 
 #[test]
@@ -1197,6 +1324,7 @@ fn summary_with_key_id(
         signing_key_claim: stikk_core::KeyClaim::None,
         signing_key_is_published_example: false,
         branch_notice: None,
+        unsound: None,
         freezes: None,
         history_notice: None,
         declaration_notices: Vec::new(),
@@ -1528,6 +1656,7 @@ fn gate_summary(consequence: &str) -> ConfirmationSummary {
         signing_key_claim: stikk_core::KeyClaim::None,
         signing_key_is_published_example: false,
         branch_notice: None,
+        unsound: None,
         freezes: None,
         history_notice: None,
         declaration_notices: Vec::new(),
@@ -1707,6 +1836,7 @@ fn cases() -> Vec<Case> {
                     author: RoleReadiness::Unknown,
                     maintainer: stikk_model::RoleReadiness::Unknown,
                     read_only: false,
+                    author_retired: false,
                 },
                 ref_focused: true,
             }),
@@ -1732,6 +1862,7 @@ fn cases() -> Vec<Case> {
                     author: RoleReadiness::Unknown,
                     maintainer: stikk_model::RoleReadiness::Unknown,
                     read_only: false,
+                    author_retired: false,
                 },
             }),
             last_row: stikk_core::actions::matching("")
@@ -2360,6 +2491,7 @@ fn summary_with_claim(claim: stikk_core::KeyClaim, id: Option<&str>) -> Confirma
         signing_key_claim: claim,
         signing_key_is_published_example: false,
         branch_notice: None,
+        unsound: None,
         freezes: None,
         history_notice: None,
         declaration_notices: Vec::new(),
@@ -2848,6 +2980,7 @@ fn every_disabled_palette_reason_renders_whole_at_80_columns() {
         author: RoleReadiness::Unknown,
         maintainer: RoleReadiness::Unknown,
         read_only: false,
+        author_retired: false,
     };
     for (who, readiness) in [("ready", ready), ("viewer", stikk_model::Readiness::none())] {
         for ref_focused in [false, true] {
@@ -3549,6 +3682,7 @@ fn ref_write_backend() -> stikk_prikk::NullBackend {
                 author: RoleReadiness::Unknown,
                 maintainer: RoleReadiness::Unknown,
                 read_only: false,
+                author_retired: false,
             },
             author: stikk_prikk::RoleDetail::default(),
             maintainer: stikk_prikk::RoleDetail::default(),
@@ -5064,6 +5198,7 @@ fn capture_rfc056_cards_at_80_columns() {
     let repo = std::path::Path::new("/repo");
     let operator = stikk_model::Readiness {
         read_only: false,
+        author_retired: false,
         ..stikk_model::Readiness::none()
     };
 

@@ -167,6 +167,29 @@ fn the_left_out_label_is_cores_own_words() {
     );
 }
 
+/// **The window's words for a retired author key are core's own words** (RFC 090 decision 2,
+/// §2.4), the way the note above holds `not_replayed_claim`'s.
+///
+/// The catalog's entry is a bare `{sentence}`, so this is the whole claim: if the window ever
+/// wrote the sentence itself, the two would differ here.
+#[test]
+fn the_windows_words_for_a_retired_author_key_are_cores_own_words() {
+    let key_id = "ed25519-f9351bae8e9296a5";
+    let composed = crate::text::composed(&stikk_core::author_retired_sentence(key_id));
+    assert_eq!(
+        Say::SigningAuthorRetired.fill(&[("sentence", &composed)]),
+        composed,
+        "the catalog adds nothing of its own to core's sentence"
+    );
+    assert!(
+        composed.contains(&crate::text::name(key_id)),
+        "the id is drawn under the identifier rule, with the window's isolates: {composed}"
+    );
+    // **prikk's own steps are not repeated** (`ASM-3`, `DM-N1`).
+    assert!(!composed.contains(".seed"), "{composed}");
+    assert!(!composed.contains("key generate"), "{composed}");
+}
+
 /// **The window's words for a note are core's own words** (RFC 089 §3.4).
 ///
 /// The catalogue cannot read core's sentences: it is the source a translation works from, so every

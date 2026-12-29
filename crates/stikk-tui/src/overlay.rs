@@ -1687,7 +1687,15 @@ fn render_confirmation(
         let prose_rows = usize::from(area.height.saturating_sub(2))
             .saturating_sub(actions.count_rows(text_width));
         let available = prose_rows.saturating_sub(lines.count_rows(text_width));
-        let list = frozen_lines(freezes, available, text_width, palette);
+        // **RFC 090 decision 3, above the list and laid out before it.** What prikk doubts is not
+        // part of the inventory that may give up height: the list yields to it, exactly as it
+        // yields to the consequence and the affordances.
+        let mut list = match &summary.unsound {
+            Some(unsound) => unsound_lines(unsound, text_width, palette),
+            None => Vec::new(),
+        };
+        let available = available.saturating_sub(list.len());
+        list.extend(frozen_lines(freezes, available, text_width, palette));
         lines.splice(frozen_at, list);
     }
     // RFC 045 §3c: a switch's file plan gives up height the same way, in the same place, for the
@@ -1937,6 +1945,56 @@ fn merge_plan_lines(
 /// - **Unlisted** (below prikk 0.39): one line, which never yields.
 ///
 /// Every row is repository text, so every one is inert (`C-T2a`), and wrapped here so the count is exact.
+/// **What prikk does not call sound, above the frozen list** (RFC 090 decision 3).
+///
+/// stikk's heading in `warn` -- it is a caution about what is being frozen, not one more detail --
+/// then, per patch, its row, prikk's own word under this front end's label for whose word it is
+/// (`ER-02`: the same label the Changes view's band uses), and stikk's sentence under that.
+///
+/// **Every line is counted as drawn**, like the frozen list's, so the height the list gives up is
+/// still exact: this block is laid out first and the list yields to it.
+fn unsound_lines(
+    unsound: &stikk_core::UnsoundPatches,
+    text_width: usize,
+    palette: &Palette,
+) -> Vec<Line<'static>> {
+    let wrap = |text: &str, indent: &str| {
+        let text = inert(text);
+        if Span::raw(text.as_str()).width() + indent.len() <= text_width {
+            vec![format!("{indent}{text}")]
+        } else {
+            wrap_cells(&text, text_width, indent)
+        }
+    };
+    let styled = |rows: Vec<String>, style: Style| -> Vec<Line<'static>> {
+        rows.into_iter()
+            .map(|row| Line::from(Span::styled(row, style)))
+            .collect()
+    };
+    let mut out = styled(
+        wrap(&unsound.heading, "  "),
+        Style::default().fg(palette.warn),
+    );
+    for patch in &unsound.rows {
+        out.extend(styled(
+            wrap(&patch.row, "    "),
+            Style::default().fg(palette.fg),
+        ));
+        if let Some(word) = &patch.word {
+            out.extend(styled(
+                wrap(&format!("prikk reported: {word}"), "      "),
+                Style::default().fg(palette.dim),
+            ));
+        }
+        out.extend(styled(
+            wrap(&patch.says, "      "),
+            Style::default().fg(palette.dim),
+        ));
+    }
+    out.push(Line::raw(""));
+    out
+}
+
 fn frozen_lines(
     freezes: &stikk_core::FrozenPatches,
     available: usize,

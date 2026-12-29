@@ -453,6 +453,7 @@ fn capture_rfc044_closing_the_current_branch_at_80_columns() {
                 author: stikk_model::RoleReadiness::Unknown,
                 maintainer: stikk_model::RoleReadiness::Unknown,
                 read_only: false,
+                author_retired: false,
             },
             author: stikk_prikk::RoleDetail::default(),
             maintainer: stikk_prikk::RoleDetail::default(),
@@ -675,6 +676,7 @@ fn capture_rfc063_a_commit_off_the_current_branch_at_both_sizes_and_themes() {
                 author: stikk_model::RoleReadiness::Known(stikk_model::Binding::Matches),
                 maintainer: stikk_model::RoleReadiness::Known(stikk_model::Binding::Matches),
                 read_only: false,
+                author_retired: false,
             },
             author: stikk_prikk::RoleDetail::default(),
             maintainer: stikk_prikk::RoleDetail::default(),
@@ -977,6 +979,7 @@ fn stocked() -> NullBackend {
                 author: stikk_model::RoleReadiness::Known(stikk_model::Binding::Matches),
                 maintainer: stikk_model::RoleReadiness::Known(stikk_model::Binding::NotAdopted),
                 read_only: false,
+                author_retired: false,
             },
             author: stikk_prikk::RoleDetail::default(),
             maintainer: stikk_prikk::RoleDetail::default(),
@@ -1017,6 +1020,7 @@ fn stocked() -> NullBackend {
             patches: vec![
                 stikk_prikk::QueuedPatch {
                     patch_id: "c".repeat(64),
+                    author: stikk_prikk::QueuedAuthor::NotReported,
                     message: stikk_prikk::QueuedMessage::Text("add b".to_string()),
                     operations: vec![stikk_prikk::QueuedOperation {
                         kind: "create-file".to_string(),
@@ -1026,6 +1030,7 @@ fn stocked() -> NullBackend {
                 },
                 stikk_prikk::QueuedPatch {
                     patch_id: "d".repeat(64),
+                    author: stikk_prikk::QueuedAuthor::NotReported,
                     message: stikk_prikk::QueuedMessage::Text("rename a to c".to_string()),
                     operations: vec![stikk_prikk::QueuedOperation {
                         kind: "rename-path".to_string(),

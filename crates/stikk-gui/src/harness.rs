@@ -135,6 +135,7 @@ pub fn orientation_view() -> stikk_core::OrientationView {
         author: stikk_model::RoleReadiness::Known(stikk_model::Binding::Matches),
         maintainer: stikk_model::RoleReadiness::Known(stikk_model::Binding::Matches),
         read_only: false,
+        author_retired: false,
     };
     stikk_core::OrientationView {
         interrupted_materialization: None,
@@ -151,6 +152,7 @@ pub fn orientation_view() -> stikk_core::OrientationView {
         capability: stikk_model::Capability::derive(readiness),
         readiness,
         stale_seed_variables: stikk_prikk::env::StaleSeedVariables::default(),
+        retired_author_key_id: None,
         current_branch: stikk_model::CurrentBranch::NotReported,
     }
 }
@@ -167,8 +169,12 @@ pub fn orientation_view_at_its_longest() -> stikk_core::OrientationView {
         author: stikk_model::RoleReadiness::Unverifiable,
         maintainer: stikk_model::RoleReadiness::Unverifiable,
         read_only: true,
+        // **RFC 090 decision 2's sentence belongs to the worst case**: it is the longest the
+        // signing row can say, and the matrix measures what this fixture holds.
+        author_retired: true,
     };
     stikk_core::OrientationView {
+        retired_author_key_id: Some("ed25519-f9351bae8e9296a5".to_string()),
         interrupted_materialization: Some(vec![
             "prikk checkout --ref heads/main --finish".to_string(),
             "prikk checkout --ref heads/main --abandon".to_string(),
@@ -201,6 +207,7 @@ pub fn on_orientation_signing(
         author,
         maintainer,
         read_only,
+        author_retired: false,
     };
     let (tx, _rx) = mpsc::channel();
     App::from_state(
@@ -2458,6 +2465,26 @@ pub fn on_action_list() -> App {
     app
 }
 
+/// **The palette over a session whose author key this repository retired** (RFC 090 decision 2).
+///
+/// The measured case (RFC 090 F3): both keys usable, so the capability is **Maintainer** and the
+/// ladder would offer authoring. What withholds Commit here is the author role itself.
+#[must_use]
+pub fn on_palette_with_a_retired_author_key() -> App {
+    let mut view = orientation_view();
+    view.readiness.author_retired = true;
+    view.retired_author_key_id = Some("ed25519-f9351bae8e9296a5".to_string());
+    assert_eq!(
+        view.capability,
+        stikk_model::Capability::Maintainer,
+        "the fixture is the case worth testing only while the capability is unchanged"
+    );
+    let (tx, _rx) = mpsc::channel();
+    let mut app = App::from_state("/repo", OrientationState::Loaded(view), tx);
+    app.open_palette();
+    app
+}
+
 /// **The palette**, empty — every action the catalog offers, in its own order.
 #[must_use]
 pub fn on_palette() -> App {
@@ -3302,6 +3329,12 @@ pub fn facts_of_card(card: &str) -> Vec<String> {
         "the switch confirmation" => confirmation_facts(on_the_switch_confirmation()),
         "the merge confirmation" => confirmation_facts(on_the_merge_confirmation()),
         "the seal confirmation" => confirmation_facts(on_the_seal_confirmation()),
+        // **The same card over a queue prikk does not call sound** (RFC 090 decision 3): the scene
+        // above is at prikk 0.59, below the author outcome's band, so both cards a reader can meet
+        // are measured.
+        "the seal confirmation over unsound patches" => {
+            confirmation_facts(on_the_seal_confirmation_over_unsound_patches())
+        }
         "the close-branch confirmation" => confirmation_facts(on_the_close_branch_confirmation()),
         "the remove-key confirmation" => confirmation_facts(on_the_remove_key_confirmation()),
         // **The same card with prikk's own removal plan on it** (RFC 084 decision 4): the plan is
@@ -3470,6 +3503,18 @@ fn confirmation_facts(app: App) -> Vec<String> {
     facts.extend(summary.history_notice.clone());
     if let Some(plan) = &summary.merge_plan {
         facts.extend(plan.clone());
+    }
+    // **RFC 090 decision 3's block, fact by fact**: the heading, each patch's row, prikk's own
+    // word and stikk's sentence. Every one of them must reach the screen whole in every cell of
+    // the matrix, which is what rule 11 is for -- and `None` on every other card, so nothing else
+    // here moves.
+    if let Some(unsound) = &summary.unsound {
+        facts.push(unsound.heading.clone());
+        for patch in &unsound.rows {
+            facts.push(patch.row.clone());
+            facts.extend(patch.word.clone());
+            facts.push(patch.says.clone());
+        }
     }
     facts.push(summary.consequence.clone());
     // **The name a typed tier asks for**, which the card shows as the text to type back.
@@ -4184,6 +4229,70 @@ pub fn on_a_seal_confirmation() -> (App, mpsc::Receiver<Request>) {
     );
     answer(&mut app, &rx, ResponseKind::SealPreview(Ok(preview)));
     (app, rx)
+}
+
+/// **The Seal confirmation over a queue prikk does not call sound** (RFC 090 decision 3).
+///
+/// A prikk 0.72 whose queue lists two patches: one whose author key this repository retired, and
+/// one that names no author key at all. The second is the row with no word of prikk's, so the card
+/// draws both shapes the block has.
+#[must_use]
+pub fn on_a_seal_confirmation_over_unsound_patches() -> (App, mpsc::Receiver<Request>) {
+    let (mut app, rx) = loaded_with(writing_orientation_view());
+    app.open_history();
+    answer(&mut app, &rx, ResponseKind::History(Ok(history_view())));
+    app.begin_seal();
+    let patch =
+        |tag: char, message: &str, author: stikk_prikk::QueuedAuthor| stikk_prikk::QueuedPatch {
+            patch_id: long_id(tag),
+            message: stikk_prikk::QueuedMessage::Text(message.to_string()),
+            operations: Vec::new(),
+            author,
+        };
+    let preview = reads(
+        "seal preview",
+        stikk_core::seal_preview(
+            &writing_backend()
+                .with_version(0, 72, 0)
+                .with_queue(stikk_prikk::QueueReport::Listed(stikk_prikk::Queue {
+                    count: 2,
+                    target: stikk_prikk::QueueTarget::Ref("heads/main".to_string()),
+                    threshold: Some(stikk_prikk::QueueThreshold {
+                        status: stikk_prikk::ThresholdStatus::None,
+                        warn: 800,
+                        hard_limit: 1000,
+                    }),
+                    patches: vec![
+                        patch(
+                            'a',
+                            "the retired key's change",
+                            stikk_prikk::QueuedAuthor::Outcome(stikk_prikk::AuthorOutcome::Retired),
+                        ),
+                        patch(
+                            'b',
+                            "no author key at all",
+                            stikk_prikk::QueuedAuthor::NoKey,
+                        ),
+                    ],
+                    already_sealed_in: None,
+                })),
+            writing_repo(),
+            "heads/main",
+        ),
+    );
+    assert!(
+        matches!(preview, stikk_core::SealPreviewOutcome::Ready { .. }),
+        "the fixture arms the card"
+    );
+    answer(&mut app, &rx, ResponseKind::SealPreview(Ok(preview)));
+    (app, rx)
+}
+
+/// **The Seal confirmation over a doubted queue, for the matrix** (RFC 090 decision 3): the card
+/// alone, as every other scene gives it.
+#[must_use]
+pub fn on_the_seal_confirmation_over_unsound_patches() -> App {
+    on_a_seal_confirmation_over_unsound_patches().0
 }
 
 /// **The program on the branch-close confirmation**, and the channel a press would reach.
@@ -4935,6 +5044,7 @@ pub fn an_adopt_summary() -> stikk_core::ConfirmationSummary {
             writing_repo(),
             stikk_model::Readiness {
                 read_only: false,
+                author_retired: false,
                 ..stikk_model::Readiness::none()
             },
             "maintainer-1",

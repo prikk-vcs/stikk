@@ -128,6 +128,16 @@ confirmation-remove-with-a-plan 80x24 high-contrast-dark base deec86c69388209b
 confirmation-remove-with-a-plan 80x24 high-contrast-light base 06bf8d7247eda12b
 confirmation-remove-with-a-plan 80x24 light base fb6c5cc1c0b583bf
 confirmation-remove-with-a-plan 80x24 plain base bd50808ecba97a4b
+confirmation-unsound 120x40 dark base 3787e719ba4aa836
+confirmation-unsound 200x60 dark base fb485ac6cc37e334
+confirmation-unsound 60x15 dark base a6f55a2d1508da83
+confirmation-unsound 60x15 dark scrolled c2be902b304b2a9b
+confirmation-unsound 80x24 dark base d7e629dba209d895
+confirmation-unsound 80x24 dark scrolled b4f7605b756804ea
+confirmation-unsound 80x24 high-contrast-dark base 13a6c77c63731f1e
+confirmation-unsound 80x24 high-contrast-light base 2035f52e8e9b49ae
+confirmation-unsound 80x24 light base 4e14dbba19aa6d73
+confirmation-unsound 80x24 plain base f19ca3690ad4c9be
 export-path 120x40 dark base c7578be039385388
 export-path 200x60 dark base 6702826d1fbc33cf
 export-path 60x15 dark base 6409c90b1235d7dc

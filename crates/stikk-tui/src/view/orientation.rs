@@ -266,6 +266,17 @@ fn signing_line(view: &OrientationView) -> String {
             SigningClaim::StaleSeed => {
                 s.push_str(" \u{2014} a PRIKK_*_SEED variable is set; this prikk ignores it");
             }
+            // **Core's sentence, composed here** (RFC 090 decision 2): the key id inside it is
+            // prikk's, so it is drawn under this front end's identifier rule and not pushed as
+            // prose. The id is the view's -- a claim carries no text.
+            SigningClaim::AuthorRetired => {
+                if let Some(key_id) = view.retired_author_key_id.as_deref() {
+                    s.push_str(" \u{2014} ");
+                    s.push_str(&stikk_core::text::compose(
+                        &stikk_core::author_retired_sentence(key_id),
+                    ));
+                }
+            }
         }
     }
     s

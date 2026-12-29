@@ -56,6 +56,7 @@ fn shows_queue_and_maintainer_badge() {
         author: RoleReadiness::Unknown,
         maintainer: RoleReadiness::Unknown,
         read_only: false,
+        author_retired: false,
     };
     let view = OrientationView {
         interrupted_materialization: None,
@@ -72,6 +73,7 @@ fn shows_queue_and_maintainer_badge() {
         capability: Capability::derive(r),
         readiness: r,
         stale_seed_variables: stikk_prikk::env::StaleSeedVariables::default(),
+        retired_author_key_id: None,
         current_branch: stikk_model::CurrentBranch::NotReported,
     };
     let app = from_state("/x/repo", OrientationState::Loaded(view));
@@ -92,6 +94,7 @@ fn maintainer_unknown_never_renders_as_a_pass() {
             author: RoleReadiness::NotReady,
             maintainer: maintainer_readiness,
             read_only: false,
+            author_retired: false,
         };
         OrientationView {
             interrupted_materialization: None,
@@ -108,6 +111,7 @@ fn maintainer_unknown_never_renders_as_a_pass() {
             capability: Capability::derive(r),
             readiness: r,
             stale_seed_variables: stikk_prikk::env::StaleSeedVariables::default(),
+            retired_author_key_id: None,
             current_branch: stikk_model::CurrentBranch::NotReported,
         }
     };
@@ -146,6 +150,7 @@ fn read_only_badge_appears_and_no_queue_when_zero() {
         author: RoleReadiness::NotReady,
         maintainer: RoleReadiness::Unknown,
         read_only: true,
+        author_retired: false,
     };
     let view = OrientationView {
         interrupted_materialization: None,
@@ -162,6 +167,7 @@ fn read_only_badge_appears_and_no_queue_when_zero() {
         capability: Capability::derive(r),
         readiness: r,
         stale_seed_variables: stikk_prikk::env::StaleSeedVariables::default(),
+        retired_author_key_id: None,
         current_branch: stikk_model::CurrentBranch::NotReported,
     };
     let app = from_state("/x/repo", OrientationState::Loaded(view));
@@ -176,6 +182,7 @@ fn the_in_flight_indicator_appears_while_a_request_is_pending_and_clears_once_an
         author: RoleReadiness::Unknown,
         maintainer: RoleReadiness::Unknown,
         read_only: false,
+        author_retired: false,
     };
     let view = OrientationView {
         interrupted_materialization: None,
@@ -192,6 +199,7 @@ fn the_in_flight_indicator_appears_while_a_request_is_pending_and_clears_once_an
         capability: Capability::derive(r),
         readiness: r,
         stale_seed_variables: stikk_prikk::env::StaleSeedVariables::default(),
+        retired_author_key_id: None,
         current_branch: stikk_model::CurrentBranch::NotReported,
     };
     let mut app = from_state("/x/repo", OrientationState::Loaded(view));
@@ -223,6 +231,7 @@ fn view_on(current: stikk_model::CurrentBranch, queued: u64) -> OrientationView 
         author: RoleReadiness::Unknown,
         maintainer: RoleReadiness::Unknown,
         read_only: false,
+        author_retired: false,
     };
     OrientationView {
         interrupted_materialization: None,
@@ -239,6 +248,7 @@ fn view_on(current: stikk_model::CurrentBranch, queued: u64) -> OrientationView 
         capability: Capability::derive(r),
         readiness: r,
         stale_seed_variables: stikk_prikk::env::StaleSeedVariables::default(),
+        retired_author_key_id: None,
         current_branch: current,
     }
 }

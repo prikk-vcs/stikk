@@ -25,6 +25,7 @@ fn view(readiness: Readiness, supported: bool, queued: u64, partial: u64) -> Ori
         capability: Capability::derive(readiness),
         readiness,
         stale_seed_variables: stikk_prikk::env::StaleSeedVariables::default(),
+        retired_author_key_id: None,
         current_branch: stikk_model::CurrentBranch::NotReported,
     }
 }
@@ -50,6 +51,7 @@ fn shows_version_capability_and_readiness() {
         author: RoleReadiness::Unknown,
         maintainer: RoleReadiness::Unknown,
         read_only: false,
+        author_retired: false,
     };
     let text = render_to_text(&view(r, true, 0, 0));
     assert!(text.contains("prikk 0.27.1"));
@@ -69,6 +71,7 @@ fn maintainer_unknown_is_spelled_out_never_collapsed_to_ready() {
         author: RoleReadiness::NotReady,
         maintainer: RoleReadiness::Unknown,
         read_only: false,
+        author_retired: false,
     };
     let text = render_to_text(&view(r, true, 0, 0));
     assert!(text.contains("maintainer present, adoption unknown"));
@@ -409,6 +412,7 @@ fn every_signing_claim_has_its_words() {
                 author: *readiness,
                 maintainer: *readiness,
                 read_only: false,
+                author_retired: false,
             },
             false,
         );
@@ -419,6 +423,65 @@ fn every_signing_claim_has_its_words() {
     }
 }
 
+/// **The retirement sentence, in the terminal's row** (RFC 090 decision 2, §2.4).
+///
+/// The words are core's and the id is drawn under the identifier rule, so this asserts the whole
+/// row: a sentence that lost its id, or gained prikk's seed path, fails here.
+#[test]
+fn the_terminals_row_says_what_core_says_about_a_retired_author_key() {
+    use stikk_model::Binding;
+    let retired = Readiness {
+        author: RoleReadiness::Known(Binding::Matches),
+        maintainer: RoleReadiness::Known(Binding::Matches),
+        read_only: false,
+        author_retired: true,
+    };
+    let mut v = view(retired, true, 0, 0);
+    v.retired_author_key_id = Some("ed25519-f9351bae8e9296a5".to_string());
+    let backend = TestBackend::new(240, 20);
+    let mut terminal = Terminal::new(backend).unwrap();
+    terminal
+        .draw(|f| render(&v, &colours(), &Palette::default(), f, f.area()))
+        .unwrap();
+    let row = buffer_text(terminal.backend().buffer())
+        .lines()
+        .find(|line| line.contains("author "))
+        .map(str::to_string)
+        .expect("the signing row is drawn");
+    assert!(
+        row.contains(&stikk_core::text::compose(
+            &stikk_core::author_retired_sentence("ed25519-f9351bae8e9296a5")
+        )),
+        "{row:?}"
+    );
+    assert!(
+        row.contains("author ready"),
+        "the role's own claim stays: {row:?}"
+    );
+    assert!(!row.contains(".seed"), "{row:?}");
+
+    // The run that fails the check: nothing retired, nothing said.
+    let mut same = view(
+        Readiness {
+            author_retired: false,
+            ..retired
+        },
+        true,
+        0,
+        0,
+    );
+    same.retired_author_key_id = None;
+    let backend = TestBackend::new(240, 20);
+    let mut terminal = Terminal::new(backend).unwrap();
+    terminal
+        .draw(|f| render(&same, &colours(), &Palette::default(), f, f.area()))
+        .unwrap();
+    assert!(
+        !buffer_text(terminal.backend().buffer()).contains("was retired in this repository"),
+        "a session with nothing retired says nothing of the kind"
+    );
+}
+
 /// **A1: the three conditions, each in its place** — the same row the window draws.
 #[test]
 fn the_signing_lines_three_conditions_are_in_order() {
@@ -427,6 +490,7 @@ fn the_signing_lines_three_conditions_are_in_order() {
         author: RoleReadiness::Known(Binding::Matches),
         maintainer: RoleReadiness::Known(Binding::Matches),
         read_only: true,
+        author_retired: false,
     };
     assert!(
         signing_row(ready, false).contains("author ready · maintainer ready · read-only"),
@@ -436,6 +500,7 @@ fn the_signing_lines_three_conditions_are_in_order() {
         author: RoleReadiness::Unverifiable,
         maintainer: RoleReadiness::Unverifiable,
         read_only: true,
+        author_retired: false,
     };
     assert!(
         signing_row(unverifiable, true).contains(

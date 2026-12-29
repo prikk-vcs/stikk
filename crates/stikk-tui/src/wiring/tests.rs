@@ -461,6 +461,7 @@ fn a_removal_is_confirmed_by_typing_the_id_and_points_at_verify() {
         std::path::Path::new("/repo"),
         Readiness {
             read_only: false,
+            author_retired: false,
             ..Readiness::none()
         },
         RFC056_THEIRS,
@@ -614,6 +615,7 @@ fn rfc063_a_refused_adopt_opens_the_warning_card() {
         std::path::Path::new("/repo"),
         Readiness {
             read_only: false,
+            author_retired: false,
             ..Readiness::none()
         },
         RFC056_NEW_ID,
@@ -1107,6 +1109,7 @@ fn author_orientation_view() -> stikk_core::OrientationView {
         author: RoleReadiness::Unknown,
         maintainer: RoleReadiness::NotReady,
         read_only: false,
+        author_retired: false,
     };
     stikk_core::OrientationView {
         interrupted_materialization: None,
@@ -1123,6 +1126,7 @@ fn author_orientation_view() -> stikk_core::OrientationView {
         capability: Capability::derive(readiness),
         readiness,
         stale_seed_variables: stikk_prikk::env::StaleSeedVariables::default(),
+        retired_author_key_id: None,
         current_branch: stikk_model::CurrentBranch::NotReported,
     }
 }
@@ -1345,6 +1349,7 @@ fn long_confirmation() -> stikk_core::ConfirmationSummary {
         signing_key_claim: stikk_core::KeyClaim::None,
         signing_key_is_published_example: false,
         branch_notice: None,
+        unsound: None,
         freezes: None,
         history_notice: None,
         declaration_notices: Vec::new(),
@@ -1473,6 +1478,7 @@ fn orientation_view(
         capability: Capability::derive(readiness),
         readiness,
         stale_seed_variables: stikk_prikk::env::StaleSeedVariables::default(),
+        retired_author_key_id: None,
         current_branch: stikk_model::CurrentBranch::NotReported,
     }
 }
@@ -1690,6 +1696,7 @@ fn maintainer_orientation_view(
         author: RoleReadiness::Unknown,
         maintainer: RoleReadiness::Unknown,
         read_only: false,
+        author_retired: false,
     };
     stikk_core::OrientationView {
         interrupted_materialization: None,
@@ -1706,6 +1713,7 @@ fn maintainer_orientation_view(
         capability: Capability::derive(readiness),
         readiness,
         stale_seed_variables: stikk_prikk::env::StaleSeedVariables::default(),
+        retired_author_key_id: None,
         current_branch: stikk_model::CurrentBranch::NotReported,
     }
 }
@@ -1752,6 +1760,7 @@ fn trust_band_orientation() -> stikk_core::OrientationView {
         author: RoleReadiness::Unknown,
         maintainer: RoleReadiness::Unknown,
         read_only: false,
+        author_retired: false,
     };
     stikk_core::OrientationView {
         prikk_version: "prikk 0.55.0".to_string(),

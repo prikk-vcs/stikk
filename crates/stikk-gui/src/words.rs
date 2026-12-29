@@ -56,6 +56,15 @@ pub enum Say {
     SigningUnverifiable,
     /// A `PRIKK_*_SEED` variable is set and this prikk ignores it.
     SigningStaleSeed,
+    /// **prikk's own word for a signature it does not call sound** (RFC 090 decision 3), under the
+    /// label for whose word it is. The word is prikk's, verbatim (`ER-02`); the frame around it is
+    /// this front end's.
+    ConfirmUnsoundWord,
+    /// **This repository retired the author key** (RFC 090 decision 2) -- core's whole sentence,
+    /// the way [`Self::Interrupted`] carries core's lead-in: the words are
+    /// `stikk_core::author_retired_sentence`'s, and the key id inside them is already drawn under
+    /// the identifier rule by [`crate::text::composed`].
+    SigningAuthorRetired,
     /// The queue's own target ref, beside its depth.
     QueuedTargeting,
     /// An interrupted checkout or branch switch.
@@ -631,6 +640,8 @@ impl Say {
                  0.41 answers this directly"
             }
             Self::SigningStaleSeed => "a PRIKK_*_SEED variable is set; this prikk ignores it",
+            Self::ConfirmUnsoundWord => "prikk reported: {word}",
+            Self::SigningAuthorRetired => "{sentence}",
             Self::QueuedTargeting => "targeting {ref}",
             Self::Interrupted => "{sentence}",
             Self::TornTail => {
@@ -1109,6 +1120,8 @@ impl Say {
             Self::SigningReadOnly,
             Self::SigningUnverifiable,
             Self::SigningStaleSeed,
+            Self::SigningAuthorRetired,
+            Self::ConfirmUnsoundWord,
             Self::QueuedTargeting,
             Self::Interrupted,
             Self::TornTail,

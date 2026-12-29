@@ -21,6 +21,24 @@ pub fn start<'a, Message>(content: impl Into<Element<'a, Message>>) -> Container
         .width(Length::Fill)
 }
 
+/// **The writing direction, answered in one place** (RFC 087 decision 2).
+///
+/// Left-to-right, which is what this interface's language reads. Rule 13 says each line's direction
+/// comes from the interface language; when a right-to-left stage comes, **this function and
+/// [`start`] are the body of code that changes**, and they are in this one file.
+///
+/// **Snora asks for it at every control.** From 0.74 `snora::design::control` and `snora::control`
+/// take it as a required last argument, `snora::design::checkbox` has always taken one, and
+/// `AppLayout` takes one too (Snora asks that the application pass the direction its `AppLayout`
+/// has, so one answer serves both). A call that named a direction itself would be a second place to
+/// find later, so none does: `stikk-gui`'s source check
+/// `rfc087_the_writing_direction_is_named_in_one_place` reads both GUI crates and allows the
+/// `LayoutDirection` variants to be named here and nowhere else.
+#[must_use]
+pub fn direction() -> snora::LayoutDirection {
+    snora::LayoutDirection::Ltr
+}
+
 /// **A line, not a panel** (rule 4): 1 px in the palette's border colour.
 ///
 /// Lists are separated by lines. A raised surface means only *"this floats above the screen"*,
@@ -205,7 +223,7 @@ pub fn button_primary<'a, Message: Clone + 'a>(
 ) -> Element<'a, Message> {
     let styling = tokens.clone();
     let high_contrast = is_high_contrast(tokens);
-    snora::design::control(tokens, crate::control_label(tokens, label))
+    snora::design::control(tokens, crate::control_label(tokens, label), direction())
         .id(id)
         .on_press_maybe(on_press)
         .style(
@@ -227,7 +245,7 @@ pub fn button_secondary<'a, Message: Clone + 'a>(
 ) -> Element<'a, Message> {
     let styling = tokens.clone();
     let high_contrast = is_high_contrast(tokens);
-    snora::design::control(tokens, crate::control_label(tokens, label))
+    snora::design::control(tokens, crate::control_label(tokens, label), direction())
         .id(id)
         .on_press_maybe(on_press)
         .style(
@@ -251,9 +269,10 @@ pub fn button_secondary<'a, Message: Clone + 'a>(
 /// so the mark is given the target floor — and the label beside it is part of the same target,
 /// because Snora makes the label a click too.
 ///
-/// **The direction is the one [`start`] chose** (rule 4): Snora mirrors its regions under
-/// `LayoutDirection::Rtl` while the text inside them stays put, so when that stage comes this call
-/// and `start` change together, in this one file.
+/// **The direction is [`direction`]'s** (RFC 087 decision 2): Snora mirrors its regions under the
+/// right-to-left direction while the text inside them stays put, so when that stage comes one
+/// function changes. This call named the variant itself until 0.77, which made it a second place to
+/// find.
 pub fn checkbox<'a, Message: Clone + 'a>(
     tokens: &Tokens,
     id: &'static str,
@@ -261,7 +280,7 @@ pub fn checkbox<'a, Message: Clone + 'a>(
     checked: bool,
     on_toggle: impl Fn(bool) -> Message + 'a,
 ) -> Element<'a, Message> {
-    snora::design::checkbox(tokens, checked, snora::LayoutDirection::Ltr)
+    snora::design::checkbox(tokens, checked, direction())
         .label(label)
         .id(iced::widget::Id::from(id))
         .on_toggle(on_toggle)

@@ -71,7 +71,10 @@ impl Draws {
 /// The whole window, with one of [`Draws`]'s parts turned off for a guard's failing run.
 pub fn view_with(stikk: &Stikk, draws: Draws) -> Element<'_, Message> {
     let tokens = stikk.tokens();
+    // **The direction Snora asks the application to pass** (RFC 087 decision 2): the design
+    // crate's one answer, so the window names no variant of its own.
     let mut layout = AppLayout::new(view::body(stikk, &tokens, draws))
+        .direction(stikk_gui_design::direction())
         .header(header(stikk, &tokens))
         .footer(footer(stikk, &tokens, draws));
     if let Some((overlay, surface)) = stikk.app().top_card()

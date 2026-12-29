@@ -442,6 +442,60 @@ fn no_view_names_snora_design_or_iced_colour() {
     );
 }
 
+/// **Decision 2's source check: the writing direction is named in one place.**
+///
+/// `snora::LayoutDirection::Ltr` and `Rtl` may be written in `stikk_gui_design::direction` and
+/// nowhere else in either GUI crate. Snora wants the direction at `design::control`,
+/// `snora::control`, `design::checkbox` and `AppLayout`, and until 0.77 the checkbox named its own
+/// (`style.rs`): a second place to find when the right-to-left stage comes, which rule 13 asks to be
+/// one.
+///
+/// **A name scan, over code and not comments**, like rule 1's: [`code_lines`] drops `//` lines and
+/// double-quoted literals, so the doc that explains the function is not read as a call.
+///
+/// **The run that fails it** is `fails-without.sh`'s section 2 case: the variant written back at the
+/// checkbox's call, where this scan finds two hits and names the second.
+#[test]
+fn rfc087_the_writing_direction_is_named_in_one_place() {
+    const THE_ONE_PLACE: &str = "stikk-gui-design/src/style.rs";
+    let mut found = Vec::new();
+    for crate_name in ["stikk-gui", "stikk-gui-design"] {
+        for (path, text) in sources(crate_name) {
+            for (at, line) in code_lines(&text) {
+                if line.contains("LayoutDirection::Ltr") || line.contains("LayoutDirection::Rtl") {
+                    found.push((path.replace('\\', "/"), at, line.trim().to_string()));
+                }
+            }
+        }
+    }
+    let named: Vec<String> = found
+        .iter()
+        .map(|(path, at, line)| format!("{path}:{at}: {line}"))
+        .collect();
+    assert_eq!(
+        found.len(),
+        1,
+        "the direction is named once, in {THE_ONE_PLACE}:\n{}",
+        named.join("\n")
+    );
+    assert!(
+        found[0].0.ends_with(THE_ONE_PLACE),
+        "and that one place is {THE_ONE_PLACE}, not {}",
+        found[0].0
+    );
+    // **And it is the function, not a call inside that file**: `direction()` answers the variant,
+    // and a second use in the same file would pass the count above only by replacing the first.
+    assert!(
+        found[0].2.starts_with("snora::LayoutDirection::"),
+        "the one hit is the function's own answer: {}",
+        found[0].2
+    );
+    println!(
+        "RFC 087 decision 2 RECORD -- the direction is named once: {}",
+        named[0]
+    );
+}
+
 /// **The run that fails rule 1's check**: the same scan over a file that does name one.
 ///
 /// Without this, a scan that silently matched nothing would pass for ever.
@@ -8550,10 +8604,15 @@ fn rfc085_an_id_made_fresh_on_every_build_loses_focus_when_rows_arrive() {
         let mut column = iced::widget::Column::new();
         for row in 0..rows {
             column = column.push(iced::Element::from(
-                snora::control(iced::widget::text(format!("row {row}"))).on_press(()),
+                snora::control(
+                    iced::widget::text(format!("row {row}")),
+                    stikk_gui_design::direction(),
+                )
+                .on_press(()),
             ));
         }
-        let target = snora::control(iced::widget::text("target")).on_press(());
+        let target = snora::control(iced::widget::text("target"), stikk_gui_design::direction())
+            .on_press(());
         let target = match kind {
             Kind::Static => target.id(Id::from("target")),
             Kind::Owned => target.id(Id::from(String::from("target"))),

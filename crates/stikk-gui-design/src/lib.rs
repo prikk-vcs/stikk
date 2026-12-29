@@ -18,6 +18,7 @@
 //! | [`Preset`] and [`theme`] — the four presets, with stikk's [`Overrides`] | 3, 4, 5 |
 //! | [`isolate`], [`identifier`], [`meta_identifier`] — text that is not words | 12 |
 //! | [`start`] — the start edge, aligned here and in no view | 4 |
+//! | [`direction`] — the writing direction, answered here and named in no view | 4, 13 |
 //! | [`line()`] — lines, not panels | 4, 10 |
 //! | [`scrollbar`] — a bar whose thumb is a mark a reader can see | 3, 4 |
 //! | [`render`] — the card on its scrim, and the shell around it | 4, 10 |
@@ -40,8 +41,9 @@ mod text;
 pub use font::{MACOS_CANDIDATES, interface_font, interface_font_name};
 pub use preset::{Overrides, Preset, theme, tokens};
 pub use style::{
-    button_primary, button_secondary, card_chrome, card_width, checkbox, is_high_contrast,
-    label_floor, line, mark_floor, render, scrollbar, scrollbar_spacing, start, text_floor,
+    button_primary, button_secondary, card_chrome, card_width, checkbox, direction,
+    is_high_contrast, label_floor, line, mark_floor, render, scrollbar, scrollbar_spacing, start,
+    text_floor,
 };
 pub use text::{
     body, control_label, heading, identifier, isolate, meta, meta_identifier, role_sizes, strong,

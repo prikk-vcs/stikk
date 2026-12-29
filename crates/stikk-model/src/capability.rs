@@ -94,6 +94,19 @@ pub struct Readiness {
     /// True when the session is in read-only mode (a global override, or the default when no signing
     /// readiness is present). When set, no capability above [`Capability::Viewer`] is granted.
     pub read_only: bool,
+    /// **The author key was retired in this repository** (RFC 090 decision 2), from `key status`'s
+    /// `retired` field, read at and above `stikk_prikk::version::AUTHOR_RETIRED_FROM_MINOR`.
+    ///
+    /// **Deliberately outside the capability fold.** prikk leaves a retired key **usable**
+    /// (`usable: true`, `reason: null` -- RFC 090 F3, measured), so [`Self::author`] is still
+    /// `Known` and [`Capability::derive`]'s ladder, which lets a usable MAINTAINER author, grants
+    /// authoring from either role. A session that folded this in would still offer a commit prikk
+    /// refuses. **Every gate on `SigningRequirement::Author` reads this field itself**, beside the
+    /// capability, and that is the whole point of it being here rather than in [`RoleReadiness`].
+    ///
+    /// **False below the band, and for a prikk that does not say.** That is *not retired* only
+    /// because nothing there can be: stikk withholds nothing it was never told to withhold.
+    pub author_retired: bool,
 }
 
 impl Readiness {
@@ -104,6 +117,7 @@ impl Readiness {
             author: RoleReadiness::NotReady,
             maintainer: RoleReadiness::NotReady,
             read_only: false,
+            author_retired: false,
         }
     }
 

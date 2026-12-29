@@ -15,6 +15,7 @@ fn author_readiness_grants_author() {
         author: RoleReadiness::Unknown,
         maintainer: RoleReadiness::NotReady,
         read_only: false,
+        author_retired: false,
     };
     let cap = Capability::derive(r);
     assert_eq!(cap, Capability::Author);
@@ -33,6 +34,7 @@ fn maintainer_unknown_grants_maintainer_and_implies_author() {
         author: RoleReadiness::Unknown,
         maintainer: RoleReadiness::Unknown,
         read_only: false,
+        author_retired: false,
     };
     let cap = Capability::derive(r);
     assert_eq!(cap, Capability::Maintainer);
@@ -49,6 +51,7 @@ fn maintainer_ready_grants_maintainer() {
         author: RoleReadiness::Unknown,
         maintainer: RoleReadiness::Known(Binding::Matches),
         read_only: false,
+        author_retired: false,
     };
     let cap = Capability::derive(r);
     assert_eq!(cap, Capability::Maintainer);
@@ -62,6 +65,7 @@ fn maintainer_not_ready_without_author_is_viewer() {
         author: RoleReadiness::NotReady,
         maintainer: RoleReadiness::NotReady,
         read_only: false,
+        author_retired: false,
     };
     assert_eq!(Capability::derive(r), Capability::Viewer);
 }
@@ -73,6 +77,7 @@ fn read_only_collapses_everything_to_viewer() {
         author: RoleReadiness::Unknown,
         maintainer: RoleReadiness::Unknown,
         read_only: true,
+        author_retired: false,
     };
     let cap = Capability::derive(r);
     assert_eq!(cap, Capability::Viewer);
@@ -91,6 +96,7 @@ fn operator_actions_are_available_regardless_of_signing_readiness() {
         author: RoleReadiness::Unknown,
         maintainer: RoleReadiness::Unknown,
         read_only: false,
+        author_retired: false,
     };
     assert!(fully_ready.may_operate());
 }
@@ -105,12 +111,14 @@ fn read_only_locks_out_recovery_too() {
         author: RoleReadiness::NotReady,
         maintainer: RoleReadiness::NotReady,
         read_only: true,
+        author_retired: false,
     };
     assert!(!read_only_no_keys.may_operate());
     let read_only_fully_keyed = Readiness {
         author: RoleReadiness::Unknown,
         maintainer: RoleReadiness::Unknown,
         read_only: true,
+        author_retired: false,
     };
     assert!(!read_only_fully_keyed.may_operate());
 }
@@ -138,6 +146,7 @@ fn with(author: RoleReadiness, maintainer: RoleReadiness) -> Readiness {
         author,
         maintainer,
         read_only: false,
+        author_retired: false,
     }
 }
 
@@ -234,6 +243,7 @@ fn read_only_still_overrides_a_perfectly_bound_pair() {
         author: RoleReadiness::Known(Binding::Matches),
         maintainer: RoleReadiness::Known(Binding::Matches),
         read_only: true,
+        author_retired: false,
     };
     assert_eq!(Capability::derive(readiness), Capability::Viewer);
     assert!(!readiness.may_operate());

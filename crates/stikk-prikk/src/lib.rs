@@ -25,15 +25,15 @@ pub mod version;
 pub use cli_backend::CliBackend;
 pub use null_backend::NullBackend;
 pub use version::{
-    ALREADY_SEALED_FROM_MINOR, BRANCH_REOPEN_FROM_MINOR, BUNDLE_VERIFY_JSON_FROM_MINOR,
-    CLOSED_BRANCH_SET_ASIDE_FROM_MINOR, CLOSED_CURRENT_BRANCH_NAMED_FROM_MINOR,
-    CURRENT_BRANCH_FROM_MINOR, DIFF_FROM_MINOR, EXCHANGE_FROM_MINOR, FILES_FROM_MINOR,
-    IMPORT_REFUSALS_FROM_MINOR, JSON_REPORTS_FROM_MINOR, KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR,
-    MERGE_FINDS_BASE_FROM_MINOR, MERGE_INTO_CURRENT_FROM_MINOR, MERGE_PLAN_JSON_FROM_MINOR,
-    NOT_REPLAYED_NOTES_FROM_MINOR, ORIENTATION_JSON_FROM_MINOR, PATCH_PATH_AT_PATCH_FROM_MINOR,
-    PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR, REMOVAL_PLAN_FROM_MINOR, SEAL_OUTCOMES_FROM_MINOR,
-    TREE_FROM_MINOR, TRUST_ADD_JSON_FROM_MINOR, UNPUBLISHED_BRANCH_FROM_MINOR, Version,
-    WARNING_COUNTS_FROM_MINOR, WORKTREE_SKIPPED_FROM_MINOR,
+    ALREADY_SEALED_FROM_MINOR, AUTHOR_RETIRED_FROM_MINOR, BRANCH_REOPEN_FROM_MINOR,
+    BUNDLE_VERIFY_JSON_FROM_MINOR, CLOSED_BRANCH_SET_ASIDE_FROM_MINOR,
+    CLOSED_CURRENT_BRANCH_NAMED_FROM_MINOR, CURRENT_BRANCH_FROM_MINOR, DIFF_FROM_MINOR,
+    EXCHANGE_FROM_MINOR, FILES_FROM_MINOR, IMPORT_REFUSALS_FROM_MINOR, JSON_REPORTS_FROM_MINOR,
+    KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR, MERGE_FINDS_BASE_FROM_MINOR, MERGE_INTO_CURRENT_FROM_MINOR,
+    MERGE_PLAN_JSON_FROM_MINOR, NOT_REPLAYED_NOTES_FROM_MINOR, ORIENTATION_JSON_FROM_MINOR,
+    PATCH_AUTHOR_FROM_MINOR, PATCH_PATH_AT_PATCH_FROM_MINOR, PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR,
+    REMOVAL_PLAN_FROM_MINOR, SEAL_OUTCOMES_FROM_MINOR, TREE_FROM_MINOR, TRUST_ADD_JSON_FROM_MINOR,
+    UNPUBLISHED_BRANCH_FROM_MINOR, Version, WARNING_COUNTS_FROM_MINOR, WORKTREE_SKIPPED_FROM_MINOR,
     WRITERS_REFUSE_UNTRUSTED_HISTORY_FROM_MINOR, validated_ceiling_display,
 };
 
@@ -223,6 +223,76 @@ pub struct QueuedPatch {
     pub message: QueuedMessage,
     /// The patch's operations, in prikk's order.
     pub operations: Vec<QueuedOperation>,
+    /// **What prikk says about the signature on this patch** (RFC 090 decision 3), in three states
+    /// that never collapse into each other, as [`QueuedMessage`]'s do.
+    pub author: QueuedAuthor,
+}
+
+/// **What prikk says about a queued patch's author signature** (RFC 090 decision 3), from
+/// `queue.patches[].author`.
+///
+/// Three states, for [`QueuedMessage`]'s reason: *not reported*, *no author key* and *a verdict*
+/// are three different facts, and a type that folded the first two together would let the seal's
+/// card say something about a patch prikk was never asked about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QueuedAuthor {
+    /// The field is absent because this prikk does not write it — below
+    /// [`version::PATCH_AUTHOR_FROM_MINOR`]. **Never "sound"** (`C-T2c′`): stikk would be
+    /// answering a question prikk was not asked.
+    NotReported,
+    /// `null`: the patch **names no author key**, so there is no signature to judge.
+    NoKey,
+    /// prikk's verdict on the signature.
+    Outcome(AuthorOutcome),
+}
+
+/// **prikk's verdict on one patch's author signature** (RFC 090 decision 3), held to prikk's own
+/// closed set of words.
+///
+/// **A word outside it fails the read**, as an unknown `authoring` already does: this is the one
+/// queue read the seal's count and list come from (RFC 028 decision 4), so a verdict stikk does
+/// not know must not reach a card that would then draw it as nothing at all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AuthorOutcome {
+    /// `sound`: it verifies against the key recorded here for its id.
+    Sound,
+    /// `unverifiable`: no key is recorded here for its id.
+    Unverifiable,
+    /// `invalid`: it does not verify against the recorded key, or two keys are recorded for that
+    /// id.
+    Invalid,
+    /// `unreadable`: prikk could not read the keys recorded here.
+    Unreadable,
+    /// `retired`: it verifies, and the key that signed it was retired in this repository
+    /// (measured at format 12 on 0.72 — RFC 090 F3, `m72.txt` M3).
+    Retired,
+}
+
+impl AuthorOutcome {
+    /// prikk's own word for this outcome.
+    #[must_use]
+    pub fn as_id(self) -> &'static str {
+        match self {
+            Self::Sound => "sound",
+            Self::Unverifiable => "unverifiable",
+            Self::Invalid => "invalid",
+            Self::Unreadable => "unreadable",
+            Self::Retired => "retired",
+        }
+    }
+
+    /// Recognize prikk's word, or `None` for a value outside the closed set.
+    #[must_use]
+    pub fn parse(id: &str) -> Option<Self> {
+        match id {
+            "sound" => Some(Self::Sound),
+            "unverifiable" => Some(Self::Unverifiable),
+            "invalid" => Some(Self::Invalid),
+            "unreadable" => Some(Self::Unreadable),
+            "retired" => Some(Self::Retired),
+            _ => None,
+        }
+    }
 }
 
 /// A queued patch's message (RFC 028, decision 2 as revised at prikk 0.42.0).

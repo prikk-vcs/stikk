@@ -408,6 +408,12 @@ const KS_UNUSABLE: [(&str, &str); 4] = [
     ),
 ];
 
+/// The prikk these `key status` captures were taken from: **0.41**, which is below
+/// [`AUTHOR_RETIRED_FROM_MINOR`](crate::version::AUTHOR_RETIRED_FROM_MINOR), so `retired` is not
+/// looked for in any of them -- and a capture that predates a field must not be read as though the
+/// field were missing from a prikk that writes it (RFC 090 Handoff A §2.2).
+const CAPTURED_KEY_STATUS_MINOR: u32 = 41;
+
 #[test]
 fn every_binding_prikk_emits_parses_to_its_own_state() {
     for (text, want) in [
@@ -416,7 +422,7 @@ fn every_binding_prikk_emits_parses_to_its_own_state() {
         (KS_MISMATCH, stikk_model::Binding::Mismatch),
         (KS_NOT_ADOPTED, stikk_model::Binding::NotAdopted),
     ] {
-        let rows = key_status(text).expect("captured 0.41 key status");
+        let rows = key_status(text, CAPTURED_KEY_STATUS_MINOR).expect("captured 0.41 key status");
         assert_eq!(rows.len(), 1);
         assert!(rows[0].2.usable);
         assert_eq!(rows[0].2.binding, want, "for {text}");
@@ -427,7 +433,7 @@ fn every_binding_prikk_emits_parses_to_its_own_state() {
 #[test]
 fn each_unusable_reason_is_carried_word_for_word() {
     for (reason, text) in KS_UNUSABLE {
-        let rows = key_status(text).expect("captured 0.41 key status");
+        let rows = key_status(text, CAPTURED_KEY_STATUS_MINOR).expect("captured 0.41 key status");
         assert!(!rows[0].2.usable, "{reason}");
         assert_eq!(rows[0].1.reason.as_deref(), Some(reason));
         // Both are null whenever the seed is unusable — measured on all four.
@@ -443,10 +449,10 @@ fn each_unusable_reason_is_carried_word_for_word() {
 /// `author` all along.
 #[test]
 fn the_key_id_is_always_present_and_says_where_it_came_from() {
-    let rows = key_status(KS_UNRECORDED).expect("captured");
+    let rows = key_status(KS_UNRECORDED, CAPTURED_KEY_STATUS_MINOR).expect("captured");
     assert_eq!(rows[0].1.key_id.as_deref(), Some("author"));
     assert_eq!(rows[0].1.key_id_source.as_deref(), Some("default"));
-    let rows = key_status(KS_MATCHES).expect("captured");
+    let rows = key_status(KS_MATCHES, CAPTURED_KEY_STATUS_MINOR).expect("captured");
     assert_eq!(rows[0].1.key_id_source.as_deref(), Some("environment"));
 }
 
@@ -455,8 +461,203 @@ fn the_key_id_is_always_present_and_says_where_it_came_from() {
 #[test]
 fn an_unrecognized_binding_is_absent_rather_than_a_pass_or_a_parse_error() {
     let text = KS_MATCHES.replace("\"matches\"", "\"rebound-by-policy\"");
-    let rows = key_status(&text).expect("an unknown binding is not a parse failure");
+    let rows = key_status(&text, CAPTURED_KEY_STATUS_MINOR)
+        .expect("an unknown binding is not a parse failure");
     assert_eq!(rows[0].2.binding, stikk_model::Binding::Absent);
+}
+
+/// **prikk 0.72's own `key status`, with nothing retired** — captured from the installed 0.72.0 in
+/// a format-12 repository (`evidence/captures.txt`, the *before* leg). Two fields stikk does not
+/// read came with it, `source`/`path` and `temporary_files`, and they are kept exactly as prikk
+/// wrote them: a fixture trimmed to what the reader wants proves less than the report it came from.
+const KS_72_NOT_RETIRED: &str = r#"{
+  "schema_version": "key-status-v1",
+  "roles": [
+    {
+      "role": "author",
+      "source": "key-directory",
+      "path": "/tmp/before/home/.config/prikk/author.seed",
+      "usable": true,
+      "reason": null,
+      "key_id": "ed25519-f9351bae8e9296a5",
+      "key_id_source": "key-file",
+      "public_key": "f9351bae8e9296a5ae1f3676816573182c6e430c0c7f7f3ec25807a6c92b9403",
+      "binding": "matches",
+      "retired": false,
+      "temporary_files": []
+    },
+    {
+      "role": "maintainer",
+      "source": "key-directory",
+      "path": "/tmp/before/home/.config/prikk/maintainer.seed",
+      "usable": true,
+      "reason": null,
+      "key_id": "ed25519-666eb45210b28f70",
+      "key_id_source": "key-file",
+      "public_key": "666eb45210b28f706792f216ee3472a6b0a186daa0c024eae5d02f88213d23f7",
+      "binding": "matches",
+      "retired": null,
+      "temporary_files": []
+    }
+  ]
+}"#;
+
+/// **The same repository after `prikk trust author retire`** (`evidence/captures.txt`, the *after*
+/// leg): one field moves, and **the key stays usable** — `usable: true`, `reason: null`, `binding:
+/// "matches"`. That is RFC 090 F3's whole point, and it is why the gate reads this field and not
+/// the capability.
+const KS_72_RETIRED: &str = r#"{
+  "schema_version": "key-status-v1",
+  "roles": [
+    {
+      "role": "author",
+      "source": "key-directory",
+      "path": "/tmp/after/home/.config/prikk/author.seed",
+      "usable": true,
+      "reason": null,
+      "key_id": "ed25519-f9351bae8e9296a5",
+      "key_id_source": "key-file",
+      "public_key": "f9351bae8e9296a5ae1f3676816573182c6e430c0c7f7f3ec25807a6c92b9403",
+      "binding": "matches",
+      "retired": true,
+      "temporary_files": []
+    },
+    {
+      "role": "maintainer",
+      "source": "key-directory",
+      "path": "/tmp/after/home/.config/prikk/maintainer.seed",
+      "usable": true,
+      "reason": null,
+      "key_id": "ed25519-666eb45210b28f70",
+      "key_id_source": "key-file",
+      "public_key": "666eb45210b28f706792f216ee3472a6b0a186daa0c024eae5d02f88213d23f7",
+      "binding": "matches",
+      "retired": null,
+      "temporary_files": []
+    }
+  ]
+}"#;
+
+/// The author's row for one role, from a `key status` text read at `minor`.
+fn author_row(text: &str, minor: u32) -> RoleFacts {
+    let rows = key_status(text, minor).expect("prikk 0.72's own key status");
+    rows.iter()
+        .find(|(name, _, _)| name == "author")
+        .expect("the author role")
+        .2
+}
+
+/// **Both values prikk writes for the author's `retired`, read from prikk's own reports** (RFC 090
+/// decision 2).
+///
+/// The two captures differ in that one field and nothing else that matters here: both keys are
+/// `usable` in both, so a reader that answered from usability would answer the same twice.
+#[test]
+fn the_authors_retired_is_read_from_both_of_prikks_own_reports() {
+    let not_retired = author_row(KS_72_NOT_RETIRED, 72);
+    let retired = author_row(KS_72_RETIRED, 72);
+    assert_eq!(not_retired.retired, Some(false));
+    assert_eq!(retired.retired, Some(true));
+    assert!(
+        not_retired.usable && retired.usable,
+        "prikk leaves a retired key usable; if that ever changes, RFC 090 F3's case changes with it"
+    );
+}
+
+/// **The maintainer's `retired` is `null`, and that is required** — only an author key can be
+/// retired, so a boolean there is a state prikk does not have.
+#[test]
+fn the_maintainers_retired_is_null_and_a_boolean_there_is_refused() {
+    let rows = key_status(KS_72_RETIRED, 72).expect("prikk 0.72's own key status");
+    let maintainer = rows
+        .iter()
+        .find(|(name, _, _)| name == "maintainer")
+        .expect("the maintainer role")
+        .2;
+    assert_eq!(maintainer.retired, None);
+
+    // The maintainer's `null` made a `false`: the same word every author row carries, in the row
+    // that may not carry it.
+    let text = KS_72_RETIRED.replace("\"retired\": null", "\"retired\": false");
+    let err = key_status(&text, 72).expect_err("a maintainer cannot be retired");
+    let said = err.to_string();
+    assert!(said.contains("retired"), "{said}");
+    assert!(said.contains("\"false\""), "the value is named: {said}");
+    assert!(said.contains("maintainer"), "the role is named: {said}");
+}
+
+/// **Every wrong value in the author's row is refused, and the message names the field and the
+/// value** (`ER-02`; RFC 090 Handoff A §2.2).
+///
+/// A missing field is refused for the reason `UD-02` gives: read as absent it would say *not
+/// retired*, which is a claim about the repository and not about the version.
+#[test]
+fn a_retired_the_author_cannot_hold_is_refused_and_named() {
+    for (what, text, want) in [
+        (
+            "null",
+            KS_72_RETIRED.replacen("\"retired\": true", "\"retired\": null", 1),
+            "\"null\"",
+        ),
+        (
+            "a word",
+            KS_72_RETIRED.replacen("\"retired\": true", "\"retired\": \"yes\"", 1),
+            "\"yes\"",
+        ),
+        (
+            "a number",
+            KS_72_RETIRED.replacen("\"retired\": true", "\"retired\": 1", 1),
+            "\"1\"",
+        ),
+        (
+            "an object",
+            KS_72_RETIRED.replacen("\"retired\": true", "\"retired\": {\"by\": \"me\"}", 1),
+            "an object",
+        ),
+        (
+            "nothing at all",
+            KS_72_RETIRED.replacen("      \"retired\": true,\n", "", 1),
+            "absent",
+        ),
+    ] {
+        let err = key_status(&text, 72).unwrap_err();
+        let said = err.to_string();
+        assert!(said.contains("retired"), "{what}: {said}");
+        assert!(said.contains("author"), "{what}: the role is named: {said}");
+        assert!(said.contains(want), "{what}: the value is named: {said}");
+    }
+}
+
+/// **The band decides the read, never absence** (RFC 090 Handoff A §2.2).
+///
+/// Below it the field is not looked for, so a report that predates it reads; at it the field is
+/// required, so the same report **fails** — which is what makes the band a band and not a default.
+#[test]
+fn retired_is_required_at_the_band_and_not_looked_for_below_it() {
+    let without = KS_72_RETIRED
+        .replacen("      \"retired\": true,\n", "", 1)
+        .replacen("      \"retired\": null,\n", "", 1);
+
+    // Below: 0.71's own shape, which has no `retired` at all, reads as it always did.
+    for minor in [41, 71] {
+        let rows = key_status(&without, minor).expect("a report from before the field");
+        assert!(
+            rows.iter().all(|(_, _, facts)| facts.retired.is_none()),
+            "below the band the field is not looked for"
+        );
+    }
+
+    // At it: the same text is a report stikk does not understand.
+    let err = key_status(&without, crate::version::AUTHOR_RETIRED_FROM_MINOR)
+        .expect_err("a 0.72 report without `retired` is not a 0.72 report");
+    assert!(err.to_string().contains("retired"), "{err}");
+
+    // And prikk's own 0.72 report reads at the band, which is the run that proves the check above
+    // is about the missing field and not about the band itself.
+    assert_eq!(
+        author_row(KS_72_RETIRED, crate::version::AUTHOR_RETIRED_FROM_MINOR).retired,
+        Some(true)
+    );
 }
 
 /// `public_key` is a 64-hex value and crosses the same boundary every other id does (RFC 026 §2).
@@ -466,7 +667,8 @@ fn a_malformed_public_key_is_refused_at_the_boundary() {
         "946f3fe3409b6881b9cdcc0302417a87dae832bfdc3a2c9ba49e28d8d9c19e66",
         "a",
     );
-    let err = key_status(&text).expect_err("a one-character public key is not a shape prikk emits");
+    let err = key_status(&text, CAPTURED_KEY_STATUS_MINOR)
+        .expect_err("a one-character public key is not a shape prikk emits");
     assert!(err.to_string().contains("public_key"), "{err}");
 }
 
@@ -1264,6 +1466,132 @@ fn constructed_null_message_0_42() -> String {
     STATUS_QUEUE_WARN_0_42.replace(r#""message": "one patch""#, r#""message": null"#)
 }
 
+/// **prikk 0.72's own `status`, with the author key retired** — captured from the installed 0.72.0
+/// in a format-12 repository (`evidence/captures.txt`, the *after* leg). The queued patch was
+/// committed before the retirement, which is why prikk's verdict on it is `retired` and not
+/// `invalid`.
+const STATUS_QUEUE_0_72_RETIRED: &str = r#"{
+  "schema_version": "status-report-v1",
+  "repository": "/tmp/after/repo/.prikk",
+  "active_wal_records": 1,
+  "trailing_partial_wal_bytes": 0,
+  "heads_main_ref_state": "b215780ab5226386d00bc595e916925d1245ff9cce46ee09385b1482b1287512",
+  "current_branch": "heads/main",
+  "provisional_worktree": null,
+  "interrupted_materialization": null,
+  "queue": {
+    "count": 1,
+    "target_ref": "heads/main",
+    "target_ref_status": null,
+    "threshold_status": "none",
+    "warn_threshold": 800,
+    "hard_limit": 1000,
+    "already_sealed": null,
+    "patches": [
+      {"patch_id": "4a31438918eaa2c0f5c7bc53377178324b69d030863e1fb27453639109d4e7ec", "message": "two", "author": {"outcome": "retired", "key_id": "ed25519-f9351bae8e9296a5", "public_key": "f9351bae8e9296a5ae1f3676816573182c6e430c0c7f7f3ec25807a6c92b9403"}, "operations": [
+        {"kind": "edit-text", "paths": [{"path": "a.txt"}]}
+      ]}
+    ]
+  }
+}"#;
+
+/// The one queued patch's author, from a `status` text read at `minor`.
+fn queued_author_at(text: &str, minor: u32) -> crate::QueuedAuthor {
+    queue_at(text, minor).patches[0].author
+}
+
+/// **Every word prikk writes, read from prikk's own report** (RFC 090 decision 3): `retired` as
+/// captured, and the other four by putting each word where prikk put that one.
+///
+/// **Only `retired` and `sound` were produced by a real repository on this machine** (`sound` in
+/// the same capture's *before* leg): `invalid`, `unverifiable` and `unreadable` need key records
+/// stikk cannot make without `prikk key` commands it may never run (`C-I1e`). Each is read here
+/// from prikk's own shape with its own word, and the record says which is which rather than
+/// implying five measurements.
+#[test]
+fn every_author_outcome_prikk_writes_is_read_as_its_own() {
+    assert_eq!(
+        queued_author_at(STATUS_QUEUE_0_72_RETIRED, 72),
+        crate::QueuedAuthor::Outcome(crate::AuthorOutcome::Retired),
+        "prikk's own capture"
+    );
+    for outcome in [
+        crate::AuthorOutcome::Sound,
+        crate::AuthorOutcome::Unverifiable,
+        crate::AuthorOutcome::Invalid,
+        crate::AuthorOutcome::Unreadable,
+        crate::AuthorOutcome::Retired,
+    ] {
+        let text = STATUS_QUEUE_0_72_RETIRED.replace(
+            "\"outcome\": \"retired\"",
+            &format!("\"outcome\": {:?}", outcome.as_id()),
+        );
+        assert_eq!(
+            queued_author_at(&text, 72),
+            crate::QueuedAuthor::Outcome(outcome),
+            "{}",
+            outcome.as_id()
+        );
+        // The word survives the round trip, which is what `as_id` is for.
+        assert_eq!(crate::AuthorOutcome::parse(outcome.as_id()), Some(outcome));
+    }
+}
+
+/// **A patch that names no author key is `null`, and that is a third state** — never *sound*, and
+/// never *not reported* (RFC 090 decision 3).
+#[test]
+fn an_author_of_null_is_read_as_naming_no_key() {
+    let text = STATUS_QUEUE_0_72_RETIRED.replace(
+        "\"author\": {\"outcome\": \"retired\", \"key_id\": \"ed25519-f9351bae8e9296a5\", \
+         \"public_key\": \"f9351bae8e9296a5ae1f3676816573182c6e430c0c7f7f3ec25807a6c92b9403\"}",
+        "\"author\": null",
+    );
+    assert_eq!(
+        queued_author_at(&text, 72),
+        crate::QueuedAuthor::NoKey,
+        "the substitution must have applied"
+    );
+}
+
+/// **A word outside prikk's closed set fails the read, and the message names it** (RFC 090 decision
+/// 3), as an unknown `authoring` already does: this read feeds the seal's own count, so a verdict
+/// stikk does not know must not reach the card.
+#[test]
+fn an_author_outcome_outside_the_closed_set_is_refused_and_named() {
+    let text = STATUS_QUEUE_0_72_RETIRED.replace("\"retired\"", "\"revoked\"");
+    let said = queue_rule_error(&text, 72);
+    assert!(said.contains("revoked"), "{said}");
+    assert!(said.contains("outcome"), "{said}");
+}
+
+/// **The band decides the read, never absence** (RFC 090 §2.1's measurement).
+///
+/// Below 0.60 the field is not written and not looked for; at 0.60 and above it is required, so a
+/// report without it is refused rather than read as *no author key*.
+#[test]
+fn the_queues_author_is_required_at_its_band_and_not_looked_for_below_it() {
+    let without = STATUS_QUEUE_0_72_RETIRED.replace(
+        ", \"author\": {\"outcome\": \"retired\", \"key_id\": \"ed25519-f9351bae8e9296a5\", \
+         \"public_key\": \"f9351bae8e9296a5ae1f3676816573182c6e430c0c7f7f3ec25807a6c92b9403\"}",
+        "",
+    );
+    assert_eq!(
+        queued_author_at(&without, 59),
+        crate::QueuedAuthor::NotReported,
+        "0.59 does not write it (measured, `evidence/band.txt`)"
+    );
+    let said = queue_rule_error(&without, crate::version::PATCH_AUTHOR_FROM_MINOR);
+    assert!(said.contains("author"), "{said}");
+    // And prikk's own report reads at the band: the refusal above is about the missing field.
+    assert_eq!(
+        queued_author_at(
+            STATUS_QUEUE_0_72_RETIRED,
+            crate::version::PATCH_AUTHOR_FROM_MINOR
+        ),
+        crate::QueuedAuthor::Outcome(crate::AuthorOutcome::Retired)
+    );
+}
+
 fn queue_at(text: &str, minor: u32) -> Queue {
     queue(text, minor).unwrap_or_else(|e| panic!("0.{minor}: {e}"))
 }
@@ -1298,6 +1626,9 @@ fn the_captured_two_patch_queue_parses_to_what_it_shows_at_0_42() {
                     paths: vec![QueuedPath::Path("b.txt".into())],
                     author_key_id: None,
                 }],
+                // 0.42 is below `PATCH_AUTHOR_FROM_MINOR`: the field is not written, and stikk
+                // does not read its absence as a verdict.
+                author: crate::QueuedAuthor::NotReported,
             },
             QueuedPatch {
                 patch_id: "71c62d0a05e58564356ee39573c0baba7abac83f87553c0b7f00c417089d2478".into(),
@@ -1310,6 +1641,7 @@ fn the_captured_two_patch_queue_parses_to_what_it_shows_at_0_42() {
                     ],
                     author_key_id: Some("author".into()),
                 }],
+                author: crate::QueuedAuthor::NotReported,
             },
         ]
     );
@@ -5522,7 +5854,11 @@ fn every_reader_is_unchanged_by(value: &str) {
             "verify: `{value}`: the raw view differs by the added field and nothing else"
         );
     }
-    same!("key_status", key_status, KS_MATCHES);
+    same!(
+        "key_status",
+        |t| key_status(t, CAPTURED_KEY_STATUS_MINOR),
+        KS_MATCHES
+    );
     same!(
         "worktree_status",
         |t| worktree_status(t, 41),
@@ -5772,7 +6108,10 @@ fn every_reader_reads_a_refusal_document_first() {
     );
     refused("verify", verify(A_REFUSAL).map(|_| ()));
     refused("tags", tags(A_REFUSAL).map(|_| ()));
-    refused("key_status", key_status(A_REFUSAL).map(|_| ()));
+    refused(
+        "key_status",
+        key_status(A_REFUSAL, CAPTURED_KEY_STATUS_MINOR).map(|_| ()),
+    );
     refused(
         "worktree_status",
         worktree_status(A_REFUSAL, 59).map(|_| ()),

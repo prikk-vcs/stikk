@@ -53,6 +53,7 @@ fn read_readiness_with(is_set: impl Fn(&str) -> bool, read_only: bool) -> Readin
         author: present(AUTHOR_KEY_ID, AUTHOR_SEED),
         maintainer: present(MAINTAINER_KEY_ID, MAINTAINER_SEED),
         read_only,
+        author_retired: false,
     }
 }
 

@@ -953,12 +953,16 @@ const KEY_STATUS_SCHEMA: &str = "key-status-v1";
 /// # Errors
 /// As [`history`]. `public_key` is validated as an object id when present — it is a 64-hex value and
 /// the same boundary applies (`INV-9`'s sibling, RFC 009 F2).
-pub(super) fn key_status(text: &str) -> Result<Vec<(String, crate::RoleDetail, RoleFacts)>> {
+pub(super) fn key_status(
+    text: &str,
+    minor: u32,
+) -> Result<Vec<(String, crate::RoleDetail, RoleFacts)>> {
     let value = report(text, KEY_STATUS_SCHEMA)?;
     let mut out = Vec::new();
     for role in value.array_field("roles")? {
         let name = role.str_field("role")?.to_string();
         let usable = role.bool_field("usable")?;
+        let retired = retired(role, &name, minor)?;
         let binding = match role.opt_str_field("binding")? {
             None => stikk_model::Binding::Absent,
             Some("matches") => stikk_model::Binding::Matches,
@@ -978,16 +982,87 @@ pub(super) fn key_status(text: &str) -> Result<Vec<(String, crate::RoleDetail, R
             public_key: opt_object_id_field(role, "public_key")?.map(str::to_string),
             stale_seed_variable: false,
         };
-        out.push((name, detail, RoleFacts { usable, binding }));
+        out.push((
+            name,
+            detail,
+            RoleFacts {
+                usable,
+                binding,
+                retired,
+            },
+        ));
     }
     Ok(out)
 }
 
-/// The two facts from a `key status` row that decide capability.
+/// **Whether this role's key was retired in this repository**, from `key status`'s `retired`
+/// (RFC 090 decision 2), read only at and above [`version::AUTHOR_RETIRED_FROM_MINOR`].
+///
+/// **Two closed fields, not one** (RFC 090 Handoff A §2.2), because prikk writes two different
+/// things and neither is the other's default:
+/// - **the author's is `true` or `false`.** `null` there would be prikk saying it does not know,
+///   and there is no such state: a repository has retired that key or it has not;
+/// - **the maintainer's is `null`.** Only an author key can be retired, so a boolean there would
+///   be a state prikk does not have.
+///
+/// Both were measured at format 10 on 0.72 (`architect/m72.txt` M1b) and the author's `true` at
+/// format 12 (M3).
+///
+/// **A role stikk does not know is not read.** prikk reports two today; if it adds a third, this
+/// requires nothing of its `retired`, because stikk has no gate behind it and inventing a rule for
+/// an unknown role would refuse a report stikk could otherwise use. The re-baseline that adds the
+/// role will find this comment.
+///
+/// # Errors
+/// An environment error naming the field **and the value it held**, escaped (`ER-02`): a missing
+/// field, a `null` where the author's boolean belongs, or a boolean where the maintainer's `null`
+/// does. Absence is never read as a value (`UD-02`).
+fn retired(role: &Json, name: &str, minor: u32) -> Result<Option<bool>> {
+    if minor < crate::version::AUTHOR_RETIRED_FROM_MINOR {
+        return Ok(None);
+    }
+    let got = role.get("retired");
+    // **What prikk had there, in its own words where it has any.** A value is named by what it is
+    // when it carries no text of its own, so the message never invents one: `"true"` is prikk's,
+    // `a number` is stikk's description of prikk's.
+    let said = || match got {
+        None => "absent".to_string(),
+        Some(Json::Null) => crate::escape::quoted("null"),
+        Some(Json::Bool(flag)) => crate::escape::quoted(if *flag { "true" } else { "false" }),
+        Some(Json::String(text)) => crate::escape::quoted(text),
+        Some(Json::Number(n)) => crate::escape::quoted(&n.to_string()),
+        Some(Json::OtherNumber(text)) => crate::escape::quoted(text),
+        Some(Json::Array(_)) => "an array".to_string(),
+        Some(Json::Object(_)) => "an object".to_string(),
+        Some(Json::TooDeep) => "nested past stikk's depth limit".to_string(),
+    };
+    match (name, got) {
+        ("author", Some(Json::Bool(flag))) => Ok(Some(*flag)),
+        ("author", _) => Err(StikkError::environment_msg(format!(
+            "prikk's `key status` has the author role's `retired` as {}; stikk reads only true or \
+             false there, and does not read its absence as a value",
+            said()
+        ))),
+        ("maintainer", Some(Json::Null)) => Ok(None),
+        ("maintainer", _) => Err(StikkError::environment_msg(format!(
+            "prikk's `key status` has the maintainer role's `retired` as {}; stikk reads only null \
+             there, because only an author key can be retired",
+            said()
+        ))),
+        _ => Ok(None),
+    }
+}
+
+/// The facts from a `key status` row that decide what stikk offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct RoleFacts {
     pub(super) usable: bool,
     pub(super) binding: stikk_model::Binding,
+    /// `retired`, from [`AUTHOR_RETIRED_FROM_MINOR`](crate::version::AUTHOR_RETIRED_FROM_MINOR):
+    /// `Some(true)` only for an author key this repository retired. **Below the band, and for the
+    /// maintainer role, always `None`** -- which is *not retired* only because nothing there can
+    /// be.
+    pub(super) retired: Option<bool>,
 }
 
 /// The worktree-status report's schema (prikk ≥ 0.38; the verdict fields are additive from 0.39).
@@ -1551,11 +1626,57 @@ fn queued_patch(patch: &Json, prikk_minor: u32) -> Result<QueuedPatch> {
         .iter()
         .map(queued_operation)
         .collect::<Result<Vec<_>>>()?;
+    let author = queued_author(patch, &patch_id, prikk_minor)?;
     Ok(QueuedPatch {
         patch_id,
         message,
         operations,
+        author,
     })
+}
+
+/// **What prikk says about one queued patch's author signature** (RFC 090 decision 3), read only at
+/// and above [`version::PATCH_AUTHOR_FROM_MINOR`].
+///
+/// **Required there, and `null` is one of its values.** The field is written for every queued patch
+/// from 0.60 (measured at 0.60 and every later binary on this machine, `evidence/band.txt`), so a
+/// report at that band without it is a report stikk does not understand -- and read as absent it
+/// would say *no author key*, which is a claim about the patch.
+///
+/// # Errors
+/// A queue-rule error naming the patch, for a missing field, an `author` that is neither an object
+/// nor `null`, a missing `outcome`, or **a word outside prikk's closed set**, escaped. The last is
+/// the same rule an unknown `authoring` already meets: this read feeds the seal's own count.
+fn queued_author(patch: &Json, patch_id: &str, prikk_minor: u32) -> Result<crate::QueuedAuthor> {
+    if prikk_minor < crate::version::PATCH_AUTHOR_FROM_MINOR {
+        // **Not looked for below the band**, and if prikk wrote one anyway it is not read: the
+        // band is what stikk has measured, and a field from an unmeasured version is not evidence.
+        return Ok(crate::QueuedAuthor::NotReported);
+    }
+    match patch.get("author") {
+        None => Err(queue_rule(format!(
+            "patch {patch_id} carries no `author`, which prikk 0.{} and later always write (this \
+             is 0.{prikk_minor})",
+            crate::version::PATCH_AUTHOR_FROM_MINOR
+        ))),
+        Some(Json::Null) => Ok(crate::QueuedAuthor::NoKey),
+        Some(author @ Json::Object(_)) => {
+            let word = author.str_field("outcome")?;
+            crate::AuthorOutcome::parse(word)
+                .map(crate::QueuedAuthor::Outcome)
+                .ok_or_else(|| {
+                    queue_rule(format!(
+                        "patch {patch_id}'s author `outcome` is {}, which is not one of prikk's \
+                         five: \"sound\", \"unverifiable\", \"invalid\", \"unreadable\", \
+                         \"retired\"",
+                        crate::escape::quoted(word)
+                    ))
+                })
+        }
+        Some(_) => Err(queue_rule(format!(
+            "patch {patch_id}'s `author` is neither an object nor null"
+        ))),
+    }
 }
 
 fn queued_operation(operation: &Json) -> Result<QueuedOperation> {

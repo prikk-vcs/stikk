@@ -578,6 +578,7 @@ impl Prikk for CliBackend {
                     author: stikk_model::RoleReadiness::Unverifiable,
                     maintainer: stikk_model::RoleReadiness::Unverifiable,
                     read_only,
+                    author_retired: false,
                 },
                 author: crate::RoleDetail {
                     stale_seed_variable: stale.author,
@@ -597,7 +598,7 @@ impl Prikk for CliBackend {
             RequestCategory::ReadState,
             ["key", "status", "--format", "json"],
         )?;
-        let rows = parse_json::key_status(&out)?;
+        let rows = parse_json::key_status(&out, minor)?;
         let role = |want: &str| rows.iter().find(|(name, _, _)| name == want);
         let build = |want: &str, stale_set: bool| {
             role(want).map_or_else(
@@ -625,11 +626,18 @@ impl Prikk for CliBackend {
         };
         let (author_state, author_detail) = build("author", stale.author);
         let (maintainer_state, maintainer_detail) = build("maintainer", stale.maintainer);
+        // **Only what prikk said** (RFC 090 decision 2): `Some(true)` on the author's own row and
+        // nothing else. A role prikk did not report, a prikk below the band, and the maintainer's
+        // `null` all leave this false -- stikk withholds the author's writes because prikk said the
+        // key was retired, never because it could not ask.
+        let author_retired =
+            role("author").is_some_and(|(_, _, facts)| facts.retired == Some(true));
         Ok(crate::ReadinessReport {
             readiness: stikk_model::Readiness {
                 author: author_state,
                 maintainer: maintainer_state,
                 read_only,
+                author_retired,
             },
             author: author_detail,
             maintainer: maintainer_detail,
@@ -1005,6 +1013,16 @@ impl Prikk for CliBackend {
         // `Capability::derive` rather than a bare readiness read, so `STIKK_READ_ONLY=1` is honoured
         // here too — the same fold `confirm::capability_gate` applies.
         let readiness = Prikk::readiness(self, repo)?.readiness;
+        // **The retirement first, for the reason `confirm::capability_gate` gives**: a retired
+        // author key is still a usable one, so the capability fold does not withhold it (RFC 090
+        // decision 2). This spawn is the live half: a key retired between the preview and here is
+        // caught by the same read that catches a rebinding.
+        if readiness.author_retired {
+            return Err(StikkError::NotReady {
+                detail: "commit is not available: this repository retired the author key"
+                    .to_string(),
+            });
+        }
         if !Capability::derive(readiness).may_author() {
             return Err(StikkError::NotReady {
                 detail: "commit needs AUTHOR signing readiness".to_string(),

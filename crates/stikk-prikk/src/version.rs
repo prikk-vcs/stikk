@@ -1,11 +1,18 @@
 //! prikk version parsing and the validated-range gate (design SEAM-05, NFR-R03; RFC 009 decisions 6–7;
 //! RFC 012 F-e).
 //!
-//! stikk targets prikk `>= 0.28`, validated through `0.67.0` — **RFC 084**, the 0.66 and 0.67
-//! re-baseline, one RFC for two releases because neither had started when 0.67.0 came out
-//! (and before it RFC 083 at 0.65, RFC 081 at 0.64, RFC 078 at 0.63, RFC 077 at 0.62, RFC 076 at 0.60 and
-//! RFC 074 at 0.59; each
-//! raise's own record is beside its constant below). The band below them is **RFC 063**, the 0.58 re-baseline,
+//! stikk targets prikk `>= 0.28`, validated through `0.72.0` — **RFC 090**, the 0.72 re-baseline,
+//! whose theme is that **a repository can retire the key that authored its work**: a retired
+//! author key stays `usable`, so stikk now reads the role itself before offering a write, and the
+//! seal's card names the queued work prikk does not call sound
+//! (and before it RFC 089 at 0.71, RFC 086 at 0.70, RFC 084 at 0.67, RFC 083 at 0.65, RFC 081 at
+//! 0.64, RFC 078 at 0.63, RFC 077 at 0.62, RFC 076 at 0.60 and RFC 074 at 0.59; each
+//! raise's own record is beside its constant below).
+//!
+//! **This paragraph had been left behind twice** before RFC 090 found it: it still said 0.67 while
+//! `VALIDATED_MAX_MINOR` said 71, because RFC 086's and RFC 089's grep was for the number they
+//! were replacing and this sentence held an older one. A range statement is now grepped for by its
+//! words (*validated through*), not by last release's digits. The band below them is **RFC 063**, the 0.58 re-baseline,
 //! raised from 0.55 across three releases: 0.56 made the worktree follow the current branch, which
 //! is what stikk's own letter asked for, so a commit now goes to prikk's current branch and a merge
 //! into the branch you are on is offered; 0.56 also reports prikk's own check of each recorded seal,
@@ -103,8 +110,8 @@ const SUPPORTED_MIN_MINOR: u32 = 28;
 /// 31 by RFC 012 F-e, to 32 by RFC 015 §2/§8, to 33 by RFC 017 §8, to 38 by RFC 021, to 41 by RFC 026,
 /// to 42 by RFC 029, to 46 by RFC 034, to 51 by RFC 035, to 52 by RFC 043, to 53 by RFC 049, to 54
 /// by RFC 052, to 55 by RFC 055, to 58 by RFC 063, to 59 by RFC 074, to 60 by RFC 076, to 62 by RFC 077,
-/// to 63 by RFC 078, to 64 by RFC 081, to 65 by RFC 083, to 67 by RFC 084, to 70 by RFC 086, then
-/// to **71 by RFC 089**
+/// to 63 by RFC 078, to 64 by RFC 081, to 65 by RFC 083, to 67 by RFC 084, to 70 by RFC 086, to 71
+/// by RFC 089, then to **72 by RFC 090**
 /// — each only after empirical
 /// re-verification against a real released binary, never a changelog). RFC 017's re-verification found no output-shape
 /// drift; it found the classifier's own provenance gap instead (`classify.rs`'s module doc). A
@@ -300,7 +307,7 @@ const SUPPORTED_MIN_MINOR: u32 = 28;
 /// machines, so only 0.54.1 was ever run (RFC 052 F3). What 0.54 changed that stikk shows is prikk's
 /// own fix: `show <block-id>` no longer refuses after consecutive text edits of one file, so Block
 /// and Patch detail open where 0.53 showed prikk's refusal verbatim.
-const VALIDATED_MAX_MINOR: u32 = 71;
+const VALIDATED_MAX_MINOR: u32 = 72;
 
 /// The first prikk minor whose reports stikk reads as **JSON** (prikk 0.39, where `log`, `branch` and
 /// `tag` gained `--format json`; RFC 026 §6).
@@ -716,6 +723,52 @@ pub const NOT_REPLAYED_NOTES_FROM_MINOR: u32 = 71;
 /// prikk's refusal, verbatim -- [`crate::KeyIdConflict::parse`] does not know this id, and a
 /// reader must not be told *two keys, one id* about a refusal that is about neither.
 pub const KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR: u32 = 61;
+
+/// The first prikk minor whose `key status` row carries **`retired`**: prikk 0.72 (RFC 090
+/// decision 2).
+///
+/// **Measured, at format 10, on a repository neither key was retired in** (RFC 090 F1,
+/// `architect/m72.txt` M1 and M1b): `key status --format json` gains exactly one key across 0.71
+/// and 0.72 -- `.roles[].retired` -- and its values there are `false` for the author's row and
+/// `null` for the maintainer's. **Only the author role can be retired**, which is why the
+/// maintainer's value is `null` and not `false`: there is no such state for it to be in.
+///
+/// **What it costs stikk** (RFC 090 F3, `m72.txt` M3): at format 12 a retired author key leaves
+/// **both keys usable** -- `key status` says `retired: true` *and* `usable: true`, `reason: null`.
+/// So every gate that reads usability alone still offers Commit, and prikk then refuses the write
+/// it was offered. The author role is read here instead, and the gate reads it directly
+/// (`stikk_model::Readiness::author_retired`), because [`stikk_model::Capability`]'s own ladder
+/// lets a usable maintainer author.
+///
+/// **The band decides the read, never absence.** The field is written from 0.72 whatever the
+/// repository's format -- measured at format 10, where it is `false` -- so a 0.72 row without it is
+/// a row stikk does not understand, and it says so rather than reading a missing field as *not
+/// retired*, which would be a claim about the repository.
+///
+/// **The number lives here and nowhere else**, for the reason [`JSON_REPORTS_FROM_MINOR`] gives.
+pub const AUTHOR_RETIRED_FROM_MINOR: u32 = 72;
+
+/// The first prikk minor whose queued patches carry **`author`**: prikk 0.60 (RFC 090 decision 3).
+///
+/// **Measured, not taken from prikk's source comment**, as RFC 090 Handoff A §2.1 asks
+/// (`evidence/band.txt`): one repository per binary, each with one queued commit, `status --format
+/// json` read for `queue.patches[].author`. **Absent at 0.55, 0.57, 0.58 and 0.59** -- the keys
+/// there are `message`, `operations`, `patch_id` -- and **present from 0.60**, as
+/// `{"outcome": "sound", "key_id": "ed25519-…"}`. The boundary is tight: 0.59 and 0.60 are
+/// adjacent releases and both were run. From 0.70 the object also carries `public_key`, which stikk
+/// does not read here.
+///
+/// **0.56 and 0.61 have no binary on this machine**, so neither was measured; the record says so
+/// rather than letting a walk of what happens to be installed read as a walk of every release.
+/// Nothing between 0.59 and 0.60 is missing, which is the only gap this band would turn on.
+///
+/// **What it is read for:** the seal's confirmation card names the work prikk does not call sound
+/// (RFC 090 decision 3). Below this band a queued patch carries no outcome, and the card says
+/// nothing of the kind -- not *sound*, which would be stikk answering a question prikk was never
+/// asked.
+///
+/// **The number lives here and nowhere else**, for the reason [`JSON_REPORTS_FROM_MINOR`] gives.
+pub const PATCH_AUTHOR_FROM_MINOR: u32 = 60;
 
 /// A parsed semantic version.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

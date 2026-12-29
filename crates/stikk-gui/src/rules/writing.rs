@@ -1296,7 +1296,7 @@ fn answer_for(name: &str) -> stikk_app::ResponseKind {
                 view: harness::trust_view(),
                 changed_the_list: true,
                 see_verify: Some(stikk_core::REMOVED_SEE_VERIFY),
-                adopted: None,
+                stikk_said: None,
                 also_trusted_as: None,
                 warning: None,
             },
@@ -1359,7 +1359,7 @@ fn answer_for(name: &str) -> stikk_app::ResponseKind {
                 view: harness::trust_view(),
                 changed_the_list: true,
                 see_verify: None,
-                adopted: Some(stikk_core::adopted_line(&stikk_prikk::TrustAdded {
+                stikk_said: Some(stikk_core::adopted_line(&stikk_prikk::TrustAdded {
                     key_id: "someone-else".to_string(),
                     public_key: "b".repeat(64),
                     newly_added: true,
@@ -2977,7 +2977,9 @@ fn rfc086c1_the_adopt_stikk_counted_is_drawn_in_stikks_own_voice() {
         .find(|(name, _)| *name == "a trust write's result, the adopt counted")
         .expect("the adopt card is in the list every guard reads");
     let stikk_app::Overlay::TrustResult {
-        printed, adopted, ..
+        printed,
+        stikk_said,
+        ..
     } = &overlay
     else {
         panic!("the fixture is a trust result");
@@ -2986,7 +2988,7 @@ fn rfc086c1_the_adopt_stikk_counted_is_drawn_in_stikks_own_voice() {
         printed.is_empty(),
         "prikk printed nothing for this adopt: {printed:?}"
     );
-    let said = adopted
+    let said = stikk_said
         .clone()
         .expect("the fixture carries the sentence stikk counted");
 

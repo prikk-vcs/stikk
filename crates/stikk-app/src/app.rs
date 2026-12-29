@@ -1765,7 +1765,7 @@ impl App {
                             // point 2), carried so one title can be drawn from it.
                             changed_the_list: outcome.result.changed_the_list,
                             see_verify: outcome.result.see_verify,
-                            adopted: outcome.result.adopted.clone(),
+                            stikk_said: outcome.result.stikk_said.clone(),
                             also_trusted_as: outcome.result.also_trusted_as.clone(),
                         },
                     },

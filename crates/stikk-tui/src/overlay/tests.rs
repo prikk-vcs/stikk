@@ -2004,7 +2004,7 @@ fn cases() -> Vec<Case> {
                 changed_the_list: true,
                 see_verify: Some(stikk_core::REMOVED_SEE_VERIFY),
                 // A removal, so nothing of stikk's own is counted (review v1 C1).
-                adopted: None,
+                stikk_said: None,
                 also_trusted_as: None,
             }),
             last_row: "Esc to dismiss".to_string(),

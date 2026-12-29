@@ -20115,7 +20115,7 @@ fn rfc086_a_key_adopted_elsewhere_under_another_id_is_stale_at_confirm() {
         Ok(outcome) => format!(
             "stikk went through: prikk's own lines={:?} what stikk counted={:?} warning={:?}",
             outcome.result.printed,
-            outcome.result.adopted,
+            outcome.result.stikk_said,
             outcome.result.warning.as_ref().map(|w| format!("{w:?}"))
         ),
         Err(error) => format!("{}: {error}", error.class()),
@@ -20259,7 +20259,7 @@ fn rfc086_a_key_adopted_elsewhere_under_the_same_id_is_stale_at_confirm() {
         Ok(outcome) => format!(
             "stikk went through: changed_the_list={} prikk's own lines={:?} what stikk \
              counted={:?}",
-            outcome.result.changed_the_list, outcome.result.printed, outcome.result.adopted
+            outcome.result.changed_the_list, outcome.result.printed, outcome.result.stikk_said
         ),
         Err(error) => format!("{}: {error}", error.class()),
     };
@@ -20363,26 +20363,26 @@ fn rfc086_a_plain_adopt_and_a_plain_removal_say_the_list_changed() {
         adopted.result.changed_the_list,
         adopted.result.see_verify,
         adopted.result.printed,
-        adopted.result.adopted,
+        adopted.result.stikk_said,
         removed.changed_the_list,
         removed.see_verify,
         removed.printed,
-        removed.adopted
+        removed.stikk_said
     );
     // **Two labels, because there are two voices** (review v1 C1). From prikk 0.56 an adopt prints
     // nothing and `prikk's own lines` is `[]` here, with stikk's sentence on the line below it --
     // which is the whole point: the record says whose each line is, so a reader of the record can
     // see that prikk said nothing about this adopt at all.
     assert!(
-        adopted.result.printed.is_empty() != adopted.result.adopted.is_none(),
+        adopted.result.printed.is_empty() != adopted.result.stikk_said.is_none(),
         "0.{}: an adopt is answered either in prikk's lines or in stikk's count, never both and \
-         never neither: printed={:?} adopted={:?}",
+         never neither: printed={:?} stikk_said={:?}",
         bin.minor,
         adopted.result.printed,
-        adopted.result.adopted
+        adopted.result.stikk_said
     );
     assert_eq!(
-        removed.adopted, None,
+        removed.stikk_said, None,
         "0.{}: a removal counts nothing of stikk's own",
         bin.minor
     );

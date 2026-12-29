@@ -1458,20 +1458,32 @@ pub struct TrustWriteResult {
     /// C1).
     ///
     /// **Empty where prikk answered in JSON**, which an adopt does from prikk 0.56 (RFC 063
-    /// decision 7). What stikk counted from that answer is [`Self::adopted`], and it is drawn in
-    /// stikk's voice: both front ends draw this field under prikk's label, so a sentence of
+    /// decision 7). What stikk counted from that answer is [`Self::stikk_said`], and it is drawn
+    /// in stikk's voice: both front ends draw this field under prikk's label, so a sentence of
     /// stikk's placed here is a sentence a reader is told prikk said (`C-T2b`, `ER-02`).
     pub printed: Vec<String>,
-    /// **stikk's own sentence for what an adopt did**, where prikk answered in JSON.
+    /// **stikk's own sentence about this write**, where prikk left none to carry. Drawn **in
+    /// stikk's voice**, above prikk's band, as [`Self::also_trusted_as`] is.
     ///
-    /// [`adopted_line`]'s words, built from prikk's `key_id` and `adopted_count` -- which is why
-    /// they are stikk's and not prikk's: prikk printed neither sentence. Drawn **in stikk's voice**,
-    /// above prikk's band, as [`Self::also_trusted_as`] is.
+    /// Two writes reach it, and they never arrive together:
+    /// - **an adopt from prikk 0.56**, which answers in JSON and prints nothing (RFC 063
+    ///   decision 7): [`adopted_line`]'s words, counted from prikk's `key_id` and `adopted_count`
+    ///   -- which is why they are stikk's and not prikk's, for prikk wrote neither sentence.
+    /// - **a write below the band**, an adopt's or a removal's, where nothing was spawned at all:
+    ///   [`trust_unavailable`]'s reason. **No reader reaches this one**: both previews refuse
+    ///   below the band ([`adopt_preview`], [`remove_preview`]), so there is no confirmation to
+    ///   finish, and the arm is answered rather than guessed. Its words are the trust list's --
+    ///   on a write they would say *"Listing the keys"*, which is wrong -- and they get a sentence
+    ///   of their own if it ever becomes reachable.
     ///
-    /// **`None` below prikk 0.56**, where an adopt answers in prose and prikk's own lines are in
-    /// [`Self::printed`]; and `None` after a removal, which this says nothing about. The two
-    /// sentences never arrive together: this one is an adopt's, `also_trusted_as` a removal's.
-    pub adopted: Option<String>,
+    /// **`None` wherever prikk has words of its own here**: an adopt below prikk 0.56 answers in
+    /// prose and a removal always does, so both are in [`Self::printed`]; and an adopt prikk
+    /// refused carries its sentence in [`Self::warning`], which is where a refusal belongs.
+    ///
+    /// **Named for the voice, not the write** (RFC 086 Handoff B's review v2, C2): `adopted` was
+    /// true of the first case only, and a reader of the second was told the field held something
+    /// it does not.
+    pub stikk_said: Option<String>,
     /// The list as it is **now**, re-read through `trusted_keys` — the answer, where prikk's
     /// prose is its account of it.
     pub view: TrustView,
@@ -1554,9 +1566,9 @@ pub fn adopt_confirm_and_execute(
             operation: outcome.operation,
             result: TrustWriteResult {
                 printed: Vec::new(),
-                // **Nothing was adopted**, so there is nothing for stikk to count: the card here
+                // **Nothing was adopted**, so there is nothing for stikk to say: the card here
                 // is prikk's refusal, carried as the security event it is.
-                adopted: None,
+                stikk_said: None,
                 view,
                 // **Measured, not assumed.** Nothing was written here, so the list is expected to
                 // be the one Confirm read -- and it is still read and compared, because *expected*
@@ -1721,7 +1733,7 @@ fn written(
     removed: Option<(&str, &str)>,
     at_confirm: &TrustedKeys,
 ) -> Result<Outcome<TrustWriteResult>> {
-    let (printed, adopted) = match outcome.result {
+    let (printed, stikk_said) = match outcome.result {
         stikk_prikk::TrustWritten::Done(lines) => (lines, None),
         // **From prikk 0.56 an adopt answers in JSON** (RFC 063 decision 7), so there are no
         // printed lines to carry at all -- and the sentence stikk builds from that answer travels
@@ -1737,8 +1749,9 @@ fn written(
         }
         // Unreachable in practice -- the preview is banded -- and said rather than guessed.
         //
-        // **stikk's words, so stikk's field.** `trust_unavailable` is a sentence about the prikk
-        // in use, which prikk never printed; it would read as prikk's under prikk's label.
+        // **stikk's words, so stikk's field** -- which is what `stikk_said` is named for, the
+        // voice rather than the write (review v2 C2). `trust_unavailable` is a sentence about the
+        // prikk in use, which prikk never printed; under prikk's label it would read as prikk's.
         stikk_prikk::TrustWritten::Unavailable => (
             Vec::new(),
             Some(trust_unavailable(prikk.handshake()?.version.minor)),
@@ -1770,7 +1783,7 @@ fn written(
         operation: outcome.operation,
         result: TrustWriteResult {
             printed,
-            adopted,
+            stikk_said,
             view,
             changed_the_list,
             // **Nothing of stikk's own where nothing changed** (RFC 086 decision 6, point 2):

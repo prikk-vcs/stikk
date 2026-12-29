@@ -92,14 +92,14 @@ pub fn render(
         Overlay::TrustResult {
             printed,
             see_verify,
-            adopted,
+            stikk_said,
             also_trusted_as,
             ..
         } => render_trust_result(
             TrustResultCard {
                 printed,
                 see_verify: *see_verify,
-                adopted: adopted.as_deref(),
+                stikk_said: stikk_said.as_deref(),
                 also_trusted_as: also_trusted_as.as_deref(),
                 title: overlay.title(),
             },
@@ -2922,9 +2922,9 @@ struct TrustResultCard<'a> {
     printed: &'a [String],
     /// The pointer a removal that changed the list carries.
     see_verify: Option<&'static str>,
-    /// **stikk's own sentence for what an adopt did** (review v1 C1), drawn in stikk's voice above
-    /// prikk's band -- never inside it.
-    adopted: Option<&'a str>,
+    /// **stikk's own sentence about this write** (review v1 C1, renamed by review v2 C2), drawn
+    /// in stikk's voice above prikk's band -- never inside it.
+    stikk_said: Option<&'a str>,
     /// RFC 084 decision 5's sentence, drawn above `printed`.
     also_trusted_as: Option<&'a str>,
     /// **The overlay's own title**, from `Overlay::title()` -- never a copy made here.
@@ -2956,7 +2956,7 @@ fn render_trust_result(
     let TrustResultCard {
         printed,
         see_verify,
-        adopted,
+        stikk_said,
         also_trusted_as,
         title,
     } = card;
@@ -2966,7 +2966,7 @@ fn render_trust_result(
     // about the adopt -- and it stood inside the band below, under *"prikk reported --"*, from
     // `4185b1c` until now. The two sentences here never arrive together: this one is an adopt's,
     // `also_trusted_as` a removal's.
-    if let Some(said) = adopted {
+    if let Some(said) = stikk_said {
         prose.prose(Style::default().fg(palette.fg), "  ", said);
         prose.blank();
     }

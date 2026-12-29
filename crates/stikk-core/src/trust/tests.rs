@@ -860,7 +860,7 @@ fn an_adopt_at_0_56_says_what_prikk_counted() {
         outcome.result.printed
     );
     assert_eq!(
-        outcome.result.adopted,
+        outcome.result.stikk_said,
         Some(format!(
             "Adopted {NEW_ID}. This repository now trusts 2 maintainer keys."
         )),
@@ -1940,8 +1940,8 @@ fn rfc086_each_stale_cause_has_its_own_words() {
 /// lines, verbatim"* and which both front ends draw under prikk's label. So a reader was told prikk
 /// had said what stikk wrote, which is what `C-T2b` and `ER-02` forbid.
 ///
-/// **This is the test that holds the two apart**: `printed` empty, the sentence in `adopted`, for
-/// both of prikk's answers.
+/// **This is the test that holds the two apart**: `printed` empty, the sentence in `stikk_said`,
+/// for both of prikk's answers.
 ///
 /// **The run that fails it** is `fails-without.sh`'s C1 case: the sentence put back into `printed`.
 #[test]
@@ -1984,13 +1984,13 @@ fn rfc086c1_an_adopt_answered_in_json_says_nothing_in_prikks_voice() {
             outcome.result.printed
         );
         assert_eq!(
-            outcome.result.adopted.as_deref(),
+            outcome.result.stikk_said.as_deref(),
             Some(want),
             "{what}: stikk's own sentence, in stikk's own field"
         );
         // **The words are `adopted_line`'s**, so the two cannot drift apart.
         assert_eq!(
-            outcome.result.adopted.as_deref(),
+            outcome.result.stikk_said.as_deref(),
             Some(crate::adopted_line(&added).as_str()),
             "{what}: and they are the function's, not a second copy"
         );
@@ -2030,7 +2030,7 @@ fn rfc086c1_an_adopt_prikk_printed_keeps_prikks_lines() {
         "prikk's prose is prikk's, and stays whole"
     );
     assert_eq!(
-        outcome.result.adopted, None,
+        outcome.result.stikk_said, None,
         "and stikk counted nothing of its own"
     );
 }

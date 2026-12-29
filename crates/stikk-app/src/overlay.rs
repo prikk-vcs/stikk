@@ -356,11 +356,15 @@ pub enum Overlay {
         /// prikk's printed lines, verbatim -- and nothing else (RFC 086 Handoff B's review v1, C1).
         /// Empty where prikk answered in JSON, which an adopt does from prikk 0.56.
         printed: Vec<String>,
-        /// **stikk's own sentence for what an adopt did**, where prikk answered in JSON:
-        /// `stikk_core::TrustWriteResult::adopted`. Drawn **in stikk's voice**, above prikk's
-        /// band, as `also_trusted_as` is -- it is built from prikk's `key_id` and `adopted_count`,
-        /// and prikk printed no sentence at all. `None` below prikk 0.56, and after a removal.
-        adopted: Option<String>,
+        /// **stikk's own sentence about this write**, where prikk left none to carry:
+        /// `stikk_core::TrustWriteResult::stikk_said`. Drawn **in stikk's voice**, above prikk's
+        /// band, as `also_trusted_as` is. Either an adopt's count, where prikk answered in JSON
+        /// and printed nothing (prikk 0.56 and later), or the reason nothing was spawned at all,
+        /// which no reader reaches because both previews refuse below the band. `None` wherever
+        /// prikk's own words say it: an adopt below 0.56, every removal, every refusal.
+        ///
+        /// **Named for the voice, not the write** (RFC 086 Handoff B's review v2, C2).
+        stikk_said: Option<String>,
         /// **Whether this write changed the trust list** (RFC 086 decision 6, point 2), as core's
         /// own two reads answered it -- never prikk's words. The title is drawn from this.
         changed_the_list: bool,

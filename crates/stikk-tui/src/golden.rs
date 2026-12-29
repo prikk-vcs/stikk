@@ -1524,7 +1524,7 @@ fn scene_trust_result(palette: Palette) -> Staged {
             printed: vec!["maintainer key trusted: maintainer-3".to_string()],
             changed_the_list: true,
             see_verify: None,
-            adopted: None,
+            stikk_said: None,
             also_trusted_as: None,
         },
     )
@@ -1542,7 +1542,7 @@ fn scene_trust_result_adopted(palette: Palette) -> Staged {
             printed: Vec::new(),
             changed_the_list: true,
             see_verify: None,
-            adopted: Some(stikk_core::adopted_line(&stikk_prikk::TrustAdded {
+            stikk_said: Some(stikk_core::adopted_line(&stikk_prikk::TrustAdded {
                 key_id: "maintainer-3".to_string(),
                 public_key: id('3'),
                 newly_added: true,
@@ -1566,7 +1566,7 @@ fn scene_trust_result_adopted_already(palette: Palette) -> Staged {
             // *" Trust unchanged "* and stikk adds no pointer (RFC 086 decision 6, point 2).
             changed_the_list: false,
             see_verify: None,
-            adopted: Some(stikk_core::adopted_line(&stikk_prikk::TrustAdded {
+            stikk_said: Some(stikk_core::adopted_line(&stikk_prikk::TrustAdded {
                 key_id: "maintainer-3".to_string(),
                 public_key: id('3'),
                 newly_added: false,
@@ -1596,7 +1596,7 @@ fn scene_trust_result_unchanged(palette: Palette) -> Staged {
             changed_the_list: false,
             see_verify: None,
             // A removal: stikk counts nothing of its own here (review v1 C1).
-            adopted: None,
+            stikk_said: None,
             also_trusted_as: None,
         },
     )
@@ -1621,7 +1621,7 @@ fn scene_trust_result_two_ids(palette: Palette) -> Staged {
             ],
             changed_the_list: true,
             see_verify: Some(stikk_core::REMOVED_SEE_VERIFY),
-            adopted: None,
+            stikk_said: None,
             also_trusted_as: Some(stikk_core::stays_trusted_as("sealer-again")),
         },
     )

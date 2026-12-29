@@ -35,7 +35,8 @@ stikk's card is wrong in it at every version (F10). What changes:
 - decision 5's race is caught by the same check, before prikk is asked.
 
 **Handoff A was approved 2026-12-26** (review result v2). **[Handoff B](../handoffs/086-prikk-0-69-rebaseline/b-trust-writes-confirmed-against-the-keys-handoff-v1.md)**, issued the same day,
-makes the third amendment's change. It's taken after RFC 085's Handoff A v2.
+makes the third amendment's change. It's taken after RFC 085's Handoff A v2. **Handoff B v3 was approved 2026-12-29**
+(`7d4abe9..b727abc`).
 **Proposed 2026-12-16** by the architect, after prikk 0.68.0 (released 2026-12-16, letter 049). It was written in
 `.git-exclude/reports/086-prikk-0-69-rebaseline/architect/` while the dev team's RFC 085 work held unpushed commits on
 the shared `main`, and moved to `rfcs/accepted/` after they pushed.

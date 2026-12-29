@@ -724,7 +724,7 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   was headed *Trust changed* when nothing had changed. At Confirm, a trust write now re-reads the trusted keys and is
   stale if they aren't the ones its card showed, and its result says *Trust unchanged* when nothing changed.
   **[Handoff B](rfcs/handoffs/086-prikk-0-69-rebaseline/b-trust-writes-confirmed-against-the-keys-handoff-v1.md) issued 2026-12-26,** taken after RFC 085's Handoff A v2,
-  and before RFC 087's and RFC 080's;
+  and before RFC 087's and RFC 080's, and **v3 was approved 2026-12-29**;
 - **the prikk 0.71.0 re-baseline,** [RFC 089](rfcs/accepted/089-prikk-0-71-rebaseline.md), **accepted 2026-12-28** after
   letter 054. From 0.71 prikk's `verify` passes received history that doesn't replay and attaches a note, which stikk
   drops today. The ceiling goes to 0.71, and both front ends draw the note.

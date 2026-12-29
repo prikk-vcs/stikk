@@ -93,6 +93,11 @@ Snora it ships with.
      format it can't read. Neither changes what you see: stikk shows each refusal's own message, and still knows a
      format your prikk can't read by prikk's sentence, which 0.71 kept, so it still tells you to install a newer
      prikk."*
+6. **Two fields missing from `CHANGELOG.md`'s API list** (added 2026-12-29, after §0 was pushed; from RFC 086 Handoff
+   B's review v3 §3). The *"Three structs gained a field each"* bullet under `### Breaking` (`CHANGELOG.md:104`) also
+   names `stikk_core::trust::TrustWriteResult::stikk_said` and `stikk_app::Overlay::TrustResult::stikk_said`, each in
+   one clause: stikk's own sentence about a trust write, drawn in stikk's voice, never under prikk's label. Fix the
+   bullet's count too. Do it in this handoff's changelog commit (§13).
 
 ## 1. The build at 0.77, and nothing else (decision 1)
 
@@ -279,7 +284,7 @@ Snora it ships with.
 ## 14. Submit
 
 `.git-exclude/review-request/087-snora-0-77-a/review-request-v1.md`:
-- §0's five items;
+- §0's six items;
 - §1's lock diff, the site table, the warnings, and the suite before any other change;
 - one part per section, §2 to §11, each with its table, its failing run and `fresh.sh`'s verdict;
 - §12's pictures, each named with its cause;

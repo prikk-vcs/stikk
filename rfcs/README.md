@@ -30,6 +30,7 @@ _Design settled; implementer may start; work has not yet shipped._
 
 | ID | Title | Addresses | Handoff |
 |----|-------|-----------|---------|
+| 090 | [The prikk 0.72.0 re-baseline](./accepted/090-prikk-0-72-rebaseline.md) | the ceiling to 0.72; at format 12 a retired author key withholds Commit, and the seal's confirmation card names the work prikk doesn't call sound; **0.24.0** | [A](./handoffs/090-prikk-0-72-rebaseline/a-the-0-72-rebaseline-handoff-v1.md) |
 | 089 | [The prikk 0.71.0 re-baseline](./accepted/089-prikk-0-71-rebaseline.md) | the ceiling to 0.71; verify draws what prikk notes about history that doesn't replay, which stikk drops today; **0.24.0** | [A](./handoffs/089-prikk-0-71-rebaseline/a-the-0-71-rebaseline-handoff-v1.md) |
 | 088 | [A release starts only from a commit on `main`](./accepted/088-a-release-starts-only-from-main.md) | the release guard refuses a tag whose commit isn't on `main`; the release documents say how each environment is guarded, and that the owner's authorization is the one human act; **0.24.0** | [A](./handoffs/088-a-release-starts-only-from-main/a-the-tag-on-main-handoff-v1.md) |
 | 087 | [The desktop app on Snora 0.77](./accepted/087-snora-0-74.md) | Snora `=0.72.0` to `=0.77.0` (amended 2026-12-24 and 2026-12-27); Tab is Snora's; the direction from one place; Snora's disabled look where it meets stikk's floors; Snora's text input for stikk's field; the wider buttons, a long name and the first frame measured; **0.24.0** | [A](./handoffs/087-snora-0-74/a-snora-0-77-handoff-v1.md) |

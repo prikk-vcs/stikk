@@ -93,7 +93,8 @@ Snora it ships with.
      format it can't read. Neither changes what you see: stikk shows each refusal's own message, and still knows a
      format your prikk can't read by prikk's sentence, which 0.71 kept, so it still tells you to install a newer
      prikk."*
-6. **Two fields missing from `CHANGELOG.md`'s API list** (added 2026-12-29, after §0 was pushed; from RFC 086 Handoff
+6. **Moved to RFC 090 Handoff A §0.1** (2026-12-29), which reaches `CHANGELOG.md` first. What it said: **two fields
+   missing from `CHANGELOG.md`'s API list** (added 2026-12-29, after §0 was pushed; from RFC 086 Handoff
    B's review v3 §3). The *"Three structs gained a field each"* bullet under `### Breaking` (`CHANGELOG.md:104`) also
    names `stikk_core::trust::TrustWriteResult::stikk_said` and `stikk_app::Overlay::TrustResult::stikk_said`, each in
    one clause: stikk's own sentence about a trust write, drawn in stikk's voice, never under prikk's label. Fix the

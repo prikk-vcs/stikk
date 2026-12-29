@@ -730,6 +730,12 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   drops today. The ceiling goes to 0.71, and both front ends draw the note.
   [Handoff A](rfcs/handoffs/089-prikk-0-71-rebaseline/a-the-0-71-rebaseline-handoff-v1.md) issued the same day, taken after RFC 086's Handoff B v2 and
   before RFC 087's, and **v1 was approved 2026-12-28**;
+- **the prikk 0.72.0 re-baseline,** [RFC 090](rfcs/accepted/090-prikk-0-72-rebaseline.md), **accepted 2026-12-29** after
+  letter 055. At format 10 nothing stikk reads changes shape. At format 12 a retired author key is still called usable
+  and commit refuses it, so stikk withholds Commit and says why; and a retired key's queued work is named on the
+  seal's confirmation card with prikk's word, refusing nothing. The ceiling goes to 0.72.
+  [Handoff A](rfcs/handoffs/090-prikk-0-72-rebaseline/a-the-0-72-rebaseline-handoff-v1.md) issued the same day, taken
+  after RFC 087 Handoff A's fix ruling and before the rest of that handoff;
 - **a release starts only from a commit on `main`,** [RFC 088](rfcs/accepted/088-a-release-starts-only-from-main.md),
   **accepted 2026-12-27** after omriss's letter on its release pipeline. The `release` and `aur` environments
   accepted any branch until that day; their deployment rules were added and proved the same day.
@@ -775,7 +781,9 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   **A second amendment, accepted the same day,** takes the step to 0.77: stikk's own Tab call is deleted, and one press
   is measured to move focus one stop on every screen and card.
   **[Handoff A](rfcs/handoffs/087-snora-0-74/a-snora-0-77-handoff-v1.md) issued 2026-12-27,** taken after RFC 085's Handoff A v2 is
-  approved, RFC 086's Handoff B v2 and RFC 089's Handoff A. What 0.74 brings to stikk:
+  approved, RFC 086's Handoff B v2 and RFC 089's Handoff A. **It stopped 2026-12-29** on a card that opened already
+  read (RFC 087 F13); the fix is stikk's, ruled the same day, and RFC 090's Handoff A goes before the rest. What 0.74
+  brings to stikk:
   - **one compile change:** `snora::design::control` and `snora::control` take the writing direction as their last
     argument. stikk calls `design::control` twice (`stikk-gui-design/src/style.rs:208`, `:230`), and its window tests
     call `snora::control` twice. The direction has to come from one place, which RFC 069 rule 13's right-to-left work

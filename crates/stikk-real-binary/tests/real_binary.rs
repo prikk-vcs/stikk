@@ -23000,6 +23000,27 @@ fn rfc090_a_tracked_file_replaced_by_a_folder_is_prikks_own_verdict() {
     prikk_ok(&bin, &repo, &["seal", "--allow-no-audit"]);
     Fixture::clear_env();
 
+    // **One sealed block and one queued patch, as `m72.sh`'s M2 repository had.** The first run of
+    // this leg sealed everything and prikk 0.71 then called the repository sound -- a repository
+    // that is not the case F2 is about. The verdict F2 records is of a repository with work still
+    // queued when the tracked path stops being a file, so the leg builds that one.
+    fixture.set_author_env();
+    std::fs::write(repo.join("notes.txt"), "two\n")
+        .unwrap_or_else(|e| panic!("0.{}: write the second file: {e}", bin.minor));
+    prikk_ok(
+        &bin,
+        &repo,
+        &[
+            "commit",
+            "--from-worktree",
+            "--ref",
+            "heads/main",
+            "-m",
+            "two",
+        ],
+    );
+    Fixture::clear_env();
+
     // The file goes, a folder takes its place.
     let tracked = repo.join("readme.txt");
     std::fs::remove_file(&tracked)

@@ -1395,13 +1395,13 @@ pub fn specimen(preset: Preset, overrides: Overrides) -> iced::Element<'static, 
             .into()
     };
     let column: [iced::Element<'static, ()>; 4] = [
-        stikk_gui_design::button_primary(&tokens, overrides, "spec-1", "Confirm", Some(())),
+        stikk_gui_design::button_primary(&tokens, "spec-1", "Confirm", Some(())),
         unavailable(stikk_gui_design::button_primary(
-            &tokens, overrides, "spec-2", "Confirm", None,
+            &tokens, "spec-2", "Confirm", None,
         )),
-        stikk_gui_design::button_secondary(&tokens, overrides, "spec-3", "Go back", Some(())),
+        stikk_gui_design::button_secondary(&tokens, "spec-3", "Go back", Some(())),
         unavailable(stikk_gui_design::button_secondary(
-            &tokens, overrides, "spec-4", "Go back", None,
+            &tokens, "spec-4", "Go back", None,
         )),
     ];
     iced::widget::Column::from_vec(column.into_iter().collect())

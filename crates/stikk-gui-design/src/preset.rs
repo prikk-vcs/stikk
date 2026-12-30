@@ -91,10 +91,6 @@ pub struct Overrides {
     /// Rule 4: a scrollable reserves its bar's room, where iced's `Scrollbar::default()` has
     /// `spacing: None` and paints the bar over the content (RFC 065 M5).
     pub scrollbar_spacing: bool,
-    /// Rule 3: an unavailable control's label meets 4.5 : 1 and its outline 3 : 1 (7 : 1 and
-    /// 4.5 : 1 in the high-contrast presets), where Snora's disabled style multiplies the alpha by
-    /// 0.45 and measures 1.48–2.90 : 1 (RFC 065 M4).
-    pub disabled_contrast: bool,
     /// Rule 3: **a scrollable's thumb is a mark, and meets the mark floor** — 3 : 1, and 4.5 : 1
     /// in the high-contrast presets — against the surface it is drawn on.
     ///
@@ -112,7 +108,6 @@ impl Overrides {
         Self {
             targets_44: true,
             scrollbar_spacing: true,
-            disabled_contrast: true,
             scrollbar_contrast: true,
         }
     }
@@ -122,15 +117,6 @@ impl Overrides {
     pub fn without_scrollbar_spacing(self) -> Self {
         Self {
             scrollbar_spacing: false,
-            ..self
-        }
-    }
-
-    /// Rule 3's failing run: the same tree with Snora's own disabled style.
-    #[must_use]
-    pub fn without_disabled_contrast(self) -> Self {
-        Self {
-            disabled_contrast: false,
             ..self
         }
     }

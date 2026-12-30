@@ -1,7 +1,7 @@
 //! Lines, the card on its scrim, the start edge, and the two buttons — with the floors Snora's own
 //! defaults do not meet (RFC 069 rules 3, 4, 5 and 10).
 
-use iced::widget::{Container, button, container, rule, scrollable};
+use iced::widget::{Container, container, rule, scrollable};
 use iced::{Element, Length};
 use snora::design::{Color, Tokens, contrast::contrast_ratio};
 
@@ -238,15 +238,23 @@ fn labelled<'a, Message: 'a>(label: iced::widget::Text<'a>) -> Element<'a, Messa
 ///
 /// `on_press` of `None` draws it unavailable — **readable, and the same shape** (rule 3). `id` is
 /// what a focus step names when it puts focus here (rule 6).
+///
+/// **Snora's own style, at every status** (RFC 087 decision 3, from 0.77). stikk drew its own
+/// unavailable look from RFC 065, which measured Snora 0.65's faded one at 1.48–2.90 : 1. Snora
+/// 0.74 stopped fading: a disabled button is one look for every variant -- no fill, the palette's
+/// `border` as a 1 px edge, a `text_muted` label, every colour at full strength
+/// (`snora-style-0.77.0/src/button.rs:79`) -- and rule 3 says stikk's own style stands only until
+/// Snora's own meets the floors. It does, in all 80 cells of
+/// `stikk_gui::rules::rfc087_snoras_disabled_buttons_meet_stikks_floors`: label, edge and slash,
+/// both kinds, on every surface a button of this app is drawn on, in all four presets. The
+/// tightest is 3.12 : 1 against a 3 : 1 mark floor.
 pub fn button_primary<'a, Message: Clone + 'a>(
     tokens: &Tokens,
-    overrides: Overrides,
     id: &'static str,
     label: impl iced::widget::text::IntoFragment<'a>,
     on_press: Option<Message>,
 ) -> Element<'a, Message> {
     let styling = tokens.clone();
-    let high_contrast = is_high_contrast(tokens);
     snora::design::control(
         tokens,
         labelled(crate::control_label(tokens, label)),
@@ -254,25 +262,20 @@ pub fn button_primary<'a, Message: Clone + 'a>(
     )
     .id(id)
     .on_press_maybe(on_press)
-    .style(
-        move |_theme, status| match (status, overrides.disabled_contrast) {
-            (button::Status::Disabled, true) => disabled_filled(&styling, high_contrast),
-            _ => snora::design::style::button::primary(&styling, status),
-        },
-    )
+    .style(move |_theme, status| snora::design::style::button::primary(&styling, status))
     .into()
 }
 
 /// **The secondary control: outlined.** The way out of a card, and never the control that acts.
+///
+/// **Snora's own style at every status**, for the reason [`button_primary`] gives.
 pub fn button_secondary<'a, Message: Clone + 'a>(
     tokens: &Tokens,
-    overrides: Overrides,
     id: &'static str,
     label: impl iced::widget::text::IntoFragment<'a>,
     on_press: Option<Message>,
 ) -> Element<'a, Message> {
     let styling = tokens.clone();
-    let high_contrast = is_high_contrast(tokens);
     snora::design::control(
         tokens,
         labelled(crate::control_label(tokens, label)),
@@ -280,12 +283,7 @@ pub fn button_secondary<'a, Message: Clone + 'a>(
     )
     .id(id)
     .on_press_maybe(on_press)
-    .style(
-        move |_theme, status| match (status, overrides.disabled_contrast) {
-            (button::Status::Disabled, true) => disabled_outlined(&styling, high_contrast),
-            _ => snora::design::style::button::secondary(&styling, status),
-        },
-    )
+    .style(move |_theme, status| snora::design::style::button::secondary(&styling, status))
     .into()
 }
 
@@ -345,88 +343,6 @@ pub fn mark_floor(high_contrast: bool) -> f32 {
 pub fn is_high_contrast(tokens: &Tokens) -> bool {
     contrast_ratio(tokens.palette.text_muted, tokens.palette.background) >= 7.0
         && contrast_ratio(tokens.palette.border, tokens.palette.background) >= 4.5
-}
-
-/// **An unavailable filled control** (rule 3): still filled, so it gains no shape its available
-/// form lacks, with a label that meets the floor against that fill.
-///
-/// Snora's own disabled style multiplies every alpha by 0.45
-/// (`snora-style-0.72.0/src/button.rs:74`, `disabled_alpha`), which RFC 065's M4 measured at
-/// 1.48–2.90 : 1. The replacement takes **no colour of stikk's own**: it chooses from the preset's
-/// palette, by measuring, so a preset that changes carries its own answer with it.
-///
-/// **And the fill has to stand off the page** (RFC 087 §3, Snora 0.77): the control now draws a
-/// slash across itself while it is unavailable, and where a style keeps a fill the slash is that
-/// fill cut away in the page's own colour (`slash_colors`, `snora-interaction-0.77.0`). So the
-/// page against the fill is the whole of what a reader sees of the mark, and it is held to the
-/// mark floor -- the same measurement [`disabled_outlined`] already makes of its outline, which is
-/// why the outlined form needed nothing here.
-///
-/// **Measured, 2026-12-30:** without this the dark preset's slash was drawn at **1.20 : 1** in the
-/// window's own pixels -- a mark that says a control cannot be pressed, and cannot be seen. The
-/// pair it chose met the label floor, which was the only floor this function knew.
-fn disabled_filled(tokens: &Tokens, high_contrast: bool) -> button::Style {
-    let p = &tokens.palette;
-    let floor = label_floor(high_contrast);
-    let fills = [p.border, p.surface_raised, p.text_muted];
-    let labels = [p.background, p.surface, p.text_primary, p.text_secondary];
-    // The fills a reader can see the slash cut out of, in the order above.
-    let seen: Vec<Color> = fills
-        .iter()
-        .copied()
-        .filter(|&fill| contrast_ratio(fill, p.background) >= mark_floor(high_contrast))
-        .collect();
-    let (fill, label) = first_pair(&seen, &labels, floor).unwrap_or((p.text_muted, p.background));
-    button::Style {
-        background: Some(iced_colour(fill).into()),
-        text_color: iced_colour(label),
-        border: iced::Border::default().rounded(tokens.radius.md),
-        shadow: iced::Shadow::default(),
-        snap: true,
-    }
-}
-
-/// **An unavailable outlined control** (rule 3): still outlined, at the same width, with a label
-/// that meets the label floor and an outline that meets the mark floor — both against the page.
-fn disabled_outlined(tokens: &Tokens, high_contrast: bool) -> button::Style {
-    let p = &tokens.palette;
-    let label = first_against(
-        &[p.text_secondary, p.text_muted, p.text_primary],
-        p.background,
-        label_floor(high_contrast),
-    )
-    .unwrap_or(p.text_primary);
-    let outline = first_against(
-        &[p.border, p.text_muted, p.text_secondary, p.text_primary],
-        p.background,
-        mark_floor(high_contrast),
-    )
-    .unwrap_or(p.text_primary);
-    button::Style {
-        background: Some(iced::Color::TRANSPARENT.into()),
-        text_color: iced_colour(label),
-        border: iced::Border::default()
-            .rounded(tokens.radius.md)
-            .color(iced_colour(outline))
-            .width(1.0),
-        shadow: iced::Shadow::default(),
-        snap: true,
-    }
-}
-
-/// The first `(fill, label)` pair whose contrast meets `floor`, trying each fill in turn.
-fn first_pair(fills: &[Color], labels: &[Color], floor: f32) -> Option<(Color, Color)> {
-    fills
-        .iter()
-        .find_map(|&fill| first_against(labels, fill, floor).map(|label| (fill, label)))
-}
-
-/// The first candidate whose contrast against `behind` meets `floor`.
-fn first_against(candidates: &[Color], behind: Color, floor: f32) -> Option<Color> {
-    candidates
-        .iter()
-        .copied()
-        .find(|&c| contrast_ratio(c, behind) >= floor)
 }
 
 /// Snora's colour as iced's. **The one place the two types meet**, which is why no view may name

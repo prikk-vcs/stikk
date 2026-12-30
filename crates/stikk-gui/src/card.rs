@@ -162,7 +162,6 @@ pub fn view<'a>(
     if draws_a_way_out(overlay) {
         inside = inside.push(design::button_primary(
             tokens,
-            stikk.overrides(),
             CARD_EXIT,
             "Close",
             Some(Message::Press(stikk_core::Key::Back)),
@@ -217,15 +216,7 @@ fn body<'a>(overlay: &'a Overlay, stikk: &'a Stikk, tokens: &Tokens) -> Element<
             cursor,
             readiness,
             ref_focused,
-        } => actions_list(
-            subject,
-            entries,
-            *cursor,
-            *readiness,
-            *ref_focused,
-            stikk,
-            tokens,
-        ),
+        } => actions_list(subject, entries, *cursor, *readiness, *ref_focused, tokens),
         Overlay::Palette {
             filter,
             cursor,
@@ -246,14 +237,14 @@ fn body<'a>(overlay: &'a Overlay, stikk: &'a Stikk, tokens: &Tokens) -> Element<
             tokens,
         ),
         // **prikk's own words, and stikk's own next steps** (`ER-02`).
-        Overlay::Refusal { card, cursor } => refusal(card, *cursor, stikk, tokens),
+        Overlay::Refusal { card, cursor } => refusal(card, *cursor, tokens),
         Overlay::Stale {
             headline,
             gloss,
             next_steps,
             cursor,
             ..
-        } => stale(headline, gloss, next_steps, *cursor, stikk, tokens),
+        } => stale(headline, gloss, next_steps, *cursor, tokens),
         Overlay::Refusals { records, cursor } => refusals(records, *cursor, tokens),
         // **The read-only cards**: they show, and change nothing.
         Overlay::Loading { what, .. } => {
@@ -273,9 +264,7 @@ fn body<'a>(overlay: &'a Overlay, stikk: &'a Stikk, tokens: &Tokens) -> Element<
             error,
         } => confirmation(summary, *tier, typed, error.as_deref(), stikk, tokens),
         // **The seal's consent** (decision 5).
-        Overlay::SealConsent { reff, acknowledged } => {
-            seal_consent(reff, *acknowledged, stikk, tokens)
-        }
+        Overlay::SealConsent { reff, acknowledged } => seal_consent(reff, *acknowledged, tokens),
         // **The security event** (decision 6): nothing on it to approve.
         Overlay::TrustConflict { warning } => trust_conflict(warning, tokens),
         // **The twelve result cards** (decision 8): each is read, prikk's lines are verbatim and
@@ -524,19 +513,13 @@ fn row<'a>(tokens: &Tokens, text: String, selected: bool, available: bool) -> El
 /// `Enter` on it is the catalog's own `Enter`, so a row pressed and a row chosen with the keyboard
 /// run by the same path, and focus lands on the list rather than on a way out that would eat the
 /// key (Handoff A §4.2).
-fn chosen_row<'a>(
-    tokens: &Tokens,
-    stikk: &'a Stikk,
-    text: String,
-    available: bool,
-) -> Element<'a, Message> {
+fn chosen_row<'a>(tokens: &Tokens, text: String, available: bool) -> Element<'a, Message> {
     // **Wrapped, so the row can be measured by its id** (review C2): iced's button reports
     // `container(None, bounds)` and never the id it was given
     // (`iced_widget-0.14.2/src/button.rs:264`). The box has no padding, no style and no size of
     // its own, so nothing about the row is drawn differently.
     iced::widget::container(design::button_secondary(
         tokens,
-        stikk.overrides(),
         CARD_ROW,
         text,
         available.then_some(Message::Press(stikk_core::Key::Enter)),
@@ -553,7 +536,6 @@ fn actions_list<'a>(
     cursor: usize,
     readiness: stikk_model::Readiness,
     ref_focused: bool,
-    stikk: &'a Stikk,
     tokens: &Tokens,
 ) -> Element<'a, Message> {
     // **Which row the list is about** (RFC 061 decision 3), which the terminal says in the
@@ -573,7 +555,6 @@ fn actions_list<'a>(
             at == cursor,
             readiness,
             ref_focused,
-            stikk,
             tokens,
         ));
     }
@@ -586,7 +567,6 @@ fn entry_row<'a>(
     selected: bool,
     readiness: stikk_model::Readiness,
     ref_focused: bool,
-    stikk: &'a Stikk,
     tokens: &Tokens,
 ) -> Element<'a, Message> {
     let reason = action.unavailable_reason(readiness, ref_focused);
@@ -603,7 +583,7 @@ fn entry_row<'a>(
     };
     let line = if selected {
         // **The row the cursor is on is the card's entry** (§3.1), so it is a control.
-        chosen_row(tokens, stikk, label, reason.is_none())
+        chosen_row(tokens, label, reason.is_none())
     } else {
         row(tokens, label, false, reason.is_none())
     };
@@ -649,7 +629,6 @@ fn palette<'a>(
             at == cursor,
             readiness,
             ref_focused,
-            stikk,
             tokens,
         ));
     }
@@ -680,7 +659,6 @@ fn ref_picker<'a>(
             ))
             .push(chosen_row(
                 tokens,
-                stikk,
                 Say::RefPickerUnpublished.fill(&[("ref", &crate::text::name("heads/main"))]),
                 true,
             ))
@@ -710,7 +688,7 @@ fn ref_picker<'a>(
         let mut line = iced::widget::Row::new()
             .spacing(tokens.spacing.sm)
             .push(if cursor == at {
-                chosen_row(tokens, stikk, label, true)
+                chosen_row(tokens, label, true)
             } else {
                 row(tokens, label, false, true)
             });
@@ -729,7 +707,6 @@ fn ref_picker<'a>(
 fn refusal<'a>(
     card: &'a stikk_core::RefusalCard,
     cursor: usize,
-    stikk: &'a Stikk,
     tokens: &Tokens,
 ) -> Element<'a, Message> {
     let mut rows = Column::new()
@@ -747,7 +724,7 @@ fn refusal<'a>(
             Say::CardGlossaryCodes.fill(&[("codes", &card.glossary_codes.join(", "))]),
         ));
     }
-    rows.push(next_steps(&card.next_steps, cursor, stikk, tokens))
+    rows.push(next_steps(&card.next_steps, cursor, tokens))
         .into()
 }
 
@@ -758,14 +735,13 @@ fn stale<'a>(
     gloss: &'a str,
     steps: &'a [stikk_core::NextStep],
     cursor: usize,
-    stikk: &'a Stikk,
     tokens: &Tokens,
 ) -> Element<'a, Message> {
     Column::new()
         .spacing(tokens.spacing.sm)
         .push(design::strong(tokens, inert(headline)))
         .push(design::body(tokens, inert(gloss)))
-        .push(next_steps(steps, cursor, stikk, tokens))
+        .push(next_steps(steps, cursor, tokens))
         .into()
 }
 
@@ -776,7 +752,6 @@ fn stale<'a>(
 fn next_steps<'a>(
     steps: &'a [stikk_core::NextStep],
     cursor: usize,
-    stikk: &'a Stikk,
     tokens: &Tokens,
 ) -> Element<'a, Message> {
     let mut rows = Column::new()
@@ -786,7 +761,6 @@ fn next_steps<'a>(
         let id = CARD_STEPS.get(at).copied().unwrap_or(CARD_STEP_MORE);
         rows = rows.push(design::button_secondary(
             tokens,
-            stikk.overrides(),
             id,
             &step.label,
             Some(Message::RunStep(at)),
@@ -1281,12 +1255,7 @@ fn trust_conflict<'a>(
 /// - **the words are core's** (`SEAL_CONSENT_COPY`);
 /// - **`Enter` confirms nothing while it is unchecked** — which is the program's rule, held in
 ///   `App::select`, and the card says why Confirm cannot be pressed (rule 10).
-fn seal_consent<'a>(
-    reff: &'a str,
-    acknowledged: bool,
-    stikk: &'a Stikk,
-    tokens: &Tokens,
-) -> Element<'a, Message> {
+fn seal_consent<'a>(reff: &'a str, acknowledged: bool, tokens: &Tokens) -> Element<'a, Message> {
     let consent = stikk_core::actions::by_id("seal.consent");
     let rows = Column::new()
         .spacing(tokens.spacing.sm)
@@ -1300,12 +1269,7 @@ fn seal_consent<'a>(
         .push(consent_control(consent, acknowledged, tokens));
     // Back and Confirm, as the confirmation's: Confirm is unavailable while the consent is
     // unchecked, with the reason beside it.
-    rows.push(affordances(
-        stikk,
-        tokens,
-        acknowledged,
-        Say::ConsentWhyNotYet,
-    ))
+    rows.push(affordances(tokens, acknowledged, Say::ConsentWhyNotYet))
     .into()
 }
 
@@ -1325,14 +1289,9 @@ fn seal_consent<'a>(
 /// [`crate::CARD_CONFIRM_UNAVAILABLE`]), and rule 3 reads which floor a text is held to from the
 /// tree: a label is a text inside a control. So an unavailable Confirm is drawn inside one
 /// container that says what it is, and the same drawing goes to the reader and to what measures it.
-fn confirm_control<'a>(
-    stikk: &'a Stikk,
-    tokens: &Tokens,
-    may_confirm: bool,
-) -> Element<'a, Message> {
+fn confirm_control<'a>(tokens: &Tokens, may_confirm: bool) -> Element<'a, Message> {
     let control = design::button_primary(
         tokens,
-        stikk.overrides(),
         CARD_CONFIRM,
         Say::ConfirmConfirm.template(),
         may_confirm.then_some(Message::Press(stikk_core::Key::Enter)),
@@ -1345,23 +1304,17 @@ fn confirm_control<'a>(
         .into()
 }
 
-fn affordances<'a>(
-    stikk: &'a Stikk,
-    tokens: &Tokens,
-    may_confirm: bool,
-    why_not: Say,
-) -> Element<'a, Message> {
+fn affordances<'a>(tokens: &Tokens, may_confirm: bool, why_not: Say) -> Element<'a, Message> {
     let mut rows = Column::new().spacing(tokens.spacing.xs).push(
         iced::widget::Row::new()
             .spacing(tokens.spacing.sm)
             .push(design::button_secondary(
                 tokens,
-                stikk.overrides(),
                 CARD_BACK,
                 Say::ConfirmBack.template(),
                 Some(Message::Press(stikk_core::Key::Back)),
             ))
-            .push(confirm_control(stikk, tokens, may_confirm))
+            .push(confirm_control(tokens, may_confirm))
             .wrap(),
     );
     if !may_confirm {
@@ -1605,7 +1558,6 @@ fn confirmation<'a>(
     // **The reading gate decides whether Confirm can be pressed** (rule 8): the program's own
     // latch, which this reads and never computes.
     rows.push(affordances(
-        stikk,
         tokens,
         stikk.app().seen_whole_card(),
         Say::ConfirmWhyNotYet,

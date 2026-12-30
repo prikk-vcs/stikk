@@ -1046,6 +1046,14 @@ fn specimen_contrasts(
 
 /// **Rule 3's unavailable floors:** an unavailable control's label meets 4.5 : 1 and its outline
 /// 3 : 1 — 7 : 1 and 4.5 : 1 in the high-contrast presets — and it keeps its shape.
+///
+/// **From Snora 0.77 this guards Snora's own look** (RFC 087 decision 3): stikk drew its own
+/// unavailable style until `rfc087_snoras_disabled_buttons_meet_stikks_floors` measured Snora's at
+/// or above every floor in all 80 cells, and `Overrides::disabled_contrast` went with it. So there
+/// is no switch left to turn: **the failing run is a drawing**, the faded look Snora 0.72 drew, put
+/// back by `fails-without.sh`'s *the disabled look is faded again* case — it multiplies every alpha
+/// of Snora's disabled style by 0.45, as `disabled_alpha` did
+/// (`snora-style-0.72.0/src/button.rs:74`), and this test fails on it. The report names the run.
 #[test]
 fn an_unavailable_control_stays_readable() {
     for preset in Preset::every() {
@@ -1066,33 +1074,6 @@ fn an_unavailable_control_stays_readable() {
                 .collect::<Vec<_>>()
         );
     }
-}
-
-/// **The run that fails it:** Snora's own disabled style, which multiplies every alpha by 0.45
-/// (`snora-style-0.72.0/src/button.rs:74`, `disabled_alpha`).
-#[test]
-fn without_the_unavailable_overrides_the_floors_fail() {
-    let overrides = harness::stikk_overrides().without_disabled_contrast();
-    let mut below = Vec::new();
-    for preset in Preset::every() {
-        for (label, ratio, floor) in specimen_contrasts(preset, overrides) {
-            if ratio < floor {
-                below.push(format!(
-                    "{} {label:?} {ratio:.2} : 1, below {floor} : 1",
-                    preset.name()
-                ));
-            }
-        }
-    }
-    assert!(
-        !below.is_empty(),
-        "without stikk's overrides, an unavailable control is below its floor"
-    );
-    println!(
-        "rule 3's failing run: {} labels below their floor, the first being {:?}",
-        below.len(),
-        below.first()
-    );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1693,12 +1674,14 @@ fn marks_below_their_floor(
 
 /// **Decision 3's measurement: Snora 0.77's disabled buttons, against stikk's floors.**
 ///
-/// stikk has drawn its own disabled look since RFC 065 measured Snora 0.65's faded one at
-/// 1.48–2.90 : 1 ([`stikk_gui_design::Overrides::disabled_contrast`]). From 0.74 Snora draws one
-/// look for every variant — **no fill, `palette.border` as the edge, a `text_muted` label, and no
-/// fade** (`snora-style`'s `button` module doc, RFC-151) — and rule 3 itself says stikk's own style
-/// stays only *until Snora's own meets the floors*. This measures whether it does, on every preset,
-/// before anything is removed.
+/// stikk drew its own disabled look from RFC 065, which measured Snora 0.65's faded one at
+/// 1.48–2.90 : 1. From 0.74 Snora draws one look for every variant — **no fill, `palette.border` as
+/// the edge, a `text_muted` label, and no fade** (`snora-style`'s `button` module doc, RFC-151) —
+/// and rule 3 itself says stikk's own style stays only *until Snora's own meets the floors*. This
+/// measured whether it does, on every preset, before anything was removed. **It does, in every
+/// cell**, and stikk's own style is gone (decision 3's second branch): so from here this is the
+/// guard that says Snora's look still meets them, and the run it would fail on is a Snora whose
+/// disabled palette roles moved.
 ///
 /// **The three parts, and what each is measured against:**
 /// - **the label**, `style.text_color`, against the surface it sits on, at [`label_floor`];
@@ -1717,6 +1700,21 @@ fn marks_below_their_floor(
 /// of them *and* against the page, because the page is the ground Snora actually cuts it out of
 /// wherever the control sits — the handoff asks for the surface, and the difference is worth having
 /// in the record rather than in a reader's head.
+///
+/// **Which of the three the app actually draws on, found by reading every caller** of
+/// `button_primary` and `button_secondary` (RFC 087 review v3, §3.1):
+/// - **a raised card — every button in the app.** All five calls are in [`crate::card`]: the way
+///   out (`CARD_EXIT`), a row (`CARD_ROW`), a step (`CARD_STEPS`), Confirm (`CARD_CONFIRM`) and
+///   Back (`CARD_BACK`). Every card is given to the shell's dialog slot (`shell.rs`,
+///   `AppLayout::dialog`), and Snora's design render draws that slot as `container::card_raised`,
+///   whose fill is `surface_raised` (`snora-0.77.0/src/design/render.rs:254-267`). Nothing between
+///   a button and the card frame carries a fill of its own: both wrapping containers
+///   ([`crate::CARD_ROW_BOX`], [`crate::CARD_CONFIRM_UNAVAILABLE`]) are named boxes with no style;
+/// - **the page — the specimen** ([`harness::specimen`]), which draws all four buttons on the
+///   window's own background so rule 3 can measure the pair no card draws unavailable;
+/// - **a card — no caller.** `surface` is the third fill a preset declares, and it is measured here
+///   so that a card that came to be drawn on it would already have its answer. It is the tightest
+///   column of the table: 3.12 : 1 in `light_aaa`.
 #[test]
 fn rfc087_snoras_disabled_buttons_meet_stikks_floors() {
     use iced::widget::button::Status;
@@ -1734,11 +1732,9 @@ fn rfc087_snoras_disabled_buttons_meet_stikks_floors() {
         let high = preset.is_high_contrast();
         let label_floor = stikk_gui_design::label_floor(high);
         let mark_floor = stikk_gui_design::mark_floor(high);
-        // **Snora's own style, which is what `without_disabled_contrast` leaves in place**: the
-        // same switch rule 3's failing run uses, so this measures the tree stikk would draw if
-        // its own style were removed.
-        let overrides = harness::stikk_overrides().without_disabled_contrast();
-        let tokens = stikk_gui_design::tokens(preset, overrides);
+        // **The tokens the app draws with**, whose button styles are now Snora's own at every
+        // status; the overrides that remain are the target floor and the two scrollbar ones.
+        let tokens = stikk_gui_design::tokens(preset, harness::stikk_overrides());
         let p = &tokens.palette;
         let page = p.background;
 

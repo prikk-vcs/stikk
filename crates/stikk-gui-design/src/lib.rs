@@ -23,7 +23,7 @@
 //! | [`scrollbar`] — a bar whose thumb is a mark a reader can see | 3, 4 |
 //! | [`render`] — the card on its scrim, and the shell around it | 4, 10 |
 //! | [`scrollbar_spacing`] — every scrollable reserves its bar's room | 4 |
-//! | [`button_primary`], [`button_secondary`] — Snora's buttons, with the unavailable floors | 3 |
+//! | [`button_primary`], [`button_secondary`] — Snora's buttons, Snora's own look at every status | 3 |
 //! | [`card_width`] — how wide a card is drawn, **at most**, so no layout needs a big window | 4 |
 //! | [`label_floor`], [`mark_floor`], [`text_floor`] — rule 3's three floors, as numbers a guard reads | 3 |
 //!

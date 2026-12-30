@@ -256,6 +256,21 @@ pub enum Message {
     /// RFC 082 Handoff B §6's own run records -- and a
     /// measurement reads the numbers from the layout that moved it.
     CardMoved(cursor::Moved),
+    /// **Which control the live tree has focus on** (RFC 087 §10.4), as an operation read it
+    /// back after a key.
+    ///
+    /// Answered for [`Self::CardFollowedCursor`]'s reason, and for one of its own: **Tab is
+    /// Snora's** (decision 11), so the window asks `snora::keyboard::focus_zone` to move focus and
+    /// is never told where the cycle put it. `Stikk::focus` is only where **this window** last put
+    /// focus itself. A record of what a real Tab did therefore has to be read out of the tree, as
+    /// the window's own focus task reads it.
+    ///
+    /// `None` is a real answer: a card's own text is a stop in Snora's ring, and at that stop no
+    /// control is focused -- which is how `Enter` reaches the program.
+    ///
+    /// **Asked for only while `STIKK_GUI_LOG` is set**, and after a key or a press alone, so a
+    /// shipped launch runs no operation for it at all.
+    FocusInTree(Option<String>),
     /// **Whether an input method is composing a character right now** (rule 6, review C4).
     ///
     /// `true` while a non-empty pre-edit stands. Rule 6 forbids acting on a key during a
@@ -343,6 +358,9 @@ pub struct Stikk {
     notice: Option<String>,
     /// Where focus is, by widget id — settled after every update and by nothing else (rule 6).
     focus: Option<&'static str>,
+    /// **Where focus really is**, as an operation last read it (RFC 087 §10.4). See
+    /// [`Stikk::focus_in_tree`].
+    focus_in_tree: Option<String>,
     /// Where focus was before the card on top opened, to return it when that card closes (rule 6).
     focus_before_card: Vec<Option<&'static str>>,
     /// What is left of the opening script, taken one step per beat.
@@ -397,6 +415,51 @@ fn from_event(event: &iced::Event, status: iced::event::Status) -> Option<Messag
     }
 }
 
+/// **Which control the live tree has focus on**, read as the window's own focus task reads the
+/// tree (RFC 087 §10.4) -- see [`Message::FocusInTree`] for why a record of Tab needs this.
+///
+/// **It always finishes with an answer.** `iced::widget::operation::focusable::find_focused` is an
+/// `Operation<Id>` that finishes with nothing when nothing is focused, and a task that yields no
+/// message would leave a key's record silently empty -- which is exactly the stop a card's text
+/// holds. This records `None` instead, so every key has a line.
+fn read_focus() -> Task<Message> {
+    use iced::advanced::widget::{Id, Operation, operation};
+
+    #[derive(Default)]
+    struct Find(Option<String>);
+
+    impl Operation<Option<String>> for Find {
+        fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<Option<String>>)) {
+            // Into the children, always: a control is always under something.
+            operate(self);
+        }
+
+        fn container(&mut self, _id: Option<&Id>, _bounds: iced::Rectangle) {}
+
+        fn focusable(
+            &mut self,
+            id: Option<&Id>,
+            _bounds: iced::Rectangle,
+            state: &mut dyn operation::Focusable,
+        ) {
+            if state.is_focused() {
+                self.0 = Some(match id {
+                    Some(id) => format!("{id:?}"),
+                    None => "a control with no id".to_string(),
+                });
+            }
+        }
+
+        fn finish(&self) -> operation::Outcome<Option<String>> {
+            operation::Outcome::Some(self.0.clone())
+        }
+    }
+
+    // `iced::advanced::widget::operate` is `iced_runtime::task::widget`, re-exported: `iced`'s
+    // own `operation` module offers only the typed helpers, and none of them reads the tree.
+    iced::advanced::widget::operate(Find::default()).map(Message::FocusInTree)
+}
+
 impl Stikk {
     /// **Open a repository and start the worker.**
     ///
@@ -431,6 +494,7 @@ impl Stikk {
             report: reading::Report::default(),
             log: log::Log::open(),
             focus: None,
+            focus_in_tree: None,
             focus_before_card: Vec::new(),
             notice: None,
             opening: settings.opening.into_iter().collect(),
@@ -484,6 +548,17 @@ impl Stikk {
         }
     }
 
+    /// **Which control the live tree had focus on when it was last read** (RFC 087 §10.4).
+    ///
+    /// [`Stikk::focus`] is where **this window** last put focus; this is where focus **is**, which
+    /// after a Tab only the tree knows (see [`Message::FocusInTree`]). `None` means either nothing
+    /// is focused -- a real stop of Snora's ring -- or that nothing has been read yet, which is
+    /// every launch that is not recording.
+    #[must_use]
+    pub fn focus_in_tree(&self) -> Option<&str> {
+        self.focus_in_tree.as_deref()
+    }
+
     /// Where focus is, by widget id — what rule 6's focus-return test reads.
     #[must_use]
     pub fn focus(&self) -> Option<&'static str> {
@@ -505,7 +580,12 @@ impl Stikk {
     /// One state line, as the log writes it — so a test asserts exactly what a run records.
     #[must_use]
     pub fn state_line(&self) -> String {
-        log::state_line(&self.app, &self.viewport, &self.report)
+        log::state_line(
+            &self.app,
+            &self.viewport,
+            &self.report,
+            self.focus_in_tree.as_deref(),
+        )
     }
 
     /// **One message.**
@@ -513,7 +593,8 @@ impl Stikk {
         let label = log::label(&message, self.preset(), self.log.since_start());
         // **A notice is about the last thing the reader did**, so the next thing they do clears it
         // — exactly as the program clears its own banner on the next action.
-        if matches!(message, Message::Key(..) | Message::Press(_)) {
+        let key_or_press = matches!(message, Message::Key(..) | Message::Press(_));
+        if key_or_press {
             self.notice = None;
         }
         let layer_before = self.app.top_card().map(|(_, surface)| surface);
@@ -534,10 +615,23 @@ impl Stikk {
             return iced::exit();
         }
         if self.log.is_open() {
-            self.log
-                .record(&label, &self.app, &self.viewport, &self.report);
+            self.log.record(
+                &label,
+                &self.app,
+                &self.viewport,
+                &self.report,
+                self.focus_in_tree.as_deref(),
+            );
         }
-        Task::batch([task, focus_task, in_view_task])
+        // **And the control focus landed on, read back** (§10.4), after everything the key asked
+        // for -- including the focus this window settles itself. Chained, not batched: an
+        // operation run before the task that moves focus would record where focus was.
+        let read_focus = if self.log.is_open() && key_or_press {
+            read_focus()
+        } else {
+            Task::none()
+        };
+        Task::batch([task, focus_task, in_view_task]).chain(read_focus)
     }
 
     /// The message itself.
@@ -553,6 +647,12 @@ impl Stikk {
             }
             Message::Composing(composing) => {
                 self.composing = composing;
+                Task::none()
+            }
+            // **Nothing to do but be recorded** (§10.4): the line `log::label` writes for it is
+            // the whole point of the message.
+            Message::FocusInTree(id) => {
+                self.focus_in_tree = id;
                 Task::none()
             }
             Message::Key(key, modifiers, repeat) => self.key(&key, modifiers, repeat),
@@ -1161,6 +1261,7 @@ impl Stikk {
             report: reading::Report::default(),
             log: log::Log::open(),
             focus: None,
+            focus_in_tree: None,
             focus_before_card: Vec::new(),
             notice: None,
             opening: settings.opening.iter().copied().collect(),

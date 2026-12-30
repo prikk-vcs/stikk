@@ -69,8 +69,15 @@ impl Log {
     ///
     /// **Unless `STIKK_GUI_LOG_BEATS` is set**, in which case every message writes a line and the
     /// count of them is §1.3's idle measurement.
-    pub fn record(&mut self, label: &str, app: &App, viewport: &Viewport, report: &Report) {
-        let line = state_line(app, viewport, report);
+    pub fn record(
+        &mut self,
+        label: &str,
+        app: &App,
+        viewport: &Viewport,
+        report: &Report,
+        focus: Option<&str>,
+    ) {
+        let line = state_line(app, viewport, report, focus);
         if label.is_empty() && line == self.last && !self.beats {
             self.last = line;
             return;
@@ -89,7 +96,7 @@ impl Log {
 /// the same shape as RFC 065's prototype wrote, so the prototype's records and this app's can be
 /// read side by side.
 #[must_use]
-pub fn state_line(app: &App, viewport: &Viewport, report: &Report) -> String {
+pub fn state_line(app: &App, viewport: &Viewport, report: &Report, focus: Option<&str>) -> String {
     let top = match app.top_overlay() {
         Some(overlay) => format!("overlay {:?}", overlay.title().trim()),
         None => format!("focus {}", screen_name(&app.focus())),
@@ -135,8 +142,18 @@ pub fn state_line(app: &App, viewport: &Viewport, report: &Report) -> String {
         Some(said) => format!(" | banner {said:?}"),
         None => String::new(),
     };
+    // **Where the keyboard's focus really is** (RFC 087 §10.4), in every line rather than only in
+    // the one the read itself wrote: a key is followed by a redraw, and a redraw's own reports
+    // write lines of their own, so a run that read only the line after a key could be reading a
+    // draw report. Every line carries the whole state, and this is part of it.
+    //
+    // `none` is a stop of Snora's own ring -- a card's text, where `Enter` reaches the program.
+    let tree = match focus {
+        Some(id) => format!(" | tree-focus {id}"),
+        None => " | tree-focus none".to_string(),
+    };
     format!(
-        "{top}{cursor} | at_end {} more_above {} seen {} | {measured} | {}{banner}",
+        "{top}{cursor} | at_end {} more_above {} seen {} | {measured} | {}{banner}{tree}",
         app.at_end(),
         app.more_above(),
         app.seen_whole_card(),
@@ -184,6 +201,13 @@ pub fn label(message: &Message, preset: stikk_gui_design::Preset, since_start: D
             None => format!("end visible {visible} at no laid-out size"),
         },
         Message::Press(key) => format!("button {key:?}"),
+        // **Where the last key left focus** (RFC 087 §10.4), read out of the live tree. `none`
+        // is a stop of Snora's own ring -- the card's text, where `Enter` reaches the program --
+        // and not a failure to read.
+        Message::FocusInTree(id) => match id {
+            Some(id) => format!("focus in tree {id}"),
+            None => "focus in tree none".to_string(),
+        },
         Message::RunStep(step) => format!("step {step}"),
         Message::Filter(typed) => format!("filter {typed:?}"),
         // **So a record shows why a key did nothing** (review C4): a composition is the one

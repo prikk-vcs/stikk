@@ -1159,7 +1159,7 @@ impl Survey {
 #[derive(Debug, Clone)]
 pub struct ScrollBox {
     /// **The id the view gave it, when it gave one** -- what names the card's own scroll area
-    /// (`crate::CARD_SCROLL`) among the ones around it. Snora 0.77's dialog scrolls the card it is
+    /// (`crate::CARD_SCROLL`) among the ones around it. Snora 0.76's dialog scrolls the card it is
     /// given, so a drawing with a card open holds a scroll area that is not this app's and sits in
     /// the same place (RFC 087 §3).
     pub id: Option<iced::widget::Id>,

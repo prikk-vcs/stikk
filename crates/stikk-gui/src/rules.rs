@@ -210,9 +210,11 @@ impl std::fmt::Display for Cell {
 /// miss it** (RFC 087 §4, measured 2026-12-30). With `card_chrome`'s way-out term taken out, the
 /// Glossary at this cell is laid out 424 px tall inside the dialog's 368 px of room -- and
 /// **nothing is squeezed**: `card-exit` is a full 44.0 px, its `Close` the whole 22.4 px of a
-/// label. The dialog scrolls instead (`snora::design::render` gives the slot its own scroll
-/// area), so the control is drawn at y = 388 in a viewport that ends at 384: **whole, and off the
-/// bottom of the window**. So this test also asks whether the dialog has anything to scroll, and
+/// label. The dialog scrolls instead, so the control is drawn at y = 388 in a viewport that ends
+/// at 384: **whole, and off the bottom of the window**. The scrolling is **Snora 0.76's RFC-159
+/// R-1**: `snora::overlay::dialog` wraps the slot in `snora_interaction::scrolling_layer`
+/// (`snora-0.77.0/src/overlay/dialog.rs:31-42`), which appears in that file from 0.76.0 and in no
+/// release before it -- so this app met the change on the way to 0.77. So this test also asks whether the dialog has anything to scroll, and
 /// a card that reserves the room it draws leaves it with none. The keys that card then takes are
 /// §8's subject.
 #[test]

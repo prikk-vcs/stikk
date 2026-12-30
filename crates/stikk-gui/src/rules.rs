@@ -6794,13 +6794,21 @@ fn rfc082b_where_the_windows_time_goes_on_one_event() {
     // cache, and the emulator is the only level in this crate that keeps it too. **Which of the
     // two §5 has to beat is the first thing this table has to settle.**
     //
-    // **The key here is `Tab`, not `↓`.** At the emulator level a card's own sensor reports are
+    // **The key here is `F6`, not `↓`.** At the emulator level a card's own sensor reports are
     // thrown away (this crate's harness header, and `emulator.rs:465`), so the program is never
     // told the card is short of its end, `App::at_end` answers its documented default -- *"no
-    // report means at the end"* -- and `↓` asks the runtime for nothing at all. `Tab` is a focus
-    // operation, and **any** widget operation makes the emulator build the tree from the kept
-    // cache and lay it out, which is the cost being measured. What triggers the layout is not the
-    // point; what one layout of ten thousand rows costs is.
+    // report means at the end"* -- and `↓` asks the runtime for nothing at all. A focus operation
+    // does, and **any** widget operation makes the emulator build the tree from the kept cache and
+    // lay it out, which is the cost being measured. What triggers the layout is not the point;
+    // what one layout of ten thousand rows costs is.
+    //
+    // **It was `Tab` until 0.77** (RFC 087 decision 11, §10.3). `render` answers Tab inside the
+    // view now, so the window asks the runtime for nothing when one is pressed and this test would
+    // have measured no layout at all. `F6` is the key stikk still answers with an operation of its
+    // own (`snora::keyboard::cycle_zones`, then `focus_zone`, in `Stikk::key`), and it moves focus
+    // between the frame's zones -- so it is the same kind of event as before: one key, one focus
+    // operation, one layout of the kept tree. **The figures mean what they meant**: they are the
+    // cost of laying ten thousand rows out again from the cache, not the cost of the key.
     fn rows_fixture<const N: usize>() -> App {
         let records = stikk_core::RecordedChanges {
             changes: (0..N)
@@ -6812,10 +6820,10 @@ fn rfc082b_where_the_windows_time_goes_on_one_event() {
         };
         harness::on_a_commit_card(records, "the build folder, by accident", Vec::new())
     }
-    let tabs: Vec<crate::Message> = (0..4)
+    let zone_keys: Vec<crate::Message> = (0..4)
         .map(|_| {
             crate::Message::Key(
-                iced::keyboard::Key::Named(iced::keyboard::key::Named::Tab),
+                iced::keyboard::Key::Named(iced::keyboard::key::Named::F6),
                 iced::keyboard::Modifiers::empty(),
                 false,
             )
@@ -6831,7 +6839,7 @@ fn rfc082b_where_the_windows_time_goes_on_one_event() {
             &harness::drawing(Preset::DarkAaa),
             harness::logical(harness::WINDOW, 1.0),
             crate::theme::Desktop::dark(),
-            &tabs,
+            &zone_keys,
         );
         for (n, step) in steps.iter().enumerate() {
             println!(

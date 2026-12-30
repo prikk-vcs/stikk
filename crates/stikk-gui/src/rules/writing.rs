@@ -579,10 +579,13 @@ fn the_consents_words_are_cores_and_its_label_is_the_catalogs() {
 /// does must not confirm a consent that is not checked.
 ///
 /// **Rewritten for Handoff C §0.2, and the first form was measuring the wrong thing.** It moved
-/// focus with `screen.key(Tab)` and then pressed `Enter`. Tab's focus move is a **`Task`**
-/// (`snora::keyboard::traverse` issues `sequential_focus`), and this harness drops the tasks an
-/// update returns — so focus never moved, and the run recorded `Enter` **with focus nowhere**:
-/// *"the consent went false -> false"*. True, and not an answer to the question asked.
+/// focus with `screen.key(Tab)` and then pressed `Enter`. Tab moved focus **outside this
+/// harness's reach**: it was a `Task` the window answered with (`snora::keyboard::traverse` issued
+/// `sequential_focus`) and this harness drops the tasks an update returns -- and from Snora 0.77 it
+/// is answered inside the view, before the key is a message at all (RFC 087 decision 11), which
+/// this level does not draw through. Either way focus never moved, and the run recorded `Enter`
+/// **with focus nowhere**: *"the consent went false -> false"*. True, and not an answer to the
+/// question asked.
 ///
 /// **Focus is asserted before the key is pressed**, by the runtime's own `find_focused`
 /// (`harness::on_focused`), and the run fails rather than measures if focus is anywhere else.

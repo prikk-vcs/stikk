@@ -643,7 +643,8 @@ impl Stikk {
     /// **One key press, through the program** (rules 6 and 7).
     ///
     /// Snora's own keyboard comes first and stikk adds no model beside it: Tab moves between
-    /// controls, F6 between the frame's zones. What is left is a catalog key.
+    /// controls -- answered by `render` itself, before the key is a message here (RFC 087
+    /// decision 11) -- and F6 between the frame's zones. What is left is a catalog key.
     fn key(&mut self, key: &keyboard::Key, modifiers: Modifiers, repeat: bool) -> Task<Message> {
         // **Never during an input-method composition** (rule 6, review C4).
         //
@@ -670,9 +671,13 @@ impl Stikk {
             }
             return self.zoom_to(zoom);
         }
-        if let Some(task) = snora::keyboard::traverse(key.clone(), modifiers) {
-            return task;
-        }
+        // **Tab is Snora's, and this window asks nothing about it** (RFC 087 decision 11, F11).
+        //
+        // `snora::keyboard::traverse` stood here and answered Tab, Shift+Tab, F6 and Escape. From
+        // 0.77 `render` answers Tab and Shift+Tab itself, inside the view, before the key reaches
+        // the window at all -- so the call was a second answer to a key that had already been
+        // answered, and it is deprecated (removed in 0.80). **Nothing stands in its place**: this
+        // window's whole view is `render`'s, so `answer_tab` is not what it is for.
         if let Some(cycle) = snora::keyboard::cycle_zones(key.clone(), modifiers) {
             return snora::keyboard::focus_zone(cycle);
         }

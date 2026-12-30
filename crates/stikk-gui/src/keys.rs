@@ -14,8 +14,11 @@
 //!   card**, because in a GUI a field can have focus outside a text card. Until Handoff C there is
 //!   no text field in the app, so the only answer is the program's own `wants_text_input`; the
 //!   parameter is already shaped for the second source rather than discovered later.
-//! - **Snora's `Shortcuts` and `Escape` routing, F6 and Tab, come first** (rule 6), handled by
-//!   `snora::keyboard::traverse` before this function is asked. stikk adds no key model beside it.
+//! - **Tab is answered inside the view** (rule 6, RFC 087 decision 11). From Snora 0.77
+//!   `snora::design::render` answers Tab and Shift+Tab itself, so the key never becomes a message
+//!   this function is asked about; the window's own `traverse` call is gone, and nothing stands in
+//!   its place. **F6 and Snora's `Escape` routing still come first**, through `cycle_zones` in
+//!   `Stikk::key`. stikk adds no key model beside Snora's.
 //! - **The zoom keys are the window's own** (rule 5, RFC 070 Handoff B §2), so they do not resolve
 //!   to an [`Intent`]: there is nothing for the program to do about the size of the text in a
 //!   window. [`zoom`] answers them, and `Stikk::key` asks it first.

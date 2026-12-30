@@ -349,6 +349,64 @@ fn a_card_is_unread_while_the_window_is_changing_size_under_it() {
     );
 }
 
+/// **A card that fits is read on the frame the window has answered for -- in the tree a window
+/// keeps** (RFC 087 F13, review v2 §2's second half).
+///
+/// **Why this is not the same case as the one above.** A [`Screen`] builds a fresh widget tree for
+/// every drawing, so every sensor pops in afresh and the key it is given changes nothing there.
+/// A window keeps one tree: iced's sensor publishes `on_show` once and again only after it hides
+/// **or its key changes** (`iced_widget-0.14.2/src/sensor.rs:200`-`:204`). So a card whose end is
+/// in view reports itself exactly once -- on the frame where the window has not answered yet, which
+/// is the frame a reading is refused from -- and the key is the whole of what asks the sensor to
+/// speak a second time.
+///
+/// Measured without it: `a card that fits is never read at all`, on the first run of the revert
+/// case this guard exists for.
+#[test]
+fn a_card_that_fits_is_read_on_the_frame_after_the_window_answered() {
+    let settings = harness::drawing(Preset::LightAaa);
+    // **A card that is open on the very first frame**, which is the frame this is about: a card
+    // opened by a later key is already laid out against a size the window has answered for, and
+    // its reading is kept at once. Tall enough that this short card's end is laid out.
+    let size = Size::new(1280.0, 8000.0);
+    let mut reader = harness::Reader::open(harness::on_a_ref_write_result(), &settings, size);
+    assert!(
+        reader.stikk().app().top_overlay().is_some(),
+        "the card is open from the first frame"
+    );
+    assert!(
+        reader.stikk().viewport().confirmed(),
+        "and the window has answered: {}",
+        reader.stikk().viewport().line()
+    );
+    // **The frame that opened it measured the card before its size was known**, so its reading was
+    // refused -- and nothing was kept from it.
+    assert!(
+        !reader.stikk().app().seen_whole_card(),
+        "the opening frame's reading is refused: {}",
+        reader.stikk().state_line()
+    );
+
+    // **The next frame**, with the card laid out against the size the window answered for. The
+    // sensor speaks again because its key changed with that size, and this reading is of the
+    // layout a reader is looking at.
+    reader.draw();
+    assert!(
+        reader.stikk().app().at_end(),
+        "the whole card is on screen and the drawing said so: {}",
+        reader.stikk().state_line()
+    );
+    assert!(
+        reader.stikk().app().seen_whole_card(),
+        "so the card is read: {}",
+        reader.stikk().state_line()
+    );
+    println!(
+        "F13: the kept tree reported the card on the frame after the window answered: {}",
+        reader.stikk().state_line()
+    );
+}
+
 /// **`more_above` after a resize, in the tree the reader has been scrolling** (review v2 §2).
 ///
 /// A fresh drawing reads every offset as zero, so a rule about what a scroll left above the fold

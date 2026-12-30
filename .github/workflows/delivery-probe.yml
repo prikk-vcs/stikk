@@ -1450,6 +1450,15 @@ jobs:
               "$OUT/probe-$label.txt" | sed "s|^|APPEARANCE $label PROBE |" || true
             grep -E 'desktop appearance' "$log" 2>/dev/null \
               | sed "s|^|APPEARANCE $label LOG |" || true
+            # **RFC 087 section 11's table asks how many frames were drawn before the answer.**
+            # The frame lines are hundreds a start, so the count is taken here and only the count
+            # and the first frame are printed. `sed ... q` prints up to the answer and stops, so a
+            # start that never heard the desktop counts every frame it drew -- which is the
+            # measurement, not a missing one. No `awk`: this runs in MSYS bash on Windows too.
+            frames=$(sed '/desktop appearance/q' "$log" 2>/dev/null | grep -c 'frame drawn in' || true)
+            echo "APPEARANCE $label FRAMES before-the-answer=${frames:-unknown}"
+            grep -m1 'frame drawn in' "$log" 2>/dev/null \
+              | sed "s|^|APPEARANCE $label FIRSTFRAME |" || true
           }
           # **What the desktop is set to before any of it**: dark, no contrast request, so the two
           # changes below are changes.
@@ -1496,6 +1505,15 @@ jobs:
           sed "s|^|APPEARANCE $label PROBE |" "$txt" || true
           grep -E 'desktop appearance' "$log" 2>/dev/null \
             | sed "s|^|APPEARANCE $label LOG |" || true
+          # **RFC 087 section 11's table asks how many frames were drawn before the answer.**
+          # The frame lines are hundreds a start, so the count is taken here and only the count
+          # and the first frame are printed. `sed ... q` prints up to the answer and stops, so a
+          # start that never heard the desktop counts every frame it drew -- which is the
+          # measurement, not a missing one. No `awk`: this runs in MSYS bash on Windows too.
+          frames=$(sed '/desktop appearance/q' "$log" 2>/dev/null | grep -c 'frame drawn in' || true)
+          echo "APPEARANCE $label FRAMES before-the-answer=${frames:-unknown}"
+          grep -m1 'frame drawn in' "$log" 2>/dev/null \
+            | sed "s|^|APPEARANCE $label FIRSTFRAME |" || true
           INNER
           xvfb-run -a dbus-run-session -- bash "$OUT/inner.sh" "$OUT"
 
@@ -1545,6 +1563,15 @@ jobs:
               "$OUT/probe-$label.txt" | sed "s|^|APPEARANCE $label PROBE |" || true
             grep -E 'desktop appearance' "$log" 2>/dev/null \
               | sed "s|^|APPEARANCE $label LOG |" || true
+            # **RFC 087 section 11's table asks how many frames were drawn before the answer.**
+            # The frame lines are hundreds a start, so the count is taken here and only the count
+            # and the first frame are printed. `sed ... q` prints up to the answer and stops, so a
+            # start that never heard the desktop counts every frame it drew -- which is the
+            # measurement, not a missing one. No `awk`: this runs in MSYS bash on Windows too.
+            frames=$(sed '/desktop appearance/q' "$log" 2>/dev/null | grep -c 'frame drawn in' || true)
+            echo "APPEARANCE $label FRAMES before-the-answer=${frames:-unknown}"
+            grep -m1 'frame drawn in' "$log" 2>/dev/null \
+              | sed "s|^|APPEARANCE $label FIRSTFRAME |" || true
           }
           set_scheme true; set_contrast false; say_setting
           for n in 1 2 3 4 5; do start "set-dark-$n"; done
@@ -1582,6 +1609,15 @@ jobs:
           sed "s|^|APPEARANCE $label PROBE |" "$txt" || true
           grep -E 'desktop appearance' "$log" 2>/dev/null \
             | sed "s|^|APPEARANCE $label LOG |" || true
+          # **RFC 087 section 11's table asks how many frames were drawn before the answer.**
+          # The frame lines are hundreds a start, so the count is taken here and only the count
+          # and the first frame are printed. `sed ... q` prints up to the answer and stops, so a
+          # start that never heard the desktop counts every frame it drew -- which is the
+          # measurement, not a missing one. No `awk`: this runs in MSYS bash on Windows too.
+          frames=$(sed '/desktop appearance/q' "$log" 2>/dev/null | grep -c 'frame drawn in' || true)
+          echo "APPEARANCE $label FRAMES before-the-answer=${frames:-unknown}"
+          grep -m1 'frame drawn in' "$log" 2>/dev/null \
+            | sed "s|^|APPEARANCE $label FIRSTFRAME |" || true
           # **Left as it was found.** The runner is discarded either way, but a measurement should
           # not leave a machine changed.
           set_scheme false; set_contrast false; say_setting
@@ -1620,6 +1656,15 @@ jobs:
               "$OUT/probe-$label.txt" | sed "s|^|APPEARANCE $label PROBE |" || true
             grep -E 'desktop appearance' "$log" 2>/dev/null \
               | sed "s|^|APPEARANCE $label LOG |" || true
+            # **RFC 087 section 11's table asks how many frames were drawn before the answer.**
+            # The frame lines are hundreds a start, so the count is taken here and only the count
+            # and the first frame are printed. `sed ... q` prints up to the answer and stops, so a
+            # start that never heard the desktop counts every frame it drew -- which is the
+            # measurement, not a missing one. No `awk`: this runs in MSYS bash on Windows too.
+            frames=$(sed '/desktop appearance/q' "$log" 2>/dev/null | grep -c 'frame drawn in' || true)
+            echo "APPEARANCE $label FRAMES before-the-answer=${frames:-unknown}"
+            grep -m1 'frame drawn in' "$log" 2>/dev/null \
+              | sed "s|^|APPEARANCE $label FIRSTFRAME |" || true
           done
           # One watch run with nothing changed, so the record says whether a window left open for a
           # minute on this platform is told anything at all.
@@ -1631,6 +1676,15 @@ jobs:
           sed "s|^|APPEARANCE $label PROBE |" "$OUT/probe-$label.txt" || true
           grep -E 'desktop appearance' "$log" 2>/dev/null \
             | sed "s|^|APPEARANCE $label LOG |" || true
+          # **RFC 087 section 11's table asks how many frames were drawn before the answer.**
+          # The frame lines are hundreds a start, so the count is taken here and only the count
+          # and the first frame are printed. `sed ... q` prints up to the answer and stops, so a
+          # start that never heard the desktop counts every frame it drew -- which is the
+          # measurement, not a missing one. No `awk`: this runs in MSYS bash on Windows too.
+          frames=$(sed '/desktop appearance/q' "$log" 2>/dev/null | grep -c 'frame drawn in' || true)
+          echo "APPEARANCE $label FRAMES before-the-answer=${frames:-unknown}"
+          grep -m1 'frame drawn in' "$log" 2>/dev/null \
+            | sed "s|^|APPEARANCE $label FIRSTFRAME |" || true
 
       # -- the record ------------------------------------------------------------------------------
       - name: Every figure this runner gave

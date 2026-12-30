@@ -134,11 +134,21 @@ pub const CARD_CONFIRM: &str = "card-confirm";
 /// operation for `focusable` only while it has an `on_press`
 /// (`snora-interaction-0.67.0/src/control.rs`, `Control::operate`), and iced's own `button` never
 /// does at all. Rule 3 holds **a text inside a control** to the label floor and every other text
-/// to the content floor, and it decides which from the tree — so without this the one text in the
-/// app that is a label of an unavailable control reads as content and is held to a floor its own
-/// style was never built for. Measured: the seal's consent at `light_aaa` drew `"Confirm"` at
-/// 5.27 : 1, which is above the label floor it is styled for (4.5 : 1, and 7 : 1 in the
-/// high-contrast presets — `stikk_gui_design`'s `disabled_filled`) and below the content floor.
+/// to the content floor, and it decides which from the tree.
+///
+/// **What this box carries has changed, and it still carries it** (RFC 087 decision 3, 2026-12-30).
+/// It was the label: stikk's own disabled style drew the seal's consent `"Confirm"` at 5.27 : 1 at
+/// `light_aaa`, above the label floor it was styled for and below the content floor, so without
+/// this box rule 3 read it as content and failed it. That style is gone — Snora 0.77's own draws
+/// the same label at **7.62 : 1**, which clears the content floor too.
+///
+/// **It is the slash that needs the box now.** From 0.77 an unavailable control draws a slash
+/// beside its label, in the edge's colour: a mark of the control's own, held to the mark floor and
+/// belonging to no role of rule 2's table. Rule 3 and rule 2 both find it by **where it is** -- a
+/// text inside this box and inside no `stikk_gui_design::CONTROL_LABEL` -- and at 3.38 : 1 it would
+/// fail a label's 4.5 and a content text's 7 alike. Knowing it by the character it draws would turn
+/// rule 2 off for every `/` this app writes, which is what
+/// `rules::a_slash_this_app_writes_is_still_a_text` refuses.
 ///
 /// Drawn in every build, as one container around the control that is already there, because a view
 /// that draws one tree for a measurement and another for a reader measures nothing.

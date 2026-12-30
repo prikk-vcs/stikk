@@ -202,9 +202,10 @@ impl std::fmt::Display for Cell {
 /// the arithmetic still asked `entry_of(..).is_some()` (*"Close was laid out 9.500025 high"*).
 /// Both were caught by `the_tree_rules_over_one_survey_of_each_cell`, which takes about
 /// seventeen minutes. **This one surveys the cell the findings were in rather than all 768**: the
-/// tightest of them, where a card has least room to give. It takes about a minute and a half,
-/// which the line above said was about a second until the scenes grew (measured 90.72 s,
-/// 2026-12-30).
+/// tightest of them, where a card has least room to give. It takes **under two minutes**, which
+/// the line above said was about a second until the scenes grew: measured 52.64 s and 90.72 s in
+/// two runs of the same tree on the same machine (2026-12-30), so the figure is the machine's load
+/// as much as the test's.
 ///
 /// **From Snora 0.77 the same defect has a different symptom, and the first check alone would
 /// miss it** (RFC 087 §4, measured 2026-12-30). With `card_chrome`'s way-out term taken out, the

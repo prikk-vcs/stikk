@@ -287,6 +287,40 @@ pub fn button_secondary<'a, Message: Clone + 'a>(
     .into()
 }
 
+/// **The one text field this app draws** (RFC 087 decision 5): Snora's, drawn from the tokens.
+///
+/// **Why it is Snora's.** Until 0.77 the card drew `iced::widget::text_input` with a size, a font
+/// and a padding worked out from the tokens, and nothing else: iced's own field has no edge a
+/// reader can see and no hint at all. Snora's takes the field's text from `Typography::label`, its
+/// edge from the palette's outline (the accent while it is hovered or focused), and draws the hint
+/// in the muted level -- so the three things rule 3 measures about a field come from the preset
+/// rather than from this crate.
+///
+/// **It is this crate's to name** (rule 1): a view names no `snora::design` path, and the reading
+/// direction is [`direction`]'s, as every other control's here is.
+///
+/// - `hint` is **an example of what to type, not a label** (Snora's own words for it): it is drawn
+///   in italic while the field is empty and is gone the moment anything is typed, so it can never
+///   be the only place a field's purpose is said;
+/// - `on_input` carries the whole new value, which the program owns: the window keeps no copy of
+///   what was typed to disagree with it.
+///
+/// **No size, no font and no padding** (decision 5): the field's room is Snora's, and narrowing it
+/// is what decision 4 forbids.
+pub fn field<'a, Message: Clone + 'a>(
+    tokens: &Tokens,
+    id: &'static str,
+    hint: &str,
+    value: &str,
+    on_input: impl Fn(String) -> Message + 'a,
+) -> Element<'a, Message> {
+    snora::design::text_input(tokens, value, direction())
+        .id(iced::widget::Id::from(id))
+        .hint(hint)
+        .on_input(on_input)
+        .into()
+}
+
 /// **The one checkbox this app draws** (RFC 079 decision 5): the seal's consent.
 ///
 /// **Snora's control, not one drawn here.** It is one control: Tab lands on it once, `Enter` and

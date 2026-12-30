@@ -1840,6 +1840,263 @@ fn rfc087_snoras_disabled_buttons_meet_stikks_floors() {
     );
 }
 
+/// **The colour a mark was drawn in, read off a picture**: the colour in `area` that stands
+/// furthest off `behind`, among those covering at least `share` of it.
+///
+/// A glyph's or an edge's core colour is one entry in [`harness::Picture::colours_in`] and its
+/// antialiasing is a crowd of rare ones, each of them *weaker* than the core -- so the extreme is
+/// the colour the thing was drawn in, and a share keeps a stray pixel from standing in for it.
+/// `share` of `0.0` reads the extreme whatever its count, which is what a few pixels of a small
+/// italic hint come to.
+fn drawn_in(
+    picture: &harness::Picture,
+    area: Rectangle,
+    behind: snora::design::Color,
+    share: f32,
+) -> Option<snora::design::Color> {
+    let colours = picture.colours_in(area);
+    let total: usize = colours.iter().map(|(_, n)| n).sum();
+    #[allow(clippy::cast_precision_loss)]
+    let enough = |n: usize| n as f32 >= share * total as f32;
+    colours
+        .into_iter()
+        .filter(|&(_, n)| enough(n))
+        .map(|(colour, _)| colour)
+        .max_by(|a, b| {
+            snora::design::contrast::contrast_ratio(*a, behind)
+                .total_cmp(&snora::design::contrast::contrast_ratio(*b, behind))
+        })
+}
+
+/// **Decision 5's measurement: the field is Snora's, and what it draws is measured** (RFC 087 §5).
+///
+/// Until 0.77 the palette drew `iced::widget::text_input`, whose edge iced draws at 1.54–1.65 : 1
+/// and whose hint at 1.00–1.10 : 1 (`snora-widgets`' `text_input` module doc, RFC-151 Unit 0) --
+/// neither of them a thing the readers this app is for can see. Snora's field takes all three from
+/// the tokens, and this measures what it draws:
+///
+/// - **the edge at rest**, against the field's own fill, at [`mark_floor`]: an edge is a line;
+/// - **the edge focused**, the same;
+/// - **the hint**, against that fill, at [`label_floor`]: it is words, and not a mark;
+/// - **the height**, at or above rule 5's 44 px, at every zoom;
+/// - **the hint's ink**, in pixels, so the record carries what the field's own text measured and
+///   not only what its role is called.
+///
+/// **Read off the picture, not off the tokens.** Snora's `Ink` -- the field's own colours for a
+/// theme -- is private to `snora-widgets`, and the roles it names are not stikk's to assume. So
+/// each colour is the one the pixels were drawn in ([`drawn_in`]), and the fill the field's own
+/// dominant colour.
+///
+/// **Both states are drawings of this app**, not states a test put the widget in: the palette opens
+/// with focus *off* the field -- its edge is then `text_secondary` -- and **one Tab is what puts
+/// focus there**, which is the key section 10 measures. So "at rest" is the picture of the card as
+/// it opens, and "focused" the picture after that one press.
+///
+/// **The text size is reported and nothing is styled** (decision 5): Snora draws the field's text
+/// at `Typography::label`, which is 14 px against the body's 16 px, **below rule 2's 16 px floor**.
+/// Styling it back is what decision 5 forbids, so the number is a finding for the architect and
+/// this test asserts nothing about it.
+#[test]
+fn rfc087_snoras_field_has_an_edge_a_hint_and_the_room_rule_5_asks() {
+    let ratio = snora::design::contrast::contrast_ratio;
+    let tab = crate::Message::Key(
+        iced::keyboard::Key::Named(iced::keyboard::key::Named::Tab),
+        iced::keyboard::Modifiers::empty(),
+        false,
+    );
+    let mut rows = Vec::new();
+    let mut below = Vec::new();
+    let mut sizes = Vec::new();
+
+    // **The colours over the presets and the two window sizes** (§5: *all four presets, both
+    // window sizes, as one table*), and **the room over the zooms as well**, which is what §5 asks
+    // of the height. A cell costs two screenshots, and colour is a fact of the preset: measured,
+    // every ratio below is the same at 1.5x as at 1x, to the hundredth. The height is a layout and
+    // costs nothing, so it is measured at every cell of the matrix, below.
+    for preset in Preset::every() {
+        for window in [harness::WINDOW, harness::SMALL] {
+            let zoom = 1.0_f32;
+            let settings = harness::drawing(preset);
+            let size = harness::logical(window, zoom);
+            let desktop = harness::desktop_of(preset);
+            let screen = scene(harness::on_palette, None, preset, zoom, window);
+            let field = screen
+                .survey()
+                .named(crate::CARD_FILTER)
+                .expect("the palette draws a field")
+                .bounds;
+            let at_rest = harness::picture(harness::on_palette, &settings, size, desktop, None);
+            let focused = harness::picture_after(
+                harness::on_palette,
+                &settings,
+                size,
+                desktop,
+                None,
+                std::slice::from_ref(&tab),
+            );
+            // The field's own fill, and the strip its edge is drawn in: a band across the top, clear
+            // of the rounded corners at either end.
+            let inside = Rectangle {
+                x: field.x + 4.0,
+                y: field.y + 4.0,
+                width: field.width - 8.0,
+                height: field.height - 8.0,
+            };
+            let edge_strip = Rectangle {
+                x: field.x + 8.0,
+                y: field.y,
+                width: field.width - 16.0,
+                height: 2.0,
+            };
+            let fill = at_rest
+                .colours_in(inside)
+                .first()
+                .map(|&(colour, _)| colour)
+                .expect("the field has a fill");
+
+            let high = preset.is_high_contrast();
+            let mark = stikk_gui_design::mark_floor(high);
+            let label = stikk_gui_design::label_floor(high);
+            // **A tenth of the strip**: the edge covers a third of it at rest and two thirds focused
+            // (measured), and a stray antialiased pixel covers far less.
+            let mut parts = vec![
+                (
+                    "the edge at rest",
+                    drawn_in(&at_rest, edge_strip, fill, 0.1),
+                    mark,
+                ),
+                (
+                    "the edge focused",
+                    drawn_in(&focused, edge_strip, fill, 0.1),
+                    mark,
+                ),
+                // **The hint is read at rest**, because a focused field draws a caret in the value's
+                // own colour -- stronger than the hint -- and the caret is not what rule 3 asks about.
+                ("the hint", drawn_in(&at_rest, inside, fill, 0.0), label),
+            ];
+            for (part, colour, floor) in parts.drain(..) {
+                let Some(colour) = colour else {
+                    below.push(format!(
+                        "{} {zoom}x {}x{}: {part} was not drawn at all",
+                        preset.name(),
+                        window.width,
+                        window.height
+                    ));
+                    continue;
+                };
+                let got = ratio(colour, fill);
+                rows.push(format!(
+                    "  {:9} {zoom}x {:4}x{:3} {part:17} {got:6.2} : 1  floor {floor:4.1}  {}",
+                    preset.name(),
+                    window.width,
+                    window.height,
+                    if got >= floor { "pass" } else { "FAIL" }
+                ));
+                if got < floor {
+                    below.push(format!(
+                        "{} {zoom}x {}x{}: {part} measured {got:.2} : 1, below {floor} : 1",
+                        preset.name(),
+                        window.width,
+                        window.height
+                    ));
+                }
+            }
+
+            // **What the field's text measured**, so the record carries a figure and not only a role's
+            // name: the hint's ink, top to bottom, inside the field.
+            let ink = ink_height(&at_rest, inside, fill);
+            let tokens = stikk_gui_design::tokens(preset, harness::stikk_overrides());
+            sizes.push(format!(
+                "  {:9} {zoom}x {:4}x{:3} field {:5.1} px high, hint ink {ink:2} px, label {} px, \
+             body {} px",
+                preset.name(),
+                window.width,
+                window.height,
+                field.height,
+                tokens.typography.label.size,
+                tokens.typography.body.size
+            ));
+        }
+    }
+
+    // **Rule 5's room, at every cell of the matrix** -- which the field now takes from Snora
+    // rather than from a padding this app worked out. A layout, not a picture: all sixteen cells
+    // cost what one screenshot costs.
+    for (preset, zoom, window) in harness::matrix() {
+        let field = scene(harness::on_palette, None, preset, zoom, window)
+            .survey()
+            .named(crate::CARD_FILTER)
+            .expect("the palette draws a field")
+            .bounds;
+        rows.push(format!(
+            "  {:9} {zoom}x {:4}x{:3} {:17} {:6.1} px     floor {TARGET:4.1}  {}",
+            preset.name(),
+            window.width,
+            window.height,
+            "the height",
+            field.height,
+            if field.height >= TARGET - 0.1 {
+                "pass"
+            } else {
+                "FAIL"
+            }
+        ));
+        if field.height < TARGET - 0.1 {
+            below.push(format!(
+                "{} {zoom}x {}x{}: the field is {} px high, under {TARGET} px",
+                preset.name(),
+                window.width,
+                window.height,
+                field.height
+            ));
+        }
+    }
+
+    println!(
+        "RFC 087 decision 5 RECORD -- Snora's field, {} measurements:\n{}\n\nthe room and the \
+         text:\n{}",
+        rows.len(),
+        rows.join("\n"),
+        sizes.join("\n")
+    );
+    assert!(
+        below.is_empty(),
+        "the field is below its floors in {} cell(s):\n  {}",
+        below.len(),
+        below.join("\n  ")
+    );
+}
+
+/// **How tall what was drawn inside `area` measures**, in whole pixels: the first row of pixels
+/// that is not all `fill` to the last. For the field's hint, which is the one text in this window
+/// no tree walk reports -- it belongs to the widget, not to a `text` of the app's.
+fn ink_height(picture: &harness::Picture, area: Rectangle, fill: snora::design::Color) -> u32 {
+    let same = |a: snora::design::Color, b: snora::design::Color| {
+        let byte = |v: f32| (v * 255.0).round() as i32;
+        byte(a.r) == byte(b.r) && byte(a.g) == byte(b.g) && byte(a.b) == byte(b.b)
+    };
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let (x0, y0) = (area.x.max(0.0) as u32, area.y.max(0.0) as u32);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let (x1, y1) = (
+        (area.x + area.width).max(0.0) as u32,
+        (area.y + area.height).max(0.0) as u32,
+    );
+    let mut first = None;
+    let mut last = None;
+    for y in y0..y1 {
+        let inked = (x0..x1).any(|x| picture.at(x, y).is_some_and(|c| !same(c, fill)));
+        if inked {
+            first.get_or_insert(y);
+            last = Some(y);
+        }
+    }
+    match (first, last) {
+        (Some(first), Some(last)) => last - first + 1,
+        _ => 0,
+    }
+}
+
 /// **Rule 3, H — the marks.** A line, the focus ring and a scrollable's thumb each meet the mark
 /// floor: 3 : 1, and 4.5 : 1 in the high-contrast presets.
 ///
@@ -4458,6 +4715,10 @@ fn every_key_the_sheet_teaches_performs_its_row() {
 /// The tree walker reports a field as a control rather than as a text, so this is where the field
 /// itself is held: the palette draws one, every other card draws none, and **the app has no second
 /// text field to disagree with the program about what was typed**.
+///
+/// **From 0.77 the field is Snora's** (RFC 087 decision 5), named once in the design crate. The
+/// count below reads both crates for that reason, and the record of what the field now measures --
+/// its edge, its hint, its height and its text size -- is section 5's table.
 #[test]
 fn the_palettes_field_is_the_one_this_app_draws() {
     let settings = harness::drawing(Preset::LightAaa);
@@ -4476,20 +4737,30 @@ fn the_palettes_field_is_the_one_this_app_draws() {
     );
 
     // **One field, and the program owns what is in it.**
-    let sources = sources("stikk-gui");
+    //
+    // **Read over both crates, and by `::text_input(`** (RFC 087 decision 5). The field moved to
+    // the design crate, where it is `snora::design::text_input(` and no longer
+    // `iced::widget::text_input(`, so a check that read this crate alone for iced's path would
+    // count none and pass on a window that drew ten. The qualifier is what keeps
+    // `wants_text_input(` -- the program's own question, asked in three places -- out of the
+    // count: it is reached through a value, never through a path.
+    let sources: Vec<(String, String)> = sources("stikk-gui")
+        .into_iter()
+        .chain(sources("stikk-gui-design"))
+        .collect();
     let drawn: Vec<String> = sources
         .iter()
         .flat_map(|(path, text)| {
             code_lines(text)
                 .into_iter()
-                .filter(|(_, line)| line.contains("widget::text_input("))
+                .filter(|(_, line)| line.contains("::text_input("))
                 .map(move |(at, _)| format!("{path}:{at}"))
         })
         .collect();
     assert_eq!(
         drawn.len(),
         1,
-        "exactly one text field in the crate, and it is the palette's:\n{}",
+        "exactly one text field in the window's two crates, and it is the design crate's:\n{}",
         drawn.join("\n")
     );
     println!("D §3: one text field, and the program holds what is typed into it");

@@ -1270,7 +1270,7 @@ fn seal_consent<'a>(reff: &'a str, acknowledged: bool, tokens: &Tokens) -> Eleme
     // Back and Confirm, as the confirmation's: Confirm is unavailable while the consent is
     // unchecked, with the reason beside it.
     rows.push(affordances(tokens, acknowledged, Say::ConsentWhyNotYet))
-    .into()
+        .into()
 }
 
 /// **Back and Confirm** (decisions 4 and 5), and the reason Confirm cannot be pressed yet.
@@ -1666,32 +1666,28 @@ fn prompt<'a>(tokens: &Tokens, parts: Prompt<'a>) -> Element<'a, Message> {
 /// confirmation's answer, and — from Handoff C — every text prompt.
 ///
 /// **One function, because one field.** The palette's was the first, and a second written beside it
-/// would be a second set of sizes to keep in step: the id, the font, the floor and the one message
-/// are decided here, so a card that takes text asks for a field and chooses nothing.
+/// would be a second place to keep in step: the id and the one message are decided here, so a card
+/// that takes text asks for a field and chooses nothing.
 ///
 /// The text is the **program's**: what the field reports becomes the intents the program already
 /// answers (`Message::Filter`), so one state is the typed text and the window never holds a second
 /// copy of it to drift from.
 ///
-/// **Its own 44 px** (rule 5): a field is a control a pointer must hit, and iced's own is as tall
-/// as its text and its padding — 36.8 px with the spacing a row would take, which rule 5's guard
-/// measured the moment the palette joined the matrix. The padding is the difference, so the field
-/// is at least the floor at every zoom.
-///
-/// **From the font's own size, not the line box.** iced lays a field's text out at its own metric,
-/// which is smaller than `size × line_height`: padding computed from the line box came out
-/// **42.4 px**, 1.6 short of the floor, and rule 5's guard said so the moment the palette joined
-/// the matrix. Taller than the floor is no fault; shorter is.
+/// **Snora's field, from 0.77** (RFC 087 decision 5), through the design crate's
+/// [`design::field`]. Until then this drew iced's own with a size, the interface font and a padding
+/// worked out here so the field would clear rule 5's 44 px -- the second of which had to be
+/// measured from the font's own metric rather than the line box, 42.4 px against a 44 px floor.
+/// None of that is this card's arithmetic any more: the room, the edge and the hint are Snora's,
+/// and rule 5's guard measures what it draws, as it did before. **Nothing here narrows it**
+/// (decision 4).
 fn field<'a>(tokens: &Tokens, placeholder: Option<Say>, typed: &'a str) -> Element<'a, Message> {
-    let text = tokens.typography.body;
-    let padding = ((tokens.targets.min - text.size) / 2.0).max(tokens.spacing.sm);
-    iced::widget::text_input(placeholder.map_or("", Say::template), typed)
-        .id(CARD_FILTER)
-        .on_input(Message::Filter)
-        .size(text.size)
-        .font(design::interface_font())
-        .padding(padding)
-        .into()
+    design::field(
+        tokens,
+        CARD_FILTER,
+        placeholder.map_or("", Say::template),
+        typed,
+        Message::Filter,
+    )
 }
 
 /// **The consent's checkbox** (decision 5): the one control on that card, reached by Tab.

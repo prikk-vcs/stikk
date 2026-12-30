@@ -42,9 +42,9 @@ mod text;
 pub use font::{MACOS_CANDIDATES, interface_font, interface_font_name};
 pub use preset::{Overrides, Preset, theme, tokens};
 pub use style::{
-    CONTROL_LABEL, button_primary, button_secondary, card_chrome, card_width, checkbox,
-    direction, field, is_high_contrast, label_floor, line, mark_floor, render, scrollbar,
-    scrollbar_spacing, start, text_floor,
+    CONTROL_LABEL, button_primary, button_secondary, card_chrome, card_width, checkbox, direction,
+    field, is_high_contrast, label_floor, line, mark_floor, render, scrollbar, scrollbar_spacing,
+    start, text_floor,
 };
 pub use text::{
     body, control_label, heading, identifier, isolate, meta, meta_identifier, role_sizes, strong,

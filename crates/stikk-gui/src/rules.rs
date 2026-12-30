@@ -201,8 +201,20 @@ impl std::fmt::Display for Cell {
 /// when the trust conflict's entry became its text, so the drawing asked `draws_a_way_out` while
 /// the arithmetic still asked `entry_of(..).is_some()` (*"Close was laid out 9.500025 high"*).
 /// Both were caught by `the_tree_rules_over_one_survey_of_each_cell`, which takes about
-/// seventeen minutes. **This one takes about a second**, because it surveys the cell the findings
-/// were in rather than all 768: the tightest of them, where a card has least room to give.
+/// seventeen minutes. **This one surveys the cell the findings were in rather than all 768**: the
+/// tightest of them, where a card has least room to give. It takes about a minute and a half,
+/// which the line above said was about a second until the scenes grew (measured 90.72 s,
+/// 2026-12-30).
+///
+/// **From Snora 0.77 the same defect has a different symptom, and the first check alone would
+/// miss it** (RFC 087 §4, measured 2026-12-30). With `card_chrome`'s way-out term taken out, the
+/// Glossary at this cell is laid out 424 px tall inside the dialog's 368 px of room -- and
+/// **nothing is squeezed**: `card-exit` is a full 44.0 px, its `Close` the whole 22.4 px of a
+/// label. The dialog scrolls instead (`snora::design::render` gives the slot its own scroll
+/// area), so the control is drawn at y = 388 in a viewport that ends at 384: **whole, and off the
+/// bottom of the window**. So this test also asks whether the dialog has anything to scroll, and
+/// a card that reserves the room it draws leaves it with none. The keys that card then takes are
+/// §8's subject.
 #[test]
 fn a_card_reserves_room_for_the_way_out_it_draws() {
     // The cell both findings were in: the smallest window, the largest text.
@@ -223,6 +235,22 @@ fn a_card_reserves_room_for_the_way_out_it_draws() {
             let survey = screen.survey();
             // The way out is drawn as text, so a squeezed one is a text at no role's height.
             measured += role_sizes(&at, &survey, &mut findings);
+            // **And the card fits the room the dialog gave it** (RFC 087 §4). From Snora 0.77
+            // a card too tall for the dialog is not squeezed: the dialog scrolls it, and the way
+            // out is laid out whole, below the window. The scroll area with no id is the
+            // dialog's own (`harness::ScrollBox::id`), and a card that reserves its room leaves
+            // it with nothing to scroll.
+            if survey.card_frame.is_some() {
+                for box_ in survey.scrollables.iter().filter(|box_| box_.id.is_none()) {
+                    assert!(
+                        !box_.scrolls(),
+                        "{at}: the dialog scrolls the card -- {} px of card in {} px of room, so \
+                         the card reserved less than it draws and the way out is below the window",
+                        box_.content.height,
+                        box_.bounds.height
+                    );
+                }
+            }
             ways_out += survey
                 .texts
                 .iter()
@@ -2034,7 +2062,7 @@ fn rfc087_snoras_field_has_an_edge_a_hint_and_the_room_rule_5_asks() {
             .expect("the palette draws a field")
             .bounds;
         rows.push(format!(
-            "  {:9} {zoom}x {:4}x{:3} {:17} {:6.1} px     floor {TARGET:4.1}  {}",
+            "  {:9} {zoom}x {:4}x{:3} {:17} {:6.1} px   floor {TARGET:4.1}  {}",
             preset.name(),
             window.width,
             window.height,

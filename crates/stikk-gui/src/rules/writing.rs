@@ -424,7 +424,8 @@ fn the_cards_scroll_area_is_named_not_guessed() {
 
     assert_ne!(
         guessed.id, named.id,
-        "0.77 puts another area at the frame's edge, and this measures the difference between          them: by name {named:?}, by position {guessed:?}"
+        "0.77 puts another area at the frame's edge, and this measures the difference \
+         between them: by name {named:?}, by position {guessed:?}"
     );
     assert!(
         guessed.id.is_none(),

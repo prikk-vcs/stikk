@@ -736,6 +736,11 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   seal's confirmation card with prikk's word, refusing nothing. The ceiling goes to 0.72.
   [Handoff A](rfcs/handoffs/090-prikk-0-72-rebaseline/a-the-0-72-rebaseline-handoff-v1.md) issued the same day, taken
   after RFC 087 Handoff A's fix ruling and before the rest of that handoff, and **v2 was approved 2026-12-30**;
+- **undo and Compare take the block a block was made from,** [RFC 091](rfcs/accepted/091-undo-takes-the-blocks-own-parent.md),
+  **accepted 2026-12-30** after letters 056 and 057. When prikk's list leaves blocks out, the row below a block isn't
+  its parent, and undo put back more than the block its card names. Undo and `d` now read `parent_block_ids`.
+  [Handoff A](rfcs/handoffs/091-undo-takes-the-blocks-own-parent/a-made-from-handoff-v1.md) issued the same day, taken
+  after RFC 087's Handoff A;
 - **a release starts only from a commit on `main`,** [RFC 088](rfcs/accepted/088-a-release-starts-only-from-main.md),
   **accepted 2026-12-27** after omriss's letter on its release pipeline. The `release` and `aur` environments
   accepted any branch until that day; their deployment rules were added and proved the same day.
@@ -845,8 +850,9 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
     before a submission. A screenshot URL is pinned to a tag. The cargo sources come from the tag's `Cargo.lock`, with
     the generator pinned by commit and checksum. The update is prepared in CI as evidence only, and a person takes it.
     RFC 080's software drawing may make `--device=dri` unnecessary.
-  - **Before the desktop app is published, RUSTSEC-2026-0724 (`zbus`) is ruled on again** (owner, 2026-12-28). It's
-    skipped in `deny.toml` only while the app is unpublished, and nothing in it is fixed yet (RFC 089 A's review §3).
+  - **RUSTSEC-2026-0724 (`zbus`) is no longer skipped** (2026-12-30). `zbus` 5.19.2 fixes it, and RUSTSEC-2026-0740
+    and -0741 with it. So the skip the owner allowed on 2026-12-28 ended for the reason it was allowed (RFC 087 A's
+    review v4 §2.1, `ac2e695`), and `deny.toml` ignores no vulnerability.
   - **Its input for the Microsoft Store:** omriss's letter of 2026-12-26 to the app teams
     (`.git-exclude/upstream/omriss/receive/`). Its 0.19.0 tag published to the Store from CI with no hand step after
     the tag. **The owner created the `microsoft-store` environment on 2026-12-26** with omriss's five secrets

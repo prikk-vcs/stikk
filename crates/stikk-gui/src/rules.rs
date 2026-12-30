@@ -2163,6 +2163,169 @@ fn rfc087_a_name_wider_than_the_card_in_a_pickers_cursor_row() {
     );
 }
 
+/// **A dialog never takes stikk's keys** (RFC 087 decision 9, handoff §8): Page Up, Page Down,
+/// Home and End, on every card this app draws, at 800 x 600 and 1280 x 720, at 100 % and 150 %.
+///
+/// **Why this is the question at 0.77.** Snora 0.76 wrapped the dialog's slot in
+/// `snora_interaction::scrolling_layer` under RFC-159 R-1, and that layer takes `ScrollKeys` with
+/// it (`snora-0.77.0/src/overlay/dialog.rs:10`). A layer that scrolls is a layer that can answer
+/// a key, and `Stikk::from_event` hears these four **only when nothing captured them** -- so a key
+/// the dialog takes is not refused anywhere, it is simply missing from the program's record.
+///
+/// **How each is read, from the program's own state and the live tree** (the owner's evidence
+/// rules: recorded state, not a picture):
+///
+/// - **whether the program was given the key at all**:
+///   [`harness::Reader::key_as_the_window_hears_it`] offers the key to the tree first and applies
+///   `from_event`'s own rule, so what it reports is what the window's subscription would have
+///   done. `Reader::key` cannot answer this -- it hands the program `Message::Key` directly, and
+///   at that level a key the dialog ate looks exactly like a key nothing touched;
+/// - **the dialog's own offset**: [`harness::Reader::survey`] walks the interface this reader has
+///   been pressing keys against, so every scrollable reports the offset it has really been moved
+///   to. The dialog's is the one with **no id**: this app gives its own areas ids (`CARD_SCROLL`,
+///   `BODY_SCROLL`), and the layer Snora wraps the slot in has none. It must be zero after every
+///   key, on every card, at every cell.
+///
+/// **A card with a field is the one exception, and it is the catalog's own rule**: Home and End
+/// belong to the text being typed (`wants_text_input`), so on those cards the record is expected
+/// to be empty for those two keys and full for the page keys. That is the behaviour
+/// `the_page_keys_move_a_card_a_reader_is_typing_under` already fixes; this test holds it over
+/// every card at every cell.
+///
+/// **The run that fails it** is `fails-without.sh`'s §4 case: `card_chrome` reserving no room,
+/// so a card overflows the dialog and the dialog scrolls it. One preset, because a key is not a
+/// palette; the matrix measures all four.
+#[test]
+fn rfc087_a_dialog_never_takes_stikks_keys() {
+    use iced::keyboard::key::Named;
+    let keys = [Named::PageDown, Named::PageUp, Named::End, Named::Home];
+    let mut rows = Vec::new();
+    let mut swallowed = Vec::new();
+    let mut scrolled = Vec::new();
+    let mut unmoved = std::collections::BTreeSet::new();
+    let mut cards = 0;
+    for (name, fixture, open) in scenes() {
+        for window in [harness::SMALL, harness::WINDOW] {
+            for zoom in [1.0_f32, 1.5] {
+                let settings = harness::drawing(Preset::LightAaa);
+                let size = harness::logical(window, zoom);
+                let mut reader = harness::Reader::open(fixture(), &settings, size);
+                if let Some(key) = open {
+                    reader.press(key);
+                }
+                if reader.survey().card_frame.is_none() {
+                    continue;
+                }
+                cards += 1;
+                let typing = reader.stikk().app().wants_text_input();
+                let scrolls = reader
+                    .survey()
+                    .scroll_area(crate::CARD_SCROLL)
+                    .is_some_and(|box_| box_.scrolls());
+                for key in keys {
+                    let cursor_before = card_cursor(reader.stikk().app());
+                    let heard = reader.key_as_the_window_hears_it(harness::named(key));
+                    let recorded = reader.stikk().moved().is_some();
+                    let cursor = card_cursor(reader.stikk().app());
+                    let dialog = reader
+                        .survey()
+                        .scrollables
+                        .iter()
+                        .filter(|box_| box_.id.is_none())
+                        .map(|box_| box_.offset.y)
+                        .fold(0.0_f32, f32::max);
+                    let at = format!(
+                        "{name} at {}x{} {zoom}x, {key:?}",
+                        window.width, window.height
+                    );
+                    rows.push(format!(
+                        "  {:44} {:9} {:6} {:9} given {:5} dialog {:5.1} scroll {:5} cursor {}",
+                        name,
+                        format!("{key:?}"),
+                        format!("{}x{}", window.width, window.height),
+                        format!("{zoom}x"),
+                        heard.given,
+                        dialog,
+                        recorded,
+                        match (cursor_before, cursor) {
+                            (Some(was), Some(now)) if was != now => format!("{was} -> {now}"),
+                            (Some(now), Some(_)) => format!("{now}"),
+                            _ => "-".to_string(),
+                        }
+                    ));
+                    if !heard.given {
+                        swallowed.push(format!(
+                            "{at}: the tree captured the key, so the program was never given it"
+                        ));
+                    }
+                    // **A card whose own area can scroll, where the key moved nothing.** Not the
+                    // dialog's doing -- the program was given the key and chose: a page key moves
+                    // the app's **reading surface** (`Effect::Scroll`), and a list card has none.
+                    // `Home` and `End` belong to the text on a card a reader is typing in, which
+                    // is the catalog's own rule.
+                    let the_fields = typing && matches!(key, Named::Home | Named::End);
+                    if scrolls && !the_fields && !recorded && heard.given {
+                        unmoved.insert(name);
+                    }
+                    if dialog.abs() > 0.5 {
+                        scrolled.push(format!("{at}: the dialog stands at {dialog:.1}"));
+                    }
+                }
+            }
+        }
+    }
+    println!(
+        "\u{a7}8: {} card drawings, four keys each\n{}",
+        cards,
+        rows.join("\n")
+    );
+    assert!(
+        scrolled.is_empty(),
+        "the dialog scrolled on {} key(s):\n{}",
+        scrolled.len(),
+        scrolled.join("\n")
+    );
+    assert!(
+        swallowed.is_empty(),
+        "{} key(s) are not in the program's record:\n{}",
+        swallowed.len(),
+        swallowed.join("\n")
+    );
+    assert!(cards > 10, "only {cards} card drawings were measured");
+
+    // **What the program does with a key it was given, recorded as it is** (§8's other two
+    // bullets). A page key moves the app's reading surface; a list card has none, so on the two
+    // cards whose own area scrolls without one, a page key is heard and moves nothing. The
+    // cursor does not move either: `Page` is a page of text, never a page of rows (RFC 082
+    // Handoff B §2), which is what every `cursor` column above shows.
+    //
+    // **Asserted as a set, so it cannot drift quietly.** This is a finding for the architect, not
+    // a defect this handoff fixes: nothing is lost, the reader moves through both with the arrow
+    // keys, and the card follows the cursor.
+    let unmoved: Vec<&str> = unmoved.into_iter().collect();
+    assert_eq!(
+        unmoved,
+        ["the palette", "the ref picker"],
+        "the cards whose own area scrolls where a page key moves nothing have changed"
+    );
+    println!(
+        "\u{a7}8: a page key is heard and moves nothing on {}: the program's page key moves its \
+         reading surface, and a list card has none",
+        unmoved.join(" and ")
+    );
+}
+
+/// **Where a card's own cursor stands**, for the three overlays that have one -- `Stikk`'s own
+/// `cursor_in_card`, which is private, read here from the public state it reads.
+fn card_cursor(app: &App) -> Option<usize> {
+    match app.top_card()?.0 {
+        stikk_app::Overlay::ActionList { cursor, .. }
+        | stikk_app::Overlay::Palette { cursor, .. }
+        | stikk_app::Overlay::RefPicker { cursor, .. } => Some(*cursor),
+        _ => None,
+    }
+}
+
 /// **The same drawing, rendered** -- the emulator, so the key that moved the cursor is performed.
 fn capture(fixture: fn() -> App, zoom: f32, window: iced::Size) -> harness::Picture {
     let mut settings = harness::drawing(Preset::LightAaa);

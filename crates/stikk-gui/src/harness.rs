@@ -1069,6 +1069,16 @@ pub struct TextBox {
     pub visible_bounds: Option<Rectangle>,
 }
 
+/// **What a window would have known about one key** (RFC 087 §8), from
+/// [`Reader::key_as_the_window_hears_it`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyHeard {
+    /// Whether a widget in the tree captured the event.
+    pub captured: bool,
+    /// Whether the program was given the key -- `!captured`, or `Escape`, which is taken back.
+    pub given: bool,
+}
+
 /// **One control the keyboard can reach**, as the rendered tree reports it.
 ///
 /// **The id is what makes rule 6 measurable** (RFC 079 Handoff C §0.1). Before this, a survey
@@ -6185,6 +6195,84 @@ impl Reader {
              {:?}",
             survey.control_ids()
         );
+    }
+
+    /// **A key offered to the tree first, as a window offers one** (RFC 087 §8).
+    ///
+    /// [`Self::key`] hands the program `Message::Key` directly, which is right for a test about
+    /// what the program does with a key and **cannot answer whether the program would have been
+    /// given it at all**. A window's subscription asks that question: `Stikk::from_event` makes a
+    /// `Message::Key` only when the event's status is `Ignored` -- or when the key is `Escape`,
+    /// which the window takes back from anything that captured it.
+    ///
+    /// So this does what the window loop does, in its order: build the interface from the tree
+    /// this reader keeps, give it the key press and release, feed back whatever the widgets
+    /// published, and hand the program the key **only if nothing captured it**.
+    ///
+    /// Returns what the window would have known: whether a widget captured the key, and whether
+    /// the program was given it.
+    pub fn key_as_the_window_hears_it(&mut self, key: IcedKey) -> KeyHeard {
+        let (captured, published) = {
+            let _one_at_a_time = rendering();
+            let Self {
+                stikk,
+                renderer,
+                cache,
+                size,
+            } = self;
+            let mut ui = iced_runtime::user_interface::UserInterface::build(
+                stikk.view(),
+                *size,
+                cache.take().unwrap_or_default(),
+                renderer,
+            );
+            let mut messages = Vec::new();
+            let mut clipboard = iced::advanced::clipboard::Null;
+            let (_, statuses) = ui.update(
+                &[
+                    iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
+                        key: key.clone(),
+                        modified_key: key.clone(),
+                        physical_key: iced::keyboard::key::Physical::Unidentified(
+                            iced::keyboard::key::NativeCode::Unidentified,
+                        ),
+                        location: iced::keyboard::Location::Standard,
+                        modifiers: Modifiers::empty(),
+                        text: match &key {
+                            IcedKey::Character(character) => Some(character.clone()),
+                            _ => None,
+                        },
+                        repeat: false,
+                    }),
+                    iced::Event::Keyboard(iced::keyboard::Event::KeyReleased {
+                        key: key.clone(),
+                        modified_key: key.clone(),
+                        physical_key: iced::keyboard::key::Physical::Unidentified(
+                            iced::keyboard::key::NativeCode::Unidentified,
+                        ),
+                        location: iced::keyboard::Location::Standard,
+                        modifiers: Modifiers::empty(),
+                    }),
+                ],
+                iced::advanced::mouse::Cursor::Unavailable,
+                renderer,
+                &mut clipboard,
+                &mut messages,
+            );
+            *cache = Some(ui.into_cache());
+            (statuses.contains(&iced::event::Status::Captured), messages)
+        };
+        for message in published {
+            self.send(message);
+        }
+        // **`Escape` is the one key taken back** (`from_event`), so that a card always closes.
+        let escape = key == IcedKey::Named(iced::keyboard::key::Named::Escape);
+        let given = !captured || escape;
+        if given {
+            self.send(Message::Key(key, Modifiers::empty(), false));
+        }
+        self.draw();
+        KeyHeard { captured, given }
     }
 
     /// One message, and everything its task asks for.

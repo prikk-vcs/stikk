@@ -201,6 +201,14 @@ pub fn label(message: &Message, preset: stikk_gui_design::Preset, since_start: D
             None => format!("end visible {visible} at no laid-out size"),
         },
         Message::Press(key) => format!("button {key:?}"),
+        // **One frame, with the preset it was drawn in** (RFC 087 §11): the time the window
+        // reports for the draw, and the time since the window opened, so a record can be read
+        // against the desktop's own answer above without subtracting two clocks.
+        Message::Drawn(_) => format!(
+            "frame drawn in {}, {} ms after the window opened",
+            preset.name(),
+            since_start.as_millis()
+        ),
         // **Where the last key left focus** (RFC 087 §10.4), read out of the live tree. `none`
         // is a stop of Snora's own ring -- the card's text, where `Enter` reaches the program --
         // and not a failure to read.

@@ -256,6 +256,17 @@ pub enum Message {
     /// RFC 082 Handoff B §6's own run records -- and a
     /// measurement reads the numbers from the layout that moved it.
     CardMoved(cursor::Moved),
+    /// **One frame, as the window drew it** (RFC 087 §11, decision 7).
+    ///
+    /// `iced::window::frames()` reports the redraw the window has just performed
+    /// (`iced_runtime-0.14.0/src/window.rs:208` subscribes to `window::Event::RedrawRequested`,
+    /// which iced publishes **from the draw itself**, not from a message asking for one), so the
+    /// line this writes is tied to a frame that really went to the screen. That is what RFC 085's
+    /// first-frame question needs: *which preset drew before the desktop answered.*
+    ///
+    /// **Subscribed only while `STIKK_GUI_LOG` is set** ([`Stikk::subscription`]), so a shipped
+    /// launch neither subscribes nor formats a line.
+    Drawn(Instant),
     /// **Which control the live tree has focus on** (RFC 087 §10.4), as an operation read it
     /// back after a key.
     ///
@@ -594,6 +605,9 @@ impl Stikk {
         // **A notice is about the last thing the reader did**, so the next thing they do clears it
         // — exactly as the program clears its own banner on the next action.
         let key_or_press = matches!(message, Message::Key(..) | Message::Press(_));
+        // **A frame is where a Tab shows up** (§10.4): the key itself is answered inside the view
+        // and captured, so the frame Snora asks for after it is the first thing this window hears.
+        let drawn = matches!(message, Message::Drawn(_));
         if key_or_press {
             self.notice = None;
         }
@@ -626,7 +640,7 @@ impl Stikk {
         // **And the control focus landed on, read back** (§10.4), after everything the key asked
         // for -- including the focus this window settles itself. Chained, not batched: an
         // operation run before the task that moves focus would record where focus was.
-        let read_focus = if self.log.is_open() && key_or_press {
+        let read_focus = if self.log.is_open() && (key_or_press || drawn) {
             read_focus()
         } else {
             Task::none()
@@ -649,6 +663,9 @@ impl Stikk {
                 self.composing = composing;
                 Task::none()
             }
+            // **Nothing to do but be recorded** (§11): the line `log::label` writes for it is the
+            // whole point of the message. A frame is not a change to the program.
+            Message::Drawn(_) => Task::none(),
             // **Nothing to do but be recorded** (§10.4): the line `log::label` writes for it is
             // the whole point of the message.
             Message::FocusInTree(id) => {
@@ -1060,6 +1077,17 @@ impl Stikk {
             snora::system::appearance_changes()
                 .map(|said| Message::SystemAppearance(theme::Desktop::of(said))),
         ];
+        // **Every frame the window draws** (§11), and **only while the log is open**: a shipped
+        // launch subscribes to nothing here, which is what decision 7 asks to be shown.
+        //
+        // It is also what makes §10.4's focus record readable at all: **Tab never reaches this
+        // window** (decision 11 -- `render` answers it inside the view and the event is captured,
+        // measured in the real window), so there is no key message to hang a focus read on. A frame
+        // there is: Snora's own move asks for a redraw after it, so the frame that follows a Tab
+        // carries where the ring left focus.
+        if self.log.is_open() {
+            events.push(iced::window::frames().map(Message::Drawn));
+        }
         if !self.opening.is_empty() {
             events.push(iced::time::every(Duration::from_millis(50)).map(|_| Message::OpeningStep));
         }

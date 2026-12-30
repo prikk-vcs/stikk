@@ -2315,6 +2315,235 @@ fn rfc087_a_dialog_never_takes_stikks_keys() {
     );
 }
 
+/// **A control that loses focus confirms nothing** (RFC 087 decision 10, handoff §9).
+///
+/// **Which cards draw Confirm, and what makes it available.** `card::confirm_control` draws the
+/// control with a press message when the card allows one and **without one** when it does not --
+/// wrapped, then, in the `CARD_CONFIRM_UNAVAILABLE` container, which is what makes an unavailable
+/// Confirm a thing the keyboard cannot reach at all. Nine of this app's cards draw it (measured,
+/// and the count is asserted below), in two families:
+///
+/// - **the eight confirmations**, where the gate is the program's reading latch
+///   (`App::seen_whole_card`). Six of them fit their room, so the latch is already open when the
+///   card opens; the three with a field are read to their end with **`Page Down`**, because `End`
+///   belongs to the text being typed, and two of those are taller than their room (822 px and
+///   898 px in 577 px at 1280 x 720) and need exactly one page;
+/// - **the seal's consent**, where the gate is the consent itself.
+///
+/// **What can take it away again, and what cannot.** The reading latch does not close: a zoom
+/// withdraws the *front end's* record of the viewport (rule 8) and the program's latch stays open,
+/// measured here at 150 % with focus on Confirm -- Confirm stays available and keeps focus. So on
+/// the eight confirmations the dangerous configuration is not reachable at all.
+///
+/// **On the consent card it is reachable, with no press on Confirm**: a reader Tabs to Confirm and
+/// then **clicks the consent off**, which is `Message::Press(Key::Space)`, the message the
+/// checkbox sends. That is the case this test is for, and what it measures there:
+///
+/// - Confirm is **no longer a control**: it is drawn inside the unavailable container, which
+///   registers no focus target, so the keyboard cannot reach it;
+/// - **nothing has focus** -- the live tree reports no focused control, which is what *loses
+///   focus* means here;
+/// - the next **`Enter`** is captured by nothing, is therefore given to the program, and **the
+///   program's record does not change by one character**. Both gates agree: the view draws no
+///   press, and `App` refuses the intent;
+/// - the next **`Tab`** puts focus on a control that is really there.
+///
+/// **The run that shows this is not vacuous** is in the test itself: on every one of the nine,
+/// `Enter` on an **available** Confirm *does* reach the program -- six go straight to *Loading* or
+/// *Before you seal*, and the three with a field decline what was typed and grow a row. A test
+/// that only ever saw nothing happen would pass with the control wired to nothing at all.
+#[test]
+fn rfc087_a_control_that_loses_focus_confirms_nothing() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let mut drawn = Vec::new();
+    for window in [harness::SMALL, harness::WINDOW] {
+        for zoom in [1.0_f32, 1.5] {
+            let size = harness::logical(window, zoom);
+            let at_cell = format!("{}x{} at {}x", window.width, window.height, zoom);
+            for (name, fixture, open) in scenes() {
+                let mut reader = harness::Reader::open(fixture(), &settings, size);
+                if let Some(key) = open {
+                    reader.press(key);
+                }
+                if reader.survey().card_frame.is_none() {
+                    continue;
+                }
+                // **Read to the end, as a reader reaches it**: the page key, which is the one a
+                // card with a field leaves to the program.
+                let mut pages = 0;
+                while !reader.stikk().app().seen_whole_card() && pages < 12 {
+                    reader.key(harness::named(iced::keyboard::key::Named::PageDown));
+                    pages += 1;
+                }
+                if !confirm_is_a_control(&mut reader) {
+                    continue;
+                }
+                let at = format!("{name}, {at_cell}");
+                drawn.push(format!("{name} ({at_cell})"));
+                reader.focus_on(crate::CARD_CONFIRM);
+
+                // **The zoom that does not close the gate** (rule 8).
+                let mut zoomed = harness::Reader::open(fixture(), &settings, size);
+                if let Some(key) = open {
+                    zoomed.press(key);
+                }
+                let mut pages = 0;
+                while !zoomed.stikk().app().seen_whole_card() && pages < 12 {
+                    zoomed.key(harness::named(iced::keyboard::key::Named::PageDown));
+                    pages += 1;
+                }
+                zoomed.focus_on(crate::CARD_CONFIRM);
+                zoomed.window_says(harness::logical(window, zoom * 1.5), zoom * 1.5);
+                assert!(
+                    zoomed.stikk().app().seen_whole_card() && confirm_is_a_control(&mut zoomed),
+                    "{at}: a zoom closed the program's reading latch, so this card can draw \
+                     Confirm unavailable under focus and the case below has to cover it too"
+                );
+
+                if name.contains("consent") {
+                    // **The one card whose Confirm can be withdrawn with no press on Confirm.**
+                    let before = reader.stikk().state_line();
+                    reader.press(stikk_core::Key::Space);
+                    assert!(
+                        !confirm_is_a_control(&mut reader),
+                        "{at}: the consent was withdrawn and Confirm is still a control"
+                    );
+                    let focused = focused_controls(&mut reader);
+                    assert!(
+                        focused.is_empty(),
+                        "{at}: focus is on {focused:?} after the control under it was withdrawn"
+                    );
+                    let withdrawn = reader.stikk().state_line();
+                    let heard = reader.key_as_the_window_hears_it(harness::named(
+                        iced::keyboard::key::Named::Enter,
+                    ));
+                    assert!(
+                        reader.stikk().state_line() == withdrawn,
+                        "{at}: Enter after the consent was withdrawn changed the program's \
+                         record\n  was {withdrawn}\n  now {}",
+                        reader.stikk().state_line()
+                    );
+                    assert!(
+                        heard.given,
+                        "{at}: nothing had focus, so Enter should have reached the program"
+                    );
+                    reader.key_as_the_window_hears_it(harness::named(
+                        iced::keyboard::key::Named::Tab,
+                    ));
+                    // **Tab goes on round the ring, and the ring is one stop shorter.** One of
+                    // the stops is the card's own text -- focus on nothing, and a real stop: it
+                    // is where `Enter` reaches the program (`card::confirm`'s *its entry is its
+                    // text*). Measured, with Confirm present and with it withdrawn:
+                    //
+                    //   present:   confirm -> text -> consent -> back -> confirm
+                    //   withdrawn:            consent -> back -> text -> consent
+                    //
+                    // One press, one stop, in both: the ring loses Confirm's stop and turns by
+                    // one, which is what dropping a stop out of a ring does. No control is left
+                    // unreachable and no press is swallowed.
+                    let mut walked = Vec::new();
+                    for _ in 1..=3 {
+                        reader.key_as_the_window_hears_it(harness::named(
+                            iced::keyboard::key::Named::Tab,
+                        ));
+                        walked.push(focused_controls(&mut reader));
+                    }
+                    let ring = [
+                        vec![id_of(crate::CARD_CONSENT)],
+                        vec![id_of(crate::CARD_BACK)],
+                        vec![],
+                    ];
+                    assert!(
+                        walked == ring,
+                        "{at}: Tab after the withdrawal walked {walked:?}, not {ring:?}"
+                    );
+                    // The same three presses, with Confirm still there, and the fourth back on it.
+                    let mut base = harness::Reader::open(fixture(), &settings, size);
+                    if let Some(key) = open {
+                        base.press(key);
+                    }
+                    base.focus_on(crate::CARD_CONFIRM);
+                    let mut baseline = Vec::new();
+                    for _ in 1..=4 {
+                        base.key_as_the_window_hears_it(harness::named(
+                            iced::keyboard::key::Named::Tab,
+                        ));
+                        baseline.push(focused_controls(&mut base));
+                    }
+                    let with_confirm = [
+                        vec![],
+                        vec![id_of(crate::CARD_CONSENT)],
+                        vec![id_of(crate::CARD_BACK)],
+                        vec![id_of(crate::CARD_CONFIRM)],
+                    ];
+                    assert!(
+                        baseline == with_confirm,
+                        "{at}: with Confirm there, Tab walks {baseline:?}, not {with_confirm:?}"
+                    );
+                    assert!(
+                        before == withdrawn,
+                        "{at}: the click itself moved the program"
+                    );
+                    continue;
+                }
+
+                // **The run that shows the nothing above is a real nothing**: the same control,
+                // available, takes Enter and the program moves.
+                let before = reader.stikk().state_line();
+                reader
+                    .key_as_the_window_hears_it(harness::named(iced::keyboard::key::Named::Enter));
+                assert!(
+                    reader.stikk().state_line() != before,
+                    "{at}: Enter on an available Confirm changed nothing: {before}"
+                );
+            }
+        }
+    }
+    let cards: std::collections::BTreeSet<&str> = drawn
+        .iter()
+        .map(|row| row.split(" (").next().unwrap_or(row))
+        .collect();
+    assert_eq!(
+        cards.len(),
+        9,
+        "the cards that draw Confirm have changed: {cards:?}"
+    );
+    println!(
+        "\u{a7}9: Confirm is drawn on {} card drawings, by {} cards:",
+        drawn.len(),
+        cards.len()
+    );
+    for card in &cards {
+        println!("  {card}");
+    }
+}
+
+/// Whether Confirm is a control the keyboard can reach in the live tree -- see
+/// [`crate::CARD_CONFIRM_UNAVAILABLE`] for why an unavailable one is not.
+fn confirm_is_a_control(reader: &mut harness::Reader) -> bool {
+    reader
+        .survey()
+        .controls
+        .iter()
+        .any(|control| control.id.as_ref() == Some(&iced::widget::Id::from(crate::CARD_CONFIRM)))
+}
+
+/// One control id, as [`focused_controls`] prints it.
+fn id_of(id: &'static str) -> String {
+    format!("{:?}", Some(iced::widget::Id::from(id)))
+}
+
+/// Every control the live tree reports focus on, by id.
+fn focused_controls(reader: &mut harness::Reader) -> Vec<String> {
+    reader
+        .survey()
+        .controls
+        .iter()
+        .filter(|control| control.focused)
+        .map(|control| format!("{:?}", control.id))
+        .collect()
+}
+
 /// **Where a card's own cursor stands**, for the three overlays that have one -- `Stikk`'s own
 /// `cursor_in_card`, which is private, read here from the public state it reads.
 fn card_cursor(app: &App) -> Option<usize> {

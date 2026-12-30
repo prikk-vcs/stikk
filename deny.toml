@@ -37,13 +37,15 @@ ignore = [
     # **The desktop app's tree** (RFC 070 decision 8; RFC 068's rule: a dated reason, the path
     # from `stikk-gui`, whether and how it reaches the user, and what retires the entry).
     #
-    # **Five are `unmaintained` with no defect claimed; the sixth, RUSTSEC-2026-0724, is a
-    # vulnerability, and it is the only one the owner has ruled on individually** (2026-12-28).
-    # Every one of them is a transitive dependency of `iced = "=0.14.0"`, which this workspace pins
-    # exactly (RFC 065's findings are facts about that version), so there is no version of any of
-    # them for stikk to move to: each would need its own parent to move first. cargo-deny says so
-    # itself for the five — *"Solution: No safe upgrade is available!"* — and names zbus 6.9.0 for
-    # the sixth, which `mundy` has no release on.
+    # **All five are `unmaintained` with no defect claimed.** There is no vulnerability ignored
+    # here: the one there was (RUSTSEC-2026-0724) is retired below, with the two that arrived
+    # beside it, because `zbus` 5.19.2 and `zvariant` 5.15.2 fix all three and `mundy`'s own
+    # requirement already allowed them (2026-12-30).
+    #
+    # Every one of the five is a transitive dependency of `iced = "=0.14.0"`, which this workspace
+    # pins exactly (RFC 065's findings are facts about that version), so there is no version of any
+    # of them for stikk to move to: each would need its own parent to move first. cargo-deny says so
+    # itself — *"Solution: No safe upgrade is available!"*
     #
     # **Nothing the desktop app ships today is published** (RFC 070: `publish = false`, and the
     # release builds `-p stikk`), so none of these is in any binary a user installs yet. That
@@ -101,49 +103,27 @@ ignore = [
     #
     # **What retires these entries:** a `mundy` release on zbus 6, reached by either path. All
     # three ids go together.
-    { id = "RUSTSEC-2026-0370", reason = "zvariant 5.15.1, unmaintained as a standalone crate (zbus 6.0.0 provides it), no defect claimed. Two paths: stikk-gui -> snora (system-appearance) -> mundy -> zbus -> zvariant, the reader this app installs, and stikk-gui -> snora -> iced -> iced_winit -> mundy -> zbus -> zvariant, which arrives with iced. It is the D-Bus wire format behind the desktop-portal read of the colour scheme and the contrast request (RFC 069 rule 3, RFC 085 decision 2): it runs, reads two settings over the session bus, and writes nothing. iced is pinned exactly at 0.14.0 and snora at =0.72.0. Retire when mundy moves to zbus 6 (RFC 070 decision 8, RFC 068)." },
+    { id = "RUSTSEC-2026-0370", reason = "zvariant 5.15.2, unmaintained as a standalone crate (zbus 6.0.0 provides it), no defect claimed. Two paths: stikk-gui -> snora (system-appearance) -> mundy -> zbus -> zvariant, the reader this app installs, and stikk-gui -> snora -> iced -> iced_winit -> mundy -> zbus -> zvariant, which arrives with iced. It is the D-Bus wire format behind the desktop-portal read of the colour scheme and the contrast request (RFC 069 rule 3, RFC 085 decision 2): it runs, reads two settings over the session bus, and writes nothing. iced is pinned exactly at 0.14.0 and snora at =0.72.0. Retire when mundy moves to zbus 6 (RFC 070 decision 8, RFC 068)." },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names 4.3.5, unmaintained as a standalone crate (zbus 6.0.0 provides it), no defect claimed. Same two paths and same reach as RUSTSEC-2026-0370: stikk-gui -> snora (system-appearance) -> mundy -> zbus, and stikk-gui -> snora -> iced -> iced_winit -> mundy -> zbus. Retire with it, when mundy moves to zbus 6 (RFC 070 decision 8, RFC 068)." },
-    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive 5.15.1, unmaintained as a standalone crate (zbus 6.0.0 provides it), no defect claimed. A compile-time derive crate, so none of its own code is in the binary. Same two paths as RUSTSEC-2026-0370: stikk-gui -> snora (system-appearance) -> mundy -> zbus -> zvariant, and stikk-gui -> snora -> iced -> iced_winit -> mundy -> zbus -> zvariant. Retire with it (RFC 070 decision 8, RFC 068)." },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive 5.15.1 (zvariant 5.15.2), unmaintained as a standalone crate (zbus 6.0.0 provides it), no defect claimed. A compile-time derive crate, so none of its own code is in the binary. Same two paths as RUSTSEC-2026-0370: stikk-gui -> snora (system-appearance) -> mundy -> zbus -> zvariant, and stikk-gui -> snora -> iced -> iced_winit -> mundy -> zbus -> zvariant. Retire with it (RFC 070 decision 8, RFC 068)." },
 
-    # **RUSTSEC-2026-0724 (2026-12-28), `zbus` 5.19.0: a denial of service.** A message whose header
-    # carries a field `zbus` does not know makes it **stop reading the connection**; the D-Bus
-    # specification says such fields are to be ignored. Fixed in `zbus` 6.9.0. **This is the one
-    # entry in this block that is a vulnerability rather than an unmaintained crate, and the owner
-    # ruled on it by name** (2026-12-28, *"Yes. Approved."*, on the architect's recommendation in
-    # RFC 089 Handoff A's review v1 §3).
+    # **RUSTSEC-2026-0724 was here, and is retired** (2026-12-30). The owner ruled on it by name on
+    # 2026-12-28 (*"Yes. Approved."*) because `mundy` 0.2.3 was on `zbus` 5 and the advisory's
+    # patched range was `>= 6.9.0` alone -- *"`cargo update -p zbus` offers 5.19.1, which is outside
+    # the advisory's patched range"*, as the entry itself said.
     #
-    # **The two paths are RUSTSEC-2026-0370's own, one crate shorter**:
-    # 1. `stikk-gui` -> snora (`system-appearance`) -> mundy -> `zbus`. The reader this app
-    #    installs, for rule 3's colour scheme and contrast request.
-    # 2. `stikk-gui` -> snora -> iced -> iced_winit -> mundy -> `zbus`. iced's own portal reader,
-    #    which arrives with iced whether or not anything calls it.
+    # **The advisory now names a 5.x fix** (`patched = ["^5.19.1", ">= 6.9.0"]`), and two more
+    # arrived on 2026-12-29 against the same tree:
+    # - **RUSTSEC-2026-0740**, `zbus`: one message can use up to 3 GiB of memory, end the
+    #   connection, or panic on a conversion. Patched in `^5.19.2` and `>= 6.10.0`;
+    # - **RUSTSEC-2026-0741**, `zvariant`: a deserialized `Value` keeps a signature per container,
+    #   so 1 MiB of data can take 1 GiB, and some conversions panic. Patched in `>= 5.15.2`.
     #
-    # `mundy` 0.2.3 is its newest release and still depends on `zbus` 5, so there is no version to
-    # move to by either path: `cargo update -p zbus` offers 5.19.1, which is outside the advisory's
-    # patched range.
-    #
-    # **The reach: the desktop app only, and only on Linux** (measured 2026-12-28):
-    # - `cargo tree -p stikk -i zbus -e normal` -> *"package ID specification `zbus` did not match
-    #   any packages"*. The binary stikk ships has no zbus at all;
-    # - `cargo tree -p stikk-gui --target x86_64-pc-windows-msvc -i zbus -e normal` and the same for
-    #   `aarch64-apple-darwin` -> *"nothing to print"*. The app on Windows and macOS has none;
-    # - `cargo tree -p stikk-gui --target x86_64-unknown-linux-gnu -i zbus -e normal` -> both paths
-    #   above.
-    #
-    # Only a program in the **same desktop session** can send the app a message on the session bus,
-    # and only a bus that passes such a header field on lets it through at all (the advisory names
-    # dbus-broker, and dbus-daemon before 1.13).
-    #
-    # **What it would do to the app, reasoned and not measured** (nobody has sent the app such a
-    # message, and this handoff does not ask for it): the window stops hearing the desktop's
-    # appearance. It keeps the preset it has, and **Orientation's theme row would still say it
-    # follows the desktop**, which is no longer true until the app is restarted. It writes nothing,
-    # and it reaches no repository.
-    #
-    # **What retires this entry:** `mundy` or `iced` reaching `zbus` 6.9 or later, by either path.
-    # And **before the desktop app is published** (RFC 075), it is ruled on again: the app is not
-    # published with this entry unless the owner says so then.
-    { id = "RUSTSEC-2026-0724", reason = "zbus 5.19.0, a denial of service: a message header field zbus does not know makes it stop reading the connection, where the specification says to ignore it. Fixed in zbus 6.9.0, which mundy has no release on (0.2.3 is its newest and is on zbus 5). Two paths, RUSTSEC-2026-0370's own: stikk-gui -> snora (system-appearance) -> mundy -> zbus, the reader this app installs, and stikk-gui -> snora -> iced -> iced_winit -> mundy -> zbus, which arrives with iced. The desktop app only, and only on Linux: cargo tree finds no zbus for the shipped stikk binary, nor for stikk-gui on x86_64-pc-windows-msvc or aarch64-apple-darwin. Only a program in the same desktop session can send it, and only through a bus that passes such a field on. Reasoned, not measured: the window would stop hearing the desktop's appearance and keep the preset it has, while Orientation still said it follows the desktop; it writes nothing and reaches no repository. Ruled by the owner 2026-12-28 on the architect's recommendation (RFC 089 Handoff A review v1 section 3). Retire when mundy or iced reaches zbus 6.9, and rule on it again before the desktop app is published (RFC 075)." },
+    # All three are fixed **inside the 5.x line**, which `mundy` 0.2.3's requirement already allows:
+    # `Cargo.lock` carries `zbus` 5.19.2, `zbus_macros` 5.19.2, `zvariant` 5.15.2 and
+    # `zvariant_utils` 4.2.1 (review of RFC 087 Handoff A v4, §2.1, 2026-12-30). So there is nothing left to ignore:
+    # the app takes the fix rather than the risk, and `unused-ignored-advisory = "deny"` is what
+    # said the old entry had to go with it.
 
     # **RUSTSEC-2026-0253 (2026-05-12), `lru` 0.16.4: a use-after-free if `LruCache::pop()` is
     # called while a stored key's `Drop` panics.** Reached as ratatui-core 0.1.0 -> ratatui ->

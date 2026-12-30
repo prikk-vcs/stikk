@@ -206,6 +206,22 @@ against it.
 
 ### Changed
 
+- **An unavailable button in the desktop app is Snora's own, with a slash on it.** Snora 0.77
+  draws a control that cannot be pressed with a slash through it and keeps a button the same width
+  whether it can be pressed or not, so stikk no longer paints a look of its own over it: the one
+  place in the window that said what an unavailable control looks like is gone, and what a reader
+  sees is the toolkit's answer, the same in every app that uses it. The slash is what carries the
+  3.38 : 1 the window's own rule asks of the box.
+- **The desktop app's text fields can be seen.** The field has an edge a reader can find and a
+  hint that meets contrast against the paper it sits on, at every preset and both window sizes.
+- **The window's writing direction is named in one place.** `stikk_gui_design::direction()`
+  answers it, and every control that needs to know asks there -- the line rule 13 will change when
+  the interface speaks a language that is written right to left.
+- **Tab in the desktop app is Snora's, and one press moves focus one stop.** The window asks
+  nothing about Tab any more: Snora 0.77 answers it inside the view, before the key reaches the
+  program at all. Measured in a real window on both sizes, over every screen and every card a
+  repository can reach -- the ring of each card, in order, with the card's own text as one of its
+  stops, which is where Enter still reaches the program.
 - **Where this repository has retired its author key, stikk offers none of the author's
   operations** (prikk 0.72, format 12). prikk leaves a retired key *usable* — it verifies what it
   signed, and the repository still trusts it — so nothing about the key itself says the key is

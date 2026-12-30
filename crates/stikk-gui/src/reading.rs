@@ -16,6 +16,20 @@
 
 use stikk_app::{Reading, Surface};
 
+/// **Whether two sizes name the same layout**, within one pixel.
+///
+/// The tolerance is here, once, because two places need it and they must agree: the viewport's own
+/// agreement with the window ([`Viewport::confirmed`]) and a reading's agreement with the viewport
+/// ([`Report::measure`]). **Named in both of their docs in backticks, not as a link**: this
+/// function is private, and a public item that links to a private one fails the rustdoc gate.
+/// A pixel, because the numbers travel different paths -- the window's is
+/// `physical / scale` in floating point, the root's comes out of the layout, and a sensor's is the
+/// size the view read when it built the surface -- and a sub-pixel difference is not a
+/// disagreement about which layout this is.
+fn same_layout(a: iced::Size, b: iced::Size) -> bool {
+    (a.width - b.width).abs() <= 1.0 && (a.height - b.height).abs() <= 1.0
+}
+
 /// **What the front end knows about the window it is drawing in.**
 ///
 /// Three facts, from three places, and none of them stikk's own request:
@@ -51,18 +65,11 @@ impl Viewport {
     }
 
     /// **Whether the viewport is confirmed** (rule 8): all three facts are in, and the size the app
-    /// laid out against is the size the window says it has.
-    ///
-    /// The comparison has a one-pixel tolerance, because the two numbers travel different paths —
-    /// the window's is `physical / scale` in floating point, and the root's comes out of the
-    /// layout — and a sub-pixel difference is not a disagreement about which window this is.
+    /// laid out against is the size the window says it has, by `same_layout`.
     #[must_use]
     pub fn confirmed(&self) -> bool {
         match (self.window, self.scale, self.laid_out) {
-            (Some(window), Some(_), Some(laid_out)) => {
-                (window.width - laid_out.width).abs() <= 1.0
-                    && (window.height - laid_out.height).abs() <= 1.0
-            }
+            (Some(window), Some(_), Some(laid_out)) => same_layout(window, laid_out),
             _ => false,
         }
     }
@@ -135,9 +142,8 @@ impl Report {
     /// layout a reading is of, and a reading of another one is dropped -- not remembered, for the
     /// same reason as above.
     ///
-    /// The tolerance is [`Viewport::confirmed`]'s own one pixel, for the same reason: the two
-    /// numbers travel different paths and a sub-pixel difference is not a disagreement about
-    /// which layout this is.
+    /// Both this condition and the one above ask `same_layout` (private to this module), which
+    /// holds the one-pixel tolerance and says why.
     ///
     /// Each report names the surface it was measured for, so a late event from a card that has
     /// closed names a surface that is no longer current and the program ignores it.
@@ -155,10 +161,7 @@ impl Report {
         // The confirmed size itself: `confirmed()` above has already established that the window
         // agrees with it, so this is the one size a reading may have been measured from.
         let confirmed = viewport.laid_out?;
-        let measured_at = measured_at?;
-        if (measured_at.width - confirmed.width).abs() > 1.0
-            || (measured_at.height - confirmed.height).abs() > 1.0
-        {
+        if !same_layout(measured_at?, confirmed) {
             return None;
         }
         let (mut at_end, mut above) = match self.measured {

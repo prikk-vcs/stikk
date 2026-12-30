@@ -72,17 +72,24 @@ pub fn heading<'a>(
     )
 }
 
-/// **A control's own label**: `body`'s size and the interface font, and **no colour of its own**.
+/// **A control's own label**: the `label` role and the interface font, and **no colour of its
+/// own**.
 ///
 /// A control draws its label in the colour its style says, and a text that sets one overrides it —
 /// which is how a filled button came out with the page's dark text on its accent fill, measured
 /// from the pixels before it ever reached a window. So the one text in the app that names no colour
 /// is this one, and the style names it instead.
+///
+/// **The role, not `body` directly** (RFC 087 F14). This read `tokens.typography.body` while
+/// `snora::control` measured the same control's slash and target at the `label` role, so Snora was
+/// told 14 px about words drawn at 16. They come from one field now, which
+/// [`Overrides::label_is_body`](crate::Overrides::label_is_body) sets to `body`'s: what this draws
+/// and what Snora is told about it cannot differ.
 pub fn control_label<'a>(
     tokens: &Tokens,
     content: impl iced::widget::text::IntoFragment<'a>,
 ) -> Text<'a> {
-    let role = tokens.typography.body;
+    let role = tokens.typography.label;
     iced::widget::text(content)
         .size(role.size)
         .line_height(LineHeight::Relative(role.line_height))

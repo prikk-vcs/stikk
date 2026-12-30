@@ -99,6 +99,26 @@ pub struct Overrides {
     /// C1). It is the mark that tells a reader where they are and how much is left, which is the
     /// reason rule 4 reserves room for it in the first place.
     pub scrollbar_contrast: bool,
+    /// Rule 2: **the `label` role is `body`'s** -- Snora's controls are told the size of the text
+    /// they carry, and stikk's controls carry body (RFC 087 F14).
+    ///
+    /// Snora's own `label` role is 14 px (`snora-design-0.77.0/src/typography.rs:72`), and three
+    /// things take their size from it: a text field's text
+    /// (`snora-widgets-0.77.0/src/form/text_input.rs`), a form control's own label, and the slash
+    /// and target `snora::control` measures -- *"the target is measured against the text the
+    /// control carries, which on this path is drawn at the label size"*
+    /// (`snora-0.77.0/src/control.rs:287-289`).
+    ///
+    /// **Rule 2 says nothing a user must read in order to act is below 16 px**, and the palette's
+    /// filter and the typed confirmation are both read in order to act. Measured at 14 px in every
+    /// preset and both window sizes (RFC 087 Handoff A §5), which is the finding F14 records.
+    ///
+    /// **It is one decision at the tokens, not a size at a call.** Snora's type scale is Snora's to
+    /// choose and the tokens are how an application gives it its own; a `size` call on the field
+    /// would leave `snora::control` still told 14 about words drawn at 16, which is the quieter
+    /// half of the same defect. The whole role moves -- size and line height -- so a label is a
+    /// role and not a number.
+    pub label_is_body: bool,
 }
 
 impl Overrides {
@@ -109,6 +129,7 @@ impl Overrides {
             targets_44: true,
             scrollbar_spacing: true,
             scrollbar_contrast: true,
+            label_is_body: true,
         }
     }
 
@@ -138,6 +159,15 @@ impl Overrides {
             ..self
         }
     }
+
+    /// Rule 2's failing run: the same tree with Snora's own 14 px `label` role.
+    #[must_use]
+    pub fn without_label_is_body(self) -> Self {
+        Self {
+            label_is_body: false,
+            ..self
+        }
+    }
 }
 
 impl Default for Overrides {
@@ -161,6 +191,11 @@ pub fn tokens(preset: Preset, overrides: Overrides) -> Tokens {
     if overrides.targets_44 {
         // Rule 5, set explicitly: the platform guidelines' figure, and the one knotra uses.
         tokens.targets.min = 44.0;
+    }
+    if overrides.label_is_body {
+        // **Rule 2, at the one place Snora reads it** (RFC 087 F14): the whole role, so the line
+        // height moves with the size and a label stays a role rather than becoming a number.
+        tokens.typography.label = tokens.typography.body;
     }
     tokens
 }

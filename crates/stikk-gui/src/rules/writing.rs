@@ -371,7 +371,7 @@ fn the_end_sensors_boundary_is_one_pixel() {
     );
     // **And the offset is the sentinel's own line**, from the role table rather than a number
     // written here.
-    let meta = super::role_line_heights()
+    let meta = super::role_line_heights(&super::app_tokens(Preset::LightAaa))
         .into_iter()
         .find_map(|(line, role)| (role == "meta").then_some(line))
         .expect("the role table has meta");

@@ -237,7 +237,7 @@ fn a_card_reserves_room_for_the_way_out_it_draws() {
             let screen = scene(fixture, open, preset, zoom, window);
             let survey = screen.survey();
             // The way out is drawn as text, so a squeezed one is a text at no role's height.
-            measured += role_sizes(&at, &survey, &mut findings);
+            measured += role_sizes(&at, &survey, &mut findings, &app_tokens(preset));
             // **And the card fits the room the dialog gave it** (RFC 087 §4). From Snora 0.77
             // a card too tall for the dialog is not squeezed: the dialog scrolls it, and the way
             // out is laid out whole, below the window. The scroll area with no id is the
@@ -315,7 +315,7 @@ fn the_tree_rules_over_one_survey_of_each_cell() {
             };
             let screen = scene(fixture, open, preset, zoom, window);
             let survey = screen.survey();
-            texts += role_sizes(&at, &survey, &mut rule_2);
+            texts += role_sizes(&at, &survey, &mut rule_2, &app_tokens(preset));
             label_fit(&at, &screen, &survey, &mut rule_4);
             controls += targets(&at, &survey, &mut rule_5);
             pairs += key_pairs(&at, &survey, &screen, &mut c2);
@@ -619,9 +619,23 @@ fn no_view_formats_a_user_facing_string_except_through_a_template() {
 // Rule 2 — every text has a role size, measured on the rendered tree
 // ---------------------------------------------------------------------------------------------
 
+/// **The tokens this app draws with**, for a preset -- the shipped configuration, every override
+/// on. What a rule measures the drawing against comes from here, so the rule and the window read
+/// one table (RFC 087 F14).
+fn app_tokens(preset: Preset) -> stikk_gui_design::Tokens {
+    stikk_gui_design::tokens(preset, harness::stikk_overrides())
+}
+
 /// Every role's line height: the height one line of that role is laid out at.
-fn role_line_heights() -> Vec<(f32, &'static str)> {
-    let typography = snora::design::Typography::default_roles();
+///
+/// **Read from the tokens this app draws with, not from `Typography::default_roles()`** (RFC 087
+/// F14, review v4 §2.2). Snora's own `label` role is 14 px and stikk's
+/// [`Overrides::label_is_body`](stikk_gui_design::Overrides::label_is_body) sets it to `body`'s, so
+/// a table built from Snora's defaults would hold the app's own controls to a size the app does not
+/// draw: measured, the palette's hint is laid out 20.80 px on this tree and 18.20 px with the
+/// override off, and a default-roles table says 18.20 for both.
+fn role_line_heights(tokens: &stikk_gui_design::Tokens) -> Vec<(f32, &'static str)> {
+    let typography = tokens.typography;
     vec![
         (
             typography.body_small.size * typography.body_small.line_height,
@@ -636,17 +650,23 @@ fn role_line_heights() -> Vec<(f32, &'static str)> {
             typography.heading.size * typography.heading.line_height,
             "heading",
         ),
-        // **The one text in the app the window does not lay out itself**: a form control's own
-        // label. `snora::design::checkbox` draws it through its skin
-        // (`snora-widgets-0.72.0/src/form.rs:229`, `Skin::label`), which sets the **label**
-        // role's
-        // size and leaves the leading to iced's default — so the height is that size times
+        // **The texts in the app the window does not lay out itself**: a form control's own label
+        // and a text field's own text. `snora::design::checkbox` draws its label through its skin
+        // (`snora-widgets-0.77.0/src/form.rs`, `Skin::label`) and `snora::design::text_input`
+        // draws its text and hint through the same kind of skin, both at the **label** role's
+        // size, leaving the leading to iced's default -- so the height is that size times
         // `LineHeight::default()`, and not the role's own line height as every text this app
         // writes is. Taken from iced here rather than written as a number, so a change in either
         // library moves this with it.
         //
-        // The seal's consent is the only card with one (decision 5: the consent is a checkbox, so
-        // that one act is a tick and not a press), and its label is the catalog's own words.
+        // **It stays a row of its own after F14**, because it is still not body's line: with the
+        // label role at body's 16 px, iced's default leading makes 20.80 px where body's own line
+        // is 22.40. Measured on this tree; the seal's consent label and the palette's hint are
+        // both laid out at 20.80.
+        //
+        // Two cards have one: the seal's consent (decision 5: that one act is a tick and not a
+        // press), whose label is the catalog's own words, and the palette, whose field is Snora's
+        // (RFC 087 §5).
         (
             iced::widget::text::LineHeight::default()
                 .to_absolute(typography.label.size.into())
@@ -664,11 +684,13 @@ const SNORAS_TICK: &str = "\u{2713}";
 
 /// Which role a laid-out text's height belongs to: its height is a whole number of that role's
 /// lines.
-fn role_of(height: f32) -> Option<&'static str> {
-    role_line_heights().into_iter().find_map(|(line, name)| {
-        let lines = (height / line).round();
-        (lines >= 1.0 && (height - lines * line).abs() <= 0.1).then_some(name)
-    })
+fn role_of(height: f32, tokens: &stikk_gui_design::Tokens) -> Option<&'static str> {
+    role_line_heights(tokens)
+        .into_iter()
+        .find_map(|(line, name)| {
+            let lines = (height / line).round();
+            (lines >= 1.0 && (height - lines * line).abs() <= 0.1).then_some(name)
+        })
 }
 
 /// **Rule 2, H:** every text in the rendered tree of every screen, at every zoom, has a size from
@@ -678,7 +700,12 @@ fn role_of(height: f32) -> Option<&'static str> {
 /// times its line height, once per line, which is a fact about what was drawn and not about what
 /// the source says. knotra's 212 hand-written size sites had only a name scan, and a name scan
 /// cannot see a size composed at run time.
-fn role_sizes(at: &Cell, survey: &harness::Survey, findings: &mut Vec<String>) -> usize {
+fn role_sizes(
+    at: &Cell,
+    survey: &harness::Survey,
+    findings: &mut Vec<String>,
+    tokens: &stikk_gui_design::Tokens,
+) -> usize {
     let mut measured = 0;
     for text in &survey.texts {
         if text.content.trim().is_empty() {
@@ -702,12 +729,12 @@ fn role_sizes(at: &Cell, survey: &harness::Survey, findings: &mut Vec<String>) -
             continue;
         }
         measured += 1;
-        if role_of(text.bounds.height).is_none() {
+        if role_of(text.bounds.height, tokens).is_none() {
             findings.push(format!(
                 "{at}: {:?} was laid out {} high, which is no role's line height ({:?})",
                 text.content,
                 text.bounds.height,
-                role_line_heights(),
+                role_line_heights(tokens),
             ));
         }
     }
@@ -774,7 +801,7 @@ fn a_slash_this_app_writes_is_still_a_text() {
 
     // **Rule 2:** the mark is passed over, and the one in the body is not.
     let mut findings = Vec::new();
-    let measured = role_sizes(&at, &survey, &mut findings);
+    let measured = role_sizes(&at, &survey, &mut findings, &app_tokens(at.preset));
     assert_eq!(
         measured, 2,
         "the label and the body's slash were measured, the mark was not: {findings:#?}"
@@ -1876,6 +1903,99 @@ fn rfc087_snoras_disabled_buttons_meet_stikks_floors() {
     );
 }
 
+/// **What the `label` role moves** (RFC 087 F14): every control the app draws, at the tightest
+/// cell, with its laid-out box and its label's line.
+///
+/// **A record, and three assertions.** The record is the table this prints, so the before and after
+/// of F14 can be read side by side -- `label-role.sh` runs this test on the tree with
+/// [`Overrides::label_is_body`](stikk_gui_design::Overrides::label_is_body) and on the tree
+/// without it, and keeps both. What it asserts is what the ruling said must still hold:
+///
+/// 1. **every control is still a target** (rule 5): 44 px each way, the field included;
+/// 2. **every label is still a role's line** (rule 2), which after F14 means `body`'s 22.40 for a
+///    text this app lays out and 20.80 for one Snora's skin does;
+/// 3. **the field is still at least 44 px high**, which §5 measured at exactly 44.0 and the ruling
+///    asks about again, since its text grew by 2 px.
+///
+/// **The tightest cell**, where a card has least room: 800 x 600 at 150 %, both of the ordinary
+/// presets. The high-contrast pair draws the same boxes -- a contrast level is a palette, not a
+/// metric -- and the matrix measures all four at every cell anyway.
+#[test]
+fn rfc087_f14_what_the_label_role_moves() {
+    let window = iced::Size::new(800.0, 600.0);
+    let zoom = 1.5;
+    let mut rows = Vec::new();
+    let mut small = Vec::new();
+    let mut off_role = Vec::new();
+    let mut fields = 0;
+    for (name, fixture, open) in scenes() {
+        for preset in [Preset::LightAaa, Preset::DarkAaa] {
+            let at = Cell {
+                name,
+                preset,
+                zoom,
+                window,
+            };
+            let tokens = app_tokens(preset);
+            let survey = scene(fixture, open, preset, zoom, window).survey();
+            for control in &survey.controls {
+                let id = control
+                    .id
+                    .as_ref()
+                    .map_or_else(|| "(none)".to_string(), |id| format!("{id:?}"));
+                rows.push(format!(
+                    "  {:9} {:34} {:28} {:7.1} x {:5.1}",
+                    preset.name(),
+                    name,
+                    id,
+                    control.bounds.width,
+                    control.bounds.height
+                ));
+                if control.bounds.width < TARGET - 0.1 || control.bounds.height < TARGET - 0.1 {
+                    small.push(format!("{at}: {id} is {:?}", control.bounds));
+                }
+                if control.id.as_ref() == Some(&iced::widget::Id::from(crate::CARD_FILTER)) {
+                    fields += 1;
+                }
+            }
+            for text in &survey.texts {
+                if text.content.trim().is_empty()
+                    || text.content.trim() == SNORAS_TICK
+                    || a_controls_own_mark(text.bounds, &survey.unavailable, &survey.labels)
+                {
+                    continue;
+                }
+                if role_of(text.bounds.height, &tokens).is_none() {
+                    off_role.push(format!(
+                        "{at}: {:?} was laid out {} high",
+                        text.content, text.bounds.height
+                    ));
+                }
+            }
+        }
+    }
+    rows.sort();
+    rows.dedup();
+    println!(
+        "F14: every control at the tightest cell, with the label role at {:?}\n{}",
+        app_tokens(Preset::LightAaa).typography.label,
+        rows.join("\n")
+    );
+    assert!(
+        small.is_empty(),
+        "{} control(s) under {TARGET} px:\n{}",
+        small.len(),
+        small.join("\n")
+    );
+    assert!(
+        off_role.is_empty(),
+        "{} text(s) at no role's line:\n{}",
+        off_role.len(),
+        off_role.join("\n")
+    );
+    assert!(fields > 0, "no card at the tightest cell drew the field");
+}
+
 /// **The colour a mark was drawn in, read off a picture**: the colour in `area` that stands
 /// furthest off `behind`, among those covering at least `share` of it.
 ///
@@ -2570,9 +2690,13 @@ fn hangs_off(frame: Rectangle, size: iced::Size) -> Option<f32> {
 ///
 /// **This guard cannot be failed by any width a container can be given**, for that same reason:
 /// `Fixed`, `min_width` and `max_width` are all clamped into the limits before a frame is laid out.
-/// Its falsifiable neighbour is [`every_label_fits_and_is_clear_of_the_scrollbar`], which measures
-/// the text rather than the frame and has a failing run of its own; what this one adds is the frame
-/// itself, so the day a layout **does** get past the limits — a `Row` of fixed children overflows
+/// Its falsifiable neighbour is **`label_fit`, inside
+/// [`the_tree_rules_over_one_survey_of_each_cell`]**, which measures the text rather than the frame
+/// and has a failing run of its own. It was a test of its own,
+/// `every_label_fits_and_is_clear_of_the_scrollbar`, until `edd5458` (2026-11-29) made the four
+/// rules one survey per cell; this doc still named it, and **so does `ci.yml`'s two-font step**,
+/// whose filter has selected no test since (RFC 087 Handoff A, review v5's stop). What this one
+/// adds is the frame itself, so the day a layout **does** get past the limits — a `Row` of fixed children overflows
 /// its parent, which is iced's own documented behaviour — it is a finding and not a silent clip.
 /// Its own predicate is put to a frame that hangs off, below, so it is not vacuous.
 #[test]
@@ -6353,7 +6477,7 @@ fn drawn_whole(label: &str, sentences: Vec<Sentence>) {
                 };
                 let screen = scene(fixture, None, preset, zoom, window);
                 let survey = screen.survey();
-                role_sizes(&at, &survey, &mut findings);
+                role_sizes(&at, &survey, &mut findings, &app_tokens(preset));
                 let drawn: String = survey
                     .texts
                     .iter()
@@ -6591,7 +6715,7 @@ fn rfc082s_commit_card_says_what_it_records_in_the_window() {
                     harness::desktop_of(preset),
                 );
                 let survey = screen.survey();
-                role_sizes(&at, &survey, &mut findings);
+                role_sizes(&at, &survey, &mut findings, &app_tokens(preset));
 
                 // **Every scroll position**, so a row below the fold counts as drawn -- and
                 // **only when there is one**. A survey lays the whole tree out, so walking a card

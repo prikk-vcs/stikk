@@ -2671,6 +2671,58 @@ pub fn on_a_long_ref_picker() -> App {
 }
 
 /// One ref, as prikk reports it.
+/// **A ref name whose last segment is one unbreakable word wider than the card** (RFC 087 §6).
+///
+/// [`LONG_REF`] is long but **breakable**: its hyphens and slashes are break opportunities, so a
+/// card wraps it onto three lines and nothing of it is lost. The question §6 asks is the other one
+/// -- a word with no break in it at all, wider than the row it is drawn in, which cannot wrap and
+/// so must either overflow its row or be clipped. prikk accepts such a ref name: a branch is a
+/// path of segments, and nothing requires a segment to carry punctuation.
+const UNBREAKABLE_REF: &str =
+    "heads/feature/thewholeteamagreedthiswasagoodnameforthebranchthatrewritesthepipeline";
+
+/// **A path whose last segment is one unbreakable word**, the same question for the other shape
+/// (RFC 087 §6). prikk reports a repository path, and a file name has no required punctuation.
+const UNBREAKABLE_PATH: &str =
+    "crates/thewholeteamagreedthiswasagoodnameforthecratethatrewritesthepipeline/src/mod.rs";
+
+/// **The ref picker with its cursor on a name no row can wrap** (RFC 087 §6).
+///
+/// Two refs, so the cursor can be moved onto the second by the key a reader presses, and the row
+/// under the cursor is the one `chosen_row` draws as a control.
+#[must_use]
+pub fn on_a_ref_name_wider_than_the_card() -> App {
+    picker_listing(UNBREAKABLE_REF)
+}
+
+/// **The same picker, listing a path instead** (RFC 087 §6).
+///
+/// **Why the ref picker.** `chosen_row` is drawn in two places -- the ref picker and the action
+/// list -- and the action list's entries are the catalog's own action names, which this app
+/// writes. So the only row of a picker that carries a name from outside this app is the ref
+/// picker's, and a path is measured there: the card draws the string prikk reported, whatever its
+/// shape. Where a path really is drawn in a card, it is the action list's **subject**
+/// (`meta_id_text`, not a control), which [`rules`](crate::rules) measures beside this.
+#[must_use]
+pub fn on_a_path_wider_than_the_card() -> App {
+    picker_listing(UNBREAKABLE_PATH)
+}
+
+/// The ref picker over `heads/main` and one other name, answered as prikk answers.
+fn picker_listing(name: &str) -> App {
+    let (mut app, rx) = loaded();
+    app.open_ref_picker();
+    answer(
+        &mut app,
+        &rx,
+        ResponseKind::Refs(Ok(stikk_core::RefList {
+            refs: vec![ref_entry("heads/main"), ref_entry(name)],
+            unpublished_current: stikk_prikk::UnpublishedBranch::None,
+        })),
+    );
+    app
+}
+
 fn ref_entry(name: &str) -> stikk_prikk::RefEntry {
     stikk_prikk::RefEntry {
         name: name.to_string(),

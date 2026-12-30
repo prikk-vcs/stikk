@@ -1996,6 +1996,220 @@ fn rfc087_f14_what_the_label_role_moves() {
     assert!(fields > 0, "no card at the tightest cell drew the field");
 }
 
+/// **A long name in a label, measured** (RFC 087 decision 6, handoff §6): a ref name and a path
+/// whose last segment is **one unbreakable word wider than the card**, each as the cursor's row of
+/// a picker, at 800 x 600.
+///
+/// **What "one word wider" has to mean here.** `harness::LONG_REF` is longer than any row in the
+/// app and nothing of it is ever lost: its hyphens and slashes are break opportunities, so the row
+/// wraps it onto three lines (measured: 471.3 x 67.2 px in a 535.3 px row at 100 %, and
+/// 423.2 x 67.2 in a 477.3 px row at 150 %, both fully visible). A name that *cannot* wrap is the
+/// case decision 6 is about, and prikk accepts one: nothing requires a branch segment or a file
+/// name to carry punctuation.
+///
+/// **What is read, and how.** Two things, from the same drawing:
+///
+/// 1. **the laid-out text against the row it is in** -- `bounds` is the block the text was laid
+///    out into and `visible_bounds` is what of it is on screen, so a text wider than its row, or
+///    one whose visible part is narrower than its block, is a name a reader cannot read whole;
+/// 2. **a capture**, written as a PPM when `STIKK_CAPTURE_DIR` is set (`section6.sh` sets it), so
+///    the words themselves can be read rather than inferred from numbers. The test does not decide
+///    whether a word looks whole; it records the geometry and leaves the picture to be read.
+///
+/// **No fix here, whatever it shows** (decision 6): the handoff reports it and the architect
+/// amends the decision. So this test asserts **what is drawn today**, cut and all -- the two
+/// unbreakable names are cut and the breakable one is not, and it says so either way. The day the
+/// layout is changed to answer decision 6, this test fails, which is the point of writing the
+/// finding down as a measurement rather than as a sentence in a report.
+///
+/// **What the numbers alone said.** The first version of this test compared `visible_bounds` with
+/// `bounds` and reported *"none -- every name was laid out inside its row"*. The capture shows a
+/// word cut mid-letter against the control's own border: the glyphs overflow the block they were
+/// laid out into, and the layout never says so. Reading the picture is what found it, which is
+/// why the picture is what this records.
+#[test]
+fn rfc087_a_name_wider_than_the_card_in_a_pickers_cursor_row() {
+    let window = iced::Size::new(800.0, 600.0);
+    let mut lines = Vec::new();
+    let mut overflowing = Vec::new();
+    for (what, fixture, needle, expect_cut) in [
+        (
+            "a ref name",
+            harness::on_a_ref_name_wider_than_the_card as fn() -> App,
+            "thebranchthatrewritesthepipeline",
+            true,
+        ),
+        (
+            "a path",
+            harness::on_a_path_wider_than_the_card as fn() -> App,
+            "thecratethatrewritesthepipeline",
+            true,
+        ),
+        // **The drawing this predicate must not report**: the same card, the same row, a name
+        // just as long -- and breakable, so every line of it ends at a hyphen or a slash short of
+        // the block's edge. Without it, "a letter at the edge" could be any line's last letter,
+        // and this test would report a cut on every name in the app.
+        (
+            "a long name that wraps",
+            harness::on_ref_picker as fn() -> App,
+            "the-whole-team-agreed",
+            false,
+        ),
+    ] {
+        for zoom in [1.0, 1.5] {
+            let mut screen = scene(fixture, None, Preset::LightAaa, zoom, window);
+            // **The cursor moved by the key a reader presses**, so the row measured is the row the
+            // program says it is on.
+            screen.key(harness::named(iced::keyboard::key::Named::ArrowDown));
+            let survey = screen.survey();
+            let row = survey
+                .controls
+                .iter()
+                .find(|control| {
+                    control.id.as_ref() == Some(&iced::widget::Id::from(crate::CARD_ROW))
+                })
+                .expect("the picker draws its cursor row as a control")
+                .bounds;
+            let text = survey
+                .texts
+                .iter()
+                .find(|text| text.content.contains(needle))
+                .expect("the cursor row carries the name");
+            let visible = text.visible_bounds;
+            // **Whether a glyph is still being drawn where the text block ends** (RFC 087 §6).
+            // A line that ends in a word ends short of the block; a line iced had to cut runs to
+            // the block's own edge and stops mid-letter, which is ink in the last column and
+            // none in the first column outside it.
+            let picture = capture(fixture, zoom, window);
+            let edge = Rectangle {
+                x: text.bounds.x + text.bounds.width - 2.0,
+                width: 2.0,
+                ..text.bounds
+            };
+            let beyond = Rectangle {
+                x: text.bounds.x + text.bounds.width + 1.0,
+                width: 2.0,
+                ..text.bounds
+            };
+            let fill = picture
+                .colours_in(row)
+                .first()
+                .map(|(colour, _)| *colour)
+                .expect("the row is drawn");
+            let at_the_edge = ink_share(&picture, edge, fill);
+            let past_it = ink_share(&picture, beyond, fill);
+            lines.push(format!(
+                "  {what:11} {zoom}x  row {:7.1} px   text {:7.1} x {:5.1}   visible {}   \
+                 lines {:.0}   ink at the edge {:5.1} %, past it {:5.1} %",
+                row.width,
+                text.bounds.width,
+                text.bounds.height,
+                visible.map_or_else(
+                    || "none".to_string(),
+                    |b| format!("{:7.1} x {:5.1}", b.width, b.height)
+                ),
+                (text.bounds.height / 22.4).round(),
+                at_the_edge * 100.0,
+                past_it * 100.0,
+            ));
+            // **Cut**: a letter is still being drawn in the block's last column. The block itself
+            // fits the row and `visible_bounds` matches it, which is why this is read off the
+            // drawing and not off the layout -- the glyphs overflow the block, and iced clips
+            // them there.
+            let cut = past_it > 0.02;
+            assert_eq!(
+                cut,
+                expect_cut,
+                "{what} at {zoom}x: ink past the block's edge was {:.1} %, and this drawing is \
+                 the one that must {}",
+                past_it * 100.0,
+                if expect_cut { "show a cut" } else { "not" }
+            );
+            if cut {
+                overflowing.push(format!(
+                    "{what} at {zoom}x: letters are drawn past the end of a {:.1} px block in a \
+                     {:.1} px row -- {:.1} % ink at its last column, {:.1} % past it",
+                    text.bounds.width,
+                    row.width,
+                    at_the_edge * 100.0,
+                    past_it * 100.0,
+                ));
+            }
+            if let Ok(dir) = std::env::var("STIKK_CAPTURE_DIR") {
+                let name = format!(
+                    "{dir}/section6-{}-{}x.ppm",
+                    what.replace(' ', "-"),
+                    zoom.to_string().replace('.', "-")
+                );
+                write_ppm(&name, &picture);
+                println!("  capture {name}");
+            }
+        }
+    }
+    println!(
+        "\u{a7}6: a name no row can wrap, at 800 x 600\n{}",
+        lines.join("\n")
+    );
+    // **Four drawings, or the fixtures stopped reaching the card.**
+    assert_eq!(lines.len(), 6, "six drawings were measured");
+    println!(
+        "\u{a7}6: {} of 6 drawings cut the name:\n{}",
+        overflowing.len(),
+        if overflowing.is_empty() {
+            "  none -- every name was drawn whole".to_string()
+        } else {
+            overflowing.join("\n")
+        }
+    );
+}
+
+/// **The same drawing, rendered** -- the emulator, so the key that moved the cursor is performed.
+fn capture(fixture: fn() -> App, zoom: f32, window: iced::Size) -> harness::Picture {
+    let mut settings = harness::drawing(Preset::LightAaa);
+    settings.overrides = harness::stikk_overrides();
+    harness::picture_after(
+        fixture,
+        &settings,
+        harness::logical(window, zoom),
+        harness::desktop_of(Preset::LightAaa),
+        None,
+        &[crate::Message::Key(
+            iced::keyboard::Key::Named(iced::keyboard::key::Named::ArrowDown),
+            iced::keyboard::Modifiers::empty(),
+            false,
+        )],
+    )
+}
+
+/// **How much of an area is not the colour behind it** -- the share of pixels that carry ink.
+fn ink_share(picture: &harness::Picture, area: Rectangle, fill: snora::design::Color) -> f32 {
+    let colours = picture.colours_in(area);
+    let total: usize = colours.iter().map(|(_, n)| n).sum();
+    if total == 0 {
+        return 0.0;
+    }
+    let ink: usize = colours
+        .iter()
+        .filter(|(colour, _)| {
+            (colour.r - fill.r).abs() + (colour.g - fill.g).abs() + (colour.b - fill.b).abs() > 0.08
+        })
+        .map(|(_, n)| n)
+        .sum();
+    ink as f32 / total as f32
+}
+
+/// **A picture, as a PPM** -- three bytes a pixel, no library. `section6.sh` turns it into a PNG.
+fn write_ppm(path: &str, picture: &harness::Picture) {
+    let mut out = format!("P6\n{} {}\n255\n", picture.width, picture.height).into_bytes();
+    for pixel in picture.rgba.as_chunks::<4>().0 {
+        out.extend_from_slice(&pixel[..3]);
+    }
+    if let Some(dir) = std::path::Path::new(path).parent() {
+        std::fs::create_dir_all(dir).expect("a capture directory can be made");
+    }
+    std::fs::write(path, out).expect("the capture is written");
+}
+
 /// **The colour a mark was drawn in, read off a picture**: the colour in `area` that stands
 /// furthest off `behind`, among those covering at least `share` of it.
 ///

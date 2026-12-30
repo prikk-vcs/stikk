@@ -1611,9 +1611,9 @@ fn marks_below_their_floor(
     screen: &Screen,
     picture: &harness::Picture,
     preset: Preset,
+    tokens: &stikk_gui_design::Tokens,
 ) -> Vec<String> {
     let floor = stikk_gui_design::mark_floor(preset.is_high_contrast());
-    let tokens = stikk_gui_design::tokens(preset, harness::stikk_overrides());
     let p = &tokens.palette;
     let ratio = snora::design::contrast::contrast_ratio;
     let mut found = Vec::new();
@@ -1622,10 +1622,15 @@ fn marks_below_their_floor(
     // drawn with antialiasing, so a picture answers about their edges rather than their colour;
     // the colour is a fact of the preset, and that is what the floor is about. Neither varies
     // with the zoom.
-    for (what, colour) in [
-        ("a line", p.border),
-        ("the focus ring", tokens.focus.ring_color),
-    ] {
+    //
+    // **The ring's colour is `palette.focus`** (RFC 087 decision 8, F9): Snora has drawn the ring
+    // in that role since 0.75, and `focus.ring_color` -- which this read until 0.77 -- is
+    // deprecated and drawn nowhere. The two agree in the four presets this app draws, so the
+    // guard went on passing while measuring a value the window no longer uses. The tokens are
+    // given rather than built here so that a bundle whose `palette.focus` is below the floor can
+    // be put to the guard itself
+    // (`rfc087_the_rings_guard_measures_the_colour_that_is_drawn`).
+    for (what, colour) in [("a line", p.border), ("the focus ring", p.focus)] {
         for (surface, name) in [
             (p.background, "the page"),
             (p.surface, "a card"),
@@ -2134,7 +2139,12 @@ fn every_mark_meets_the_mark_floor() {
                     mode,
                     open,
                 );
-                let found = marks_below_their_floor(&screen, &picture, preset);
+                let found = marks_below_their_floor(
+                    &screen,
+                    &picture,
+                    preset,
+                    &stikk_gui_design::tokens(preset, harness::stikk_overrides()),
+                );
                 assert!(
                     found.is_empty(),
                     "{name}, {} at {zoom}x:\n{}",
@@ -2146,6 +2156,93 @@ fn every_mark_meets_the_mark_floor() {
         }
     }
     println!("rule 3: {measured} cells of marks measured, every one at or above its floor");
+}
+
+/// **Decision 8's measurement: the ring's guard reads the colour that is drawn** (RFC 087 F9).
+///
+/// Snora has drawn the focus ring in `palette.focus` since 0.75; `FocusTokens::ring_color`, which
+/// rule 3's mark guard read until 0.77, is deprecated and drawn nowhere -- it is removed in 0.78.
+/// **In the four presets this app draws the two happen to agree**, so the guard went on passing
+/// while measuring a number the window had stopped using. That is the whole defect: a guard that
+/// reads the wrong field is not a guard, however green it is.
+///
+/// This records two things:
+/// - **what the ring measures now,** `palette.focus` against each of the three surfaces a control
+///   of this app is drawn on, in every preset;
+/// - **that the guard would say so**, put to a token bundle whose `palette.focus` is the page's own
+///   colour -- 1.00 : 1, as low as a mark can be -- with `focus.ring_color` left exactly as the
+///   preset set it. The guard reports the ring. **Read by the old field it would not**, which is
+///   `fails-without.sh`'s section 7 case: the row reverted to `focus.ring_color` and this test
+///   failing on the same doctored bundle.
+///
+/// **Nothing is doctored about the drawing**: the picture is the real scene's, because the ring's
+/// colour is a fact of the tokens and not of the pixels -- the reason the guard reads it from the
+/// tokens at all is written where it does so.
+#[test]
+fn rfc087_the_rings_guard_measures_the_colour_that_is_drawn() {
+    let ratio = snora::design::contrast::contrast_ratio;
+    let mut rows = Vec::new();
+    let mut below = Vec::new();
+    for preset in Preset::every() {
+        let tokens = stikk_gui_design::tokens(preset, harness::stikk_overrides());
+        let p = &tokens.palette;
+        let floor = stikk_gui_design::mark_floor(preset.is_high_contrast());
+        for (surface, name) in [
+            (p.background, "the page"),
+            (p.surface, "a card"),
+            (p.surface_raised, "a raised card"),
+        ] {
+            let got = ratio(p.focus, surface);
+            rows.push(format!(
+                "  {:9} the ring on {name:15} {got:6.2} : 1  floor {floor:4.1}  {}",
+                preset.name(),
+                if got >= floor { "pass" } else { "FAIL" }
+            ));
+            if got < floor {
+                below.push(format!(
+                    "{}: the ring on {name} measured {got:.2} : 1, below {floor} : 1",
+                    preset.name()
+                ));
+            }
+        }
+    }
+    println!(
+        "RFC 087 decision 8 RECORD -- the focus ring, from `palette.focus`:\n{}",
+        rows.join("\n")
+    );
+    assert!(
+        below.is_empty(),
+        "the ring is below the mark floor in {} cell(s):\n  {}",
+        below.len(),
+        below.join("\n  ")
+    );
+
+    // **The run that says the guard reads this field**: a bundle whose ring colour is the page's
+    // own, with `focus.ring_color` left as the preset set it.
+    let preset = Preset::LightAaa;
+    let settings = harness::drawing(preset);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut screen = Screen::open(harness::on_orientation(), &settings, size);
+    screen.desktop_says(harness::desktop_of(preset));
+    screen.window_says(size, 1.0);
+    screen.press(stikk_core::Key::Help);
+    let picture = harness::picture(
+        harness::on_orientation,
+        &settings,
+        size,
+        harness::desktop_of(preset),
+        Some(stikk_core::Key::Help),
+    );
+    let mut doctored = stikk_gui_design::tokens(preset, harness::stikk_overrides());
+    doctored.palette.focus = doctored.palette.background;
+    let found = marks_below_their_floor(&screen, &picture, preset, &doctored);
+    let rings: Vec<&String> = found.iter().filter(|f| f.contains("focus ring")).collect();
+    assert!(
+        !rings.is_empty(),
+        "a ring drawn in the page's own colour is a mark nobody can see, and the guard said \
+         nothing about it: {found:?}"
+    );
+    println!("the guard on a ring at 1.00 : 1: {:?}", rings.first());
 }
 
 /// **The run that fails it:** iced's own scrollbar, which is what the review measured at
@@ -2168,7 +2265,12 @@ fn without_the_thumbs_contrast_the_mark_floor_fails() {
             harness::desktop_of(preset),
             Some(stikk_core::Key::Help),
         );
-        for finding in marks_below_their_floor(&screen, &picture, preset) {
+        for finding in marks_below_their_floor(
+            &screen,
+            &picture,
+            preset,
+            &stikk_gui_design::tokens(preset, settings.overrides),
+        ) {
             if finding.contains("thumb") {
                 below.push(format!("{}: {finding}", preset.name()));
             }

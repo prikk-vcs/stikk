@@ -74,16 +74,27 @@ pub fn view<'a>(
     // the compiler is what holds this now.
     let text = body(overlay, stikk, tokens);
     let title = design::title(tokens, overlay.title().trim().to_string());
+    // **The size this drawing is laid out against** (RFC 087 F13, review v2 §2), read once, here,
+    // and carried by every reading this card reports -- the same value `room` below is computed
+    // from, so what the sensors claim and what the card was given are one fact.
+    //
+    // **It is the sensors' key as well as their payload, and that half is not optional.** iced's
+    // sensor publishes `on_show` once, when it pops in, and again only after it hides or its key
+    // changes (`sensor.rs:200-204`). Keyed by the surface alone, a card that fits on screen pops
+    // in on frame 1, its reading is dropped as a reading of an unconfirmed layout -- and nothing
+    // ever reports it again, so it could never be confirmed. With the size in the key, the next
+    // view is built with the confirmed size, the key changes, and the sensor reads it again.
+    let laid_out = stikk.viewport().laid_out;
     let top: Element<'a, Message> = iced::widget::sensor(title)
-        .key(surface)
-        .on_show(move |_| Message::TopShown(surface))
+        .key((surface, laid_out))
+        .on_show(move |_| Message::TopShown(surface, laid_out))
         .into();
     let mut lines = Column::new().spacing(tokens.spacing.sm).push(top);
     lines = lines.push(text);
     // A zero-height sentinel past the last line: when it is laid out, the end of the card is in
     // view. `on_hide` is as important as `on_show` — a card scrolled back up is not read.
     let end = iced::widget::sensor(design::meta(tokens, " "))
-        .key(surface)
+        .key((surface, laid_out))
         // **Within a pixel of the viewport is in view** (review C6). A card that is as tall as
         // its own text ends *exactly* at the edge of what the reader sees, and a corner on the
         // boundary is one rounding away from being outside it: the card was then never read, and
@@ -91,8 +102,8 @@ pub fn view<'a>(
         // `a_card_drawn_to_its_end_is_read_once_the_window_has_answered` the moment a card
         // stopped filling the window.
         .anticipate(1.0)
-        .on_show(move |_| Message::EndVisible(surface, true))
-        .on_hide(Message::EndVisible(surface, false));
+        .on_show(move |_| Message::EndVisible(surface, true, laid_out))
+        .on_hide(Message::EndVisible(surface, false, laid_out));
     let lines = lines.push(end);
     let scrolling = shell::scrollable(
         lines,
@@ -102,7 +113,7 @@ pub fn view<'a>(
         // **A card is as tall as what is in it** (review C6): the ref picker with one row in it
         // ran the window's full height, so its way out sat some 560 px below its only row.
         iced::Length::Shrink,
-        Some(move |viewport| Message::Scrolled(surface, viewport)),
+        Some(move |viewport| Message::Scrolled(surface, viewport, laid_out)),
     );
     // **A card only says `↓ scrolls` where `↓` scrolls** (review C2). On a card that is a list
     // `↓` walks the rows and the card follows the cursor, so the sentence would be a claim about
@@ -119,10 +130,7 @@ pub fn view<'a>(
     //
     // Before the window has answered for its own size there is no number to subtract from, and
     // the card takes the shape it had: as tall as its text, which the first draw corrects.
-    let room = stikk
-        .viewport()
-        .laid_out
-        .map_or(f32::INFINITY, |size| size.height - 2.0 * tokens.spacing.lg);
+    let room = laid_out.map_or(f32::INFINITY, |size| size.height - 2.0 * tokens.spacing.lg);
     // **The same question the drawing asks** (`draws_a_way_out`), not a second one that happens to
     // agree. `card_chrome`'s own parameter is named `has_a_way_out`, and this asked
     // `entry_of(..).is_some()` instead -- identical until the trust conflict's entry became its

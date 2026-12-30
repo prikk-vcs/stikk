@@ -209,6 +209,30 @@ pub fn card_width() -> f32 {
     560.0
 }
 
+/// **The id the label of every control this crate draws carries** (RFC 087, review v1 ruling 2).
+///
+/// A control draws two kinds of text: the label this app gave it, and a mark the control itself
+/// draws to say what state it is in -- Snora 0.77's slash across an unavailable button, cut out of
+/// the edge's colour (`snora-interaction-0.77.0/src/slash_face.rs`). The two answer to different
+/// rules: a label is a word someone wrote, held to rule 3's label floor and to a role of rule 2's
+/// table; a mark is a glyph of the control's own, held to the mark floor and belonging to no role.
+///
+/// **So the drawing says which is which, and the measurement reads it** -- the same arrangement
+/// the card makes for an unavailable control's own box (`stikk_gui::CARD_CONFIRM_UNAVAILABLE`).
+/// The alternative is to know the mark by the character it draws, which would mean a `/` this app
+/// writes in a card's body was passed over too, and that is a weaker rule for everything else to
+/// buy one glyph an exception.
+pub const CONTROL_LABEL: &str = "control-label";
+
+/// **The label a control is given, named in the rendered tree** by [`CONTROL_LABEL`].
+///
+/// A container shrinks to its child, so this adds a name and no layout.
+fn labelled<'a, Message: 'a>(label: iced::widget::Text<'a>) -> Element<'a, Message> {
+    container(label)
+        .id(iced::widget::Id::from(CONTROL_LABEL))
+        .into()
+}
+
 /// **The primary control: filled, and the strongest call to action on a surface** (rule 10's *one
 /// primary action per area*).
 ///
@@ -223,16 +247,20 @@ pub fn button_primary<'a, Message: Clone + 'a>(
 ) -> Element<'a, Message> {
     let styling = tokens.clone();
     let high_contrast = is_high_contrast(tokens);
-    snora::design::control(tokens, crate::control_label(tokens, label), direction())
-        .id(id)
-        .on_press_maybe(on_press)
-        .style(
-            move |_theme, status| match (status, overrides.disabled_contrast) {
-                (button::Status::Disabled, true) => disabled_filled(&styling, high_contrast),
-                _ => snora::design::style::button::primary(&styling, status),
-            },
-        )
-        .into()
+    snora::design::control(
+        tokens,
+        labelled(crate::control_label(tokens, label)),
+        direction(),
+    )
+    .id(id)
+    .on_press_maybe(on_press)
+    .style(
+        move |_theme, status| match (status, overrides.disabled_contrast) {
+            (button::Status::Disabled, true) => disabled_filled(&styling, high_contrast),
+            _ => snora::design::style::button::primary(&styling, status),
+        },
+    )
+    .into()
 }
 
 /// **The secondary control: outlined.** The way out of a card, and never the control that acts.
@@ -245,16 +273,20 @@ pub fn button_secondary<'a, Message: Clone + 'a>(
 ) -> Element<'a, Message> {
     let styling = tokens.clone();
     let high_contrast = is_high_contrast(tokens);
-    snora::design::control(tokens, crate::control_label(tokens, label), direction())
-        .id(id)
-        .on_press_maybe(on_press)
-        .style(
-            move |_theme, status| match (status, overrides.disabled_contrast) {
-                (button::Status::Disabled, true) => disabled_outlined(&styling, high_contrast),
-                _ => snora::design::style::button::secondary(&styling, status),
-            },
-        )
-        .into()
+    snora::design::control(
+        tokens,
+        labelled(crate::control_label(tokens, label)),
+        direction(),
+    )
+    .id(id)
+    .on_press_maybe(on_press)
+    .style(
+        move |_theme, status| match (status, overrides.disabled_contrast) {
+            (button::Status::Disabled, true) => disabled_outlined(&styling, high_contrast),
+            _ => snora::design::style::button::secondary(&styling, status),
+        },
+    )
+    .into()
 }
 
 /// **The one checkbox this app draws** (RFC 079 decision 5): the seal's consent.
@@ -322,12 +354,29 @@ pub fn is_high_contrast(tokens: &Tokens) -> bool {
 /// (`snora-style-0.72.0/src/button.rs:74`, `disabled_alpha`), which RFC 065's M4 measured at
 /// 1.48–2.90 : 1. The replacement takes **no colour of stikk's own**: it chooses from the preset's
 /// palette, by measuring, so a preset that changes carries its own answer with it.
+///
+/// **And the fill has to stand off the page** (RFC 087 §3, Snora 0.77): the control now draws a
+/// slash across itself while it is unavailable, and where a style keeps a fill the slash is that
+/// fill cut away in the page's own colour (`slash_colors`, `snora-interaction-0.77.0`). So the
+/// page against the fill is the whole of what a reader sees of the mark, and it is held to the
+/// mark floor -- the same measurement [`disabled_outlined`] already makes of its outline, which is
+/// why the outlined form needed nothing here.
+///
+/// **Measured, 2026-12-30:** without this the dark preset's slash was drawn at **1.20 : 1** in the
+/// window's own pixels -- a mark that says a control cannot be pressed, and cannot be seen. The
+/// pair it chose met the label floor, which was the only floor this function knew.
 fn disabled_filled(tokens: &Tokens, high_contrast: bool) -> button::Style {
     let p = &tokens.palette;
     let floor = label_floor(high_contrast);
     let fills = [p.border, p.surface_raised, p.text_muted];
     let labels = [p.background, p.surface, p.text_primary, p.text_secondary];
-    let (fill, label) = first_pair(&fills, &labels, floor).unwrap_or((p.text_muted, p.background));
+    // The fills a reader can see the slash cut out of, in the order above.
+    let seen: Vec<Color> = fills
+        .iter()
+        .copied()
+        .filter(|&fill| contrast_ratio(fill, p.background) >= mark_floor(high_contrast))
+        .collect();
+    let (fill, label) = first_pair(&seen, &labels, floor).unwrap_or((p.text_muted, p.background));
     button::Style {
         background: Some(iced_colour(fill).into()),
         text_color: iced_colour(label),

@@ -386,6 +386,20 @@ impl Screen {
         Size::new(self.physical.width / scale, self.physical.height / scale)
     }
 
+    /// **The window is made a different size** (RFC 087 F13): the reader drags its edge, or a tiling
+    /// desktop gives it a new one, while whatever is open stays open.
+    ///
+    /// **Both halves, in the order a window does them**: the window itself is a different size
+    /// from this moment on -- which is what [`Screen::window_says`] alone does not change, because
+    /// it is there for the case where the window and the app disagree -- and then the window says
+    /// so. The drawings that follow settle it.
+    pub fn resized(&mut self, size: Size) {
+        let scale = self.stikk.scale_factor();
+        let scale = if scale > 0.0 { scale } else { 1.0 };
+        self.physical = Size::new(size.width * scale, size.height * scale);
+        self.window_says(size, 1.0);
+    }
+
     /// **The window answering for itself again** (rule 8), at whatever the app lays out against
     /// now — which is what a window does after a zoom has changed its viewport.
     pub fn window_answers_again(&mut self) {
@@ -433,20 +447,47 @@ impl Screen {
         self.draw();
     }
 
-    /// **Draw the app's own view at this size, and give it back what the drawing measured.**
+    /// **Draw the app's own view at this size, and give it back what the drawing measured** --
+    /// **and draw again while the drawing still has something to say** (RFC 087 F13).
+    ///
+    /// A window redraws whenever a message changed the state, and the first drawing of a card is
+    /// the one that publishes what it measured: the size it was laid out against, and what its two
+    /// reading sensors saw. So a reader never sees the first drawing alone, and a harness that
+    /// stopped there measured a frame no window puts on screen -- the frame in which the card was
+    /// laid out before its size was known.
+    ///
+    /// **It settles by the state, not by a count** (the project's own rule about waiting): a
+    /// drawing whose reports change nothing has nothing left to tell the program, which is where
+    /// a window stops redrawing too. **Not by "no reports"** -- this level builds a fresh widget
+    /// tree for every drawing, so every sensor pops in afresh and every drawing publishes the same
+    /// reports again; the window keeps one tree and publishes them once. The bound is there so a
+    /// drawing that never settles fails as a defect rather than hanging. Measured: two drawings
+    /// for every card this app draws, three where a report then moves the program.
     pub fn draw(&mut self) {
-        let reports: Vec<Message> = {
-            let _one_at_a_time = rendering();
-            let mut simulator =
-                Simulator::with_size(iced::Settings::default(), self.size(), self.stikk.view());
-            let _ = simulator.simulate([iced::Event::Window(
-                iced::window::Event::RedrawRequested(Instant::now()),
-            )]);
-            simulator.into_messages().collect()
-        };
-        for report in reports {
-            let _ = self.stikk.update(report);
+        /// How many drawings a settling may take before it is a defect.
+        const SETTLES: usize = 8;
+        for _ in 0..SETTLES {
+            let before = self.stikk.state_line();
+            let reports: Vec<Message> = {
+                let _one_at_a_time = rendering();
+                let mut simulator =
+                    Simulator::with_size(iced::Settings::default(), self.size(), self.stikk.view());
+                let _ = simulator.simulate([iced::Event::Window(
+                    iced::window::Event::RedrawRequested(Instant::now()),
+                )]);
+                simulator.into_messages().collect()
+            };
+            for report in reports {
+                let _ = self.stikk.update(report);
+            }
+            if self.stikk.state_line() == before {
+                return;
+            }
         }
+        panic!(
+            "the drawing was still changing what it said after {SETTLES} frames: {}",
+            self.stikk.state_line()
+        );
     }
 
     /// A key, as the message `keyboard::listen()` produces, then a draw.
@@ -817,11 +858,13 @@ impl Screen {
     pub fn scrollables(&self) -> Vec<ScrollBox> {
         self.walk(|candidate| match candidate {
             iced_test::selector::Candidate::Scrollable {
+                id,
                 bounds,
                 content_bounds,
                 translation,
                 ..
             } => Some(ScrollBox {
+                id: id.cloned(),
                 bounds,
                 content: content_bounds,
                 offset: translation,
@@ -843,6 +886,7 @@ impl Screen {
         // **The box an unavailable control occupies**, which reports itself as a container and not
         // as something the keyboard can reach (`crate::CARD_CONFIRM_UNAVAILABLE` says why).
         let unavailable = iced::widget::Id::from(crate::CARD_CONFIRM_UNAVAILABLE);
+        let control_label = iced::widget::Id::from(stikk_gui_design::CONTROL_LABEL);
         let mut survey = Survey::default();
         {
             let _one_at_a_time = rendering();
@@ -866,11 +910,13 @@ impl Screen {
                         focused: state.is_focused(),
                     }),
                     Candidate::Scrollable {
+                        id,
                         bounds,
                         content_bounds,
                         translation,
                         ..
                     } => survey.scrollables.push(ScrollBox {
+                        id: id.cloned(),
                         bounds,
                         content: content_bounds,
                         offset: translation,
@@ -885,6 +931,11 @@ impl Screen {
                         bounds,
                         ..
                     } if *id == unavailable => survey.unavailable.push(bounds),
+                    Candidate::Container {
+                        id: Some(id),
+                        bounds,
+                        ..
+                    } if *id == control_label => survey.labels.push(bounds),
                     _ => {}
                 }
                 None
@@ -1048,6 +1099,11 @@ pub struct Survey {
     /// **Every control that is drawn unavailable**, which the keyboard cannot reach and which is
     /// therefore in no other list here (`crate::CARD_CONFIRM_UNAVAILABLE`).
     pub unavailable: Vec<Rectangle>,
+    /// **Every control's own label, as the drawing names it**
+    /// (`stikk_gui_design::CONTROL_LABEL`) -- so a text inside a control that is in none of these
+    /// is a mark the control drew itself, and is known by where it is rather than by what
+    /// character it is.
+    pub labels: Vec<Rectangle>,
     /// Every scrollable, with its own area and the height of what it holds.
     pub scrollables: Vec<ScrollBox>,
     /// The card's own frame, when one is open.
@@ -1055,6 +1111,17 @@ pub struct Survey {
 }
 
 impl Survey {
+    /// **The scroll area with this id**, when the drawing holds one (RFC 087 §3): the card's own
+    /// (`crate::CARD_SCROLL`) among the ones around it, named rather than guessed at by where it
+    /// sits.
+    #[must_use]
+    pub fn scroll_area(&self, id: &'static str) -> Option<&ScrollBox> {
+        let wanted = iced::widget::Id::from(id);
+        self.scrollables
+            .iter()
+            .find(|box_| box_.id.as_ref() == Some(&wanted))
+    }
+
     /// **The control with this id**, when the drawing holds one — what a focus test names.
     #[must_use]
     pub fn named(&self, id: &'static str) -> Option<&Control> {
@@ -1082,15 +1149,20 @@ impl Survey {
     pub fn scrolling(&self) -> Vec<ScrollBox> {
         self.scrollables
             .iter()
-            .copied()
-            .filter(ScrollBox::scrolls)
+            .filter(|box_| ScrollBox::scrolls(box_))
+            .cloned()
             .collect()
     }
 }
 
 /// One scrollable in the rendered tree.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct ScrollBox {
+    /// **The id the view gave it, when it gave one** -- what names the card's own scroll area
+    /// (`crate::CARD_SCROLL`) among the ones around it. Snora 0.77's dialog scrolls the card it is
+    /// given, so a drawing with a card open holds a scroll area that is not this app's and sits in
+    /// the same place (RFC 087 §3).
+    pub id: Option<iced::widget::Id>,
     /// The scrollable's own area.
     pub bounds: Rectangle,
     /// The area of everything it holds.
@@ -1313,15 +1385,29 @@ pub fn warm_tree_costs(
 #[must_use]
 pub fn specimen(preset: Preset, overrides: Overrides) -> iced::Element<'static, ()> {
     let tokens = stikk_gui_design::tokens(preset, overrides);
-    iced::widget::column![
+    // **An unavailable control is drawn inside the box that names it**, exactly as the card draws
+    // one (`card::confirm_control`, `crate::CARD_CONFIRM_UNAVAILABLE`): a control the keyboard
+    // cannot reach reports no box of its own, and both the reader and what measures the drawing
+    // get the same arrangement.
+    let unavailable = |control| {
+        iced::widget::container(control)
+            .id(iced::widget::Id::from(crate::CARD_CONFIRM_UNAVAILABLE))
+            .into()
+    };
+    let column: [iced::Element<'static, ()>; 4] = [
         stikk_gui_design::button_primary(&tokens, overrides, "spec-1", "Confirm", Some(())),
-        stikk_gui_design::button_primary(&tokens, overrides, "spec-2", "Confirm", None),
+        unavailable(stikk_gui_design::button_primary(
+            &tokens, overrides, "spec-2", "Confirm", None,
+        )),
         stikk_gui_design::button_secondary(&tokens, overrides, "spec-3", "Go back", Some(())),
-        stikk_gui_design::button_secondary(&tokens, overrides, "spec-4", "Go back", None),
-    ]
-    .spacing(16)
-    .padding(24)
-    .into()
+        unavailable(stikk_gui_design::button_secondary(
+            &tokens, overrides, "spec-4", "Go back", None,
+        )),
+    ];
+    iced::widget::Column::from_vec(column.into_iter().collect())
+        .spacing(16)
+        .padding(24)
+        .into()
 }
 
 /// What the specimen is drawn with.
@@ -6005,6 +6091,22 @@ impl Reader {
         self.draw();
     }
 
+    /// **The window is resized while the reader is in it** (RFC 087 F13): its new logical size
+    /// and scale, as [`Screen::window_says`] gives them, and then the frames that settle it.
+    ///
+    /// **Two frames, because the drawing is one behind the window.** The first frame after a
+    /// resize lays the card out at the new size and publishes it; the card's sensors were keyed by
+    /// the size the view was built with, so only the frame after that one reports what this layout
+    /// shows. That is the window's own sequence, and it is the one case this harness has to draw
+    /// out by hand: it keeps one tree, so nothing redraws unless a test asks.
+    pub fn window_says(&mut self, size: Size, scale: f32) {
+        self.size = size;
+        self.send(Message::WindowSize(size));
+        self.send(Message::ScaleFactor(scale));
+        self.draw();
+        self.draw();
+    }
+
     /// **Focus on one control, in the live tree** (RFC 085 §2) — the app's own focus task, run
     /// here.
     ///
@@ -6311,13 +6413,14 @@ impl Reader {
 
             fn scrollable(
                 &mut self,
-                _id: Option<&Id>,
+                id: Option<&Id>,
                 bounds: Rectangle,
                 content_bounds: Rectangle,
                 translation: iced::Vector,
                 _state: &mut dyn iced::advanced::widget::operation::Scrollable,
             ) {
                 self.survey.scrollables.push(ScrollBox {
+                    id: id.cloned(),
                     bounds,
                     content: content_bounds,
                     offset: translation,

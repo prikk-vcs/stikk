@@ -124,16 +124,41 @@ impl Report {
     /// taken before the window answered is a measurement of a layout that may not have been on
     /// screen, and keeping it would only let it be reported one message later.
     ///
+    /// **And `None` unless the drawing was laid out against the confirmed size** (RFC 087 F13).
+    /// `measured_at` is what the view read when it built the surface. The two conditions are not
+    /// the same one: the `LaidOut` message is the *first* of a draw, so a sensor's message from
+    /// that same draw is measured against a viewport that has just become confirmed, while the
+    /// thing it measured was laid out before that size was known. Measured on Snora 0.77, whose
+    /// dialog lays its content out at full height and scrolls it (its RFC-159 R-1, not a defect):
+    /// a commit card was laid out 3 537.8 px tall, its end sentinel was inside that viewport, and
+    /// `EndVisible(true)` was true of the frame and false of the window. The size says which
+    /// layout a reading is of, and a reading of another one is dropped -- not remembered, for the
+    /// same reason as above.
+    ///
+    /// The tolerance is [`Viewport::confirmed`]'s own one pixel, for the same reason: the two
+    /// numbers travel different paths and a sub-pixel difference is not a disagreement about
+    /// which layout this is.
+    ///
     /// Each report names the surface it was measured for, so a late event from a card that has
     /// closed names a surface that is no longer current and the program ignores it.
     pub fn measure(
         &mut self,
         viewport: &Viewport,
         surface: Surface,
+        measured_at: Option<iced::Size>,
         end_visible: Option<bool>,
         more_above: Option<bool>,
     ) -> Option<Reading> {
         if !viewport.confirmed() {
+            return None;
+        }
+        // The confirmed size itself: `confirmed()` above has already established that the window
+        // agrees with it, so this is the one size a reading may have been measured from.
+        let confirmed = viewport.laid_out?;
+        let measured_at = measured_at?;
+        if (measured_at.width - confirmed.width).abs() > 1.0
+            || (measured_at.height - confirmed.height).abs() > 1.0
+        {
             return None;
         }
         let (mut at_end, mut above) = match self.measured {

@@ -13,6 +13,12 @@ use stikk_gui_design::Preset;
 use super::{Report, Viewport};
 use crate::harness::{self, Screen};
 
+/// The size [`confirmed`]'s viewport was laid out against -- what a drawing of that frame carries
+/// (RFC 087 F13).
+fn at_confirmed() -> Option<Size> {
+    confirmed().laid_out
+}
+
 /// A viewport that has heard from the window and agrees with what was laid out.
 fn confirmed() -> Viewport {
     Viewport {
@@ -93,7 +99,13 @@ fn a_report_before_the_window_has_answered_is_refused() {
     let unconfirmed = Viewport::new(1.0);
     assert!(
         report
-            .measure(&unconfirmed, surface, Some(true), Some(false))
+            .measure(
+                &unconfirmed,
+                surface,
+                at_confirmed(),
+                Some(true),
+                Some(false)
+            )
             .is_none(),
         "the end was in view and the window had not answered: nothing is reported"
     );
@@ -103,10 +115,65 @@ fn a_report_before_the_window_has_answered_is_refused() {
     );
     // Once the window has answered, the same measurement is reported.
     let reading = report
-        .measure(&confirmed(), surface, Some(true), Some(false))
+        .measure(
+            &confirmed(),
+            surface,
+            at_confirmed(),
+            Some(true),
+            Some(false),
+        )
         .expect("a confirmed viewport reports");
     assert_eq!(reading.surface, surface);
     assert!(reading.at_end);
+}
+
+/// **A reading of a layout the window did not confirm is refused** (RFC 087 F13).
+///
+/// The viewport is confirmed here, which is exactly the case the first condition cannot catch: the
+/// `LaidOut` message is the first of a draw, so a sensor's message from that same draw is measured
+/// against a viewport that has just become confirmed, while what it measured was laid out before
+/// that size was known. On Snora 0.77 that was a commit card laid out 3 537.8 px tall inside a
+/// 514 x 3 537.8 viewport, reporting its end visible on frame 1.
+#[test]
+fn a_reading_measured_against_another_layout_is_refused() {
+    let mut report = Report::default();
+    let surface = Surface::for_test(1);
+    // The card was laid out at its content's full height, as Snora 0.77's dialog lays one out.
+    assert!(
+        report
+            .measure(
+                &confirmed(),
+                surface,
+                Some(Size::new(514.0, 3537.8)),
+                Some(true),
+                Some(false),
+            )
+            .is_none(),
+        "the viewport is confirmed and the card is not of it: nothing is reported"
+    );
+    assert!(
+        report.measured().is_none(),
+        "and nothing is kept, so it cannot be reported one message later"
+    );
+    // **A drawing that names no size at all** -- the view had none when it built the card.
+    assert!(
+        report
+            .measure(&confirmed(), surface, None, Some(true), Some(false))
+            .is_none(),
+        "a reading that names no layout names nothing to believe"
+    );
+    // **Within a pixel is the same layout**, as `confirmed()` itself holds: the two numbers travel
+    // different paths.
+    let rounded = report
+        .measure(
+            &confirmed(),
+            surface,
+            Some(Size::new(1279.6, 720.4)),
+            Some(true),
+            Some(false),
+        )
+        .expect("a sub-pixel difference is not another layout");
+    assert!(rounded.at_end);
 }
 
 /// **Each half of a measurement is remembered without claiming the other.**
@@ -115,11 +182,11 @@ fn a_scroll_claims_nothing_about_the_end_and_a_sensor_nothing_about_the_top() {
     let mut report = Report::default();
     let surface = Surface::for_test(1);
     let first = report
-        .measure(&confirmed(), surface, Some(true), None)
+        .measure(&confirmed(), surface, at_confirmed(), Some(true), None)
         .unwrap();
     assert!(first.at_end && !first.more_above);
     let second = report
-        .measure(&confirmed(), surface, None, Some(true))
+        .measure(&confirmed(), surface, at_confirmed(), None, Some(true))
         .unwrap();
     assert!(
         second.at_end && second.more_above,
@@ -127,7 +194,13 @@ fn a_scroll_claims_nothing_about_the_end_and_a_sensor_nothing_about_the_top() {
     );
     // A different surface starts from nothing, so a closed card's reading cannot leak into it.
     let other = report
-        .measure(&confirmed(), Surface::for_test(2), None, Some(true))
+        .measure(
+            &confirmed(),
+            Surface::for_test(2),
+            at_confirmed(),
+            None,
+            Some(true),
+        )
         .unwrap();
     assert!(!other.at_end, "a new surface has not been read");
 }
@@ -212,6 +285,137 @@ fn a_card_taller_than_the_window_is_unread() {
         screen.stikk().state_line()
     );
     assert!(!screen.stikk().app().seen_whole_card());
+}
+
+/// **A card is not read by a window that has changed size under it** (RFC 087 F13, review v2 §2).
+///
+/// The card is open and longer than the window; the window is then made smaller while it is open.
+/// Snora 0.77's dialog lays its content out at full height and scrolls it, so the frame in which
+/// the new size arrives holds a card laid out against the **old** one -- and the sensor on its last
+/// line is inside that layout's own viewport. A reading of that frame would say the reader had
+/// reached the end of a card that had just become longer than what they can see.
+///
+/// **What makes it safe is the size the reading carries**, not the order the messages arrive in:
+/// a reading measured against any layout but the confirmed one is dropped.
+#[test]
+fn a_card_is_unread_while_the_window_is_changing_size_under_it() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = Size::new(1280.0, 720.0);
+    let mut screen = Screen::open(harness::on_orientation(), &settings, size);
+    screen.window_says(size, 1.0);
+    screen.press(stikk_core::Key::Help);
+    screen.draw();
+    assert!(
+        !screen.stikk().app().seen_whole_card(),
+        "the Glossary is longer than this window: {}",
+        screen.stikk().state_line()
+    );
+
+    // **Smaller, while the card is open** -- and smaller again, because one resize is one frame
+    // and the defect this guards is a frame's worth of disagreement.
+    for height in [520.0, 360.0, 300.0] {
+        let smaller = Size::new(1280.0, height);
+        screen.resized(smaller);
+        assert!(
+            screen.stikk().viewport().confirmed(),
+            "the window answered the resize: {}",
+            screen.stikk().viewport().line()
+        );
+        assert!(
+            !screen.stikk().app().seen_whole_card(),
+            "a card that just became longer than the window is not read at {height}: {}",
+            screen.stikk().state_line()
+        );
+        assert!(
+            !screen.stikk().app().at_end(),
+            "and its end is not in view at {height}: {}",
+            screen.stikk().state_line()
+        );
+    }
+
+    // **And the guard is not vacuous**: made tall enough to hold the whole card, the same card is
+    // read -- on the frame whose layout the window has answered for, and not before.
+    screen.resized(Size::new(1280.0, 8000.0));
+    assert!(
+        screen.stikk().app().at_end(),
+        "the window now holds the whole card: {}",
+        screen.stikk().state_line()
+    );
+    assert!(screen.stikk().app().seen_whole_card());
+    println!(
+        "F13: the card stayed unread through three resizes and was read once the window held it: \
+         {}",
+        screen.stikk().state_line()
+    );
+}
+
+/// **`more_above` after a resize, in the tree the reader has been scrolling** (review v2 §2).
+///
+/// A fresh drawing reads every offset as zero, so a rule about what a scroll left above the fold
+/// can only be measured in the kept tree. The card is scrolled, the window is then resized under
+/// it, and the next frame's reading is measured against the layout the window answered for.
+#[test]
+fn what_is_above_the_fold_is_right_on_the_frame_after_a_resize() {
+    let settings = harness::drawing(Preset::LightAaa);
+    let size = harness::logical(harness::WINDOW, 1.0);
+    let mut reader = harness::Reader::open(harness::on_orientation(), &settings, size);
+    reader.press(stikk_core::Key::Help);
+    reader.draw();
+    assert!(
+        !reader.stikk().app().more_above(),
+        "nothing is above the fold before a scroll: {}",
+        reader.stikk().state_line()
+    );
+
+    // **Scrolled with the wheel**, which is the one way an offset is really moved here.
+    let _ = reader.wheel(-6.0);
+    let scrolled = reader
+        .survey()
+        .scroll_area(crate::CARD_SCROLL)
+        .map(|box_| box_.offset.y)
+        .expect("the card's own scroll area");
+    assert!(
+        scrolled > 1.0,
+        "the wheel moved the card's own area: {scrolled:.1} px"
+    );
+    assert!(
+        reader.stikk().app().more_above(),
+        "and the window said so: {}",
+        reader.stikk().state_line()
+    );
+
+    // **Resized while scrolled.** What is above the fold is still above it, and the claim is made
+    // of the layout the window has answered for.
+    let smaller = Size::new(size.width, size.height - 120.0);
+    reader.window_says(smaller, 1.0);
+    let after = reader
+        .survey()
+        .scroll_area(crate::CARD_SCROLL)
+        .map(|box_| box_.offset.y)
+        .expect("the card's own scroll area");
+    assert!(
+        reader.stikk().viewport().confirmed(),
+        "the window answered the new size: {}",
+        reader.stikk().viewport().line()
+    );
+    assert!(
+        reader.stikk().app().more_above(),
+        "the card is still scrolled, so there is still something above the fold \
+         (offset {after:.1} px): {}",
+        reader.stikk().state_line()
+    );
+    assert!(
+        !reader.stikk().app().seen_whole_card(),
+        "and a smaller window has not read it: {}",
+        reader.stikk().state_line()
+    );
+    println!(
+        "F13: scrolled {scrolled:.1} px, resized to {}x{}, offset {after:.1} px, and the window \
+         still says {}",
+        smaller.width,
+        smaller.height,
+        reader.stikk().state_line()
+    );
 }
 
 /// **A surface that was never drawn reports nothing** (RFC 067 Handoff C's second case).

@@ -279,12 +279,23 @@ pub enum Message {
     /// The next step of a test launch's opening script. A shipped launch has no script and this
     /// never arrives.
     OpeningStep,
-    /// A card's or a screen's viewport moved, for the surface it was drawn for.
-    Scrolled(Surface, scrollable::Viewport),
-    /// A surface's first line was laid out: it is on screen.
-    TopShown(Surface),
-    /// A surface's last line came into view, or left it.
-    EndVisible(Surface, bool),
+    /// A card's or a screen's viewport moved, for the surface it was drawn for, **and the size
+    /// that drawing was laid out against** (RFC 087 F13).
+    Scrolled(Surface, scrollable::Viewport, Option<iced::Size>),
+    /// A surface's first line was laid out: it is on screen. Carries the size that drawing was
+    /// laid out against.
+    TopShown(Surface, Option<iced::Size>),
+    /// A surface's last line came into view, or left it. Carries the size that drawing was laid
+    /// out against.
+    ///
+    /// **Why the size travels with the reading** (RFC 087 F13, review v2 §2): `reading.rs`'s rule
+    /// is that nothing is reported for a layout the window has not answered for, and the viewport
+    /// alone cannot keep it. The `LaidOut` message is the first of a draw, so by the time this
+    /// one is measured the viewport is confirmed -- while the card this came from was laid out
+    /// before that size was known. Measured on Snora 0.77: a commit card laid out at its content's
+    /// full height, 3 537.8 px inside a 514 x 3 537.8 viewport, reported its end visible on frame
+    /// 1 and the program's latch kept it.
+    EndVisible(Surface, bool, Option<iced::Size>),
     /// A control was pressed with the pointer: the same catalog key a key press would run.
     Press(CatalogKey),
     /// The window's own logical size, from the window (rule 8).
@@ -552,17 +563,17 @@ impl Stikk {
                 Some(key) => Task::done(Message::Press(key)),
                 None => Task::none(),
             },
-            Message::Scrolled(surface, viewport) => {
+            Message::Scrolled(surface, viewport, laid_out) => {
                 let above = viewport.absolute_offset().y > 0.5;
-                self.measure(surface, None, Some(above));
+                self.measure(surface, laid_out, None, Some(above));
                 Task::none()
             }
-            Message::TopShown(surface) => {
-                self.measure(surface, None, None);
+            Message::TopShown(surface, laid_out) => {
+                self.measure(surface, laid_out, None, None);
                 Task::none()
             }
-            Message::EndVisible(surface, visible) => {
-                self.measure(surface, Some(visible), None);
+            Message::EndVisible(surface, visible, laid_out) => {
+                self.measure(surface, laid_out, Some(visible), None);
                 Task::none()
             }
             Message::Press(key) => match stikk_core::actions::by_key(key) {
@@ -784,10 +795,19 @@ impl Stikk {
     }
 
     /// **The one place a `Reading` reaches the program** (rule 8).
-    fn measure(&mut self, surface: Surface, end_visible: Option<bool>, above: Option<bool>) {
-        if let Some(reading) = self
-            .report
-            .measure(&self.viewport, surface, end_visible, above)
+    ///
+    /// `laid_out` is the size the drawing this message came from was laid out against, which
+    /// [`reading::Report::measure`] compares with the size the window has confirmed.
+    fn measure(
+        &mut self,
+        surface: Surface,
+        laid_out: Option<iced::Size>,
+        end_visible: Option<bool>,
+        above: Option<bool>,
+    ) {
+        if let Some(reading) =
+            self.report
+                .measure(&self.viewport, surface, laid_out, end_visible, above)
         {
             self.app.report_reading(reading);
         }
@@ -1227,8 +1247,14 @@ impl Stikk {
     /// **Not a second path into the program**: it goes through the same [`reading::Report`], so the
     /// viewport condition applies to it exactly as it applies to a sensor's own message.
     pub fn offer_reading(&mut self, reading: Reading) {
+        // **The size the window has confirmed**, which is what a drawing of this frame would have
+        // carried (RFC 087 F13): a test that offers a reading is standing in for the sensor, not
+        // bypassing the rule it is measured against. Before the window has answered there is no
+        // size, and the report is dropped for the reason it always was.
+        let laid_out = self.viewport.laid_out;
         self.measure(
             reading.surface,
+            laid_out,
             Some(reading.at_end),
             Some(reading.more_above),
         );

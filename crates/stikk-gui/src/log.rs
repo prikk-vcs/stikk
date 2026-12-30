@@ -175,8 +175,14 @@ pub fn label(message: &Message, preset: stikk_gui_design::Preset, since_start: D
             format!("key {key:?}{}", if *repeat { " (repeat)" } else { "" })
         }
         Message::Scrolled(..) => "scrolled".to_string(),
-        Message::TopShown(_) => "top shown".to_string(),
-        Message::EndVisible(_, visible) => format!("end visible {visible}"),
+        Message::TopShown(..) => "top shown".to_string(),
+        // **The size it was measured at is in the line** (RFC 087 F13): a reading dropped because
+        // the card was laid out against another size is the thing the state log has to be able to
+        // show, and `diagnose.sh` reads exactly this line.
+        Message::EndVisible(_, visible, laid_out) => match laid_out {
+            Some(size) => format!("end visible {visible} at {}x{}", size.width, size.height),
+            None => format!("end visible {visible} at no laid-out size"),
+        },
         Message::Press(key) => format!("button {key:?}"),
         Message::RunStep(step) => format!("step {step}"),
         Message::Filter(typed) => format!("filter {typed:?}"),

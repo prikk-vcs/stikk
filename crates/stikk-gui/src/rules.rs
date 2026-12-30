@@ -663,6 +663,13 @@ fn role_sizes(at: &Cell, survey: &harness::Survey, findings: &mut Vec<String>) -
         if text.content.trim() == SNORAS_TICK {
             continue;
         }
+        // **And neither is the slash an unavailable control draws** (RFC 087, review v1 ruling 2).
+        // It is laid out by the mark font's metrics too -- 17.5 px, a whole number of no role's
+        // line -- and `a_controls_own_mark` knows it by the two boxes the drawing names rather
+        // than by the character, so a `/` written anywhere else still answers to this rule.
+        if a_controls_own_mark(text.bounds, &survey.unavailable, &survey.labels) {
+            continue;
+        }
         measured += 1;
         if role_of(text.bounds.height).is_none() {
             findings.push(format!(
@@ -674,6 +681,105 @@ fn role_sizes(at: &Cell, survey: &harness::Survey, findings: &mut Vec<String>) -
         }
     }
     measured
+}
+
+/// **The run that fails both rules' exception** (RFC 087, review v1 ruling 2): the same glyph,
+/// written where this app writes a text.
+///
+/// A control's own mark is passed over by rule 2 and held to the mark floor by rule 3, and both
+/// know it by the two boxes the drawing names -- never by the character. So the measurement that
+/// says the exception is narrow is the same `/`, at the same laid-out height, **outside** an
+/// unavailable control: rule 2 reports it as belonging to no role, and rule 3 holds it to the
+/// content floor rather than the mark's.
+///
+/// Had either known the mark by its character, both of these would have been passed over too, and
+/// a `/` this app wrote in a card's body -- a path, a ref name split across a line -- would have
+/// been outside every rule it belongs to.
+#[test]
+fn a_slash_this_app_writes_is_still_a_text() {
+    let at = Cell {
+        name: "a drawing made for this measurement",
+        preset: Preset::LightAaa,
+        zoom: 1.0,
+        window: iced::Size::new(1280.0, 720.0),
+    };
+    // **The mark's own geometry, as the window draws it** (measured): a 13.5 x 17.5 text inside an
+    // unavailable control's 17.5 px mark slot, with the control's label beside it.
+    let control = Rectangle {
+        x: 100.0,
+        y: 100.0,
+        width: 120.0,
+        height: 44.0,
+    };
+    let label = Rectangle {
+        x: 130.0,
+        y: 111.0,
+        width: 61.0,
+        height: 22.4,
+    };
+    let slash = Rectangle {
+        x: 112.0,
+        y: 113.0,
+        width: 13.5,
+        height: 17.5,
+    };
+    // The same glyph in a card's body, which no control holds.
+    let in_the_body = Rectangle { y: 400.0, ..slash };
+    let text = |content: &str, bounds: Rectangle| harness::TextBox {
+        content: content.to_string(),
+        bounds,
+        visible_bounds: Some(bounds),
+    };
+    let survey = harness::Survey {
+        texts: vec![
+            text("/", slash),
+            text("Confirm", label),
+            text("/", in_the_body),
+        ],
+        unavailable: vec![control],
+        labels: vec![label],
+        ..harness::Survey::default()
+    };
+
+    // **Rule 2:** the mark is passed over, and the one in the body is not.
+    let mut findings = Vec::new();
+    let measured = role_sizes(&at, &survey, &mut findings);
+    assert_eq!(
+        measured, 2,
+        "the label and the body's slash were measured, the mark was not: {findings:#?}"
+    );
+    assert_eq!(findings.len(), 1, "one finding: {findings:#?}");
+    assert!(
+        findings[0].contains("17.5") && findings[0].contains("no role's line height"),
+        "and it is the slash in the body, by its height: {:?}",
+        findings[0]
+    );
+
+    // **Rule 3:** the mark answers to the mark floor, the body's slash to the content floor, and
+    // the label between them.
+    let preset = Preset::LightAaa;
+    assert_eq!(
+        floor_in(slash, &survey, preset),
+        stikk_gui_design::mark_floor(false),
+        "the mark"
+    );
+    assert_eq!(
+        floor_in(in_the_body, &survey, preset),
+        stikk_gui_design::text_floor(),
+        "the same glyph in the body"
+    );
+    assert_eq!(
+        floor_in(label, &survey, preset),
+        stikk_gui_design::label_floor(false),
+        "the control's own label"
+    );
+    println!(
+        "RFC 087 ruling 2: the mark is held at {} : 1 and passed over by rule 2; the same glyph in \
+         a card's body is held at {} : 1 and reported by rule 2 ({})",
+        stikk_gui_design::mark_floor(false),
+        stikk_gui_design::text_floor(),
+        findings[0]
+    );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -719,7 +825,6 @@ fn every_text_meets_the_contrast_floor() {
             // what is behind one is not content a user is reading and is not held to a floor.
             // When a card is open, the measurement stays inside its frame.
             let survey = screen.survey();
-            let controls = &survey.controls;
             // **What the screen draws without its card** (rule 10's scrim), so the measurement
             // can leave it alone: a text behind a card is dimmed on purpose, and a dimmed text is
             // not one a reader is meant to read.
@@ -776,19 +881,9 @@ fn every_text_meets_the_contrast_floor() {
                     covered += 1;
                     continue;
                 }
-                // **An unavailable control's label is still a label** (rule 3's own table: *a
-                // text inside a control*). It is in no list the keyboard can reach, because a
-                // control with no `on_press` reports no box of its own, so the drawing names its
-                // box instead (`crate::CARD_CONFIRM_UNAVAILABLE`). Without this the seal's
-                // consent — the first card in the app to draw a control that cannot be pressed —
-                // held `"Confirm"` to the content floor and read 5.27 : 1 against the fill its
-                // own style chose for the label floor (measured, 2026-12-05).
-                let is_label = controls
-                    .iter()
-                    .map(|control| control.bounds)
-                    .chain(survey.unavailable.iter().copied())
-                    .any(|control| covers(control, text.bounds));
-                let floor = floor_for(is_label, preset);
+                // **Which floor this text answers to is read from the tree** (`floor_in`):
+                // a control's own mark, a label, or content.
+                let floor = floor_in(text.bounds, &survey, preset);
                 let Some(ratio) = picture.contrast_in(area) else {
                     continue;
                 };
@@ -827,34 +922,99 @@ fn floor_for(is_label: bool, preset: Preset) -> f32 {
     }
 }
 
+/// **A control's own mark, known by where it is** (RFC 087, review v1 ruling 2): a text drawn
+/// inside a control this app drew as unavailable that is **not** the label this app gave that
+/// control.
+///
+/// Snora 0.77 draws a slash across an unavailable control, cut out of the edge's colour, or out of
+/// the fill where the style keeps one (`snora-interaction-0.77.0/src/slash_face.rs:103`), and the
+/// rendered tree reports it as a text of its own -- `"/"`, 13.5 x 17.5 inside the control's 17.5 px
+/// mark slot (measured). It is the control's state drawn, not a word anyone wrote, so rule 3 holds
+/// it at the **mark floor** (a mark is a mark) and rule 2 gives it **no role**, exactly as a line
+/// or a focus ring has none.
+///
+/// **By structure, never by the character.** The two boxes that decide this are both named by the
+/// drawing -- [`crate::CARD_CONFIRM_UNAVAILABLE`] around the control and
+/// [`stikk_gui_design::CONTROL_LABEL`] around the label -- so a `/` this app writes in a card's
+/// body is inside neither and stays a text, held to the content floor and to a role. Knowing the
+/// mark by its character would have passed over that one too, which is a weaker rule for
+/// everything else in exchange for one glyph's exception
+/// (`a_slash_this_app_writes_is_still_a_text`).
+fn a_controls_own_mark(text: Rectangle, unavailable: &[Rectangle], labels: &[Rectangle]) -> bool {
+    unavailable.iter().any(|control| covers(*control, text))
+        && !labels.iter().any(|label| covers(*label, text))
+}
+
+/// **Which floor rule 3 holds a text in this drawing to, read from the tree.**
+///
+/// Three rows: a control's own mark at the mark floor ([`a_controls_own_mark`]), a label -- a text
+/// inside a control -- at the label floor, and everything else at the content floor.
+///
+/// **An unavailable control's label is still a label** (rule 3's own table: *a text inside a
+/// control*). It is in no list the keyboard can reach, because a control with no `on_press`
+/// reports no box of its own, so the drawing names its box instead
+/// ([`crate::CARD_CONFIRM_UNAVAILABLE`]). Without this the seal's consent -- the first card in the
+/// app to draw a control that cannot be pressed -- held `"Confirm"` to the content floor and read
+/// 5.27 : 1 against the fill its own style chose for the label floor (measured, 2026-12-05).
+fn floor_in(text: Rectangle, survey: &harness::Survey, preset: Preset) -> f32 {
+    if a_controls_own_mark(text, &survey.unavailable, &survey.labels) {
+        return stikk_gui_design::mark_floor(preset.is_high_contrast());
+    }
+    let is_label = survey
+        .controls
+        .iter()
+        .map(|control| control.bounds)
+        .chain(survey.unavailable.iter().copied())
+        .any(|control| covers(control, text));
+    floor_for(is_label, preset)
+}
+
 // ---------------------------------------------------------------------------------------------
 // Rule 3 — the unavailable-control overrides, and the run that fails without them
 // ---------------------------------------------------------------------------------------------
 
-/// Every label in the specimen, with the contrast it was drawn at.
+/// Every text in the specimen, with the contrast it was drawn at and **the floor it answers to**
+/// -- a control's own mark at the mark floor, a label at the label floor
+/// ([`a_controls_own_mark`]).
 fn specimen_contrasts(
     preset: Preset,
     overrides: stikk_gui_design::Overrides,
-) -> Vec<(String, f32)> {
+) -> Vec<(String, f32, f32)> {
     let size = iced::Size::new(420.0, 360.0);
     let mut texts: Vec<TextBox> = Vec::new();
+    // The two boxes the drawing names, as the specimen draws them: the control it draws
+    // unavailable, and the label this app gave each control.
+    let mut unavailable: Vec<Rectangle> = Vec::new();
+    let mut labels: Vec<Rectangle> = Vec::new();
     {
         // The guard is dropped with this block, before the picture is taken: the harness's lock is
         // not re-entrant, and `picture_of_specimen` takes it for itself.
         let _one_at_a_time = harness::rendering_for_a_specimen();
+        let wanted = iced::widget::Id::from(crate::CARD_CONFIRM_UNAVAILABLE);
+        let control_label = iced::widget::Id::from(stikk_gui_design::CONTROL_LABEL);
         let collect = |candidate: iced_test::selector::Candidate<'_>| -> Option<()> {
-            if let iced_test::selector::Candidate::Text {
-                bounds,
-                visible_bounds,
-                content,
-                ..
-            } = candidate
-            {
-                texts.push(TextBox {
+            match candidate {
+                iced_test::selector::Candidate::Text {
+                    bounds,
+                    visible_bounds,
+                    content,
+                    ..
+                } => texts.push(TextBox {
                     content: content.to_string(),
                     bounds,
                     visible_bounds,
-                });
+                }),
+                iced_test::selector::Candidate::Container {
+                    id: Some(id),
+                    bounds,
+                    ..
+                } if *id == wanted => unavailable.push(bounds),
+                iced_test::selector::Candidate::Container {
+                    id: Some(id),
+                    bounds,
+                    ..
+                } if *id == control_label => labels.push(bounds),
+                _ => {}
             }
             None
         };
@@ -871,7 +1031,15 @@ fn specimen_contrasts(
         .filter_map(|text| {
             let area = text.visible_bounds?;
             let ratio = picture.contrast_in(area)?;
-            Some((text.content, ratio))
+            // **A control's own mark answers to the mark floor, a label to the label floor.**
+            // Every text the specimen draws is inside one of its controls, so there is no content
+            // row here.
+            let floor = if a_controls_own_mark(text.bounds, &unavailable, &labels) {
+                stikk_gui_design::mark_floor(preset.is_high_contrast())
+            } else {
+                floor_for(true, preset)
+            };
+            Some((text.content, ratio, floor))
         })
         .collect()
 }
@@ -882,8 +1050,7 @@ fn specimen_contrasts(
 fn an_unavailable_control_stays_readable() {
     for preset in Preset::every() {
         let overrides = harness::stikk_overrides();
-        let floor = floor_for(true, preset);
-        for (label, ratio) in specimen_contrasts(preset, overrides) {
+        for (label, ratio, floor) in specimen_contrasts(preset, overrides) {
             assert!(
                 ratio >= floor,
                 "{}: {label:?} was drawn at {ratio:.2} : 1, below {floor} : 1",
@@ -895,7 +1062,7 @@ fn an_unavailable_control_stays_readable() {
             preset.name(),
             specimen_contrasts(preset, overrides)
                 .into_iter()
-                .map(|(label, ratio)| format!("{label} {ratio:.2}"))
+                .map(|(label, ratio, floor)| format!("{label} {ratio:.2} (floor {floor})"))
                 .collect::<Vec<_>>()
         );
     }
@@ -908,10 +1075,12 @@ fn without_the_unavailable_overrides_the_floors_fail() {
     let overrides = harness::stikk_overrides().without_disabled_contrast();
     let mut below = Vec::new();
     for preset in Preset::every() {
-        let floor = floor_for(true, preset);
-        for (label, ratio) in specimen_contrasts(preset, overrides) {
+        for (label, ratio, floor) in specimen_contrasts(preset, overrides) {
             if ratio < floor {
-                below.push(format!("{} {label:?} {ratio:.2} : 1", preset.name()));
+                below.push(format!(
+                    "{} {label:?} {ratio:.2} : 1, below {floor} : 1",
+                    preset.name()
+                ));
             }
         }
     }
@@ -6037,7 +6206,13 @@ fn rfc082s_commit_card_says_what_it_records_in_the_window() {
                         .join(" ")
                 };
                 let mut drawn = said(&survey);
-                if survey.scrollables.iter().any(harness::ScrollBox::scrolls) {
+                // **The card's own area, by name** (RFC 087 §3): the screen behind the card has
+                // one and so does the dialog holding it, and neither says whether *this card* has
+                // rows below its fold.
+                if survey
+                    .scroll_area(crate::CARD_SCROLL)
+                    .is_some_and(harness::ScrollBox::scrolls)
+                {
                     let mut last = drawn.clone();
                     for _ in 0..30 {
                         screen.key(iced::keyboard::Key::Named(
@@ -6124,8 +6299,10 @@ fn ten_thousand_recorded_changes_are_reachable_in_the_window() {
         "and the rows begin at the top: {said:.400}"
     );
     assert!(
-        survey.scrollables.iter().any(harness::ScrollBox::scrolls),
-        "a list this long scrolls rather than being clipped: {:?}",
+        survey
+            .scroll_area(crate::CARD_SCROLL)
+            .is_some_and(harness::ScrollBox::scrolls),
+        "a list this long scrolls rather than being clipped, in the card's own area: {:?}",
         survey.scrollables
     );
     assert!(
@@ -8306,13 +8483,7 @@ fn rfc085_a_desktops_contrast_request_draws_a_window_that_meets_the_higher_floor
                     {
                         continue;
                     }
-                    let is_label = survey
-                        .controls
-                        .iter()
-                        .map(|control| control.bounds)
-                        .chain(survey.unavailable.iter().copied())
-                        .any(|control| covers(control, text.bounds));
-                    let floor = floor_for(is_label, preset);
+                    let floor = floor_in(text.bounds, &survey, preset);
                     let Some(ratio) = picture.contrast_in(area) else {
                         continue;
                     };
@@ -8431,17 +8602,19 @@ fn rfc085_what_snoras_soft_pair_would_measure_against_rule_threes_floor() {
     );
 }
 
-/// **The scrolling area of the card on top**, told from the screen's own by the card's frame: the
-/// screen behind a card can be longer than its window too, and a measurement that took the first
-/// scrollable it found would be reading the screen's offset for the card's.
+/// **The scrolling area of the card on top, by the name the card gave it**
+/// (`crate::CARD_SCROLL`): the screen behind a card can be longer than its window too, and from
+/// Snora 0.77 the dialog holding the card has an area of its own at the frame's exact position, so
+/// neither the first area found nor the first one inside the frame is this card's
+/// (`writing::the_cards_scroll_area_is_named_not_guessed`).
+///
+/// **And only while it scrolls**, which is what every caller here is asking about: a card that
+/// fits has nothing to offer a measurement of an offset.
 fn the_cards_own_scrollable(survey: &harness::Survey) -> Option<harness::ScrollBox> {
-    let frame = survey.card_frame?;
     survey
-        .scrollables
-        .iter()
-        .copied()
+        .scroll_area(crate::CARD_SCROLL)
         .filter(|box_| box_.scrolls())
-        .find(|box_| frame.contains(box_.bounds.position()))
+        .cloned()
 }
 
 /// **The runs of colour along one row of a picture**, from `x0` to `x1`: each colour and how many
@@ -8615,20 +8788,19 @@ fn rfc085_a_cards_control_keeps_focus_while_its_rows_refresh() {
         // **The way out is a button in the card**, and it is what focus is put on here: the
         // handoff asks for a button, and the field and the row are measured by the second case.
         reader.focus_on(crate::CARD_EXIT);
-        let before = reader.survey();
-        let rows_before = before
-            .scrollables
-            .iter()
-            .map(|box_| box_.content.height)
-            .fold(0.0_f32, f32::max);
+        // **The palette's own rows, in the card's own scroll area** (RFC 087 §3): the tallest
+        // area in the drawing is not necessarily this card's, and from Snora 0.77 the dialog
+        // holding the card has one of its own.
+        let rows_of = |survey: &harness::Survey| -> f32 {
+            survey
+                .scroll_area(crate::CARD_SCROLL)
+                .map_or(0.0, |box_| box_.content.height)
+        };
+        let rows_before = rows_of(&reader.survey());
 
         reader.filter("se");
         let after = reader.survey();
-        let rows_after = after
-            .scrollables
-            .iter()
-            .map(|box_| box_.content.height)
-            .fold(0.0_f32, f32::max);
+        let rows_after = rows_of(&after);
         assert!(
             (rows_before - rows_after).abs() > 1.0,
             "{at}: the filter did not change the palette's rows at all ({rows_before} px of \

@@ -320,15 +320,13 @@ fn the_end_sensors_boundary_is_one_pixel() {
         let size = Size::new(1280.0, f32::from(u16::try_from(height).unwrap()));
         let screen = drawn(harness::on_a_ref_write_result(), size);
         let survey = screen.survey();
-        let frame = survey.card_frame.expect("a card is open");
-        // **The card's own scrollable, not the screen's behind it**: the one inside the card's
-        // frame. The screen under the card scrolls too, and its overflow says nothing about this
-        // card's end.
-        let Some(card) = survey
-            .scrollables
-            .iter()
-            .find(|box_| box_.bounds.x >= frame.x)
-        else {
+        // **The card's own scroll area, by the name the card gave it** (RFC 087 §3). The screen
+        // under the card scrolls too, and from Snora 0.77 the dialog holding the card has a scroll
+        // area of its own at the card frame's exact position -- so *"the first area at or past the
+        // frame's edge"*, which this read before, was Snora's: 560 x 246 holding 560 x 246, and
+        // **0.00 px past the fold at every window height in the sweep**
+        // (`the_cards_scroll_area_is_named_not_guessed`).
+        let Some(card) = survey.scroll_area(crate::CARD_SCROLL) else {
             continue;
         };
         records.push((
@@ -388,6 +386,64 @@ fn the_end_sensors_boundary_is_one_pixel() {
          card is read; at {:.2} px (window {} px) it is not. One pixel, at the sentinel's own \
          line of {meta:.2} px.",
         read.1, read.0, unread.1, unread.0
+    );
+}
+
+/// **The run that fails the guard above by where it looked** (RFC 087 §3).
+///
+/// A drawing with a card open holds three scroll areas, and from Snora 0.77 the middle one is
+/// **the dialog's**, at the card frame's exact position: `560 x 246` holding `560 x 246`, because
+/// the dialog lays the card out at its full height and scrolls it (its RFC-159 R-1). So a
+/// measurement that took *"the first area at or past the frame's edge"* read the dialog's -- and a
+/// dialog area whose content is its own size is **0.00 px past the fold** whatever the card holds,
+/// at every window height in the sweep. That is one number for forty-one drawings, which is the
+/// shape of a measurement that is measuring nothing.
+///
+/// **This is why the card's area is asked for by name**: `card-scroll` is the id the card gave it,
+/// and the dialog has none to give.
+#[test]
+fn the_cards_scroll_area_is_named_not_guessed() {
+    // The window height at which the card above is read, so this measures the same drawing.
+    let size = Size::new(1280.0, 259.0);
+    let screen = drawn(harness::on_a_ref_write_result(), size);
+    let survey = screen.survey();
+    let frame = survey.card_frame.expect("a card is open");
+
+    let named = survey
+        .scroll_area(crate::CARD_SCROLL)
+        .expect("the card names its own scroll area");
+    let by_name = named.content.height - named.bounds.height;
+
+    // **Where the guard used to look**: the first area at or past the frame's edge.
+    let guessed = survey
+        .scrollables
+        .iter()
+        .find(|box_| box_.bounds.x >= frame.x)
+        .expect("a drawing with a card open holds one");
+    let by_position = guessed.content.height - guessed.bounds.height;
+
+    assert_ne!(
+        guessed.id, named.id,
+        "0.77 puts another area at the frame's edge, and this measures the difference between          them: by name {named:?}, by position {guessed:?}"
+    );
+    assert!(
+        guessed.id.is_none(),
+        "the area at the frame's edge is nobody's: {guessed:?}"
+    );
+    assert!(
+        by_position.abs() < 0.01,
+        "the dialog's own area holds exactly itself, so it is 0.00 px past the fold: \
+         {by_position:.2}"
+    );
+    assert!(
+        by_name > 1.0,
+        "and the card's own area holds more than it shows: {by_name:.2} px past the fold"
+    );
+    println!(
+        "§3: the card's scroll area by name is {by_name:.2} px past the fold; the area at the \
+         frame's edge, which the guard read before, is {by_position:.2} px past it (ids {:?} and \
+         {:?})",
+        named.id, guessed.id
     );
 }
 

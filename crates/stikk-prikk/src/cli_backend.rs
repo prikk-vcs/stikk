@@ -442,7 +442,13 @@ impl CliBackend {
 
     /// The RFC 034 retry for [`Prikk::history`]. See [`Self::worktree_status_without_ref`] for why the
     /// report's own ref is the only thing that may accept it.
-    fn history_without_ref(&self, repo: &Path, reff: &str, limit: &str) -> Option<History> {
+    fn history_without_ref(
+        &self,
+        repo: &Path,
+        reff: &str,
+        limit: &str,
+        prikk_minor: u32,
+    ) -> Option<History> {
         let out = self
             .run(
                 Some(repo),
@@ -450,7 +456,7 @@ impl CliBackend {
                 ["log", "--limit", limit, "--format", "json"],
             )
             .ok()?;
-        let history = parse_json::history(&out).ok()?;
+        let history = parse_json::history(&out, prikk_minor).ok()?;
         (history.reff == reff).then_some(history)
     }
 
@@ -685,6 +691,10 @@ impl Prikk for CliBackend {
 
     fn history(&self, repo: &Path, reff: &str, limit: usize) -> Result<History> {
         let limit = limit.to_string();
+        // **The version, for `parent_block_ids`' band alone** (RFC 091 decision 1). Read here
+        // rather than in the parser for this file's standing reason: a parser that had to know the
+        // version would be two parsers in one function. The handshake is cached.
+        let prikk_minor = Prikk::handshake(self)?.version.minor;
         // RFC 026 §6: JSON where prikk offers it, prose at the floor. The gate is here, beside the
         // flag it adds, rather than inside either parser — a parser that had to know the version
         // would be two parsers in one function.
@@ -702,7 +712,7 @@ impl Prikk for CliBackend {
                     "json",
                 ],
             ) {
-                Ok(out) => return parse_json::history(&out),
+                Ok(out) => return parse_json::history(&out, prikk_minor),
                 Err(refused) => refused,
             };
             // RFC 034 decision 1, exactly as in `worktree_status` above. `run` has already classified
@@ -711,7 +721,8 @@ impl Prikk for CliBackend {
             // is read from.
             if let StikkError::Refusal { message } = &refused
                 && refuses_absent_ref("", message)
-                && let Some(history) = self.history_without_ref(repo, reff, limit.as_str())
+                && let Some(history) =
+                    self.history_without_ref(repo, reff, limit.as_str(), prikk_minor)
             {
                 return Ok(history);
             }

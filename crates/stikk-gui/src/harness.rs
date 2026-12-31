@@ -303,6 +303,10 @@ fn block(id: &str, update_seq: u64, kind: &str, patches: u64) -> stikk_prikk::Bl
         rollback_block: false,
         parents: 1,
         patches,
+        // **This fixture makes no claim about parentage** (RFC 091 decision 1): the window's
+        // History fixture is drawn, not walked, and asks nothing about which block a block was made
+        // from. `NotReported` is the value that makes no claim.
+        parent_block_ids: stikk_prikk::ParentsNamed::NotReported,
         rollback_patches: 0,
         required_attestations: 0,
         messages: Vec::new(),
@@ -2058,6 +2062,10 @@ pub fn block_detail_view() -> stikk_core::BlockDetailView {
             kind: "Merge".to_string(),
             rollback_block: true,
             parents: 2,
+            // **This fixture makes no claim about parentage** (RFC 091 decision 1): Block detail
+            // draws the row prikk reported, and asks nothing about which block a block was made
+            // from. `NotReported` is the value that makes no claim.
+            parent_block_ids: stikk_prikk::ParentsNamed::NotReported,
             patches: 2,
             rollback_patches: 1,
             required_attestations: 1,
@@ -4291,6 +4299,10 @@ fn block_row(id: &str, seq: u64, kind: &str, parents: u64) -> stikk_prikk::Block
         rollback_block: false,
         parents,
         patches: 1,
+        // **This fixture makes no claim about parentage** (RFC 091 decision 1): the window's merge
+        // fixtures resolve a ref's tip by id, and asks nothing about which block a block was made
+        // from. `NotReported` is the value that makes no claim.
+        parent_block_ids: stikk_prikk::ParentsNamed::NotReported,
         rollback_patches: 0,
         required_attestations: 0,
         messages: Vec::new(),

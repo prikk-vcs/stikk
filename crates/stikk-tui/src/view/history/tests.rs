@@ -19,6 +19,10 @@ fn row(id: &str, seq: u64, kind: &str) -> BlockRow {
         kind: kind.to_string(),
         rollback_block: false,
         parents: if seq > 1 { 1 } else { 0 },
+        // **This fixture makes no claim about parentage** (RFC 091 decision 1): History lists what
+        // prikk listed, in prikk's order, and asks nothing about which block a block was made from.
+        // `NotReported` is the value that makes no claim.
+        parent_block_ids: stikk_prikk::ParentsNamed::NotReported,
         patches: 1,
         rollback_patches: 0,
         required_attestations: 0,

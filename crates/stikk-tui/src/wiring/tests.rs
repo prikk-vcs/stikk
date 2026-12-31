@@ -1627,6 +1627,10 @@ fn block(id: &str, seq: u64) -> BlockRow {
         kind: "Normal".to_string(),
         rollback_block: false,
         parents: 1,
+        // **This fixture makes no claim about parentage** (RFC 091 decision 1): these tests drive
+        // the program's own wiring and never press `d`, and asks nothing about which block a block
+        // was made from. `NotReported` is the value that makes no claim.
+        parent_block_ids: stikk_prikk::ParentsNamed::NotReported,
         patches: 1,
         rollback_patches: 0,
         required_attestations: 0,

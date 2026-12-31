@@ -637,7 +637,7 @@ fn block_detail_screen(is_tip: bool) -> Screen {
         reff: "heads/main".into(),
         surface: crate::app::Surface::for_test(1),
         view: BlockDetailView {
-            row: block("bbbb", 2),
+            row: block("bbbb", 2, &["aaaa"]),
             is_tip,
             state: stikk_core::BlockState::Unreported(30),
             patches: BlockPatches::Unreported(30),
@@ -669,7 +669,7 @@ fn r_refreshes_the_tips_block_detail_in_place() {
         kind: ResponseKind::BlockState {
             reff: "heads/main".into(),
             result: Ok(BlockDetailView {
-                row: block("cccc", 3),
+                row: block("cccc", 3, &[OLDER]),
                 is_tip: true,
                 state: stikk_core::BlockState::Unreported(30),
                 patches: BlockPatches::Unreported(30),
@@ -774,7 +774,7 @@ fn tip_detail(reff: &str, id: &str, seq: u64) -> ResponseKind {
     ResponseKind::BlockState {
         reff: reff.into(),
         result: Ok(BlockDetailView {
-            row: block(id, seq),
+            row: block(id, seq, &[OLDER]),
             is_tip: true,
             state: stikk_core::BlockState::Unreported(30),
             patches: BlockPatches::Unreported(30),
@@ -823,7 +823,10 @@ fn pick_dev_above(app: &mut App, rx: &mpsc::Receiver<Request>) {
     assert!(matches!(&dev_req.kind, RequestKind::History { reff } if reff == "heads/dev"));
     app.apply(Response {
         seq: dev_req.seq,
-        kind: ResponseKind::History(Ok(history_for("heads/dev", vec![block("dddd", 7)]))),
+        kind: ResponseKind::History(Ok(history_for(
+            "heads/dev",
+            vec![block("dddd", 7, &[OLDER])],
+        ))),
     });
 }
 
@@ -886,7 +889,10 @@ fn a_history_refresh_rereads_its_own_ref_after_focus_moved() {
     );
     app.apply(Response {
         seq: requests[1].seq,
-        kind: ResponseKind::History(Ok(history_for("heads/main", vec![block("eeee", 3)]))),
+        kind: ResponseKind::History(Ok(history_for(
+            "heads/main",
+            vec![block("eeee", 3, &[OLDER])],
+        ))),
     });
     assert!(matches!(
         app.focus(),

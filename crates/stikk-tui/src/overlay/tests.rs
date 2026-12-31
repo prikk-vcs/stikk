@@ -3698,6 +3698,10 @@ fn ref_write_backend() -> stikk_prikk::NullBackend {
                 kind: "Normal".to_string(),
                 rollback_block: false,
                 parents: 1,
+                // **This fixture makes no claim about parentage** (RFC 091 decision 1): the card
+                // resolves a ref's tip by id, and asks nothing about which block a block was made
+                // from. `NotReported` is the value that makes no claim.
+                parent_block_ids: stikk_prikk::ParentsNamed::NotReported,
                 patches: 1,
                 rollback_patches: 0,
                 required_attestations: 0,
@@ -3908,6 +3912,10 @@ fn switch_backend(entries: Vec<stikk_prikk::DiffEntry>) -> stikk_prikk::NullBack
                 kind: "Normal".to_string(),
                 rollback_block: false,
                 parents: 1,
+                // **This fixture makes no claim about parentage** (RFC 091 decision 1): the card
+                // resolves a ref's tip by id, and asks nothing about which block a block was made
+                // from. `NotReported` is the value that makes no claim.
+                parent_block_ids: stikk_prikk::ParentsNamed::NotReported,
                 patches: 1,
                 rollback_patches: 0,
                 required_attestations: 0,
@@ -4262,6 +4270,9 @@ fn merge_summary(lines: Vec<String>) -> stikk_core::ConfirmationSummary {
         kind: kind.to_string(),
         rollback_block: false,
         parents,
+        // **This fixture makes no claim about parentage** (RFC 091 decision 1): the merge card
+        // reads the baseline by id, and asks nothing about which block a block was made from.
+        parent_block_ids: stikk_prikk::ParentsNamed::NotReported,
         patches: 1,
         rollback_patches: 0,
         required_attestations: 0,
@@ -4690,6 +4701,10 @@ fn export_summary(out: &std::path::Path) -> stikk_core::ConfirmationSummary {
                     kind: "Normal".to_string(),
                     rollback_block: false,
                     parents: 1,
+                    // **This fixture makes no claim about parentage** (RFC 091 decision 1): the card
+                    // resolves a ref's tip by id, and asks nothing about which block a block was made
+                    // from. `NotReported` is the value that makes no claim.
+                    parent_block_ids: stikk_prikk::ParentsNamed::NotReported,
                     patches: 1,
                     rollback_patches: 0,
                     required_attestations: 0,

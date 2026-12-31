@@ -131,14 +131,20 @@ fn maintainer_orientation_view(
     }
 }
 
-fn block(id: &str, seq: u64) -> BlockRow {
+/// A block whose parent is **named** (RFC 091 decision 1), because that is what `d` now reads:
+/// `&[]` is a root, one id is an ordinary block, two is a merge. `parents` is derived from the
+/// ids, since the seam refuses a report where the two disagree.
+fn block(id: &str, seq: u64, made_from: &[&str]) -> BlockRow {
     BlockRow {
         block_id: id.to_string(),
         ref_state_id: format!("rs-{id}"),
         update_seq: seq,
         kind: "Normal".to_string(),
         rollback_block: false,
-        parents: 1,
+        parents: made_from.len() as u64,
+        parent_block_ids: stikk_prikk::ParentsNamed::Named(
+            made_from.iter().map(|id| (*id).to_string()).collect(),
+        ),
         patches: 1,
         rollback_patches: 0,
         required_attestations: 0,
@@ -147,12 +153,16 @@ fn block(id: &str, seq: u64) -> BlockRow {
     }
 }
 
+/// **A block below the oldest row a fixture lists.** A `log` read under a limit ordinarily ends
+/// above the root, and the block it ends on still has a parent prikk names.
+const OLDER: &str = "older";
+
 fn two_block_history() -> HistoryView {
     HistoryView {
         reff: "heads/main".into(),
         queued: 0,
         queued_target: None,
-        blocks: vec![block("bbbb", 2), block("aaaa", 1)],
+        blocks: vec![block("bbbb", 2, &["aaaa"]), block("aaaa", 1, &[])],
     }
 }
 
@@ -273,7 +283,7 @@ fn back_closes_overlay_then_pops_screen_then_quits() {
             reff: "heads/main".into(),
             queued: 0,
             queued_target: None,
-            blocks: vec![block("bbbb", 1)],
+            blocks: vec![block("bbbb", 1, &[])],
         },
         cursor: 0,
         refreshing: None,
@@ -395,7 +405,7 @@ fn select_from_orientation_opens_history_then_a_block() {
         other => panic!("expected a BlockState request, got {other:?}"),
     }
     let detail = BlockDetailView {
-        row: block("bbbb", 2),
+        row: block("bbbb", 2, &["aaaa"]),
         is_tip: true,
         state: stikk_core::BlockState::Listed(StateFiles {
             target_block: "bbbb".into(),
@@ -727,7 +737,7 @@ fn reload_keeps_the_stale_history_view_visible_while_refreshing() {
         reff: "heads/main".into(),
         queued: 0,
         queued_target: None,
-        blocks: vec![block("cccc", 3)],
+        blocks: vec![block("cccc", 3, &[OLDER])],
     };
     app.apply(Response {
         seq: history_req.seq,
@@ -765,7 +775,7 @@ fn a_stale_history_refresh_response_leaves_the_view_untouched() {
             reff: "heads/main".into(),
             queued: 0,
             queued_target: None,
-            blocks: vec![block("stale", 9)],
+            blocks: vec![block("stale", 9, &[OLDER])],
         })),
     });
     match app.focus() {
@@ -780,7 +790,7 @@ fn a_stale_history_refresh_response_leaves_the_view_untouched() {
             reff: "heads/main".into(),
             queued: 0,
             queued_target: None,
-            blocks: vec![block("fresh", 4)],
+            blocks: vec![block("fresh", 4, &[OLDER])],
         })),
     });
     match app.focus() {
@@ -1955,7 +1965,7 @@ fn rfc035_shown(id: &str, path: &str) -> stikk_prikk::ShownPatch {
 
 /// A Block detail whose report holds two patches, as prikk answers `show <block-id>` (A1 F7).
 fn rfc035_block_detail() -> BlockDetailView {
-    let mut row = block("bbbb", 2);
+    let mut row = block("bbbb", 2, &["aaaa"]);
     row.patches = 2;
     row.messages = vec![stikk_prikk::PatchMessage {
         patch_id: RFC035_PATCH_TWO.to_string(),
@@ -2401,7 +2411,7 @@ fn a_mark_from_another_ref_is_not_used_as_a_pair() {
             reff: "heads/other".into(),
             queued: 0,
             queued_target: None,
-            blocks: vec![block("dddd", 2), block("cccc", 1)],
+            blocks: vec![block("dddd", 2, &["cccc"]), block("cccc", 1, &[])],
         },
         cursor: 0,
         refreshing: None,
@@ -2794,7 +2804,10 @@ fn t_in_history_tags_the_selected_block_by_id() {
             reff: "heads/main".to_string(),
             queued: 0,
             queued_target: None,
-            blocks: vec![block(&"a".repeat(64), 2), block(&"b".repeat(64), 1)],
+            blocks: vec![
+                block(&"a".repeat(64), 2, &["b".repeat(64).as_str()]),
+                block(&"b".repeat(64), 1, &[]),
+            ],
         })),
     });
     app.nav_down(); // the second block
@@ -4053,7 +4066,7 @@ fn a_merge_preview_arms_tier_three_or_blocks_to_a_banner() {
 fn merge_core_preview() -> stikk_core::MergePreview {
     let shared = stikk_prikk::History {
         reff: "heads/main".into(),
-        blocks: vec![block_row("88f34150e099", 1, "Root", 0)],
+        blocks: vec![block_row("88f34150e099", 1, "Root", &[])],
     };
     let backend = NullBackend::supported()
         .with_refs(vec![
@@ -4064,8 +4077,8 @@ fn merge_core_preview() -> stikk_core::MergePreview {
             "heads/main",
             stikk_prikk::History {
                 blocks: vec![
-                    block_row("mm1", 3, "Normal", 1),
-                    block_row("88f34150e099", 1, "Root", 0),
+                    block_row("mm1", 3, "Normal", &["88f34150e099"]),
+                    block_row("88f34150e099", 1, "Root", &[]),
                 ],
                 ..shared.clone()
             },
@@ -4075,8 +4088,8 @@ fn merge_core_preview() -> stikk_core::MergePreview {
             stikk_prikk::History {
                 reff: "heads/feature".into(),
                 blocks: vec![
-                    block_row("ff1", 2, "Normal", 1),
-                    block_row("88f34150e099", 1, "Root", 0),
+                    block_row("ff1", 2, "Normal", &["88f34150e099"]),
+                    block_row("88f34150e099", 1, "Root", &[]),
                 ],
             },
         )
@@ -4095,14 +4108,19 @@ fn merge_core_preview() -> stikk_core::MergePreview {
     .expect("a preview")
 }
 
-fn block_row(id: &str, seq: u64, kind: &str, parents: u64) -> BlockRow {
+/// As [`block`], with the kind spelled out: a merge's two parents and a root's none are what
+/// `made_from` answers from (RFC 091 decision 1).
+fn block_row(id: &str, seq: u64, kind: &str, made_from: &[&str]) -> BlockRow {
     BlockRow {
         block_id: id.to_string(),
         ref_state_id: format!("rs-{id}"),
         update_seq: seq,
         kind: kind.to_string(),
         rollback_block: false,
-        parents,
+        parents: made_from.len() as u64,
+        parent_block_ids: stikk_prikk::ParentsNamed::Named(
+            made_from.iter().map(|id| (*id).to_string()).collect(),
+        ),
         patches: 1,
         rollback_patches: 0,
         required_attestations: 0,
@@ -4617,7 +4635,7 @@ fn block_with_files(app: &mut App, rx: &mpsc::Receiver<Request>, minor: u32) {
     app.select_screen_or_row();
     let req = next_request(rx);
     let detail = BlockDetailView {
-        row: block("bbbb", 2),
+        row: block("bbbb", 2, &["aaaa"]),
         is_tip: true,
         state: stikk_core::BlockState::Listed(StateFiles {
             target_block: "bbbb".into(),
@@ -4743,7 +4761,7 @@ fn f_on_a_patch_row_says_which_key_saves_what() {
     let req = next_request(&rx);
     // A block whose patches are listed and whose files are not — so row 0 is a patch.
     let detail = BlockDetailView {
-        row: block("bbbb", 2),
+        row: block("bbbb", 2, &["aaaa"]),
         is_tip: true,
         state: stikk_core::BlockState::Listed(StateFiles {
             target_block: "bbbb".into(),
@@ -4822,7 +4840,7 @@ fn unreported_or_failed_files_answer_without_spawning() {
             kind: ResponseKind::BlockState {
                 reff: "heads/main".into(),
                 result: Ok(BlockDetailView {
-                    row: block("bbbb", 2),
+                    row: block("bbbb", 2, &["aaaa"]),
                     is_tip: true,
                     state: state.clone(),
                     patches: BlockPatches::Unreported(30),
@@ -5074,7 +5092,7 @@ fn undo_orientation() -> stikk_core::OrientationView {
 /// History on `heads/main`, with `UNDO_BLOCK` as the tip and `UNDO_PARENT` below it. The tip
 /// carries a message, which is what the prompt is prefilled from.
 fn undo_history() -> HistoryView {
-    let mut tip = block_row(UNDO_BLOCK, 2, "Normal", 1);
+    let mut tip = block_row(UNDO_BLOCK, 2, "Normal", &[UNDO_PARENT]);
     tip.messages = vec![stikk_prikk::PatchMessage {
         patch_id: "p".repeat(64),
         message: "the mistake".to_string(),
@@ -5083,7 +5101,7 @@ fn undo_history() -> HistoryView {
         reff: "heads/main".into(),
         queued: 0,
         queued_target: None,
-        blocks: vec![tip, block_row(UNDO_PARENT, 1, "Normal", 1)],
+        blocks: vec![tip, block_row(UNDO_PARENT, 1, "Normal", &[OLDER])],
     }
 }
 
@@ -5468,7 +5486,7 @@ fn without_author_readiness_u_says_so_before_the_prompt() {
 #[test]
 fn u_works_in_block_detail_too() {
     let (mut app, _rx) = from_state("/repo", loaded(undo_orientation()));
-    let mut row = block_row(UNDO_BLOCK, 2, "Normal", 1);
+    let mut row = block_row(UNDO_BLOCK, 2, "Normal", &[UNDO_PARENT]);
     row.messages = vec![stikk_prikk::PatchMessage {
         patch_id: "p".repeat(64),
         message: "the mistake".to_string(),

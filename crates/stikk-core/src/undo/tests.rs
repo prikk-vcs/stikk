@@ -12,7 +12,8 @@ use crate::confirm::Seen;
 use stikk_model::{ChangeToken, CurrentBranch, Readiness, RoleReadiness};
 use stikk_prikk::{
     BlockRow, CommitResult, Diff, DiffEntry, DiffFile, DiffSide, DiffTarget, History, NullBackend,
-    Orientation, PatchMessage, QueuedOnSide, UnsupportedPath, WorktreeEntry, WorktreeStatus,
+    Orientation, PARENT_BLOCK_IDS_FROM_MINOR, ParentsNamed, PatchMessage, QueuedOnSide,
+    UnsupportedPath, WorktreeEntry, WorktreeStatus,
 };
 
 use super::*;
@@ -20,6 +21,11 @@ use super::*;
 const TIP: &str = "1111111111111111111111111111111111111111111111111111111111111111";
 const BLOCK: &str = "2222222222222222222222222222222222222222222222222222222222222222";
 const PARENT: &str = "3333333333333333333333333333333333333333333333333333333333333333";
+/// **A block below the oldest row the fixture lists.** `PARENT` has a parent of its own in every
+/// lineage here -- prikk reports one -- and it is not in the list, which is the ordinary state of
+/// a `log` read under a limit. Naming it is what makes `parents: 1` and the ids agree (RFC 091
+/// decision 1: the seam refuses a list whose length disagrees with `parent_count`).
+const BELOW: &str = "4444444444444444444444444444444444444444444444444444444444444444";
 
 // ------------------------------------------------------------------ fixtures
 
@@ -74,14 +80,22 @@ fn diff(entries: Vec<DiffEntry>) -> Diff {
     }
 }
 
-fn row(id: &str, kind: &str, parents: u64, messages: &[&str]) -> BlockRow {
+/// One row, **made from the blocks named** (RFC 091 decision 1).
+///
+/// `parents` is derived from the ids rather than given beside them: the seam refuses a report
+/// where the two disagree, so a fixture that could spell them apart would be a shape prikk cannot
+/// emit. A root is `&[]`.
+fn row(id: &str, kind: &str, made_from: &[&str], messages: &[&str]) -> BlockRow {
     BlockRow {
         block_id: id.to_string(),
         ref_state_id: "r".repeat(64),
         update_seq: 1,
         kind: kind.to_string(),
         rollback_block: false,
-        parents,
+        parents: made_from.len() as u64,
+        parent_block_ids: ParentsNamed::Named(
+            made_from.iter().map(|id| (*id).to_string()).collect(),
+        ),
         patches: messages.len() as u64,
         rollback_patches: 0,
         required_attestations: 0,
@@ -150,11 +164,14 @@ fn orientation(queued: u64) -> Orientation {
 /// A 0.55 session on `heads/main`, with `BLOCK` as the tip and `PARENT` below it.
 fn backend() -> NullBackend {
     NullBackend::supported()
-        .with_version(0, 55, 0)
+        // **At the band `parent_block_ids` begins at** (RFC 091 decision 1), because the rows
+        // below name their parents and a 0.55 report does not carry them. The band's own refusal
+        // has its own backend, at 0.56.
+        .with_version(0, PARENT_BLOCK_IDS_FROM_MINOR, 0)
         .with_orientation(orientation(0))
         .with_history(lineage(vec![
-            row(BLOCK, "Normal", 1, &["the mistake"]),
-            row(PARENT, "Normal", 1, &["before it"]),
+            row(BLOCK, "Normal", &[PARENT], &["the mistake"]),
+            row(PARENT, "Normal", &[BELOW], &["before it"]),
         ]))
         .with_worktree_status(clean())
         .with_diff_from_to(PARENT, BLOCK, diff(vec![plain("a.txt", "modified")]))
@@ -170,9 +187,9 @@ fn backend() -> NullBackend {
 fn with_a_later_block(later: Vec<DiffEntry>) -> NullBackend {
     backend()
         .with_history(lineage(vec![
-            row(TIP, "Normal", 1, &["after it"]),
-            row(BLOCK, "Normal", 1, &["the mistake"]),
-            row(PARENT, "Normal", 1, &["before it"]),
+            row(TIP, "Normal", &[BLOCK], &["after it"]),
+            row(BLOCK, "Normal", &[PARENT], &["the mistake"]),
+            row(PARENT, "Normal", &[BELOW], &["before it"]),
         ]))
         .with_diff_from_to(BLOCK, TIP, diff(later))
 }
@@ -322,7 +339,8 @@ fn below_the_band_the_undo_is_unavailable_with_its_reason() {
 #[test]
 fn a_block_that_is_not_on_the_current_branch_is_not_offered() {
     // Case two of three: the block is in no lineage this branch has.
-    let elsewhere = backend().with_history(lineage(vec![row(TIP, "Normal", 1, &["another"])]));
+    let elsewhere =
+        backend().with_history(lineage(vec![row(TIP, "Normal", &[BELOW], &["another"])]));
     assert_eq!(
         blocked_reason(preview_of(&elsewhere, repo())),
         NOT_THE_CURRENT_BRANCH
@@ -526,10 +544,13 @@ fn guard_2_work_is_queued() {
 /// count, because either one on its own is enough.
 #[test]
 fn guard_3_a_merge_block() {
-    for block in [row(BLOCK, "Merge", 2, &[]), row(BLOCK, "Normal", 2, &[])] {
+    for block in [
+        row(BLOCK, "Merge", &[PARENT, BELOW], &[]),
+        row(BLOCK, "Normal", &[PARENT, BELOW], &[]),
+    ] {
         let backend = backend().with_history(lineage(vec![
             block,
-            row(PARENT, "Normal", 1, &["before it"]),
+            row(PARENT, "Normal", &[BELOW], &["before it"]),
         ]));
         assert_eq!(blocked_reason(preview_of(&backend, repo())), A_MERGE_BLOCK);
         wrote_nothing(&backend);
@@ -545,8 +566,8 @@ fn guard_3_a_merge_block() {
 #[test]
 fn guard_4_the_first_block_on_the_branch() {
     for block in [
-        row(BLOCK, "Normal", 1, &["the first"]),
-        row(BLOCK, "Root", 0, &["the root"]),
+        row(BLOCK, "Normal", &[PARENT], &["the first"]),
+        row(BLOCK, "Root", &[], &["the root"]),
     ] {
         let backend = backend().with_history(lineage(vec![block]));
         assert_eq!(
@@ -559,8 +580,8 @@ fn guard_4_the_first_block_on_the_branch() {
     // oldest block there is -- still answers guard 4, rather than inverting a comparison against
     // a block that is not its parent.
     let backend = backend().with_history(lineage(vec![
-        row(BLOCK, "Root", 0, &["the root"]),
-        row(PARENT, "Normal", 1, &["below a root"]),
+        row(BLOCK, "Root", &[], &["the root"]),
+        row(PARENT, "Normal", &[BELOW], &["below a root"]),
     ]));
     assert_eq!(
         blocked_reason(preview_of(&backend, repo())),
@@ -574,9 +595,9 @@ fn guard_4_the_first_block_on_the_branch() {
 #[test]
 fn guard_4_a_lineage_that_came_back_full_says_so_rather_than_claiming_the_first_block() {
     let mut blocks: Vec<BlockRow> = (0..UNDO_HISTORY_LIMIT - 1)
-        .map(|n| row(&format!("{n:064}"), "Normal", 1, &[]))
+        .map(|n| row(&format!("{n:064}"), "Normal", &[BELOW], &[]))
         .collect();
-    blocks.push(row(BLOCK, "Normal", 1, &["the oldest one read"]));
+    blocks.push(row(BLOCK, "Normal", &[PARENT], &["the oldest one read"]));
     assert_eq!(blocks.len(), UNDO_HISTORY_LIMIT);
     let backend = backend().with_history(lineage(blocks));
     assert_eq!(
@@ -1087,8 +1108,8 @@ fn the_card_says_what_decision_5_asks_for() {
 #[test]
 fn a_block_with_no_messages_shows_no_message_block() {
     let backend = backend().with_history(lineage(vec![
-        row(BLOCK, "Normal", 1, &[]),
-        row(PARENT, "Normal", 1, &[]),
+        row(BLOCK, "Normal", &[PARENT], &[]),
+        row(PARENT, "Normal", &[BELOW], &[]),
     ]));
     let (_, token) = ready(preview_of(&backend, repo()));
     assert!(token.summary().asides.is_empty());

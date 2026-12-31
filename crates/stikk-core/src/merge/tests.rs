@@ -14,6 +14,12 @@ fn block(id: &str, seq: u64, kind: &str, parents: u64) -> BlockRow {
         kind: kind.to_string(),
         rollback_block: false,
         parents,
+        // **This fixture makes no claim about parentage** (RFC 091 decision 1): nothing in this
+        // module asks which block a block was made from -- the baseline is the newest block two
+        // lineages share, found by id -- so the rows say what a report that does not answer the
+        // question says. A test that *does* read the answer names the ids (`undo/tests.rs`,
+        // `app/tests.rs`).
+        parent_block_ids: stikk_prikk::ParentsNamed::NotReported,
         patches: 1,
         rollback_patches: 0,
         required_attestations: 0,

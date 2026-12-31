@@ -130,6 +130,10 @@ fn block(
         kind: kind.to_string(),
         rollback_block: false,
         parents: u64::from(prev.is_some()),
+        // **This fixture makes no claim about parentage** (RFC 091 decision 1): a README image is a
+        // drawing of a view, and asks nothing about which block a block was made from.
+        // `NotReported` is the value that makes no claim.
+        parent_block_ids: stikk_prikk::ParentsNamed::NotReported,
         patches,
         rollback_patches: 0,
         required_attestations: 0,

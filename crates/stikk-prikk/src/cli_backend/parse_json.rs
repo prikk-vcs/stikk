@@ -45,13 +45,13 @@ use crate::{
     BundlePreviewRead, ClosedBranchSetAside, Comparison, Connectivity, DeclarationResolution, Diff,
     DiffEntry, DiffFile, DiffSide, DiffTarget, EffectKind, ExtractReport, FailedCondition,
     FileContent, FileMeta, History, ImportRefusal, NotReplayedNote, NotReplayedObject,
-    OperationContent, Orientation, PatchMessage, PatchOperation, PublicationTrustIssue, Queue,
-    QueueTarget, QueueThreshold, QueuedElsewhere, QueuedMessage, QueuedOnSide, QueuedOperation,
-    QueuedPatch, QueuedPath, ReachedBy, ReceivedUnadopted, RefEntry, RefPublicationIssue,
-    RenameDeclaration, SealOutcome, SealVerdict, ShownPatch, StageStatus, StaleTemp, StateFile,
-    StateFiles, TempFiles, ThresholdStatus, TrustAdded, TrustedKey, UnjudgeableReason,
-    UnjudgeableTemp, UnpublishedBranch, UnsupportedPath, Verdict, Verification, VerifyStage,
-    WarningCounts, WorktreeEntry, WorktreeStatus,
+    OperationContent, Orientation, ParentsNamed, PatchMessage, PatchOperation,
+    PublicationTrustIssue, Queue, QueueTarget, QueueThreshold, QueuedElsewhere, QueuedMessage,
+    QueuedOnSide, QueuedOperation, QueuedPatch, QueuedPath, ReachedBy, ReceivedUnadopted, RefEntry,
+    RefPublicationIssue, RenameDeclaration, SealOutcome, SealVerdict, ShownPatch, StageStatus,
+    StaleTemp, StateFile, StateFiles, TempFiles, ThresholdStatus, TrustAdded, TrustedKey,
+    UnjudgeableReason, UnjudgeableTemp, UnpublishedBranch, UnsupportedPath, Verdict, Verification,
+    VerifyStage, WarningCounts, WorktreeEntry, WorktreeStatus,
 };
 
 type Result<T> = std::result::Result<T, StikkError>;
@@ -154,10 +154,13 @@ fn report(text: &str, want: &str) -> Result<Json> {
 
 /// `prikk log --format json` (`log-report-v1`), prikk ≥ 0.39.
 ///
+/// **The minor is for `parent_block_ids` alone** (RFC 091 decision 1): the band decides whether the
+/// key is required, and the caller holds the version. See [`parent_block_ids`].
+///
 /// # Errors
-/// [`StikkError::Environment`] if the text is not JSON, announces another schema, or is missing a
-/// field this shape requires.
-pub(super) fn history(text: &str) -> Result<History> {
+/// [`StikkError::Environment`] if the text is not JSON, announces another schema, is missing a
+/// field this shape requires, or names parents the block's own `parent_count` disagrees with.
+pub(super) fn history(text: &str, prikk_minor: u32) -> Result<History> {
     let value = report(text, LOG_SCHEMA)?;
     let reff = ref_name_field(&value, "ref")?.to_string();
     let mut blocks = Vec::new();
@@ -169,6 +172,11 @@ pub(super) fn history(text: &str) -> Result<History> {
             kind: block.str_field("kind")?.to_string(),
             rollback_block: block.bool_field("rollback_block")?,
             parents: block.u64_field("parent_count")?,
+            parent_block_ids: parent_block_ids(
+                block,
+                prikk_minor,
+                block.u64_field("parent_count")?,
+            )?,
             patches: block.u64_field("patch_count")?,
             rollback_patches: block.u64_field("rollback_patch_count")?,
             required_attestations: block.u64_field("required_attestation_count")?,
@@ -178,6 +186,51 @@ pub(super) fn history(text: &str) -> Result<History> {
         });
     }
     Ok(History { reff, blocks })
+}
+
+/// **A block's own parents** (RFC 091 decision 1), at or above
+/// [`crate::PARENT_BLOCK_IDS_FROM_MINOR`].
+///
+/// **The band decides, never the key's absence.** At or above it the key is *required*: prikk
+/// writes it on every block from 0.57 (measured, `architect/m91.txt`), so a report without it is a
+/// report stikk does not understand — and reading it as *no parents* would say every block is a
+/// root, a claim about the repository rather than about the version. Below the band
+/// [`ParentsNamed::NotReported`] is the answer **whatever the document holds**: a key stikk has
+/// never measured there is not one it will read.
+///
+/// **Each entry is an object id**, checked as every other id in this file is, and **the list's
+/// length must equal `parent_count`**. Those are two statements of the same fact in one report, and
+/// prikk writes both; where they disagree, stikk does not know which to believe and says so,
+/// naming both numbers. A reader that trusted the list would show a merge as an ordinary block the
+/// moment prikk emitted one id of two.
+fn parent_block_ids(block: &Json, prikk_minor: u32, parent_count: u64) -> Result<ParentsNamed> {
+    if prikk_minor < crate::PARENT_BLOCK_IDS_FROM_MINOR {
+        return Ok(ParentsNamed::NotReported);
+    }
+    let ids = block
+        .array_field("parent_block_ids")?
+        .iter()
+        .map(|id| match id {
+            Json::String(id) => {
+                ObjectId::parse(id).map(|_| id.clone()).map_err(|_| {
+                    StikkError::environment_msg(format!(
+                        "prikk's log report has an unrecognized object id in                          `parent_block_ids`: {id:?}"
+                    ))
+                })
+            }
+            other => Err(StikkError::environment_msg(format!(
+                "prikk's log report has a `parent_block_ids` entry that is not a string: {}",
+                other.render()
+            ))),
+        })
+        .collect::<Result<Vec<_>>>()?;
+    if ids.len() as u64 != parent_count {
+        return Err(StikkError::environment_msg(format!(
+            "prikk's log report names {} parent id(s) for a block whose `parent_count` is              {parent_count}",
+            ids.len()
+        )));
+    }
+    Ok(ParentsNamed::Named(ids))
 }
 
 /// A block's `patch_messages` array. **Absent and empty mean the same thing** and both are normal: a

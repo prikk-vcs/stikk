@@ -770,6 +770,37 @@ pub const AUTHOR_RETIRED_FROM_MINOR: u32 = 72;
 /// **The number lives here and nowhere else**, for the reason [`JSON_REPORTS_FROM_MINOR`] gives.
 pub const PATCH_AUTHOR_FROM_MINOR: u32 = 60;
 
+/// The first prikk minor whose `log` report names **each block's own parents**,
+/// `parent_block_ids`: prikk 0.57 (RFC 091 decision 1).
+///
+/// **Measured, release by release** (RFC 091 F3, `architect/m91.txt`): one scratch repository per
+/// binary of the suite, two sealed blocks in each, `log --format json` read for the tip's keys.
+/// **Absent at 0.55**, which prints `parent_count` and no ids at all; **present at 0.57 and
+/// 0.58**, where the one id is the row below in a list with no gap. 0.54 and **0.56 have no binary
+/// on this machine**, so neither was measured.
+///
+/// **The band is the version measured, 57, and prikk's letter 056 says 0.56.** At 0.56, then,
+/// stikk declines where it could have answered — which is the safe direction and the only one a
+/// measurement supports (F3). A band set at 56 on prikk's word would have stikk read a key it has
+/// never seen written.
+///
+/// **The band decides the read, never the key's absence** (decision 1), as
+/// [`CLOSED_BRANCH_SET_ASIDE_FROM_MINOR`]'s does. At or above this version the key is **required**:
+/// a 0.57 report without it is a report stikk does not understand, and reading it as *no parents*
+/// would be a claim about the repository — that every block is a root — rather than about the
+/// version. Below it, [`crate::ParentsNamed::NotReported`], whatever the document holds.
+///
+/// **What it is read for:** *which block was this one made from?* — asked once, in
+/// `stikk_core::made_from` (no link: core depends on this crate, not the other way round), and
+/// answered for undo and for Compare (RFC 091 decisions 2 and 3).
+/// Below the band neither can answer it, and both say so in stikk's own words rather than taking
+/// the row below the block in `log` to be its parent. That row is not the parent when the list
+/// leaves blocks out, which prikk's letter 056 shows it can (RFC 091 F1).
+///
+/// **The number lives here and nowhere else**, for the reason [`JSON_REPORTS_FROM_MINOR`] gives:
+/// the sentences undo and Compare write build the version from this constant.
+pub const PARENT_BLOCK_IDS_FROM_MINOR: u32 = 57;
+
 /// A parsed semantic version.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Version {

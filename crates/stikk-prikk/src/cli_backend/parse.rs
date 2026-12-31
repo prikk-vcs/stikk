@@ -248,6 +248,12 @@ fn decode_block(lines: &[&str]) -> Result<BlockRow> {
         kind: required_field(&group, "kind:")?,
         rollback_block: required_bool(&group, "rollback-block:")?,
         parents: required_u64(&group, "parents:")?,
+        // **The prose form names no parent ids at all** (RFC 091 decision 1), at any version it is
+        // read at: prose is read only below `JSON_REPORTS_FROM_MINOR` (0.39), which is eighteen
+        // minors below the band `parent_block_ids` begins at. So this is not a band test with one
+        // possible answer -- it is the answer, and a band read here would be a gate on a version
+        // this function is never given.
+        parent_block_ids: crate::ParentsNamed::NotReported,
         patches: required_u64(&group, "patches:")?,
         rollback_patches: required_u64(&group, "rollback-patches:")?,
         required_attestations: required_u64(&group, "required-attestations:")?,

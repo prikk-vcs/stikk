@@ -31,9 +31,10 @@ pub use version::{
     EXCHANGE_FROM_MINOR, FILES_FROM_MINOR, IMPORT_REFUSALS_FROM_MINOR, JSON_REPORTS_FROM_MINOR,
     KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR, MERGE_FINDS_BASE_FROM_MINOR, MERGE_INTO_CURRENT_FROM_MINOR,
     MERGE_PLAN_JSON_FROM_MINOR, NOT_REPLAYED_NOTES_FROM_MINOR, ORIENTATION_JSON_FROM_MINOR,
-    PATCH_AUTHOR_FROM_MINOR, PATCH_PATH_AT_PATCH_FROM_MINOR, PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR,
-    REMOVAL_PLAN_FROM_MINOR, SEAL_OUTCOMES_FROM_MINOR, TREE_FROM_MINOR, TRUST_ADD_JSON_FROM_MINOR,
-    UNPUBLISHED_BRANCH_FROM_MINOR, Version, WARNING_COUNTS_FROM_MINOR, WORKTREE_SKIPPED_FROM_MINOR,
+    PARENT_BLOCK_IDS_FROM_MINOR, PATCH_AUTHOR_FROM_MINOR, PATCH_PATH_AT_PATCH_FROM_MINOR,
+    PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR, REMOVAL_PLAN_FROM_MINOR, SEAL_OUTCOMES_FROM_MINOR,
+    TREE_FROM_MINOR, TRUST_ADD_JSON_FROM_MINOR, UNPUBLISHED_BRANCH_FROM_MINOR, Version,
+    WARNING_COUNTS_FROM_MINOR, WORKTREE_SKIPPED_FROM_MINOR,
     WRITERS_REFUSE_UNTRUSTED_HISTORY_FROM_MINOR, validated_ceiling_display,
 };
 
@@ -526,6 +527,14 @@ pub struct BlockRow {
     pub rollback_block: bool,
     /// Number of parent blocks.
     pub parents: u64,
+    /// **The blocks this one was made from, as prikk names them** — never the row below it in the
+    /// list (RFC 091 decision 1).
+    ///
+    /// [`ParentsNamed::Named`] at or above [`PARENT_BLOCK_IDS_FROM_MINOR`], where the key is
+    /// required and its length is checked against [`Self::parents`]; [`ParentsNamed::NotReported`]
+    /// below it. **The question itself is asked in one place**, `stikk_core::made_from`, and
+    /// nothing else in the workspace reads a block's lineage by position.
+    pub parent_block_ids: ParentsNamed,
     /// Number of patches sealed in this block. May legitimately exceed `messages.len()` — a patch
     /// authored below prikk 0.32 carries no message and so no entry there (RFC 015 F4); this count is
     /// the authoritative total either way.
@@ -540,6 +549,28 @@ pub struct BlockRow {
     pub messages: Vec<PatchMessage>,
     /// The previous RefState in the chain, or `None` at genesis.
     pub previous_ref_state: Option<String>,
+}
+
+/// **Whether prikk named the blocks a block was made from** (RFC 091 decision 1).
+///
+/// **A closed answer, not an `Option`** (`C-T2c'`): *prikk did not say* and *prikk said: none* are
+/// different facts, and the difference is the whole of RFC 091. A root block is
+/// `Named(vec![])` — prikk said, and the answer is none — while a prikk below
+/// [`PARENT_BLOCK_IDS_FROM_MINOR`] is [`Self::NotReported`], where stikk knows nothing about this
+/// block's lineage and says so rather than taking the row below it in `log` to be its parent
+/// (RFC 091 F1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ParentsNamed {
+    /// prikk named them: every parent's object id, in prikk's own order. **Empty for a root
+    /// block**, which prikk reports with `parent_count` 0 and an empty list.
+    ///
+    /// **The order is prikk's and means nothing more than that** on `log-report-v1`: for a merge,
+    /// prikk names both parents and does not say which side the branch was on (RFC 091 F4; prikk
+    /// 0.73's `mainline_parent_id` answers that, and the 0.73 re-baseline reads it).
+    Named(Vec<String>),
+    /// Below [`PARENT_BLOCK_IDS_FROM_MINOR`]: prikk's `log` does not carry the ids at all, so
+    /// stikk cannot say which block this one was made from.
+    NotReported,
 }
 
 /// A ref's sealed lineage (tip first), as `prikk log` reports it.

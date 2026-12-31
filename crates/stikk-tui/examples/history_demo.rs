@@ -39,6 +39,10 @@ fn block(
         kind: kind.to_string(),
         rollback_block: false,
         parents,
+        // A demo of the History view, which lists what prikk listed and asks nothing about
+        // parentage (RFC 091 decision 1); `NullBackend::supported()` is 0.30, below the band the
+        // ids are reported from, so this is also what the seam would answer here.
+        parent_block_ids: stikk_prikk::ParentsNamed::NotReported,
         patches,
         rollback_patches: 0,
         required_attestations: 0,

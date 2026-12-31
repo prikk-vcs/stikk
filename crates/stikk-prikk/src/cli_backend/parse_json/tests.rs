@@ -74,7 +74,7 @@ const TAG_0_41: &str = r#"{
 
 #[test]
 fn the_captured_log_report_parses_to_the_block_it_describes() {
-    let history = history(LOG_0_41).expect("captured 0.41 log report");
+    let history = history(LOG_0_41, 41).expect("captured 0.41 log report");
     assert_eq!(history.reff, "heads/main");
     assert_eq!(history.blocks.len(), 1);
     let block = &history.blocks[0];
@@ -101,7 +101,7 @@ fn a_block_with_no_patch_messages_is_normal_whether_the_field_is_absent_or_empty
                   "rollback_patch_count": 0, "required_attestation_count": 0, {spelling}
                   "previous_ref_state_id": "{PREV}"}}]}}"#
         );
-        let history = history(&text).expect("a message-less block is normal");
+        let history = history(&text, 41).expect("a message-less block is normal");
         assert_eq!(history.blocks[0].messages.len(), 0);
         assert_eq!(
             history.blocks[0].patches, 3,
@@ -174,7 +174,7 @@ fn the_captured_tag_report_parses_to_its_target_block() {
 #[test]
 fn an_unknown_schema_version_is_refused_and_names_both_versions() {
     let text = LOG_0_41.replace("log-report-v1", "log-report-v2");
-    let err = history(&text).expect_err("stikk does not guess at an unknown schema");
+    let err = history(&text, 41).expect_err("stikk does not guess at an unknown schema");
     let message = err.to_string();
     assert!(message.contains("log-report-v2"), "{message}");
     assert!(message.contains("log-report-v1"), "{message}");
@@ -185,7 +185,7 @@ fn an_unknown_schema_version_is_refused_and_names_both_versions() {
 fn a_report_of_the_wrong_kind_is_refused_not_read_as_empty() {
     assert!(refs(TAG_0_41, 41).is_err());
     assert!(tags(BRANCH_0_41).is_err());
-    assert!(history(BRANCH_0_41).is_err());
+    assert!(history(BRANCH_0_41, 41).is_err());
 }
 
 /// **A control character in a ref name is refused**, exactly as the prose reader refuses it.
@@ -243,7 +243,7 @@ fn every_name_and_id_field_in_the_log_report_is_validated() {
 
     // The control: every field well-formed, so a failure below is the swap and not the fixture.
     assert!(
-        history(&log_with("none", "")).is_ok(),
+        history(&log_with("none", ""), 41).is_ok(),
         "the control must parse"
     );
 
@@ -254,7 +254,7 @@ fn every_name_and_id_field_in_the_log_report_is_validated() {
         ("patch_id", "a"),
         ("previous_ref_state_id", "a"),
     ] {
-        let err = history(&log_with(field, bad))
+        let err = history(&log_with(field, bad), 41)
             .expect_err(&format!("`{field}` = {bad:?} must be refused"));
         let message = err.to_string();
         assert!(
@@ -343,14 +343,118 @@ fn a_wrong_typed_patch_messages_field_errors_where_an_absent_one_does_not() {
         )
     };
     assert!(
-        history(&with("")).is_ok(),
+        history(&with(""), 41).is_ok(),
         "absent is how a pre-0.32 block spells it"
     );
-    assert!(history(&with(r#""patch_messages": [],"#)).is_ok());
+    assert!(history(&with(r#""patch_messages": [],"#), 41).is_ok());
     assert!(
-        history(&with(r#""patch_messages": {},"#)).is_err(),
+        history(&with(r#""patch_messages": {},"#), 41).is_err(),
         "an object where an array belongs is a schema change"
     );
+}
+
+// --- RFC 091: `parent_block_ids`, and the band that decides whether it is read -----------------
+
+/// One `log-report-v1` block, with whatever `parent_count` and `parent_block_ids` spelling a case
+/// needs. **The ids are real object ids** (`BLOCK`, `STATE`, `PREV`), because the reader checks
+/// each one and a fixture of `"a"` would fail for the wrong reason.
+fn log_with_parents(parent_count: u64, parents: &str) -> String {
+    format!(
+        r#"{{"schema_version": "log-report-v1", "ref": "heads/main", "blocks": [
+            {{"block_id": "{BLOCK}", "ref_state_id": "{STATE}", "update_seq": 2, "kind": "Normal",
+              "rollback_block": false, "parent_count": {parent_count}, "patch_count": 1,
+              "rollback_patch_count": 0, "required_attestation_count": 0, {parents}
+              "previous_ref_state_id": "{PREV}"}}]}}"#
+    )
+}
+
+/// **At the band, prikk's own ids, in prikk's own order** (RFC 091 decision 1).
+#[test]
+fn at_the_band_a_blocks_parents_are_the_ids_prikk_named() {
+    let text = log_with_parents(2, &format!(r#""parent_block_ids": ["{PREV}", "{STATE}"],"#));
+    let history = history(&text, crate::PARENT_BLOCK_IDS_FROM_MINOR).expect("two named parents");
+    assert_eq!(
+        history.blocks[0].parent_block_ids,
+        ParentsNamed::Named(vec![PREV.to_string(), STATE.to_string()]),
+        "prikk's order, kept"
+    );
+}
+
+/// **A root block is `Named(vec![])`, not `NotReported`**: prikk said, and the answer is none.
+/// Those are the two facts `ParentsNamed` exists to keep apart.
+#[test]
+fn a_root_at_the_band_is_named_with_no_parents() {
+    let text = log_with_parents(0, r#""parent_block_ids": [],"#);
+    let history = history(&text, crate::PARENT_BLOCK_IDS_FROM_MINOR).expect("a root block");
+    assert_eq!(
+        history.blocks[0].parent_block_ids,
+        ParentsNamed::Named(Vec::new())
+    );
+}
+
+/// **The band decides, never the key's absence** (decision 1): at or above it the key is required,
+/// and a report without it is a report stikk does not understand. Reading it as *no parents* would
+/// say the block is a root — a claim about the repository.
+#[test]
+fn at_the_band_an_absent_parent_block_ids_is_refused_and_names_the_field() {
+    let err = history(&log_with_parents(1, ""), crate::PARENT_BLOCK_IDS_FROM_MINOR)
+        .expect_err("the key is required from 0.57");
+    let message = err.to_string();
+    assert!(message.contains("parent_block_ids"), "{message}");
+}
+
+/// **And below it, not reported whatever the document holds.** A 0.55 that carried the key would
+/// still be a version stikk has never measured it on; the band is the answer, not the document.
+#[test]
+fn below_the_band_the_parents_are_not_reported_even_when_the_key_is_there() {
+    let text = log_with_parents(1, &format!(r#""parent_block_ids": ["{PREV}"],"#));
+    let history = history(&text, crate::PARENT_BLOCK_IDS_FROM_MINOR - 1).expect("below the band");
+    assert_eq!(
+        history.blocks[0].parent_block_ids,
+        ParentsNamed::NotReported,
+        "the band decides"
+    );
+    // And the count prikk did report is still read, as it always was.
+    assert_eq!(history.blocks[0].parents, 1);
+}
+
+/// **An entry that is not an object id is refused, naming what it found** — the same rule every
+/// other id in this report is read under.
+#[test]
+fn a_parent_id_that_is_not_an_object_id_is_refused_and_shows_it() {
+    let text = log_with_parents(1, r#""parent_block_ids": ["not-an-id"],"#);
+    let err = history(&text, crate::PARENT_BLOCK_IDS_FROM_MINOR).expect_err("not an object id");
+    let message = err.to_string();
+    assert!(message.contains("parent_block_ids"), "{message}");
+    assert!(message.contains("not-an-id"), "{message}");
+}
+
+/// **An entry that is not a string at all** — a number where an id belongs — is refused and
+/// rendered, rather than silently skipped.
+#[test]
+fn a_parent_entry_that_is_not_a_string_is_refused_and_rendered() {
+    let text = log_with_parents(1, r#""parent_block_ids": [7],"#);
+    let err = history(&text, crate::PARENT_BLOCK_IDS_FROM_MINOR).expect_err("not a string");
+    let message = err.to_string();
+    assert!(message.contains("parent_block_ids"), "{message}");
+    assert!(message.contains('7'), "{message}");
+}
+
+/// **The two statements of one fact must agree** (decision 1): the list's length against the
+/// block's own `parent_count`. Where they disagree stikk does not know which to believe, and the
+/// error names **both** numbers.
+///
+/// Without this, a merge whose report named one id of two would read as an ordinary block — which
+/// is undo's guard 3 and Compare's merge sentence both gone, on a block that has two parents.
+#[test]
+fn a_parent_list_that_disagrees_with_parent_count_is_refused_and_names_both_numbers() {
+    let text = log_with_parents(2, &format!(r#""parent_block_ids": ["{PREV}"],"#));
+    let err = history(&text, crate::PARENT_BLOCK_IDS_FROM_MINOR)
+        .expect_err("one id where the count says two");
+    let message = err.to_string();
+    assert!(message.contains('1'), "the number of ids: {message}");
+    assert!(message.contains('2'), "the count prikk reported: {message}");
+    assert!(message.contains("parent_count"), "{message}");
 }
 
 // --- RFC 026: `key-status-v1` -----------------------------------------------------------------
@@ -1136,7 +1240,7 @@ fn at_0_42_every_unsupported_path_reads_as_refused_with_prikks_reason() {
 fn a_0_42_json_report_whose_current_branch_is_null_still_reads() {
     // RFC 029 Handoff A §4.3: stikk reads no `current_branch` at A; a `null` there must not fail a read.
     assert!(LOG_CURRENT_BRANCH_NULL_0_42.contains("\"current_branch\": null"));
-    let h = history(LOG_CURRENT_BRANCH_NULL_0_42).expect("captured 0.42 log report");
+    let h = history(LOG_CURRENT_BRANCH_NULL_0_42, 41).expect("captured 0.42 log report");
     assert_eq!(h.reff, "heads/main");
     assert_eq!(h.blocks.len(), 1);
 }
@@ -5808,7 +5912,7 @@ fn every_reader_is_unchanged_by(value: &str) {
         }};
     }
 
-    same!("history", history, LOG_0_41);
+    same!("history", |t| history(t, 41), LOG_0_41);
     same!("refs", |t| refs(t, 41), BRANCH_0_41);
     same!("tags", tags, TAG_0_41);
     same!("tree", |t| tree(t, TREE_TIP_ID), TREE_TIP_0_51);
@@ -5929,7 +6033,7 @@ fn a_number_stikk_reads_is_still_refused_and_names_its_field() {
                 "log",
                 "blocks[].patch_count",
                 LOG_0_41.replace("\"patch_count\": 1", &format!("\"patch_count\": {value}")),
-                Box::new(|t: &str| history(t).is_err()),
+                Box::new(|t: &str| history(t, 41).is_err()),
             ),
             (
                 "worktree-status",
@@ -6099,7 +6203,7 @@ fn every_reader_reads_a_refusal_document_first() {
         }
     }
 
-    refused("history", history(A_REFUSAL).map(|_| ()));
+    refused("history", history(A_REFUSAL, 41).map(|_| ()));
     refused("refs", refs(A_REFUSAL, 59).map(|_| ()));
     refused("tree", tree(A_REFUSAL, "heads/main").map(|_| ()));
     refused(
@@ -6130,14 +6234,15 @@ fn every_reader_reads_a_refusal_document_first() {
 /// still an environment error, naming both versions, exactly as before this change.
 #[test]
 fn an_unknown_schema_that_is_not_a_refusal_still_errors() {
-    let err = history(AN_UNKNOWN_SCHEMA).expect_err("stikk does not guess at an unknown schema");
+    let err =
+        history(AN_UNKNOWN_SCHEMA, 41).expect_err("stikk does not guess at an unknown schema");
     assert!(matches!(err, StikkError::Environment { .. }), "{err:?}");
     let message = err.to_string();
     assert!(message.contains("log-report-v9"), "{message}");
     assert!(message.contains("log-report-v1"), "{message}");
 
     // And text that is not JSON at all fails where it always did.
-    assert!(history("not json").is_err());
+    assert!(history("not json", 41).is_err());
 }
 
 /// **A `refusal-v1` with no `message` is a shape error, not a quiet fall-through** — answering

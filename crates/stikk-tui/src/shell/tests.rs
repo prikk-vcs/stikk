@@ -255,6 +255,10 @@ fn history_screen_renders_the_lineage_and_queue_tier() {
                     kind: "Normal".into(),
                     rollback_block: false,
                     parents: 1,
+                    // Made from the row below, which this lineage lists (RFC 091 decision 1).
+                    parent_block_ids: stikk_prikk::ParentsNamed::Named(vec![
+                        "aaaaaaaaaaaaaaaa".to_string(),
+                    ]),
                     patches: 4,
                     rollback_patches: 0,
                     required_attestations: 0,
@@ -268,6 +272,8 @@ fn history_screen_renders_the_lineage_and_queue_tier() {
                     kind: "Root".into(),
                     rollback_block: false,
                     parents: 0,
+                    // A root: prikk said, and the answer is none (RFC 091 decision 1).
+                    parent_block_ids: stikk_prikk::ParentsNamed::Named(Vec::new()),
                     patches: 1,
                     rollback_patches: 0,
                     required_attestations: 0,
@@ -303,6 +309,9 @@ fn block_detail_screen_shows_tip_state_and_where_patch_content_comes_from() {
                 kind: "Normal".into(),
                 rollback_block: false,
                 parents: 1,
+                // **This fixture makes no claim about parentage** (RFC 091 decision 1): the
+                // lineage is one block, drawn, and nothing here presses `d`.
+                parent_block_ids: stikk_prikk::ParentsNamed::NotReported,
                 patches: 4,
                 rollback_patches: 0,
                 required_attestations: 0,
@@ -1219,6 +1228,14 @@ fn matrix_block(tag: &str, seq: u64) -> stikk_prikk::BlockRow {
         kind: "Normal".to_string(),
         rollback_block: false,
         parents: u64::from(seq > 1),
+        // **Named, because the matrix presses `d`** (RFC 091 decision 3): the comparison is the
+        // block against the block it was made from, which here is the row below -- this lineage
+        // has no gap, and `previous_ref_state` beside it already says so.
+        parent_block_ids: stikk_prikk::ParentsNamed::Named(if seq > 1 {
+            vec!["b".repeat(64)]
+        } else {
+            Vec::new()
+        }),
         patches: 1,
         rollback_patches: 0,
         required_attestations: 0,

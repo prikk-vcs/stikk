@@ -389,14 +389,61 @@ fn every_gui_source() -> Vec<(String, String)> {
     let mut out = Vec::new();
     for (crate_name, label) in [("stikk-gui", "src"), ("stikk-gui-design", "design/src")] {
         for (path, text) in sources(crate_name) {
-            let tail = path
-                .rsplit_once("/src/")
-                .map(|(_, tail)| tail.to_string())
-                .unwrap_or_else(|| path.clone());
-            out.push((format!("{label}/{tail}"), text));
+            out.push((source_label(label, &path), text));
         }
     }
     out
+}
+
+/// **One source named the way a reader would write it**, from the absolute path the file system
+/// gave: the crate tree's label, then the part of the path below `src/`.
+///
+/// **The separator is this function's whole reason to exist.** [`sources`] reports a
+/// `Path::display` string, which is `\` on Windows and `/` everywhere else, so a split on
+/// `/src/` finds nothing there and the label becomes
+/// `design/src/D:\a\stikk\stikk\crates\stikk-gui-design\src\text.rs` -- a name no rule's
+/// list can match. The rule above it then reported the two sites that set the design crate's
+/// default as sites that break it, and `writing::no_text_asks_for_a_wrapping_but_the_sites_\
+/// decision_3_names` failed on the Windows runner alone (`f8d7ed8`, 2026-12-31) while passing on
+/// this machine and on two of CI's three. A rule whose subject is named by a path is a rule that
+/// has to spell the path one way.
+fn source_label(label: &str, path: &str) -> String {
+    let path = path.replace('\\', "/");
+    let tail = path
+        .rsplit_once("/src/")
+        .map(|(_, tail)| tail.to_string())
+        .unwrap_or(path);
+    format!("{label}/{tail}")
+}
+
+/// **The run that fails it**: the same two paths, as the two platforms' file systems write them.
+///
+/// The Windows one is the path the runner actually reported, and before [`source_label`] this
+/// assertion is the one that fails -- a label with a drive letter in it, which no list of files
+/// can match.
+#[test]
+fn a_source_is_named_the_same_way_whatever_wrote_its_path() {
+    assert_eq!(
+        source_label(
+            "design/src",
+            "/home/x/stikk/crates/stikk-gui-design/src/text.rs"
+        ),
+        "design/src/text.rs",
+        "the path a unix file system writes"
+    );
+    assert_eq!(
+        source_label(
+            "src",
+            r"D:\a\stikk\stikk\crates\stikk-gui\src\view\bundle.rs"
+        ),
+        "src/view/bundle.rs",
+        "and the one the Windows runner writes, down to the drive letter"
+    );
+    assert_eq!(
+        source_label("src", r"D:\a\stikk\stikk\crates\stikk-gui\src\card.rs"),
+        "src/card.rs",
+        "a file at the top of the tree, which has no directory to hide a separator in"
+    );
 }
 
 /// **The views**: the files that draw, which are what rules 1 and 13 are about.
@@ -2196,46 +2243,84 @@ fn rfc087_a_name_wider_than_the_card_in_a_pickers_cursor_row() {
 /// so a path longer than the row was cut **however breakable it was**: the ref picker's case
 /// (above) needed a word nothing could break, and this one did not.
 ///
-/// It takes the design crate's default now, so the row wraps and the whole path is drawn. What
-/// is read here is the same thing the picker's case reads -- ink in the last column of the text
-/// block, and ink just past it -- plus a capture when `STIKK_CAPTURE_DIR` is set, because
-/// whether a path *reads* as a whole path is a question for the picture (RFC 087 §6's own
-/// lesson: `visible_bounds` said *inside* over a word cut mid-letter).
+/// It takes the design crate's default now, so the row wraps and the whole path is drawn. Three
+/// things are read, in the order a reader would check them: the row is **on the pixels**, it is
+/// drawn on **more than one line**, and **no ink is past the block's right edge** -- the last
+/// being the same reading the picker's case above takes. A capture is written first when
+/// `STIKK_CAPTURE_DIR` is set, because whether a path *reads* as a whole path is a question for
+/// the picture (RFC 087 §6's own lesson: `visible_bounds` said *inside* over a word cut
+/// mid-letter).
 ///
-/// **The run that fails it** is in `fails-without.sh`: the two builders back at
-/// `Wrapping::Word`, which does not help a row that asked for no wrapping at all -- the path is
-/// cut there again, as it was at 0.77.
+/// **The run that fails it** is in `fails-without.sh`: `view/bundle.rs`'s effect row back at
+/// `Wrapping::None`, which draws the path on one line and cuts the rest -- the line count below
+/// is what that revert trips. The ink strip beside it is the picker's instrument, and the run
+/// that fails *that* is the picker's own case, which brings four cuts back when the design
+/// crate's builders are reverted.
+///
+/// **Two things this test got wrong before CI's Windows and macOS runners read it** (at
+/// `f8d7ed8`), both of them the measurement's and neither the window's:
+///
+/// 1. **The 1.5x drawing was measured where the row is not drawn.** The effects sit in the
+///    card's own scrollable, and at 800 x 1100 the 1.5x viewport is 733 logical px tall -- the
+///    row is laid out at y 648 and clipped away, `visible_bounds` is `None`, and the strip past
+///    the block then reads whatever the card draws at those coordinates instead. It passed on
+///    two fonts by luck and reported *11.6 %, so the path is being cut* on Liberation Sans,
+///    which is Arial's metric twin and so what the Windows runner saw. The 1.5x window is
+///    800 x 1650 now, which leaves the same 533 logical px of width -- the narrowness is what
+///    makes this case -- with the height to draw the row, and the first assertion is that the
+///    row is on the pixels.
+/// 2. **The line count divided by a constant 22.4 px.** That is `body`'s line height in this
+///    tree's fonts, not in every platform's: the macOS runner drew the same two lines and the
+///    quotient rounded to 1, so the guard failed as *it fits its row*. The height of a line is
+///    measured now, from the two short effect rows on the same card, which are one line each at
+///    any font and agree on what a line is.
 #[test]
 fn rfc092_a_bundles_path_row_is_shown_whole() {
-    let window = iced::Size::new(800.0, 1100.0);
     // **The tail of the path the bundle fixture's first effect carries**, and not the phrase in
     // the middle of it: the bundle's own file name holds that phrase too, and the first version of
     // this test measured the card's title instead of the row -- a measurement of the wrong widget,
     // which the capture would have shown and the figures alone would not.
     let needle = "delivery/pipeline/rewrite/mod.rs";
     let mut lines = Vec::new();
-    for zoom in [1.0_f32, 1.5] {
+    // **A window tall enough to hold the card at this zoom, because the row is the last fact on
+    // it**, and the effects are drawn inside the card's scrollable. The width is the same 800 px
+    // at both, so the 1.5x drawing lays the path into a 533 px row -- that narrowness is the
+    // case; the extra height only puts the row where there are pixels to read.
+    for (window, zoom) in [
+        (iced::Size::new(800.0, 1100.0), 1.0_f32),
+        (iced::Size::new(800.0, 1650.0), 1.5),
+    ] {
         let size = harness::logical(window, zoom);
-        // **A window tall enough to hold the card, because the row is the last fact on it.**
-        // The effects are drawn below the sealers and the import claims; at 800 x 600 the path
-        // row starts at y 603 of a 600 px window, where there are no pixels to read. 800 x 1100
-        // is a window a reader can have, and it is the narrowness that makes this case -- the
-        // path is longer than the row at either height.
         let mut screen = scene(harness::on_bundle, None, Preset::LightAaa, zoom, window);
         screen.draw();
-        let text = screen
-            .survey()
+        let survey = screen.survey();
+        let text = survey
             .texts
-            .into_iter()
+            .iter()
             .find(|text| text.content.contains(needle))
-            .expect("the bundle preview draws its first effect's path");
-        assert!(
-            text.bounds.y + text.bounds.height <= size.height - 4.0,
-            "at {zoom}x the path row is at y {:.1} of a {:.1} px window, so the picture below \
-             holds no pixels of it",
-            text.bounds.y,
-            size.height
+            .expect("the bundle preview draws its first effect's path")
+            .clone();
+        // **What one line of this row is, measured on this card in this font.** The other two
+        // effects -- a create and a delete of a short path -- are the same text at the same role,
+        // short enough to be one line at any font. Two of them, because two that agree are two
+        // that did not wrap; one alone could have wrapped and halved every count below.
+        let one_liners: Vec<f32> = survey
+            .texts
+            .iter()
+            .filter(|text| text.content.contains("docs/"))
+            .map(|text| text.bounds.height)
+            .collect();
+        assert_eq!(
+            one_liners.len(),
+            2,
+            "the card draws the create and the delete this count is measured against: {one_liners:?}"
         );
+        assert!(
+            (one_liners[0] - one_liners[1]).abs() < 0.01,
+            "the two short effect rows are one line each, so they agree on a line's height: \
+             {one_liners:?}"
+        );
+        let one_line = one_liners[0];
         let mut settings = harness::drawing(Preset::LightAaa);
         settings.overrides = harness::stikk_overrides();
         let picture = harness::picture_after(
@@ -2265,31 +2350,19 @@ fn rfc092_a_bundles_path_row_is_shown_whole() {
             .expect("the row is drawn");
         let at_the_edge = ink_share(&picture, edge, fill);
         let past_it = ink_share(&picture, beyond, fill);
-        // **22.4 whatever the zoom is**: the zoom shrinks the logical viewport rather than the
-        // text, so a line keeps `body`'s own height in the units the survey reports (the figure
-        // the picker's case above also divides by).
-        let drawn_lines = (text.bounds.height / 22.4).round();
+        let drawn_lines = (text.bounds.height / one_line).round();
         lines.push(format!(
-            "  the bundle's path {zoom}x  text {:7.1} x {:5.1}   lines {drawn_lines:.0}   ink at \
-             the edge {:5.1} %, past it {:5.1} %",
+            "  the bundle's path {zoom}x  row {:5.0} px   text {:7.1} x {:5.1}   lines \
+             {drawn_lines:.0} of {one_line:.1} px   ink at the edge {:5.1} %, past it {:5.1} %",
+            size.width,
             text.bounds.width,
             text.bounds.height,
             at_the_edge * 100.0,
             past_it * 100.0,
         ));
-        assert!(
-            past_it <= 0.02,
-            "the bundle's path at {zoom}x: ink past the block's edge was {:.1} %, so the path is \
-             being cut against it",
-            past_it * 100.0
-        );
-        // **The case has to be the case**: a row that fits on one line is not a path longer than
-        // its row, and a guard measuring it would pass whatever the wrapping did.
-        assert!(
-            drawn_lines >= 2.0,
-            "the bundle's path at {zoom}x is {drawn_lines:.0} line: it fits its row, so this \
-             drawing is not the one the rule is about"
-        );
+        // **The capture is written before the assertions below**, so a run that fails leaves the
+        // picture that says why: the figures alone cannot tell a clipped word from a glyph whose
+        // ink leans past the block it was laid out in.
         if let Ok(dir) = std::env::var("STIKK_CAPTURE_DIR") {
             let name = format!(
                 "{dir}/section3-the-bundles-path-{}x.ppm",
@@ -2298,9 +2371,45 @@ fn rfc092_a_bundles_path_row_is_shown_whole() {
             write_ppm(&name, &picture);
             println!("  capture {name}");
         }
+        // **Is the row on the pixels at all?** Everything below reads the picture at the block's
+        // coordinates, and a block the card's scrollable has clipped away leaves those
+        // coordinates to whatever else is drawn there -- a measurement of nothing, which reports
+        // a figure all the same.
+        let visible = text.visible_bounds.unwrap_or_else(|| {
+            panic!(
+                "the path row at {zoom}x is laid out at y {:.1} of a {:.1} px viewport and clipped \
+                 away, so the picture holds no pixels of it",
+                text.bounds.y, size.height
+            )
+        });
+        assert!(
+            (visible.width - text.bounds.width).abs() < 0.5
+                && (visible.height - text.bounds.height).abs() < 0.5,
+            "the path row at {zoom}x is drawn in part only -- {:.1} x {:.1} of {:.1} x {:.1} -- so \
+             the strips below would read the card over the rest of it",
+            visible.width,
+            visible.height,
+            text.bounds.width,
+            text.bounds.height,
+        );
+        // **More than one line, and that is two readings in one.** With the row's own
+        // `Wrapping::None` back it is one line and the rest of the path is cut, which is what
+        // `fails-without.sh` reverts; and a drawing whose path fits on one line is not a path
+        // longer than its row, so it is not the case this rule is about either way.
+        assert!(
+            drawn_lines >= 2.0,
+            "the bundle's path at {zoom}x is {drawn_lines:.0} line of {one_line:.1} px: it is \
+             either cut to its row or short enough to fit one, and neither is this rule's case"
+        );
+        assert!(
+            past_it <= 0.02,
+            "the bundle's path at {zoom}x: ink past the block's edge was {:.1} %, so the path is \
+             being cut against it",
+            past_it * 100.0
+        );
     }
     println!(
-        "\u{a7}3: a bundle's path row, at 800 x 1100\n{}",
+        "\u{a7}3: a bundle's path row, drawn whole in a row narrower than it\n{}",
         lines.join("\n")
     );
 }

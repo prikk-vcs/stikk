@@ -793,7 +793,8 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   is measured to move focus one stop on every screen and card.
   **[Handoff A](rfcs/handoffs/087-snora-0-74/a-snora-0-77-handoff-v1.md) issued 2026-12-27,** taken after RFC 085's Handoff A v2 is
   approved, RFC 086's Handoff B v2 and RFC 089's Handoff A. **It stopped 2026-12-29** on a card that opened already
-  read (RFC 087 F13); the fix is stikk's, ruled the same day, and RFC 090's Handoff A goes before the rest. What 0.74
+  read (RFC 087 F13); the fix is stikk's, ruled the same day, and RFC 090's Handoff A goes before the rest.
+  **Handoff A was approved 2027-01-01 and landed on `main` at `b840002`;** what it left is RFC 092's. What 0.74
   brings to stikk:
   - **one compile change:** `snora::design::control` and `snora::control` take the writing direction as their last
     argument. stikk calls `design::control` twice (`stikk-gui-design/src/style.rs:208`, `:230`), and its window tests

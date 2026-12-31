@@ -110,6 +110,16 @@ fn row(id: &str, kind: &str, made_from: &[&str], messages: &[&str]) -> BlockRow 
     }
 }
 
+/// One row **below the band**: this prikk's `log` carries no parent ids at all (RFC 091
+/// decision 1). `parents` is prikk's own count, which 0.55 does report.
+fn row_below_the_band(id: &str, kind: &str, parents: u64) -> BlockRow {
+    BlockRow {
+        parents,
+        parent_block_ids: ParentsNamed::NotReported,
+        ..row(id, kind, &[], &[])
+    }
+}
+
 fn lineage(blocks: Vec<BlockRow>) -> History {
     History {
         reff: "heads/main".to_string(),
@@ -557,25 +567,22 @@ fn guard_3_a_merge_block() {
     }
 }
 
-/// **Guard 4** (F4): with no row below it, or with no parent of its own, there is nothing to
-/// compare against.
+/// **Guard 4** (F4): prikk named no parent, so there is nothing before it.
 ///
 /// **A root block answers this, not guard 3** (leg 6, measured at 0.55.0): prikk reports a root as
 /// `parents: 0`, and decision 4's order read literally would have told the reader stikk cannot
 /// undo a merge -- which is not true of a root, and names nothing they could act on.
+///
+/// **A block with a parent and no row below it is no longer here** (RFC 091 decision 2): that
+/// block is undone from its parent's id, which is the next test.
 #[test]
 fn guard_4_the_first_block_on_the_branch() {
-    for block in [
-        row(BLOCK, "Normal", &[PARENT], &["the first"]),
-        row(BLOCK, "Root", &[], &["the root"]),
-    ] {
-        let backend = backend().with_history(lineage(vec![block]));
-        assert_eq!(
-            blocked_reason(preview_of(&backend, repo())),
-            THE_FIRST_BLOCK
-        );
-        wrote_nothing(&backend);
-    }
+    let root_alone = backend().with_history(lineage(vec![row(BLOCK, "Root", &[], &["the root"])]));
+    assert_eq!(
+        blocked_reason(preview_of(&root_alone, repo())),
+        THE_FIRST_BLOCK
+    );
+    wrote_nothing(&root_alone);
     // And a root with a row below it -- which prikk's own `log` cannot produce, a root being the
     // oldest block there is -- still answers guard 4, rather than inverting a comparison against
     // a block that is not its parent.
@@ -590,20 +597,70 @@ fn guard_4_the_first_block_on_the_branch() {
     wrote_nothing(&backend);
 }
 
-/// **Guard 4's other half**: the oldest row of a lineage that came back **full** is not knowably
-/// the first block on its branch, so stikk says what is true instead of claiming it is.
+/// **The parent need not be in the loaded list** (RFC 091 decision 2) -- the whole gain.
+///
+/// This is letter 056's case 3 in miniature: the block's parent is `PARENT`, and the list stikk
+/// read holds the block and nothing older. Before RFC 091 the parent was the row below, there was
+/// no row below, and the undo was refused -- or, where some other block *was* below, inverted
+/// against it. Now the comparison is `PARENT` -> `BLOCK`, from the id prikk named.
 #[test]
-fn guard_4_a_lineage_that_came_back_full_says_so_rather_than_claiming_the_first_block() {
+fn the_parent_is_taken_by_its_id_even_when_the_list_does_not_reach_it() {
+    let backend = backend().with_history(lineage(vec![row(
+        BLOCK,
+        "Normal",
+        &[PARENT],
+        &["the oldest one read"],
+    )]));
+    let (preview, _token) = ready(preview_of(&backend, repo()));
+    assert_eq!(preview.parent_id, PARENT, "the id prikk named");
+    assert_eq!(
+        preview.plan.steps.len(),
+        1,
+        "the inverse of this block alone: {:?}",
+        preview.plan.steps
+    );
+}
+
+/// **And the oldest row of a lineage that came back full is undone like any other.** It used to
+/// meet *stikk read the newest blocks of this branch and this is the oldest of them* -- guard 4's
+/// other half, true only while the parent was the row below (RFC 091 decision 2 removed it).
+#[test]
+fn the_oldest_row_of_a_full_lineage_is_undone_from_its_parents_id() {
     let mut blocks: Vec<BlockRow> = (0..UNDO_HISTORY_LIMIT - 1)
         .map(|n| row(&format!("{n:064}"), "Normal", &[BELOW], &[]))
         .collect();
     blocks.push(row(BLOCK, "Normal", &[PARENT], &["the oldest one read"]));
     assert_eq!(blocks.len(), UNDO_HISTORY_LIMIT);
-    let backend = backend().with_history(lineage(blocks));
-    assert_eq!(
-        blocked_reason(preview_of(&backend, repo())),
-        DEEPER_THAN_STIKK_LOOKED
+    // The tip of this lineage is not `BLOCK`, so the later comparison is read as well.
+    let backend = backend().with_history(lineage(blocks)).with_diff_from_to(
+        BLOCK,
+        format!("{:064}", 0),
+        diff(Vec::new()),
     );
+    let (preview, _token) = ready(preview_of(&backend, repo()));
+    assert_eq!(preview.parent_id, PARENT);
+}
+
+/// **The new guard, in guard 3's place: this prikk does not say** (RFC 091 decision 2).
+///
+/// Below the band every row is `NotReported`, and a reader is told that rather than *this is the
+/// first block on this branch* -- which is what a `_` arm over `MadeFrom` would have said, about a
+/// repository stikk knows nothing about.
+#[test]
+fn below_the_band_the_undo_declines_with_the_bands_own_sentence() {
+    let backend = backend()
+        .with_version(0, PARENT_BLOCK_IDS_FROM_MINOR - 1, 0)
+        .with_history(lineage(vec![
+            row_below_the_band(BLOCK, "Normal", 1),
+            row_below_the_band(PARENT, "Normal", 1),
+        ]));
+    let reason = blocked_reason(preview_of(&backend, repo()));
+    assert_eq!(reason, parents_not_reported());
+    assert!(
+        reason.contains(&format!("0.{PARENT_BLOCK_IDS_FROM_MINOR}")),
+        "the version is built from the band: {reason}"
+    );
+    assert_ne!(reason, THE_FIRST_BLOCK, "not a claim about the branch");
     wrote_nothing(&backend);
 }
 

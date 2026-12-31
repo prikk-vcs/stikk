@@ -26,9 +26,15 @@
 //!   `.prikk/`. A plan that exists has passed that check — [`UndoPlan::from_diff`] is the only way
 //!   to build one.
 //!
-//! **The parent is the row below the block in its branch's own `log`** (F4), never
-//! `previous_ref_state`, which is a RefState and not a block. prikk 0.57.0 reports
-//! `parent_block_ids` itself; a later re-baseline reads it from there.
+//! **The parent is the block prikk says this one was made from** ([`made_from`](fn@crate::made_from)), never
+//! the row below it in `log` and never `previous_ref_state`, which is a RefState and not a block.
+//!
+//! It was the row below until RFC 091. prikk's letter 056 shows `log` can leave blocks out, and
+//! where it does the row below is another block entirely: in letter 056's case 3, Bob's list is
+//! `Z3, M, Y1, W`, the row below Z3 is **M**, and Z3's parent is **Z2**. Undoing Z3 there planned
+//! the inverse of three blocks -- `Z1.txt`, `Z2.txt`, `Z3.txt` -- under a card that named one
+//! block and showed its one message (RFC 091 F1, measured in `m56.txt`). The parent is known by
+//! its id now, so the loaded list is read only to find the block itself.
 
 use std::path::{Path, PathBuf};
 
@@ -135,22 +141,39 @@ pub const WORKTREE_HAS_CHANGES: &str = "Undo needs a clean worktree. It must not
 pub const WORK_IS_QUEUED: &str =
     "Work is waiting to be sealed. Seal it first, so the undo is recorded after it.";
 
-/// **Guard 3**: a merge has two parents, and `log` names only one of them (F4).
+/// **Guard 3**: a merge has two parents, and **prikk names both** -- but not which side the
+/// branch was on.
+///
+/// **What the doc said was wrong** (RFC 091 decision 2): *"`log` names only one of them"*. It
+/// names both, and has since prikk 0.57 ([`stikk_prikk::PARENT_BLOCK_IDS_FROM_MINOR`]); what is
+/// missing is which of the two this branch came along. Inverting a merge means undoing one side,
+/// and stikk cannot tell which side that is on `log-report-v1`. prikk 0.73's `mainline_parent_id`
+/// answers it, and the 0.73 re-baseline is where that is read (RFC 091 F4).
 pub const A_MERGE_BLOCK: &str = "stikk cannot undo a merge yet.";
 
 /// **Guard 4**: no row lies below this block in its branch's history (F4).
 pub const THE_FIRST_BLOCK: &str =
     "This is the first block on this branch, so there is nothing before it to go back to.";
 
-/// **Guard 4's other half**, which the RFC's sentence would have claimed wrongly.
+/// **The new guard, in guard 3's place in the order** (RFC 091 decision 2): this prikk does not
+/// say which block this one was made from.
 ///
-/// A block sitting at the bottom of a lineage that came back **full** is not knowably the first
-/// block on its branch — stikk has only run out of the history it asked for
-/// ([`UNDO_HISTORY_LIMIT`]). Saying *"this is the first block"* there would be stikk stating a
-/// fact it does not have, so it says what is true instead. [`crate::merge_baseline`] reads a full
-/// lineage the same way, and for the same reason.
-pub const DEEPER_THAN_STIKK_LOOKED: &str = "stikk read the newest blocks of this branch and this is the oldest of them, so it cannot \
-     see what comes before it. Undo a newer block, or use prikk's own commands.";
+/// **The version is built from the band and never written** ([`stikk_prikk::PARENT_BLOCK_IDS_FROM_MINOR`]),
+/// the one-constant rule every band sentence follows.
+///
+/// **It replaced guard 4's other half.** A block at the bottom of a lineage that came back full
+/// used to be refused with *stikk read the newest blocks of this branch and this is the oldest of
+/// them* -- true then, because the parent was the row below and there was no row below. The parent
+/// is known by its id now, whether or not it is in the list, so there is nothing to refuse: that
+/// block undoes like any other. What is left to say is this, and it is about the prikk and not
+/// about the list.
+#[must_use]
+pub fn parents_not_reported() -> String {
+    format!(
+        "prikk before 0.{} doesn't say which block this one was made from, so stikk can't undo it.",
+        stikk_prikk::PARENT_BLOCK_IDS_FROM_MINOR
+    )
+}
 
 /// **Why stikk will not offer an undo while a materialization is interrupted.**
 ///
@@ -1071,7 +1094,6 @@ fn compute(
     let Some(block) = lineage.blocks.get(at) else {
         return Ok(blocked(NOT_THE_CURRENT_BRANCH.to_string()));
     };
-    let parent = lineage.blocks.get(at + 1);
 
     // **The worktree status** (§3.1 step 3), read before the guards so guard 1 is the first
     // sentence a reader can meet, in decision 4's order.
@@ -1114,38 +1136,29 @@ fn compute(
         return Ok(blocked(WORK_IS_QUEUED.to_string()));
     }
 
-    // **Guard 3** (F4): `log` names only one parent of a merge, so there is no comparison to
-    // invert.
+    // **Guards 3 and 4, from prikk's own answer** (RFC 091 decision 2). One question, asked in
+    // one place, with every arm answered: the band's guard in guard 3's place, then the merge,
+    // then the root. **The loaded list is not consulted** -- it was read above only to find the
+    // block itself, and the parent is an id whether or not the list reaches it.
     //
-    // **`parents > 1`, not `!= 1`** -- the handoff's letter, corrected by the suite. A **root**
-    // block reports `parents: 0`, and decision 4's order would have answered it with *"stikk
-    // cannot undo a merge yet"*, which is not true of it and tells the reader nothing about what
-    // is actually in the way. A block with no parent at all has nothing before it, which is
-    // guard 4's own sentence, and that is where it now falls (measured at 0.55.0, leg 6).
-    if block.kind == "Merge" || block.parents > 1 {
-        return Ok(blocked(A_MERGE_BLOCK.to_string()));
-    }
-
-    // **Guard 4** (F4): nothing before it -- a root, which names no parent, or no row below it in
-    // the lineage stikk read. The truncation case is the one the RFC's sentence would claim
-    // wrongly, so it gets its own.
-    let parent = match parent {
-        Some(parent) if block.parents > 0 => parent,
-        _ => {
-            let reason = if block.parents == 0 || lineage.blocks.len() < UNDO_HISTORY_LIMIT {
-                THE_FIRST_BLOCK
-            } else {
-                DEEPER_THAN_STIKK_LOOKED
-            };
-            return Ok(blocked(reason.to_string()));
-        }
+    // **A `_` arm here would be the fault this handoff removes**, in its original shape: a reader
+    // over a prikk below the band would be told *this is the first block on this branch*, which is
+    // a claim about their repository that stikk cannot make.
+    let parent_id = match crate::made_from(block) {
+        // **Guard 3's place**: this prikk does not say (decision 2).
+        crate::MadeFrom::NotReported => return Ok(blocked(parents_not_reported())),
+        // **Guard 3**: both parents are named and neither is knowably the side the branch was on.
+        crate::MadeFrom::Merge(_) => return Ok(blocked(A_MERGE_BLOCK.to_string())),
+        // **Guard 4**: prikk named no parent, so there is nothing before it.
+        crate::MadeFrom::Root => return Ok(blocked(THE_FIRST_BLOCK.to_string())),
+        crate::MadeFrom::One(id) => id,
     };
 
     // **The two comparisons** (§3.1 step 2), read only now: the four guards above cost no `diff`.
     let diff = listed(prikk.diff(
         repo,
         &Comparison::Points {
-            from: parent.block_id.clone(),
+            from: parent_id.clone(),
             to: block.block_id.clone(),
         },
     )?)?;
@@ -1226,7 +1239,7 @@ fn compute(
     );
     let preview = UndoPreview {
         block_id: block.block_id.clone(),
-        parent_id: parent.block_id.clone(),
+        parent_id,
         reff,
         messages: messages(block),
         plan,

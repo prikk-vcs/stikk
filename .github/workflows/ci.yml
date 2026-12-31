@@ -133,17 +133,33 @@ jobs:
         # tree, the contrast it read off the pixels, the font the database resolved — and that
         # output is the record the owner's rules ask for, on a pass as much as on a failure.
         run: cargo test -p stikk-gui -p stikk-gui-design --locked -- --nocapture --test-threads=1
-      - name: The label-fit guard, bracketed by the two pinned fonts (Linux only)
+      - name: The tree's rules over every cell, bracketed by the two pinned fonts (Linux only)
         # **Linux only, and said so here:** these are the two fonts this job installs by name.
         # macOS and Windows have their own system fonts, which rule 2 follows rather than pins, so
         # bracketing there would be measuring a font nobody chose.
+        #
+        # **The filter is a test, and the step proves it before it measures** (RFC 092 decision 5).
+        # It named `rules::every_label_fits` from 2026-11-29, when that test became a helper inside
+        # `the_tree_rules_over_one_survey_of_each_cell` (`edd5458`), until 2026-12-31. A filter that
+        # selects nothing makes `cargo test` exit 0 with `0 passed`, so for a month this step was
+        # green without measuring a single cell in either font, and only one machine's `fonts.sh`
+        # held the two-font record. **A step that measures nothing must fail**, which is what the
+        # count below is for: it is the one thing `cargo test` will not tell you by its exit code.
         if: runner.os == 'Linux'
         run: |
           set -euo pipefail
+          filter=rules::the_tree_rules_over_one_survey_of_each_cell
+          selected=$(cargo test -p stikk-gui --locked --lib -- --list "$filter" \
+            | grep -c ': test$' || true)
+          echo "the filter $filter selects ${selected:-0} test(s)"
+          if [ "${selected:-0}" -lt 1 ]; then
+            echo "::error::$filter selects no test, so this step would measure nothing"
+            exit 1
+          fi
           for font in "Liberation Sans" "DejaVu Sans"; do
-            echo "::group::the label-fit guard with $font"
-            STIKK_GUI_FONT="$font" cargo test -p stikk-gui --locked \
-              -- --nocapture --test-threads=1 rules::every_label_fits
+            echo "::group::the tree's rules with $font"
+            STIKK_GUI_FONT="$font" cargo test -p stikk-gui --locked --lib \
+              -- --nocapture --test-threads=1 "$filter"
             echo "::endgroup::"
           done
       - name: Can this runner open the app's window? (RFC 070 Handoff A §1)

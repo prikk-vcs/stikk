@@ -19,6 +19,12 @@
 //!   this function is asked about; the window's own `traverse` call is gone, and nothing stands in
 //!   its place. **F6 and Snora's `Escape` routing still come first**, through `cycle_zones` in
 //!   `Stikk::key`. stikk adds no key model beside Snora's.
+//! - **And from 0.78 the ring goes round** (RFC 092 F2, decision 2): within a card the first
+//!   control follows the last, so a reader never presses Tab into nothing. **A card's own text is
+//!   a stop only when the card opens** — which is where `Enter` reaches the program, and the whole
+//!   of what *its entry is its text* means now. One press still moves one stop, and no control is
+//!   unreachable; what changed is that the walk no longer passes back through the text, so after
+//!   the first Tab every `Enter` belongs to a control.
 //! - **The zoom keys are the window's own** (rule 5, RFC 070 Handoff B §2), so they do not resolve
 //!   to an [`Intent`]: there is nothing for the program to do about the size of the text in a
 //!   window. [`zoom`] answers them, and `Stikk::key` asks it first.

@@ -952,23 +952,29 @@ fn prikks_line<'a>(tokens: &Tokens, line: &str) -> Element<'a, Message> {
     id_text(tokens, &inert(line)).into()
 }
 
-/// **A value from the repository, wrapped so a long one cannot run off the card** (rules 4 and 11).
+/// **A value from the repository**, drawn so a long one cannot run off the card (rules 4 and 11).
 ///
-/// iced wraps at word boundaries by default, and a 64-character public key or block id is one
-/// word: on the card that removes a key, in the real window at 1280x720, the key was drawn to the
-/// card's right edge and **cut off there** -- the one value on that card a reader may want to
-/// compare character by character (measured 2026-12-05). The terminal has the same problem and
-/// solves it the same way: core puts the key in an aside's body *because* a body "wraps, and
-/// hard-splits a word this long" (`stikk-core/src/trust.rs`). `WordOrGlyph` is that hard split.
+/// **The wrapping is the design crate's default now** (RFC 092 decision 3): `stikk_gui_design`'s
+/// `role` and `control_label` set `Wrapping::WordOrGlyph` for every text this app draws, so this
+/// asks for nothing of its own. It asked for it here from 2026-12-05 to 2026-12-31, because on the
+/// card that removes a key, in the real window at 1280x720, the 64-character public key was drawn
+/// to the card's right edge and **cut off there** -- the one value on that card a reader may want
+/// to compare character by character. iced wraps at word boundaries and a key is one word. The
+/// terminal has the same problem and solves it the same way: core puts the key in an aside's body
+/// *because* a body "wraps, and hard-splits a word this long" (`stikk-core/src/trust.rs`).
+///
+/// **Why a default instead of this rule.** The rule held the card's calls and nothing else, and
+/// RFC 087 measured the same cut on a *control's label* in the ref picker's cursor row, which no
+/// card draws (RFC 092 F3). A text can be drawn by several functions; there are two builders.
 ///
 /// Every id, ref, path, key and line of prikk's text this card draws goes through here.
 fn id_text<'a>(tokens: &Tokens, value: &str) -> iced::widget::Text<'a> {
-    design::identifier(tokens, value).wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+    design::identifier(tokens, value)
 }
 
 /// **The same value beside its own words**, at `meta`'s size: [`id_text`]'s rule, one role smaller.
 fn meta_id_text<'a>(tokens: &Tokens, value: &str) -> iced::widget::Text<'a> {
-    design::meta_identifier(tokens, value).wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+    design::meta_identifier(tokens, value)
 }
 
 /// prikk's lines under the label that says whose they are (`ER-02`), or nothing where there are
@@ -1213,7 +1219,14 @@ fn saved_card<'a>(saved: &'a stikk_core::Saved, tokens: &Tokens) -> Element<'a, 
 }
 
 /// **The security event** (decision 6): there is nothing on it to approve, so its way out is its
-/// only control and its entry.
+/// **only control** — and not its entry.
+///
+/// **Its entry is its text** (Handoff C review, finding 1): [`entry_of`] answers `None` for this
+/// card, nothing is focused when it opens, and `Enter` there reaches the program, which takes no
+/// `Enter` on a security event. Close is reached by Tab and pressed deliberately, as Escape is.
+/// The older wording here called Close *its entry*, which is what the window once did and what
+/// that finding corrected; from Snora 0.78 the ring also goes round, so a reader who Tabs is on
+/// Close and stays there (RFC 092 decision 2).
 ///
 /// Both public keys are **drawn whole, as isolated pieces** (rule 12): the one thing a reader
 /// needs from this card is to see that the two keys differ, and a key cut off in the middle is
@@ -1330,6 +1343,11 @@ fn affordances<'a>(tokens: &Tokens, may_confirm: bool, why_not: Say) -> Element<
 /// `Enter` reaches the program, and the program confirms only when the card has been read to its
 /// end — the terminal's own gate, held in `App::select` by `Seen::WholeCard`. Back and Confirm are
 /// each a control reached by Tab.
+///
+/// **The text is a stop when the card opens, and not again** (RFC 092 decision 2): from Snora 0.78
+/// the ring goes round within the card, so Tab walks Back and Confirm and comes back to Back. A
+/// reader who has pressed Tab is on a control, and `Enter` presses that control; the `Enter` the
+/// program answers is the one pressed before any Tab, which is the gate this card is built on.
 ///
 /// **Tier Three Typed** takes the one text field (decision 7): the field is the entry, the text to
 /// type is shown as an isolated piece, and whether what was typed matches is the program's check.
@@ -1907,7 +1925,8 @@ fn undo_plan<'a>(plan: &'a stikk_core::UndoPlan, tokens: &Tokens) -> Element<'a,
 /// checkbox) drew none. **The trust conflict is the card that separates them** (finding 1). Its
 /// entry is its text, so nothing is focused when it opens and `Enter` reaches the program — and
 /// it still has a way out, because the ruling moved its Close behind a deliberate act (Tab, then
-/// the key) rather than taking it away. Asking `entry_of(..).is_some()` here would have deleted
+/// the key) rather than taking it away — and from Snora 0.78 that walk is a ring of one: Tab lands
+/// on Close and every further Tab leaves it there (RFC 092 decision 2). Asking `entry_of(..).is_some()` here would have deleted
 /// the only control on the security event.
 fn draws_a_way_out(overlay: &Overlay) -> bool {
     matches!(overlay, Overlay::TrustConflict { .. }) || entry_of(overlay).is_some()

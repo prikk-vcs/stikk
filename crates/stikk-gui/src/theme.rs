@@ -142,6 +142,19 @@ impl Choice {
     #[must_use]
     pub fn source(self) -> Source {
         match (self.high_contrast, self.configured_dark) {
+            // **A desktop that answered nothing decided nothing** (RFC 092 decision 4). This
+            // answered `Desktop` for every configuration that names no level -- whether the
+            // desktop asked for dark, asked for light, said it has no preference, or has not
+            // answered at all -- and Orientation's row then credited the desktop with a choice it
+            // had not made (RFC 087 A v5 §6.4: *light_aaa, following this desktop's own setting*,
+            // on a desktop that was never reached).
+            //
+            // **The contrast request is still an answer.** A desktop that asks for more contrast
+            // and names no scheme has asked for something, and the row names that; only a desktop
+            // that asked for neither gets the fourth answer.
+            (None, _) if self.desktop_dark.is_none() && !self.desktop_more_contrast => {
+                Source::DesktopAskedForNeither
+            }
             (None, _) => Source::Desktop {
                 more_contrast: self.desktop_more_contrast,
             },
@@ -257,6 +270,12 @@ pub enum Source {
     Configured,
     /// The configuration named the contrast level only; the desktop decides the mode within it.
     ConfiguredLevelOnly,
+    /// **The configuration said nothing and the desktop asked for neither light nor dark** --
+    /// because it has no preference, cannot say, or was never reached. The three cannot be told
+    /// apart: `mundy`'s `ColorScheme::NoPreference` is all of them by its own doc, and the
+    /// freedesktop portal asks for exactly that (*unknown values should be treated as `0`*), so
+    /// nothing upstream carries the difference and no type here can either.
+    DesktopAskedForNeither,
 }
 
 #[cfg(test)]

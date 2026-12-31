@@ -217,11 +217,27 @@ against it.
 - **The window's writing direction is named in one place.** `stikk_gui_design::direction()`
   answers it, and every control that needs to know asks there -- the line rule 13 will change when
   the interface speaks a language that is written right to left.
-- **Tab in the desktop app is Snora's, and one press moves focus one stop.** The window asks
-  nothing about Tab any more: Snora 0.77 answers it inside the view, before the key reaches the
-  program at all. Measured in a real window on both sizes, over every screen and every card a
-  repository can reach -- the ring of each card, in order, with the card's own text as one of its
-  stops, which is where Enter still reaches the program.
+- **Tab in the desktop app is Snora's, one press moves focus one stop, and the ring goes round.**
+  The window asks nothing about Tab any more: Snora answers it inside the view, before the key
+  reaches the program at all, and from Snora 0.78 the first control in a card follows the last, so
+  Tab never leads into nothing. **A card's own text is a stop when the card opens** -- which is
+  where Enter reaches the program, and the whole of what *a confirmation is confirmed by Enter on
+  its text* means -- and after the first Tab every stop is a control, so Enter presses the control
+  a reader walked to. Measured in a real window on both sizes, over every screen and every card a
+  repository can reach: the ring of each card, in order.
+- **A word too long for its line is broken inside the word, and shown whole.** Every text the
+  window draws wraps that way now. A path, a 64-character key or a block id is one word, and a
+  word longer than its row used to be cut against the edge of whatever drew it: in the ref
+  picker's cursor row, four of six measured drawings cut the name, and a path cut in the middle
+  reads as a complete path and is not one. Nothing is shortened and nothing is hidden -- a long
+  name takes another line. Prose is laid out exactly as it was.
+- **The desktop app no longer credits your desktop with a choice it did not make.** Orientation's
+  row said *"following this desktop's own setting"* whenever stikk's own configuration named no
+  theme -- including when the desktop had no preference, could not say, or could not be reached at
+  all, which is what happens where there is no desktop portal to ask. It now says *"because this
+  desktop hasn't asked for light or dark"* in that case, and keeps the old sentence for a desktop
+  that did answer. A desktop that asked only for more contrast is still named as having asked for
+  that.
 - **Where this repository has retired its author key, stikk offers none of the author's
   operations** (prikk 0.72, format 12). prikk leaves a retired key *usable* — it verifies what it
   signed, and the repository still trusts it — so nothing about the key itself says the key is

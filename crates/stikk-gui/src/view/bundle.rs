@@ -8,7 +8,6 @@
 //! screen only reads.
 
 use iced::Element;
-use iced::widget::text::Wrapping;
 use stikk_core::{BundleOpened, BundleView, EffectCount, ImportOffer, SealerTrust};
 use stikk_gui_design as design;
 use stikk_gui_design::Tokens;
@@ -114,8 +113,13 @@ fn read_view<'a>(read: &'a BundleView, tokens: &Tokens) -> Element<'a, Message> 
             // identifier rule and between rule 12's isolates, and the prose rule would escape the
             // isolates themselves — they are invisible characters, which is exactly what it is for.
             // The rules go on a value once, and the isolates go on last.
-            listed = listed
-                .push(design::identifier(tokens, &effect_row(effect)).wrapping(Wrapping::None));
+            //
+            // **And it wraps, as every text does** (RFC 092 decision 3). It asked for
+            // `Wrapping::None` from `7309b3c`, the commit that first drew the row, with no reason
+            // of its own recorded — and a path is the one thing that must never be cut, because a
+            // cut path reads as a whole path (RFC 092 F3). The design crate's default breaks it
+            // inside the word only where the word cannot fit, so the whole path is shown.
+            listed = listed.push(design::identifier(tokens, &effect_row(effect)));
         }
         if total > stikk_core::BUNDLE_EFFECTS_SHOWN {
             listed = listed.push(design::meta(

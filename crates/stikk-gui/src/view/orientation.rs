@@ -299,6 +299,10 @@ fn drawing(stikk: &Stikk) -> String {
         } => Say::DrawingFollows,
         Source::Configured => Say::DrawingChosen,
         Source::ConfiguredLevelOnly => Say::DrawingChosenLevel,
+        // **A desktop that asked for neither is not a desktop with a setting** (RFC 092 decision
+        // 4). What the row said before was true of a desktop that answered and false of one that
+        // did not, and a reader cannot tell the two apart from the preset's name.
+        Source::DesktopAskedForNeither => Say::DrawingFollowsNothingAsked,
     };
     Say::Drawing.fill(&[
         ("preset", stikk.preset().name()),

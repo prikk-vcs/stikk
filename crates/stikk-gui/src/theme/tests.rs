@@ -18,12 +18,9 @@ use super::{Choice, Desktop, Source};
 fn nothing_chosen_and_nothing_reported_opens_light_aaa() {
     let choice = Choice::from_config(Configured::System);
     assert_eq!(choice.preset(), Preset::LightAaa);
-    assert_eq!(
-        choice.source(),
-        Source::Desktop {
-            more_contrast: false
-        }
-    );
+    // **And the row says so** (RFC 092 decision 4): nothing has been reported, so this is not the
+    // desktop's setting -- it is what stikk draws until the desktop answers, if it ever does.
+    assert_eq!(choice.source(), Source::DesktopAskedForNeither);
 }
 
 /// **The desktop decides when nothing is chosen**, at launch and while the app is open.
@@ -106,14 +103,16 @@ fn high_contrast_keeps_its_level_and_follows_the_mode() {
 #[test]
 fn plain_follows_the_desktop_as_system_does() {
     let mut choice = Choice::from_config(Configured::Plain);
+    assert_eq!(choice.source(), Source::DesktopAskedForNeither);
+    assert!(choice.desktop_says(Desktop::dark()));
+    assert_eq!(choice.preset(), Preset::DarkAaa);
+    // Once the desktop has answered, it **is** the desktop's own setting, and the row says that.
     assert_eq!(
         choice.source(),
         Source::Desktop {
             more_contrast: false
         }
     );
-    assert!(choice.desktop_says(Desktop::dark()));
-    assert_eq!(choice.preset(), Preset::DarkAaa);
 }
 
 /// **Every answer the desktop can give, against every configuration** (RFC 085 §5.8): five values
@@ -194,7 +193,19 @@ fn every_answer_the_desktop_can_give_against_every_configuration() {
                     "{config:?} with a {scheme} desktop asking for \
                      {more_contrast} more contrast"
                 );
-                assert_eq!(source, Source::Desktop { more_contrast });
+                // **Who decided**, and the fourth answer (RFC 092 decision 4): a desktop that
+                // named no scheme and asked for no more contrast decided nothing, so the row
+                // cannot call the drawing its setting. A desktop that asked for more contrast
+                // and no scheme *did* ask for something, and the row names that.
+                let expected = if scheme == "no preference" && !more_contrast {
+                    Source::DesktopAskedForNeither
+                } else {
+                    Source::Desktop { more_contrast }
+                };
+                assert_eq!(
+                    source, expected,
+                    "{config:?} with a {scheme} desktop asking for {more_contrast} more contrast"
+                );
             }
             // **The mode is chosen and so is the level**: the AAA pair, whatever the desktop says.
             // A desktop asking for more contrast **cannot raise a level the reader named**.

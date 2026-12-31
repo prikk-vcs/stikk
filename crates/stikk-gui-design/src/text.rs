@@ -8,7 +8,7 @@
 //! serif face. This module exposes [`strong`] and no weight between Regular and Bold.
 
 use iced::widget::Text;
-use iced::widget::text::{LineHeight, Shaping};
+use iced::widget::text::{LineHeight, Shaping, Wrapping};
 use snora::design::{TextRole, Tokens};
 
 /// Every size the role table allows, in logical pixels, for the H test that measures the rendered
@@ -95,6 +95,7 @@ pub fn control_label<'a>(
         .line_height(LineHeight::Relative(role.line_height))
         .font(super::interface_font())
         .shaping(Shaping::Advanced)
+        .wrapping(Wrapping::WordOrGlyph)
 }
 
 /// **The isolating text function** (rule 12): one left-to-right piece, between U+2066 LEFT-TO-RIGHT
@@ -122,7 +123,21 @@ pub fn meta_identifier<'a>(tokens: &Tokens, value: &str) -> Text<'a> {
     meta(tokens, isolate(value))
 }
 
-/// One role, applied: the size, its line height, its colour, and the interface font.
+/// One role, applied: the size, its line height, its colour, the interface font, and **the
+/// wrapping every text in this app has**.
+///
+/// **`Wrapping::WordOrGlyph`, for every text, as the default** (RFC 092 decision 3). iced wraps at
+/// word boundaries, so a word longer than its line is cut against the edge of whatever draws it --
+/// and a path, a 64-character key or a block id is one word. `WordOrGlyph` differs from the
+/// default **only** where a word cannot fit a line by itself: prose is laid out exactly as before,
+/// and a name too long for its row is broken inside the word and shown whole. Nothing is hidden,
+/// which is the reason it is this and not an ellipsis (RFC 092 F3: a cut path reads as a whole
+/// path, and a reader cannot tell what was taken).
+///
+/// **One place, not each call site.** A rule over `card.rs`'s identifier calls held this for cards
+/// from 2026-12-05, and it missed a control's label -- which is where F3 was measured, in the ref
+/// picker's cursor row. Every text goes through this function or [`control_label`], so the two of
+/// them are where the decision reaches all of them.
 ///
 /// **`Shaping::Advanced` for every text, deliberately.** iced's default is `Auto`, which picks
 /// basic shaping for an ASCII string and advanced shaping otherwise — so two labels in one screen
@@ -141,6 +156,7 @@ fn role<'a>(
         .color(iced::Color::from_rgb(colour.r, colour.g, colour.b))
         .font(super::interface_font())
         .shaping(Shaping::Advanced)
+        .wrapping(Wrapping::WordOrGlyph)
 }
 
 #[cfg(test)]

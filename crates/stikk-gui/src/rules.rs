@@ -378,6 +378,27 @@ fn sources(crate_name: &str) -> Vec<(String, String)> {
     files
 }
 
+/// **Every source of the two GUI crates**, each labelled the way a reader would name it.
+///
+/// `src/...` is this crate's, `design/src/...` the design crate's, so a finding names a file
+/// someone can open rather than an absolute path that differs on every machine. Built on
+/// [`sources`], so both trees are read whole -- a rule that reads a hand-written list of files
+/// stops holding the file added after it (RFC 092 decision 3's own lesson, one level up: a rule
+/// that held the cards missed the control labels).
+fn every_gui_source() -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for (crate_name, label) in [("stikk-gui", "src"), ("stikk-gui-design", "design/src")] {
+        for (path, text) in sources(crate_name) {
+            let tail = path
+                .rsplit_once("/src/")
+                .map(|(_, tail)| tail.to_string())
+                .unwrap_or_else(|| path.clone());
+            out.push((format!("{label}/{tail}"), text));
+        }
+    }
+    out
+}
+
 /// **The views**: the files that draw, which are what rules 1 and 13 are about.
 ///
 /// The measuring instruments are not views — [`crate::harness`] reads Snora's own contrast
@@ -2016,11 +2037,13 @@ fn rfc087_f14_what_the_label_role_moves() {
 ///    the words themselves can be read rather than inferred from numbers. The test does not decide
 ///    whether a word looks whole; it records the geometry and leaves the picture to be read.
 ///
-/// **No fix here, whatever it shows** (decision 6): the handoff reports it and the architect
-/// amends the decision. So this test asserts **what is drawn today**, cut and all -- the two
-/// unbreakable names are cut and the breakable one is not, and it says so either way. The day the
-/// layout is changed to answer decision 6, this test fails, which is the point of writing the
-/// finding down as a measurement rather than as a sentence in a report.
+/// **It was written as a measurement and is a guard now** (RFC 092 decision 3). Under RFC 087
+/// decision 6 it asserted what was drawn that day, cut and all: the two unbreakable names were cut
+/// at both zooms and the breakable one was not, and the architect was left to rule. The ruling is
+/// that every text wraps inside a word where the word cannot fit, set once in the design crate's
+/// two builders, so **no drawing may be cut** -- and the same six drawings now say so. *"The day
+/// the layout is changed to answer decision 6, this test fails"* is exactly what happened, which
+/// is the point of writing a finding down as a measurement rather than as a sentence in a report.
 ///
 /// **What the numbers alone said.** The first version of this test compared `visible_bounds` with
 /// `bounds` and reported *"none -- every name was laid out inside its row"*. The capture shows a
@@ -2032,28 +2055,27 @@ fn rfc087_a_name_wider_than_the_card_in_a_pickers_cursor_row() {
     let window = iced::Size::new(800.0, 600.0);
     let mut lines = Vec::new();
     let mut overflowing = Vec::new();
-    for (what, fixture, needle, expect_cut) in [
+    for (what, fixture, needle) in [
         (
             "a ref name",
             harness::on_a_ref_name_wider_than_the_card as fn() -> App,
             "thebranchthatrewritesthepipeline",
-            true,
         ),
         (
             "a path",
             harness::on_a_path_wider_than_the_card as fn() -> App,
             "thecratethatrewritesthepipeline",
-            true,
         ),
-        // **The drawing this predicate must not report**: the same card, the same row, a name
-        // just as long -- and breakable, so every line of it ends at a hyphen or a slash short of
-        // the block's edge. Without it, "a letter at the edge" could be any line's last letter,
-        // and this test would report a cut on every name in the app.
+        // **The name that always wrapped**: the same card, the same row, a name just as long --
+        // and breakable, so every line of it ends at a hyphen or a slash short of the block's
+        // edge. It was this test's control while the other two were cut; now that nothing is cut,
+        // the run that tells this predicate from a predicate that reports nothing is
+        // `fails-without.sh`'s, which puts the design crate's builders back to `Wrapping::Word`
+        // and brings four of these six cuts back.
         (
             "a long name that wraps",
             harness::on_ref_picker as fn() -> App,
             "the-whole-team-agreed",
-            false,
         ),
     ] {
         for zoom in [1.0, 1.5] {
@@ -2116,14 +2138,17 @@ fn rfc087_a_name_wider_than_the_card_in_a_pickers_cursor_row() {
             // fits the row and `visible_bounds` matches it, which is why this is read off the
             // drawing and not off the layout -- the glyphs overflow the block, and iced clips
             // them there.
+            //
+            // **No drawing may be cut** (RFC 092 decision 3). Two of these three were, at both
+            // zooms, until the design crate's two text builders took `Wrapping::WordOrGlyph` as
+            // their default: a word longer than its line is broken inside the word now, so the
+            // name takes another line and no glyph reaches the block's edge.
             let cut = past_it > 0.02;
-            assert_eq!(
-                cut,
-                expect_cut,
-                "{what} at {zoom}x: ink past the block's edge was {:.1} %, and this drawing is \
-                 the one that must {}",
+            assert!(
+                !cut,
+                "{what} at {zoom}x: ink past the block's edge was {:.1} %, so a name is being cut \
+                 against it",
                 past_it * 100.0,
-                if expect_cut { "show a cut" } else { "not" }
             );
             if cut {
                 overflowing.push(format!(
@@ -2430,17 +2455,27 @@ fn rfc087_a_control_that_loses_focus_confirms_nothing() {
                     reader.key_as_the_window_hears_it(harness::named(
                         iced::keyboard::key::Named::Tab,
                     ));
-                    // **Tab goes on round the ring, and the ring is one stop shorter.** One of
-                    // the stops is the card's own text -- focus on nothing, and a real stop: it
-                    // is where `Enter` reaches the program (`card::confirm`'s *its entry is its
-                    // text*). Measured, with Confirm present and with it withdrawn:
+                    // **Tab goes on round the ring, and the ring is one stop shorter.** From
+                    // Snora 0.78 the ring holds the card's controls and nothing else: the first
+                    // follows the last, and **the card's own text is a stop only when the card
+                    // opens** (RFC 092 F2, decision 2). Measured at 0.78, with Confirm present
+                    // and with it withdrawn:
+                    //
+                    //   present:   confirm -> consent -> back -> confirm -> consent
+                    //   withdrawn:            back -> consent -> back
+                    //
+                    // One press, one stop, in both. The ring loses Confirm's stop and keeps
+                    // turning: no control is left unreachable and no press is swallowed.
+                    //
+                    // **What 0.77 did, kept here because the change is the finding**: the text
+                    // was a stop in the ring, so the same presses walked
                     //
                     //   present:   confirm -> text -> consent -> back -> confirm
                     //   withdrawn:            consent -> back -> text -> consent
                     //
-                    // One press, one stop, in both: the ring loses Confirm's stop and turns by
-                    // one, which is what dropping a stop out of a ring does. No control is left
-                    // unreachable and no press is swallowed.
+                    // and `Enter` reached the program once a press came round to that stop. At
+                    // 0.78 it reaches the program **at opening only**, which is what the entry
+                    // guard below holds (`card::confirm`'s *its entry is its text*).
                     let mut walked = Vec::new();
                     for _ in 1..=3 {
                         reader.key_as_the_window_hears_it(harness::named(
@@ -2449,9 +2484,9 @@ fn rfc087_a_control_that_loses_focus_confirms_nothing() {
                         walked.push(focused_controls(&mut reader));
                     }
                     let ring = [
+                        vec![id_of(crate::CARD_BACK)],
                         vec![id_of(crate::CARD_CONSENT)],
                         vec![id_of(crate::CARD_BACK)],
-                        vec![],
                     ];
                     assert!(
                         walked == ring,
@@ -2471,10 +2506,10 @@ fn rfc087_a_control_that_loses_focus_confirms_nothing() {
                         baseline.push(focused_controls(&mut base));
                     }
                     let with_confirm = [
-                        vec![],
                         vec![id_of(crate::CARD_CONSENT)],
                         vec![id_of(crate::CARD_BACK)],
                         vec![id_of(crate::CARD_CONFIRM)],
+                        vec![id_of(crate::CARD_CONSENT)],
                     ];
                     assert!(
                         baseline == with_confirm,
@@ -9472,10 +9507,17 @@ fn state_of(reader: &mut harness::Reader) -> String {
 // ---------------------------------------------------------------------------------------------
 
 /// **Orientation's own row says which preset is drawing and who decided it** (RFC 085 §5.6), for
-/// each of the four answers rule 3 can give — including the new one.
+/// each of the five answers rule 3 can give.
 ///
 /// **Measured on the drawn tree**, not on the function: the row is one text, and what a reader
 /// sees is what the view put in it.
+///
+/// **The fifth is RFC 092 decision 4's**: a desktop that asked for neither light nor dark decided
+/// nothing, and the row says *because this desktop hasn't asked for light or dark* instead of
+/// crediting it with a setting. **The run that fails it** is the row as it was: put
+/// `Say::DrawingFollows` back for `Source::DesktopAskedForNeither` and this case fails on the one
+/// capture RFC 087 A took of it -- a light window on a dark desktop, saying it followed that
+/// desktop.
 #[test]
 fn rfc085_orientations_row_says_who_decided_and_what_the_desktop_asked_for() {
     use crate::theme::Desktop;
@@ -9511,6 +9553,28 @@ fn rfc085_orientations_row_says_who_decided_and_what_the_desktop_asked_for() {
             Desktop::dark(),
             Preset::HcDark,
             Say::DrawingChosenLevel,
+        ),
+        // **The fifth answer, and the reason RFC 092 decision 4 exists.** With the portal
+        // unreachable the window drew `light_aaa` and said it was *following this desktop's own
+        // setting*, on a desktop that had asked for nothing and said nothing (RFC 087 A v5 §6.4).
+        // `Desktop::no_preference()` is that answer: mundy's `NoPreference`, which is also what a
+        // desktop reports when it cannot say or was never reached -- the three cannot be told
+        // apart anywhere upstream, so one sentence has to be true of all three.
+        (
+            "nothing chosen, and a desktop that asked for neither",
+            Configured::System,
+            Desktop::no_preference(),
+            Preset::LightAaa,
+            Say::DrawingFollowsNothingAsked,
+        ),
+        // And a desktop that named no scheme but did ask for more contrast **has** asked for
+        // something: the row names that, and does not say it asked for nothing.
+        (
+            "nothing chosen, and a desktop that asked only for more contrast",
+            Configured::System,
+            Desktop::no_preference().with_more_contrast(),
+            Preset::HcLight,
+            Say::DrawingFollowsWithContrast,
         ),
     ] {
         let settings = harness::configured(configured);

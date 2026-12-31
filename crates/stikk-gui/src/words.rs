@@ -81,6 +81,9 @@ pub enum Say {
     Drawing,
     /// The preset followed the desktop's own light-or-dark setting.
     DrawingFollows,
+    /// **Why the preset is the one it is, where the desktop asked for neither** (RFC 092 decision
+    /// 4): the row says what was asked for and never calls it the desktop's setting.
+    DrawingFollowsNothingAsked,
     /// The preset followed the desktop, **which also asked for more contrast** (RFC 085 §5.6).
     DrawingFollowsWithContrast,
     /// The preset was chosen in stikk's configuration, and wins.
@@ -655,6 +658,9 @@ impl Say {
             Self::Unpublished => "<unpublished>",
             Self::Drawing => "{preset}, {source}",
             Self::DrawingFollows => "following this desktop's own setting",
+            Self::DrawingFollowsNothingAsked => {
+                "because this desktop hasn't asked for light or dark"
+            }
             Self::DrawingFollowsWithContrast => {
                 "following this desktop's own setting, which asks for more contrast"
             }
@@ -1130,6 +1136,7 @@ impl Say {
             Self::Unpublished,
             Self::Drawing,
             Self::DrawingFollows,
+            Self::DrawingFollowsNothingAsked,
             Self::DrawingFollowsWithContrast,
             Self::DrawingChosen,
             Self::DrawingChosenLevel,

@@ -892,6 +892,100 @@ fn the_trust_conflict_takes_no_enter_until_its_close_is_reached() {
     );
 }
 
+/// **The trust conflict's ring holds Close alone, and `Enter` there closes the card** — the same
+/// ruling, measured with a **real Tab** instead of the stand-in above (RFC 092 decision 2).
+///
+/// **Why this can be asked now.** Until Snora 0.77 a Tab's move was a `Task` the `Screen` level
+/// dropped, so the test above reached Close with `key_on_focused` and said so. RFC 087 A built
+/// [`harness::Reader::key_as_the_window_hears_it`], which does what the window loop does — builds
+/// the interface from the kept tree, gives it the press and the release, feeds back what the
+/// widgets published, and hands the program the key only when nothing captured it. So the walk a
+/// reader takes can be walked.
+///
+/// **What 0.78 changes here, and what it does not.** The ring goes round within a dialog now, so
+/// the card's own text — focus on nothing, where `Enter` reaches the program — is a stop **only
+/// when the card opens**. On this card that costs nothing: its ring is one control, and a reader
+/// who Tabs is on Close and stays there however long they press. `Enter` there closes the card,
+/// as deliberate an act as Escape, and **no `Enter` reaches the program after the first Tab**,
+/// which is the one thing this card's ruling is about.
+///
+/// **The run that fails it**: give the card a second control, or put its entry back to
+/// `CARD_EXIT`, and the first Tab lands somewhere this asserts it does not.
+#[test]
+fn the_trust_conflicts_ring_holds_close_alone_at_0_78() {
+    let conflict = stikk_core::TwoKeysOneId {
+        key_id: "ed25519-9c0a44b1d2e3f501".to_string(),
+        adopted: harness::long_id('a'),
+        given: harness::long_id('b'),
+    };
+    let settings = harness::drawing(Preset::LightAaa);
+    for size in [harness::SMALL, harness::WINDOW] {
+        let (app, channel) = harness::loaded_for_test();
+        let mut reader = harness::Reader::open(app, &settings, size);
+        reader
+            .stikk_mut()
+            .push_card_for_test(stikk_app::Overlay::TrustConflict {
+                warning: Box::new(stikk_core::two_keys_warning(&conflict)),
+            });
+        reader.draw();
+        let at = format!("the trust conflict at {}x{}", size.width, size.height);
+
+        // Nothing focused when it opens, and the program is the one given `Enter`.
+        assert!(
+            super::focused_controls(&mut reader).is_empty(),
+            "{at}: focus is on {:?} when the card opens",
+            super::focused_controls(&mut reader)
+        );
+        let opening =
+            reader.key_as_the_window_hears_it(harness::named(iced::keyboard::key::Named::Enter));
+        assert!(
+            opening.given && !opening.captured,
+            "{at}: at opening the key is the program's, not a control's: {opening:?}"
+        );
+        assert!(
+            matches!(
+                reader.stikk().app().top_card(),
+                Some((stikk_app::Overlay::TrustConflict { .. }, _))
+            ),
+            "{at}: and the program does nothing with it, so the card stands"
+        );
+
+        // Three Tabs: Close, and Close, and Close. A ring of one turns on the spot.
+        for press in 1..=3 {
+            reader.key_as_the_window_hears_it(harness::named(iced::keyboard::key::Named::Tab));
+            assert_eq!(
+                super::focused_controls(&mut reader),
+                vec![super::id_of(crate::CARD_EXIT)],
+                "{at}: after Tab {press} the ring holds something other than Close"
+            );
+        }
+        assert!(
+            super::requests_on(&channel).is_empty(),
+            "{at}: and nothing has been sent while walking it"
+        );
+
+        // `Enter` on the focused Close: captured by the control, never given to the program.
+        let pressed =
+            reader.key_as_the_window_hears_it(harness::named(iced::keyboard::key::Named::Enter));
+        assert!(
+            pressed.captured && !pressed.given,
+            "{at}: Enter on a focused Close is the control's: {pressed:?}"
+        );
+        assert!(
+            reader.stikk().app().top_card().is_none(),
+            "{at}: and pressing Close closes the card"
+        );
+        assert!(
+            super::requests_on(&channel).is_empty(),
+            "{at}: closing the security event sends nothing"
+        );
+        println!(
+            "{at}: opened with nothing focused, three Tabs stayed on Close, and Enter there \
+             closed it with nothing sent"
+        );
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // §5 — the twelve result cards
 // ---------------------------------------------------------------------------------------------
@@ -1707,68 +1801,192 @@ fn the_windows_own_words_are_the_four_the_terminal_has_no_counterpart_for() {
     println!("rule 11: four words of the window's own, each named with its reason");
 }
 
-/// **Every repository value a card draws asks to be wrapped** — the source rule behind
-/// `card::id_text`.
+/// **No text asks for a wrapping of its own, but the few that must not break at all** (RFC 092
+/// decision 3) -- the source rule behind the design crate's default.
 ///
-/// **What it is for.** In the real window at 1280 x 720 the card that removes a key drew the
-/// 64-character public key to the card's right edge and **cut it off there** (R, 2026-12-05): iced
-/// wraps at word boundaries by default and a key is one word. `WordOrGlyph` is the hard split the
-/// terminal already makes — core puts the key in an aside's body *because* a body "wraps, and
-/// hard-splits a word this long" (`stikk-core/src/trust.rs`).
+/// **What it is for.** `stikk_gui_design`'s `role` and `control_label` set
+/// `Wrapping::WordOrGlyph` for every text this app draws, so a word longer than its line is broken
+/// inside the word and shown whole. A call site that sets a wrapping of its own takes that away
+/// again for the one text it draws, which is how F3's cut name came about: the rule this replaces
+/// held `card.rs`'s identifier calls and nothing else, while the cut was measured on a control's
+/// label in the ref picker's cursor row, which no card draws.
+///
+/// **So the rule is now the other way round**: nothing asks, and the only wrapping a site may set
+/// is `Wrapping::None` -- a short unit that must not split at all, listed below with its reason.
 ///
 /// **Why this is a source check and not a measurement.** The headless tree cannot see it: iced
 /// gives a text node the width its container allows and models **clipping, not overflow**, so a
 /// line that runs past the card's edge has the same rectangle as one that fits, and
-/// `visible_bounds` matches `bounds` either way. Measured both ways over every writing card at
-/// 1280 and 800 px wide — no text's rectangle ever reached the frame's edge (2026-12-05). The one
-/// instrument that sees it is a real window, which is where it was found; what a test can hold is
-/// that no call site asks for the default again.
+/// `visible_bounds` matches `bounds` either way (measured over every writing card at 1280 and 800
+/// px wide, 2026-12-05). What sees it is ink on pixels in a real window -- RFC 092's `section6.sh`
+/// -- and what a test can hold is that no call site asks for the default again.
+///
+/// **The three sites this list holds that RFC 092 decision 3 does not name.** The decision read
+/// `card.rs`'s count, `shell.rs`'s key pairs and `view/bundle.rs`'s path, and ruled on those
+/// three. The crates hold three more, each with its reason in its own doc, and all three are in
+/// files this handoff may not change: they are listed here as found, with the reason each gives,
+/// for the architect to prune rather than for this test to decide. A *new* `Wrapping::None`
+/// anywhere still fails.
 #[test]
-fn every_value_a_card_draws_asks_to_be_wrapped() {
-    let source = std::fs::read_to_string("src/card.rs").unwrap_or_else(|why| {
-        panic!("the card module is beside this test: {why}");
-    });
-    let found: Vec<String> = super::code_lines(&source)
-        .into_iter()
-        .filter(|(_, line)| {
-            (line.contains("design::identifier(") || line.contains("design::meta_identifier("))
-                && !line.contains(".wrapping(")
-        })
-        .map(|(at, line)| format!("src/card.rs:{at}: {}", line.trim()))
-        .collect();
+fn no_text_asks_for_a_wrapping_but_the_sites_decision_3_names() {
+    // (file, the function it is in, why it may not break at all)
+    const KEEPS_IT_WHOLE: &[(&str, &str, &str)] = &[
+        // RFC 092 decision 3 names these two.
+        (
+            "src/card.rs",
+            "confirmation",
+            "a count and its word are one text; the row breaks between counts, never inside one",
+        ),
+        (
+            "src/shell.rs",
+            "key_line",
+            "a key and its action are one pair; the line breaks between pairs (C2's lesson)",
+        ),
+        // Found by this check, and not read by decision 3.
+        (
+            "src/view/history.rs",
+            "view",
+            "the block row's own template, kept whole beside the facts drawn next to it (rule 13)",
+        ),
+        (
+            "src/view/facts.rs",
+            "content",
+            "repository content: a space the layout collapsed would draw an edit as no change \
+             at all (T-T4)",
+        ),
+        (
+            "src/view/facts.rs",
+            "counts",
+            "a count and its word again, in the facts row",
+        ),
+    ];
+
+    // **Where the default itself is set**, and the only two calls that may name a wrapping other
+    // than `None`. Held by this rule rather than passed over: a default nothing sets is a default
+    // nothing has, and this check would then pass over an app whose every text wraps as iced
+    // pleases.
+    const THE_DEFAULT: &[(&str, &str)] = &[
+        ("design/src/text.rs", "role"),
+        ("design/src/text.rs", "control_label"),
+    ];
+
+    let mut asked: Vec<String> = Vec::new();
+    let mut unnamed: Vec<String> = Vec::new();
+    let mut defaults = 0;
+    let mut kept = 0;
+    let mut files = 0;
+    for (file, source) in super::every_gui_source() {
+        files += 1;
+        for (at, in_fn, line) in wrapping_sites(&source) {
+            if THE_DEFAULT
+                .iter()
+                .any(|(f, name)| *f == file && *name == in_fn)
+            {
+                assert!(
+                    line.contains("Wrapping::WordOrGlyph"),
+                    "{file}:{at} (fn {in_fn}) is where the default is set, and it sets {line}"
+                );
+                defaults += 1;
+                continue;
+            }
+            if !line.contains("Wrapping::None") {
+                asked.push(format!("{file}:{at} (fn {in_fn}): {line}"));
+                continue;
+            }
+            if KEEPS_IT_WHOLE
+                .iter()
+                .any(|(f, name, _)| *f == file && *name == in_fn)
+            {
+                kept += 1;
+            } else {
+                unnamed.push(format!("{file}:{at} (fn {in_fn}): {line}"));
+            }
+        }
+    }
     assert!(
-        found.is_empty(),
-        "a value from the repository is drawn with iced's default wrapping, which cannot break a \
-         64-character key or id:\n{}",
-        found.join("\n")
+        asked.is_empty(),
+        "a text sets a wrapping of its own, which takes the design crate's WordOrGlyph away from \
+         it (RFC 092 decision 3):\n{}",
+        asked.join("\n")
     );
-    println!("§5: every repository value the card draws asks for WordOrGlyph");
+    assert!(
+        unnamed.is_empty(),
+        "a text asks not to break at all, at a site this rule does not list with a reason:\n{}",
+        unnamed.join("\n")
+    );
+    assert_eq!(
+        kept,
+        KEEPS_IT_WHOLE.len(),
+        "every listed site is still there; a reason kept for a call that is gone is a stale rule"
+    );
+    assert_eq!(
+        defaults,
+        THE_DEFAULT.len(),
+        "both builders still set the default: without it there is nothing for this rule to hold"
+    );
+    assert!(files >= 20, "the scan read the crates: {files} files");
+    println!(
+        "§3: {files} sources read, {defaults} builders set WordOrGlyph, no text asks for a \
+         wrapping of its own, and {kept} ask not to break at all"
+    );
 }
 
-/// **The run that fails it**, in the shape rule 1's own check uses: the same scan over a line that
-/// asks for the default, and over the two it must not read.
+/// **Every `.wrapping(` call in a source, with the function it sits in.**
+///
+/// Comments and string literals are already gone ([`super::code_lines`]), so a doc comment naming
+/// the call and a test that builds one in a string are both passed over -- which is what lets this
+/// read the rule modules as well as the views.
+fn wrapping_sites(source: &str) -> Vec<(usize, String, String)> {
+    let code = super::code_lines(source);
+    let mut out = Vec::new();
+    for (at, line) in &code {
+        if !line.contains(".wrapping(") {
+            continue;
+        }
+        let in_fn = code
+            .iter()
+            .filter(|(before, _)| before <= at)
+            .rev()
+            .find_map(|(_, candidate)| {
+                let text = candidate.trim_start();
+                let text = text.strip_prefix("pub ").unwrap_or(text);
+                text.strip_prefix("fn ")
+                    .map(|rest| rest.split(['(', '<']).next().unwrap_or(rest).to_string())
+            })
+            .unwrap_or_else(|| "?".to_string());
+        out.push((*at, in_fn, line.trim().to_string()));
+    }
+    out
+}
+
+/// **The run that fails it**, in the shape rule 1's own check uses: the same scan over a source
+/// that asks for a wrapping, and over one whose `Wrapping::None` is at no listed site.
 #[test]
-fn the_wrapping_check_catches_a_call_that_asks_for_the_default() {
-    let offending = "let a = design::identifier(tokens, id);\n\
-                     let b = design::meta_identifier(tokens, name);\n";
-    let hits: Vec<_> = super::code_lines(offending)
-        .into_iter()
-        .filter(|(_, line)| {
-            (line.contains("design::identifier(") || line.contains("design::meta_identifier("))
-                && !line.contains(".wrapping(")
-        })
-        .collect();
-    assert_eq!(hits.len(), 2, "both are found: {hits:?}");
-    let innocent = "// design::identifier(tokens, id) is the design crate's own\n\
-                    let c = design::identifier(tokens, id).wrapping(Wrapping::WordOrGlyph);\n";
-    let hits: Vec<_> = super::code_lines(innocent)
-        .into_iter()
-        .filter(|(_, line)| {
-            (line.contains("design::identifier(") || line.contains("design::meta_identifier("))
-                && !line.contains(".wrapping(")
-        })
-        .collect();
-    assert!(hits.is_empty(), "neither is read: {hits:?}");
+fn the_wrapping_check_catches_a_text_that_asks_for_one() {
+    let asks =
+        "fn id_text() {\n    design::identifier(tokens, value).wrapping(Wrapping::Word)\n}\n";
+    let sites = wrapping_sites(asks);
+    assert_eq!(sites.len(), 1, "the call is found: {sites:?}");
+    assert_eq!(sites[0].1, "id_text", "and the function it is in is named");
+    assert!(
+        !sites[0].2.contains("Wrapping::None"),
+        "and it is read as asking for a wrapping, which is what fails the rule"
+    );
+
+    let whole =
+        "fn somewhere_new() {\n    design::meta(tokens, text).wrapping(Wrapping::None)\n}\n";
+    let sites = wrapping_sites(whole);
+    assert_eq!(
+        sites[0].1, "somewhere_new",
+        "a new site is named by its own function"
+    );
+
+    let innocent = "// design::identifier(tokens, id).wrapping(Wrapping::Word) is the old rule\n\
+                    let c = \"design::identifier(tokens, id).wrapping(Wrapping::Word)\";\n";
+    assert!(
+        wrapping_sites(innocent).is_empty(),
+        "a comment and a string literal are not call sites"
+    );
 }
 
 /// **Nothing this window draws is labelled with nothing** (rule 11), over every scene of the

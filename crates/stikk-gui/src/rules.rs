@@ -2188,6 +2188,123 @@ fn rfc087_a_name_wider_than_the_card_in_a_pickers_cursor_row() {
     );
 }
 
+/// **A bundle's path row is shown whole** (RFC 092 decision 3, handoff §3.5).
+///
+/// **The one row this handoff changed by taking something away.** `view/bundle.rs` drew each
+/// effect -- *edited, `<path>`, 96 to 98 bytes* -- with `Wrapping::None`, set in the commit that
+/// first drew the row with no reason of its own recorded. `Wrapping::None` does not wrap at all,
+/// so a path longer than the row was cut **however breakable it was**: the ref picker's case
+/// (above) needed a word nothing could break, and this one did not.
+///
+/// It takes the design crate's default now, so the row wraps and the whole path is drawn. What
+/// is read here is the same thing the picker's case reads -- ink in the last column of the text
+/// block, and ink just past it -- plus a capture when `STIKK_CAPTURE_DIR` is set, because
+/// whether a path *reads* as a whole path is a question for the picture (RFC 087 §6's own
+/// lesson: `visible_bounds` said *inside* over a word cut mid-letter).
+///
+/// **The run that fails it** is in `fails-without.sh`: the two builders back at
+/// `Wrapping::Word`, which does not help a row that asked for no wrapping at all -- the path is
+/// cut there again, as it was at 0.77.
+#[test]
+fn rfc092_a_bundles_path_row_is_shown_whole() {
+    let window = iced::Size::new(800.0, 1100.0);
+    // **The tail of the path the bundle fixture's first effect carries**, and not the phrase in
+    // the middle of it: the bundle's own file name holds that phrase too, and the first version of
+    // this test measured the card's title instead of the row -- a measurement of the wrong widget,
+    // which the capture would have shown and the figures alone would not.
+    let needle = "delivery/pipeline/rewrite/mod.rs";
+    let mut lines = Vec::new();
+    for zoom in [1.0_f32, 1.5] {
+        let size = harness::logical(window, zoom);
+        // **A window tall enough to hold the card, because the row is the last fact on it.**
+        // The effects are drawn below the sealers and the import claims; at 800 x 600 the path
+        // row starts at y 603 of a 600 px window, where there are no pixels to read. 800 x 1100
+        // is a window a reader can have, and it is the narrowness that makes this case -- the
+        // path is longer than the row at either height.
+        let mut screen = scene(harness::on_bundle, None, Preset::LightAaa, zoom, window);
+        screen.draw();
+        let text = screen
+            .survey()
+            .texts
+            .into_iter()
+            .find(|text| text.content.contains(needle))
+            .expect("the bundle preview draws its first effect's path");
+        assert!(
+            text.bounds.y + text.bounds.height <= size.height - 4.0,
+            "at {zoom}x the path row is at y {:.1} of a {:.1} px window, so the picture below \
+             holds no pixels of it",
+            text.bounds.y,
+            size.height
+        );
+        let mut settings = harness::drawing(Preset::LightAaa);
+        settings.overrides = harness::stikk_overrides();
+        let picture = harness::picture_after(
+            harness::on_bundle,
+            &settings,
+            size,
+            harness::desktop_of(Preset::LightAaa),
+            None,
+            &[],
+        );
+        let edge = Rectangle {
+            x: text.bounds.x + text.bounds.width - 2.0,
+            width: 2.0,
+            ..text.bounds
+        };
+        let beyond = Rectangle {
+            x: text.bounds.x + text.bounds.width + 1.0,
+            width: 2.0,
+            ..text.bounds
+        };
+        // The paper the card is drawn on, read where the row is: the colour ink is counted
+        // against.
+        let fill = picture
+            .colours_in(text.bounds)
+            .first()
+            .map(|(colour, _)| *colour)
+            .expect("the row is drawn");
+        let at_the_edge = ink_share(&picture, edge, fill);
+        let past_it = ink_share(&picture, beyond, fill);
+        // **22.4 whatever the zoom is**: the zoom shrinks the logical viewport rather than the
+        // text, so a line keeps `body`'s own height in the units the survey reports (the figure
+        // the picker's case above also divides by).
+        let drawn_lines = (text.bounds.height / 22.4).round();
+        lines.push(format!(
+            "  the bundle's path {zoom}x  text {:7.1} x {:5.1}   lines {drawn_lines:.0}   ink at \
+             the edge {:5.1} %, past it {:5.1} %",
+            text.bounds.width,
+            text.bounds.height,
+            at_the_edge * 100.0,
+            past_it * 100.0,
+        ));
+        assert!(
+            past_it <= 0.02,
+            "the bundle's path at {zoom}x: ink past the block's edge was {:.1} %, so the path is \
+             being cut against it",
+            past_it * 100.0
+        );
+        // **The case has to be the case**: a row that fits on one line is not a path longer than
+        // its row, and a guard measuring it would pass whatever the wrapping did.
+        assert!(
+            drawn_lines >= 2.0,
+            "the bundle's path at {zoom}x is {drawn_lines:.0} line: it fits its row, so this \
+             drawing is not the one the rule is about"
+        );
+        if let Ok(dir) = std::env::var("STIKK_CAPTURE_DIR") {
+            let name = format!(
+                "{dir}/section3-the-bundles-path-{}x.ppm",
+                zoom.to_string().replace('.', "-")
+            );
+            write_ppm(&name, &picture);
+            println!("  capture {name}");
+        }
+    }
+    println!(
+        "\u{a7}3: a bundle's path row, at 800 x 1100\n{}",
+        lines.join("\n")
+    );
+}
+
 /// **A dialog never takes stikk's keys** (RFC 087 decision 9, handoff §8): Page Up, Page Down,
 /// Home and End, on every card this app draws, at 800 x 600 and 1280 x 720, at 100 % and 150 %.
 ///

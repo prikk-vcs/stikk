@@ -2257,23 +2257,37 @@ fn rfc087_a_name_wider_than_the_card_in_a_pickers_cursor_row() {
 /// that fails *that* is the picker's own case, which brings four cuts back when the design
 /// crate's builders are reverted.
 ///
-/// **Two things this test got wrong before CI's Windows and macOS runners read it** (at
-/// `f8d7ed8`), both of them the measurement's and neither the window's:
+/// **Three things this test got wrong before CI's Windows and macOS runners read it**, each one
+/// the measurement's and none of them the window's. They are written out because they are the
+/// same mistake three times: *a figure this machine's font made true, read as a fact about the
+/// layout.*
 ///
-/// 1. **The 1.5x drawing was measured where the row is not drawn.** The effects sit in the
-///    card's own scrollable, and at 800 x 1100 the 1.5x viewport is 733 logical px tall -- the
-///    row is laid out at y 648 and clipped away, `visible_bounds` is `None`, and the strip past
-///    the block then reads whatever the card draws at those coordinates instead. It passed on
-///    two fonts by luck and reported *11.6 %, so the path is being cut* on Liberation Sans,
-///    which is Arial's metric twin and so what the Windows runner saw. The 1.5x window is
-///    800 x 1650 now, which leaves the same 533 logical px of width -- the narrowness is what
-///    makes this case -- with the height to draw the row, and the first assertion is that the
-///    row is on the pixels.
-/// 2. **The line count divided by a constant 22.4 px.** That is `body`'s line height in this
-///    tree's fonts, not in every platform's: the macOS runner drew the same two lines and the
-///    quotient rounded to 1, so the guard failed as *it fits its row*. The height of a line is
-///    measured now, from the two short effect rows on the same card, which are one line each at
-///    any font and agree on what a line is.
+/// 1. **The 1.5x drawing was measured where the row is not drawn** (`f8d7ed8`, Windows). The
+///    effects sit in the card's own scrollable, and at 800 x 1100 the 1.5x viewport is 733
+///    logical px tall -- the row is laid out at y 648 and clipped away, `visible_bounds` is
+///    `None`, and the strip past the block then reads whatever the card draws at those
+///    coordinates instead. It passed on two fonts by luck and reported *11.6 %, so the path is
+///    being cut* on Liberation Sans, which is Arial's metric twin and so what the Windows runner
+///    saw. Every drawing is 1100 logical px tall now, and the first assertion is that the row is
+///    on the pixels.
+/// 2. **The line count divided by a constant 22.4 px** (`f8d7ed8`, macOS). A line is measured
+///    now, from the two short effect rows on the same card -- one line each at any font, and two
+///    of them, because two that agree are two that did not wrap. (The macOS runner then reported
+///    22.4 px itself, so this was not what had failed there. It was still an assumption about a
+///    number the platform owns, and it is gone.)
+/// 3. **The row was 800 px wide because 800 px is what this machine's font could not fit**
+///    (`bfc436f`, macOS). The case is a path *longer than its row*, and whether 800 px is longer
+///    or shorter than the path is a fact about the font: Noto Sans needs 850.8 px to draw it on
+///    one line, Liberation Sans 799.5, and whatever macOS resolves its system font to needs less
+///    than the 776 px the card gave it -- so there the path fitted, and the guard failed as *it
+///    fits its row*, correctly, having measured a drawing that was not its case.
+///
+/// **So the row is derived from the path rather than chosen.** A probe drawing at 1600 logical px
+/// -- past the width the card's own content column caps at, so the window stops mattering --
+/// measures what the path needs on one line, and asserts it got one line. Each real drawing then
+/// asks for a row a fixed share of that width: 70 % and 55 %. A row narrower than the path is
+/// narrower than the path in every font, which is what makes this a case rather than a
+/// coincidence, and the widths it works out to are in the record.
 #[test]
 fn rfc092_a_bundles_path_row_is_shown_whole() {
     // **The tail of the path the bundle fixture's first effect carries**, and not the phrase in
@@ -2281,15 +2295,40 @@ fn rfc092_a_bundles_path_row_is_shown_whole() {
     // this test measured the card's title instead of the row -- a measurement of the wrong widget,
     // which the capture would have shown and the figures alone would not.
     let needle = "delivery/pipeline/rewrite/mod.rs";
-    let mut lines = Vec::new();
-    // **A window tall enough to hold the card at this zoom, because the row is the last fact on
-    // it**, and the effects are drawn inside the card's scrollable. The width is the same 800 px
-    // at both, so the 1.5x drawing lays the path into a 533 px row -- that narrowness is the
-    // case; the extra height only puts the row where there are pixels to read.
-    for (window, zoom) in [
-        (iced::Size::new(800.0, 1100.0), 1.0_f32),
-        (iced::Size::new(800.0, 1650.0), 1.5),
-    ] {
+    // **Tall enough that the row is on the pixels at every zoom**: the effects are the last facts
+    // the card draws, inside its own scrollable, and a viewport that ends above them leaves the
+    // strips below reading the card instead of the row. `bundle-fonts.sh` puts this back to 600
+    // for the run that must fail.
+    let tall = 1100.0_f32;
+    // **What the path needs on one line, in whatever font this machine resolved.** Wider than the
+    // width the card's content column caps at -- 1200, 1600, 2000 and 2400 logical px all give the
+    // same figure -- so this measures the path and not the window.
+    let probe = iced::Size::new(1600.0, tall);
+    let mut screen = scene(harness::on_bundle, None, Preset::LightAaa, 1.0, probe);
+    screen.draw();
+    let survey = screen.survey();
+    let whole = survey
+        .texts
+        .iter()
+        .find(|text| text.content.contains(needle))
+        .expect("the bundle preview draws its first effect's path")
+        .bounds;
+    let probe_lines = (whole.height / a_line_of_the_effect_rows(&survey)).round();
+    assert!(
+        probe_lines <= 1.0,
+        "the probe is the path on one line, and at 1600 px it took {probe_lines:.0}: the card's \
+         content column is narrower than this test assumes, so the widths below would not be \
+         derived from the path at all"
+    );
+    let mut lines = vec![format!(
+        "  the path on one line, at 1600 px: {:.1} px wide",
+        whole.width
+    )];
+    // **A row narrower than the path, by a share of the path's own width.** Not 800 px, which is
+    // wider than the path in one of CI's three fonts and narrower in the other two.
+    for (share, zoom) in [(0.70_f32, 1.0_f32), (0.55, 1.5)] {
+        let row = (whole.width * share).round();
+        let window = iced::Size::new(row * zoom, tall * zoom);
         let size = harness::logical(window, zoom);
         let mut screen = scene(harness::on_bundle, None, Preset::LightAaa, zoom, window);
         screen.draw();
@@ -2300,27 +2339,28 @@ fn rfc092_a_bundles_path_row_is_shown_whole() {
             .find(|text| text.content.contains(needle))
             .expect("the bundle preview draws its first effect's path")
             .clone();
-        // **What one line of this row is, measured on this card in this font.** The other two
-        // effects -- a create and a delete of a short path -- are the same text at the same role,
-        // short enough to be one line at any font. Two of them, because two that agree are two
-        // that did not wrap; one alone could have wrapped and halved every count below.
-        let one_liners: Vec<f32> = survey
-            .texts
-            .iter()
-            .filter(|text| text.content.contains("docs/"))
-            .map(|text| text.bounds.height)
-            .collect();
-        assert_eq!(
-            one_liners.len(),
-            2,
-            "the card draws the create and the delete this count is measured against: {one_liners:?}"
-        );
+        let one_line = a_line_of_the_effect_rows(&survey);
+        // **Is the row on the pixels at all?** Everything below reads the picture at the block's
+        // coordinates, and a block the card's scrollable has clipped away leaves those
+        // coordinates to whatever else is drawn there -- a measurement of nothing, which reports
+        // a figure all the same.
+        let visible = text.visible_bounds.unwrap_or_else(|| {
+            panic!(
+                "the path row at {zoom}x is laid out at y {:.1} of a {:.1} px viewport and clipped \
+                 away, so the picture holds no pixels of it",
+                text.bounds.y, size.height
+            )
+        });
         assert!(
-            (one_liners[0] - one_liners[1]).abs() < 0.01,
-            "the two short effect rows are one line each, so they agree on a line's height: \
-             {one_liners:?}"
+            (visible.width - text.bounds.width).abs() < 0.5
+                && (visible.height - text.bounds.height).abs() < 0.5,
+            "the path row at {zoom}x is drawn in part only -- {:.1} x {:.1} of {:.1} x {:.1} -- so \
+             the strips below would read the card over the rest of it",
+            visible.width,
+            visible.height,
+            text.bounds.width,
+            text.bounds.height,
         );
-        let one_line = one_liners[0];
         let mut settings = harness::drawing(Preset::LightAaa);
         settings.overrides = harness::stikk_overrides();
         let picture = harness::picture_after(
@@ -2352,9 +2392,11 @@ fn rfc092_a_bundles_path_row_is_shown_whole() {
         let past_it = ink_share(&picture, beyond, fill);
         let drawn_lines = (text.bounds.height / one_line).round();
         lines.push(format!(
-            "  the bundle's path {zoom}x  row {:5.0} px   text {:7.1} x {:5.1}   lines \
-             {drawn_lines:.0} of {one_line:.1} px   ink at the edge {:5.1} %, past it {:5.1} %",
+            "  the bundle's path {zoom}x  row {:5.0} px ({:.0} % of it)   text {:7.1} x {:5.1}   \
+             lines {drawn_lines:.0} of {one_line:.1} px   ink at the edge {:5.1} %, past it \
+             {:5.1} %",
             size.width,
+            share * 100.0,
             text.bounds.width,
             text.bounds.height,
             at_the_edge * 100.0,
@@ -2371,35 +2413,15 @@ fn rfc092_a_bundles_path_row_is_shown_whole() {
             write_ppm(&name, &picture);
             println!("  capture {name}");
         }
-        // **Is the row on the pixels at all?** Everything below reads the picture at the block's
-        // coordinates, and a block the card's scrollable has clipped away leaves those
-        // coordinates to whatever else is drawn there -- a measurement of nothing, which reports
-        // a figure all the same.
-        let visible = text.visible_bounds.unwrap_or_else(|| {
-            panic!(
-                "the path row at {zoom}x is laid out at y {:.1} of a {:.1} px viewport and clipped \
-                 away, so the picture holds no pixels of it",
-                text.bounds.y, size.height
-            )
-        });
-        assert!(
-            (visible.width - text.bounds.width).abs() < 0.5
-                && (visible.height - text.bounds.height).abs() < 0.5,
-            "the path row at {zoom}x is drawn in part only -- {:.1} x {:.1} of {:.1} x {:.1} -- so \
-             the strips below would read the card over the rest of it",
-            visible.width,
-            visible.height,
-            text.bounds.width,
-            text.bounds.height,
-        );
-        // **More than one line, and that is two readings in one.** With the row's own
-        // `Wrapping::None` back it is one line and the rest of the path is cut, which is what
-        // `fails-without.sh` reverts; and a drawing whose path fits on one line is not a path
-        // longer than its row, so it is not the case this rule is about either way.
+        // **More than one line**, in a row the probe above proved is narrower than the path. With
+        // the row's own `Wrapping::None` back it is one line and the rest of the path is cut,
+        // which is what `fails-without.sh` reverts.
         assert!(
             drawn_lines >= 2.0,
-            "the bundle's path at {zoom}x is {drawn_lines:.0} line of {one_line:.1} px: it is \
-             either cut to its row or short enough to fit one, and neither is this rule's case"
+            "the bundle's path at {zoom}x is {drawn_lines:.0} line of {one_line:.1} px in a row \
+             {:.0} px wide, where the path itself is {:.1} px: it is being cut to its row",
+            size.width,
+            whole.width
         );
         assert!(
             past_it <= 0.02,
@@ -2412,6 +2434,31 @@ fn rfc092_a_bundles_path_row_is_shown_whole() {
         "\u{a7}3: a bundle's path row, drawn whole in a row narrower than it\n{}",
         lines.join("\n")
     );
+}
+
+/// **What one line of the effect rows is**, measured on the card that drew them.
+///
+/// The create and the delete the bundle fixture carries are the same text at the same role as the
+/// path row, and short enough to be one line in any font. **Two of them, because two that agree
+/// are two that did not wrap**: one alone could have wrapped and halved every count taken
+/// against it.
+fn a_line_of_the_effect_rows(survey: &harness::Survey) -> f32 {
+    let heights: Vec<f32> = survey
+        .texts
+        .iter()
+        .filter(|text| text.content.contains("docs/"))
+        .map(|text| text.bounds.height)
+        .collect();
+    assert_eq!(
+        heights.len(),
+        2,
+        "the card draws the create and the delete a line is measured against: {heights:?}"
+    );
+    assert!(
+        (heights[0] - heights[1]).abs() < 0.01,
+        "the two short effect rows are one line each, so they agree on a line's height: {heights:?}"
+    );
+    heights[0]
 }
 
 /// **A dialog never takes stikk's keys** (RFC 087 decision 9, handoff §8): Page Up, Page Down,

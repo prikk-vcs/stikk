@@ -736,6 +736,12 @@ desktop app write, and 0.25.0 publishes it. **The app stays unpublished through 
   seal's confirmation card with prikk's word, refusing nothing. The ceiling goes to 0.72.
   [Handoff A](rfcs/handoffs/090-prikk-0-72-rebaseline/a-the-0-72-rebaseline-handoff-v1.md) issued the same day, taken
   after RFC 087 Handoff A's fix ruling and before the rest of that handoff, and **v2 was approved 2026-12-30**;
+- **the desktop app on Snora 0.78,** [RFC 092](rfcs/accepted/092-snora-0-78.md), **accepted 2026-12-31** after Snora
+  0.78.0's letter and RFC 087 Handoff A's v5. Tab goes round within a card, so a card's text is a stop only when it
+  opens. A word longer than its line is broken inside the word and shown whole, as the default for every text.
+  Orientation stops crediting the desktop with a choice it didn't make, and CI's two-font step selects a test again.
+  [Handoff A](rfcs/handoffs/092-snora-0-78/a-snora-0-78-handoff-v1.md) issued the same day, taken after RFC 091's
+  Handoff A;
 - **undo and Compare take the block a block was made from,** [RFC 091](rfcs/accepted/091-undo-takes-the-blocks-own-parent.md),
   **accepted 2026-12-30** after letters 056 and 057. When prikk's list leaves blocks out, the row below a block isn't
   its parent, and undo put back more than the block its card names. Undo and `d` now read `parent_block_ids`.

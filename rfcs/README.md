@@ -30,6 +30,7 @@ _Design settled; implementer may start; work has not yet shipped._
 
 | ID | Title | Addresses | Handoff |
 |----|-------|-----------|---------|
+| 092 | [The desktop app on Snora 0.78, and what RFC 087 left](./accepted/092-snora-0-78.md) | Snora `=0.78.0`, where Tab goes round within a card; a word longer than its line is broken, never cut; Orientation says what the desktop said; CI measures both fonts again; **0.24.0** | [A](./handoffs/092-snora-0-78/a-snora-0-78-handoff-v1.md) |
 | 091 | [Undo and Compare take the block a block was made from](./accepted/091-undo-takes-the-blocks-own-parent.md) | undo and History's `d` take a block's own parent from `parent_block_ids`, never the row below, which isn't the parent when prikk's list leaves blocks out (letter 056); **0.24.0** | [A](./handoffs/091-undo-takes-the-blocks-own-parent/a-made-from-handoff-v1.md) |
 | 090 | [The prikk 0.72.0 re-baseline](./accepted/090-prikk-0-72-rebaseline.md) | the ceiling to 0.72; at format 12 a retired author key withholds Commit, and the seal's confirmation card names the work prikk doesn't call sound; **0.24.0** | [A](./handoffs/090-prikk-0-72-rebaseline/a-the-0-72-rebaseline-handoff-v1.md) |
 | 089 | [The prikk 0.71.0 re-baseline](./accepted/089-prikk-0-71-rebaseline.md) | the ceiling to 0.71; verify draws what prikk notes about history that doesn't replay, which stikk drops today; **0.24.0** | [A](./handoffs/089-prikk-0-71-rebaseline/a-the-0-71-rebaseline-handoff-v1.md) |

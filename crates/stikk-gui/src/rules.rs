@@ -9644,7 +9644,12 @@ fn rfc085_orientations_row_says_who_decided_and_what_the_desktop_asked_for() {
     let size = harness::logical(harness::WINDOW, 1.0);
     for (name, configured, desktop, preset, expected) in [
         (
-            "nothing chosen, and a desktop that asks for nothing",
+            // **Renamed with RFC 092 §4**: this desktop answered *light*, and the case below it
+            // is the one that asks for nothing. The old name said "asks for nothing" of a
+            // desktop that had asked, which is the very confusion decision 4 is about -- and a
+            // reader comparing the two lines of this record would have read the wrong one as the
+            // new case.
+            "nothing chosen, and a desktop that answered light",
             Configured::System,
             Desktop::light(),
             Preset::LightAaa,

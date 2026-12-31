@@ -70,7 +70,7 @@ terminal-colorsaurus = "1.0.3"
 # It brings `mundy`, which this tree already holds through `iced_winit`'s own portal reader: the
 # same crate, at the same version, with its `contrast` interest now asked for as well. The three
 # unmaintained-crate advisories under it are `deny.toml`'s, and they now name both routes.
-snora = { version = "=0.77.0", features = ["design", "system-appearance"] }
+snora = { version = "=0.78.0", features = ["design", "system-appearance"] }
 iced  = { version = "=0.14.0", features = ["tokio", "advanced"] }
 
 # `iced_test`'s headless harness, for the H level (RFC 070 decision 7). A dev-dependency of

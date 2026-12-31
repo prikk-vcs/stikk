@@ -1961,10 +1961,16 @@ fn wrapping_sites(source: &str) -> Vec<(usize, String, String)> {
 
 /// **The run that fails it**, in the shape rule 1's own check uses: the same scan over a source
 /// that asks for a wrapping, and over one whose `Wrapping::None` is at no listed site.
+///
+/// **The fabricated sources below are indented with two spaces, not four**, and that is
+/// `literal_guard`'s doing rather than a style choice: a run of four or more spaces inside a
+/// string literal is what a lost `\` line-continuation leaves behind, and the gate cannot tell a
+/// fabricated Rust source from a sentence that lost its continuation. Exempting this file would
+/// turn the gate off for every literal in it, so the fixture gives up the indentation instead --
+/// `wrapping_sites` reads the call and the `fn` line, and never the whitespace before them.
 #[test]
 fn the_wrapping_check_catches_a_text_that_asks_for_one() {
-    let asks =
-        "fn id_text() {\n    design::identifier(tokens, value).wrapping(Wrapping::Word)\n}\n";
+    let asks = "fn id_text() {\n  design::identifier(tokens, value).wrapping(Wrapping::Word)\n}\n";
     let sites = wrapping_sites(asks);
     assert_eq!(sites.len(), 1, "the call is found: {sites:?}");
     assert_eq!(sites[0].1, "id_text", "and the function it is in is named");
@@ -1973,8 +1979,7 @@ fn the_wrapping_check_catches_a_text_that_asks_for_one() {
         "and it is read as asking for a wrapping, which is what fails the rule"
     );
 
-    let whole =
-        "fn somewhere_new() {\n    design::meta(tokens, text).wrapping(Wrapping::None)\n}\n";
+    let whole = "fn somewhere_new() {\n  design::meta(tokens, text).wrapping(Wrapping::None)\n}\n";
     let sites = wrapping_sites(whole);
     assert_eq!(
         sites[0].1, "somewhere_new",

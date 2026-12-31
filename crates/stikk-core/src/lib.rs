@@ -25,6 +25,7 @@ pub mod confirm;
 pub mod files;
 pub mod glossary;
 pub mod history;
+pub mod made_from;
 pub mod merge;
 pub mod orient;
 pub mod patch;
@@ -99,6 +100,7 @@ pub use history::{
     BlockDetailView, BlockMessages, BlockPatchRow, BlockPatches, BlockState, HistoryView, RefList,
     block_detail, history_view, list_refs,
 };
+pub use made_from::{MadeFrom, made_from};
 pub use merge::{
     AMBIGUOUS_BASELINE, BASELINE_YOU_CHOOSE, CLOSED_IS_NOT_MERGED, INTO_THE_CURRENT_BRANCH,
     IntoCurrentBranch, LINEAGE_TRUNCATED, MERGE_FROM_MINOR, MERGE_LINEAGE_LIMIT, MERGE_OPERATION,

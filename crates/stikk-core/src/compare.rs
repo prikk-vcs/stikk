@@ -52,6 +52,46 @@ pub enum CompareView {
     Unreported(u32),
 }
 
+/// **What `d` says when there is no one block to compare with** (RFC 091 decision 3).
+///
+/// Three sentences, for the three answers of [`crate::MadeFrom`] that are not `One`. They are
+/// constants here, in core, because **both front ends draw them**: the terminal as a banner, the
+/// window through its catalog, and a copy in either would be a second wording of one claim.
+///
+/// **Each says what is true and nothing more.** A reader who presses `d` on a merge is told what
+/// prikk did not say, not that there is nothing to see; a reader below the band is told about
+/// their prikk, not about their repository.
+///
+/// **The first block's is undo's sentence with one phrase changed** (decision 3): *"to compare
+/// with"* for *"to go back to"*. The two operations refuse the same block for the same reason, and
+/// a reader meeting both should hear one voice.
+pub const NOTHING_BEFORE_IT_TO_COMPARE: &str =
+    "This is the first block on this branch, so there is nothing before it to compare with.";
+
+/// **A merge, where prikk names both parents and not which side this branch was on** (RFC 091
+/// decision 3; F4).
+///
+/// **It ends by naming the way through**, which `m` is: a reader who wants a comparison over a
+/// merge can mark the block to compare it with. That is the one thing stikk can offer here without
+/// inventing a side.
+pub const A_MERGE_HAS_NO_ONE_BLOCK: &str = "This merge joins two blocks, and this prikk doesn't say which one this branch was on, so \
+     there's no one block to compare it with. Mark a block to compare it with this one.";
+
+/// **Below the band: this prikk does not say which block this one was made from** (RFC 091
+/// decision 3).
+///
+/// **The version is built from
+/// [`stikk_prikk::PARENT_BLOCK_IDS_FROM_MINOR`] and never written**, as undo's
+/// [`crate::parents_not_reported`] is — the one-constant rule every band sentence follows.
+#[must_use]
+pub fn nothing_made_from_to_compare() -> String {
+    format!(
+        "prikk before 0.{} doesn't say which block this one was made from, so there's nothing to \
+         compare it with.",
+        stikk_prikk::PARENT_BLOCK_IDS_FROM_MINOR
+    )
+}
+
 /// **What Compare compares, where it can** (Handoff C §3, B5).
 ///
 /// Said under Changes' entries, because that is the screen a reader is on when they wonder what

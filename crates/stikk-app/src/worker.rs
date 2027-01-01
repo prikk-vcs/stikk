@@ -85,8 +85,8 @@ pub enum RequestKind {
     Compare {
         /// What to compare.
         comparison: stikk_prikk::Comparison,
-        /// How to head the screen, in stikk's own words — *the previous block in this ref's
-        /// history*, *the marked block*, *the worktree*. The seam reports the two points; only
+        /// How to head the screen, in stikk's own words — *the block it was made from* (RFC 091
+        /// decision 3), *the marked block*, *the worktree*. The seam reports the two points; only
         /// this layer knows which entry point named them.
         opened: CompareSource,
     },

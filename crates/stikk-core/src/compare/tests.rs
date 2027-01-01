@@ -484,3 +484,41 @@ fn a_pair_the_reader_chose_gets_its_own_heading() {
     assert_eq!(ComparedHeading::of(false), ComparedHeading::WhatWasCompared);
     assert_ne!(ComparedHeading::of(true), ComparedHeading::of(false));
 }
+
+/// **The three sentences `d` says when there is no one block to compare with** (RFC 091 decision
+/// 3), each about its own fact and none standing in for another.
+///
+/// **The run that fails it:** one sentence for two answers -- which is how a reader below the band
+/// came to be told their block was the first on the branch.
+#[test]
+fn each_answer_that_is_not_one_block_has_its_own_sentence() {
+    let below = nothing_made_from_to_compare();
+    assert!(
+        below.contains(&format!("0.{}", stikk_prikk::PARENT_BLOCK_IDS_FROM_MINOR)),
+        "the version comes from the band's own constant: {below}"
+    );
+    assert!(
+        below.contains("doesn't say"),
+        "and it is about this prikk, not about the repository: {below}"
+    );
+    for (a, b) in [
+        (NOTHING_BEFORE_IT_TO_COMPARE, A_MERGE_HAS_NO_ONE_BLOCK),
+        (NOTHING_BEFORE_IT_TO_COMPARE, below.as_str()),
+        (A_MERGE_HAS_NO_ONE_BLOCK, below.as_str()),
+    ] {
+        assert_ne!(a, b, "two answers, two sentences");
+    }
+    // The merge's sentence ends by naming the way through, which is `m`.
+    assert!(
+        A_MERGE_HAS_NO_ONE_BLOCK.contains("Mark a block"),
+        "{A_MERGE_HAS_NO_ONE_BLOCK}"
+    );
+    // **And the first block's is undo's, one phrase changed** (decision 3): the two operations
+    // refuse it for the same reason, so a reader meeting both hears one voice.
+    assert_eq!(
+        NOTHING_BEFORE_IT_TO_COMPARE,
+        crate::THE_FIRST_BLOCK.replace("to go back to", "to compare with"),
+        "undo says {}",
+        crate::THE_FIRST_BLOCK
+    );
+}

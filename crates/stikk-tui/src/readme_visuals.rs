@@ -122,6 +122,7 @@ fn block(
     kind: &str,
     patches: u64,
     prev: Option<&str>,
+    made_from: &[String],
 ) -> stikk_prikk::BlockRow {
     stikk_prikk::BlockRow {
         block_id: id.to_string(),
@@ -129,11 +130,14 @@ fn block(
         update_seq: seq,
         kind: kind.to_string(),
         rollback_block: false,
-        parents: u64::from(prev.is_some()),
-        // **This fixture makes no claim about parentage** (RFC 091 decision 1): a README image is a
-        // drawing of a view, and asks nothing about which block a block was made from.
-        // `NotReported` is the value that makes no claim.
-        parent_block_ids: stikk_prikk::ParentsNamed::NotReported,
+        // **Two statements of one fact, and they agree** (RFC 091 decision 1): the count is the
+        // length of the list, because the seam refuses a report where it is not.
+        parents: made_from.len() as u64,
+        // **The scene presses `d`** (scene 3), which asks which block this one was made from -- so
+        // this fixture answers, rather than leaving the drawing to a `NotReported` it would then
+        // have to explain. The lineage it declares is a straight chain, each row made from the row
+        // below it, except a merge, which names a second side that is **not in this list**.
+        parent_block_ids: stikk_prikk::ParentsNamed::Named(made_from.to_vec()),
         patches,
         rollback_patches: 0,
         required_attestations: 0,
@@ -174,6 +178,15 @@ fn history() -> stikk_core::HistoryView {
             .enumerate()
             .map(
                 |(at, (id, state, seq, kind, patches, rollback, attestations))| {
+                    // The root is made from nothing; a merge names two sides, the second of them a
+                    // block this list does not hold; everything else names the row below it.
+                    let made_from: Vec<String> = if at == last {
+                        Vec::new()
+                    } else if *kind == "Merge" {
+                        vec![invented_id(rows[at + 1].0), invented_id('f')]
+                    } else {
+                        vec![invented_id(rows[at + 1].0)]
+                    };
                     let mut row = block(
                         &invented_id(*id),
                         &invented_id(*state),
@@ -181,6 +194,7 @@ fn history() -> stikk_core::HistoryView {
                         kind,
                         *patches,
                         (at != last).then(|| invented_id(rows[at + 1].1)).as_deref(),
+                        &made_from,
                     );
                     row.rollback_block = *rollback;
                     row.required_attestations = *attestations;
@@ -213,16 +227,17 @@ fn scene_compare() -> Buffer {
         seq,
         kind: ResponseKind::History(Ok(history())),
     });
-    // **`d` on the selected block**, which compares it with the previous block in this ref's
-    // history -- the comparison a reader gets without setting anything up first. Marking (`m`)
-    // would leave its banner across the foot of the image, which is clutter in a still picture.
+    // **`d` on the selected block**, which compares it with the block prikk says it was made
+    // from (RFC 091 decision 3) -- the comparison a reader gets without setting anything up first.
+    // Marking (`m`) would leave its banner across the foot of the image, which is clutter in a
+    // still picture.
     app.nav_down();
     app.compare();
     let request = rx.recv().expect("a Compare request");
     app.apply(Response {
         seq: request.seq,
         kind: ResponseKind::Compare {
-            opened: stikk_app::CompareSource::PreviousInHistory,
+            opened: stikk_app::CompareSource::MadeFrom,
             result: Ok(stikk_core::CompareView::Listed(stikk_core::compared(
                 compare_diff(),
             ))),

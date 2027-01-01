@@ -1422,11 +1422,11 @@ fn screens() -> Vec<Screen> {
         },
         Screen {
             name: "compare",
-            marker: "this block, against the previous block",
+            marker: "this block, against the block it was made from",
             first_read: true,
             backend: stocked,
-            // `d` with nothing marked compares the selected block with the previous one in the
-            // lineage (RFC 038 decision 3).
+            // `d` with nothing marked compares the selected block with the block prikk says it
+            // was made from (RFC 038 decision 3, as RFC 091 decision 3 amends it).
             reach: |app, rx, backend| {
                 app.open_history();
                 drain(app, rx, backend);

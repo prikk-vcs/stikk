@@ -74,8 +74,9 @@ pub use commit::{
     commits_to_the_current_branch, would_refuse_next_steps,
 };
 pub use compare::{
-    COMPARE_FROM_MINOR, COMPARE_SHOWS, CompareView, Compared, ComparedEntry, ComparedHeading,
-    ComparedSide, ComparesHere, HunkRow, compare, compared,
+    A_MERGE_HAS_NO_ONE_BLOCK, COMPARE_FROM_MINOR, COMPARE_SHOWS, CompareView, Compared,
+    ComparedEntry, ComparedHeading, ComparedSide, ComparesHere, HunkRow,
+    NOTHING_BEFORE_IT_TO_COMPARE, compare, compared, nothing_made_from_to_compare,
 };
 pub use confirm::{
     Aside, ConfirmationSummary, ConfirmedToken, CountKind, Evidence, FilePlan, FrozenPatches,

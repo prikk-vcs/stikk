@@ -124,7 +124,7 @@ fn a_whitespace_only_change_renders_as_two_different_rows() {
         "ws.txt",
         &["@@ -1 +1 @@\n-keep\n+keep  \n"],
     )]);
-    let text = draw(&view, &CompareSource::PreviousInHistory);
+    let text = draw(&view, &CompareSource::MadeFrom);
     assert!(text.contains("- \"keep\\n\""), "{text}");
     assert!(text.contains("+ \"keep  \\n\""), "{text}");
     // prikk's `@@` header is not quoted — it is prikk's words, not content.
@@ -218,10 +218,7 @@ fn an_empty_comparison_says_no_differences() {
 /// Below the band, stikk's own sentence and no comparison.
 #[test]
 fn below_the_band_the_view_says_stikks_own_sentence() {
-    let text = draw(
-        &CompareView::Unreported(28),
-        &CompareSource::PreviousInHistory,
-    );
+    let text = draw(&CompareView::Unreported(28), &CompareSource::MadeFrom);
     assert!(text.contains("stikk compares from prikk 0.46 on"), "{text}");
     assert!(text.contains("this is 0.28"), "{text}");
 }
@@ -287,7 +284,7 @@ fn a_long_content_line_wraps_without_losing_a_byte() {
     let long: String = std::iter::repeat_n("abcdefghij", 20).collect();
     let hunk = format!("@@ -1 +1 @@\n+{long}\n");
     let view = two_blocks(vec![entry("modified", "long.txt", &[&hunk])]);
-    let text = draw_at(&view, &CompareSource::PreviousInHistory, 0, false, 80, 30);
+    let text = draw_at(&view, &CompareSource::MadeFrom, 0, false, 80, 30);
     // Every character of the line is on screen, in order, once the rows are joined.
     let joined: String = text
         .lines()
@@ -363,7 +360,7 @@ fn capture_rfc038_compare_at_80_columns() {
         "--- below prikk 0.46 (80 columns) ---\n{}",
         draw_at(
             &CompareView::Unreported(28),
-            &CompareSource::PreviousInHistory,
+            &CompareSource::MadeFrom,
             0,
             false,
             80,
@@ -579,7 +576,7 @@ fn a_lineage_pair_takes_cores_own_heading() {
     let view = two_refs("heads/feature", "heads/main", 'a', 'b');
     for opened in [
         CompareSource::MarkedPair,
-        CompareSource::PreviousInHistory,
+        CompareSource::MadeFrom,
         CompareSource::WorktreeAgainstBaseline,
     ] {
         let text = draw(&view, &opened);

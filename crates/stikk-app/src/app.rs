@@ -429,16 +429,21 @@ pub enum Screen {
 /// decision 3).
 ///
 /// prikk's report names two points and says nothing about why they were chosen. Only this layer
-/// knows, and the difference matters to a reader: *the previous block in this ref's history* is a
-/// claim about the lineage they are browsing, not about parentage — **a merge block has two
-/// parents, and neither of them need be the row above it** (measured at 0.51: a merge block sits
-/// at `update_seq` 3 above a `Normal` block, with `parent_count` 2).
+/// knows, and the difference matters to a reader.
+///
+/// **It used to say *the previous block in this ref's history*, and that was a claim about the
+/// list rather than about the block** — true by its words, and not what a reader pressing `d`
+/// wants. prikk's list can leave blocks out (letter 056): in its case 3 the previous row is a
+/// merge three blocks older, so `d` showed three blocks' changes under those words (RFC 091 F2).
+/// It is [`Self::MadeFrom`] now, which is a claim about the block, answered by
+/// [`made_from`](fn@stikk_core::made_from) from prikk's own `parent_block_ids`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CompareSource {
     /// Two blocks the user marked and selected, ordered older → newer by the lineage.
     MarkedPair,
-    /// A block against the next older row in the loaded lineage.
-    PreviousInHistory,
+    /// **A block against the block prikk says it was made from** (RFC 091 decision 3), whether or
+    /// not that block is in the loaded lineage.
+    MadeFrom,
     /// The worktree against what `commit` would author against.
     WorktreeAgainstBaseline,
     /// Two refs chosen in the ref picker: the marked one against the selected one (RFC 041
@@ -466,9 +471,7 @@ impl CompareSource {
     pub fn describe(&self) -> &'static str {
         match self {
             Self::MarkedPair => "the marked block, against the selected one \u{2014} older first",
-            Self::PreviousInHistory => {
-                "this block, against the previous block in this ref's history"
-            }
+            Self::MadeFrom => "this block, against the block it was made from",
             Self::WorktreeAgainstBaseline => {
                 "the worktree, against what `commit` would author against"
             }
@@ -1239,7 +1242,7 @@ impl App {
                 }),
                 // Two sealed blocks cannot change, for the same reason a sealed block's detail
                 // cannot.
-                CompareSource::MarkedPair | CompareSource::PreviousInHistory => None,
+                CompareSource::MarkedPair | CompareSource::MadeFrom => None,
             },
             // **`r` re-runs the verification** (RFC 040 decision 3). A verdict is about the
             // moment it was taken and is never cached across runs, so this is the only way to a
@@ -4108,28 +4111,28 @@ impl App {
             )),
             Some(Screen::History { view, cursor, .. }) => {
                 // Cloned out of the screen before `block_comparison` takes `&mut self` to set a
-                // banner; the lineage is read-only to it either way.
+                // banner. **The lineage is not cloned with it any more** (RFC 091 decision 3): the
+                // block carries the id of the block it was made from, so the list around it says
+                // nothing this needs.
                 let selected = view.blocks.get(*cursor)?.clone();
                 let reff = view.reff.clone();
-                let lineage: Vec<stikk_prikk::BlockRow> = view.blocks.clone();
-                self.block_comparison(&reff, &selected, Some(&lineage))
+                self.block_comparison(&reff, &selected)
             }
             Some(Screen::BlockDetail { reff, view, .. }) => {
                 let reff = reff.clone();
                 let row = view.row.clone();
-                self.block_comparison(&reff, &row, None)
+                self.block_comparison(&reff, &row)
             }
             _ => None,
         }
     }
 
     /// A block's comparison: against the marked block when there is one in this lineage, else
-    /// against the previous block in this ref's history.
+    /// against the block prikk says it was made from (RFC 091 decision 3).
     fn block_comparison(
         &mut self,
         reff: &str,
         selected: &stikk_prikk::BlockRow,
-        lineage: Option<&[stikk_prikk::BlockRow]>,
     ) -> Option<(stikk_prikk::Comparison, CompareSource)> {
         // **A mark made in another lineage is not a pair.** The ref picker can move between the
         // two presses, and comparing across refs is not what `m` offered.
@@ -4147,32 +4150,32 @@ impl App {
                 CompareSource::MarkedPair,
             ));
         }
-        // **The previous block in this ref's history**, which is the next older row in the loaded
-        // lineage — named as exactly that, and never as "the parent": a merge block has two
-        // parents and neither need be the row above it (measured at 0.51).
-        let previous = lineage.and_then(|blocks| {
-            let at = blocks
-                .iter()
-                .position(|b| b.block_id == selected.block_id)?;
-            blocks.get(at + 1)
-        });
-        match previous {
-            Some(previous) => Some((
+        // **The block it was made from** (RFC 091 decision 3), from prikk's own
+        // `parent_block_ids` — not the row below it, which is the parent only while the list has
+        // no gap, and not "the parent" as a guess.
+        //
+        // **Every arm is answered, and three of them compare nothing.** The banner carries core's
+        // own sentence for each, so the terminal and the window say the same words; and no
+        // history is fetched in any of them (Handoff A §3), because a keypress that meant
+        // *compare* is not permission to read more of the lineage.
+        match stikk_core::made_from(selected) {
+            stikk_core::MadeFrom::One(parent) => Some((
                 stikk_prikk::Comparison::Points {
-                    from: previous.block_id.clone(),
+                    from: parent,
                     to: selected.block_id.clone(),
                 },
-                CompareSource::PreviousInHistory,
+                CompareSource::MadeFrom,
             )),
-            None => {
-                // **stikk's own reason, and no fetch** (Handoff A §3). More history might hold a
-                // previous block, but reading it behind a keypress the user meant as "compare"
-                // would be stikk doing something else than it was asked.
-                self.banner = Some(
-                    "the previous block is not in the loaded history \u{2014} nothing to compare \
-                     this block with"
-                        .to_string(),
-                );
+            stikk_core::MadeFrom::Root => {
+                self.banner = Some(stikk_core::NOTHING_BEFORE_IT_TO_COMPARE.to_string());
+                None
+            }
+            stikk_core::MadeFrom::Merge(_) => {
+                self.banner = Some(stikk_core::A_MERGE_HAS_NO_ONE_BLOCK.to_string());
+                None
+            }
+            stikk_core::MadeFrom::NotReported => {
+                self.banner = Some(stikk_core::nothing_made_from_to_compare());
                 None
             }
         }

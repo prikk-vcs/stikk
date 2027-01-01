@@ -2281,12 +2281,12 @@ fn history_loaded() -> (App, std::sync::mpsc::Receiver<Request>) {
     (app, rx)
 }
 
-/// **With nothing marked, `d` compares a block with the previous block in this ref's history** —
-/// the next older row in the loaded lineage (RFC 038 decision 3). Older is the left side.
+/// **With nothing marked, `d` compares a block with the block prikk says it was made from**
+/// (RFC 038 decision 3, as RFC 091 decision 3 amends it). Older is the left side.
 #[test]
-fn d_with_nothing_marked_compares_with_the_previous_block_in_the_lineage() {
+fn d_with_nothing_marked_compares_with_the_block_it_was_made_from() {
     let (mut app, rx) = history_loaded();
-    app.compare(); // cursor 0 = the tip, `bbbb`; the previous row is `aaaa`
+    app.compare(); // cursor 0 = the tip, `bbbb`, which prikk says was made from `aaaa`
     let req = next_request(&rx);
     let RequestKind::Compare { comparison, opened } = &req.kind else {
         panic!("expected a Compare request, got {:?}", req.kind)
@@ -2298,14 +2298,13 @@ fn d_with_nothing_marked_compares_with_the_previous_block_in_the_lineage() {
             to: "bbbb".into()
         }
     );
-    assert_eq!(opened, &CompareSource::PreviousInHistory);
+    assert_eq!(opened, &CompareSource::MadeFrom);
 }
 
-/// **On the oldest loaded block `d` is unavailable, with stikk's reason, and nothing is fetched**
-/// (Handoff A §3). More history might hold a previous block; reading it behind a keypress that
-/// meant "compare" would be stikk doing something other than it was asked.
+/// **On the root `d` says there is nothing before it, and nothing is fetched** (RFC 091
+/// decision 3). Core's own sentence, so the window says the same words.
 #[test]
-fn d_on_the_oldest_loaded_block_says_why_and_reads_nothing() {
+fn d_on_the_root_says_there_is_nothing_before_it_and_reads_nothing() {
     let (mut app, rx) = history_loaded();
     app.nav_down(); // the root block, the oldest row loaded
     app.compare();
@@ -2313,12 +2312,105 @@ fn d_on_the_oldest_loaded_block_says_why_and_reads_nothing() {
         rx.try_recv().is_err(),
         "no request is sent for a comparison stikk cannot make"
     );
-    assert!(
-        app.banner()
-            .is_some_and(|b| b.contains("the previous block is not in the loaded history")),
+    assert_eq!(
+        app.banner(),
+        Some(stikk_core::NOTHING_BEFORE_IT_TO_COMPARE),
         "{:?}",
         app.banner()
     );
+}
+
+/// **On a merge `d` says which fact is missing, and names the way through** (RFC 091 decision 3):
+/// prikk names both parents and not which side this branch was on, so `m` is the offer.
+#[test]
+fn d_on_a_merge_says_prikk_does_not_say_which_side_and_offers_the_mark() {
+    let (mut app, rx) = history_loaded();
+    app.push_screen(Screen::History {
+        view: HistoryView {
+            reff: "heads/main".into(),
+            queued: 0,
+            queued_target: None,
+            blocks: vec![block_row("mmmm", 3, "Merge", &["aaaa", "bbbb"])],
+        },
+        cursor: 0,
+        refreshing: None,
+    });
+    app.compare();
+    assert!(rx.try_recv().is_err(), "nothing is compared");
+    assert_eq!(app.banner(), Some(stikk_core::A_MERGE_HAS_NO_ONE_BLOCK));
+}
+
+/// **Below the band `d` says it is about the prikk, not about the repository** (RFC 091
+/// decision 3), with the version built from the band's own constant.
+#[test]
+fn d_below_the_band_says_this_prikk_does_not_say() {
+    let (mut app, rx) = history_loaded();
+    app.push_screen(Screen::History {
+        view: HistoryView {
+            reff: "heads/main".into(),
+            queued: 0,
+            queued_target: None,
+            blocks: vec![BlockRow {
+                parent_block_ids: stikk_prikk::ParentsNamed::NotReported,
+                ..block("bbbb", 2, &["aaaa"])
+            }],
+        },
+        cursor: 0,
+        refreshing: None,
+    });
+    app.compare();
+    assert!(rx.try_recv().is_err(), "nothing is compared");
+    let banner = app.banner().map(str::to_string);
+    assert_eq!(
+        banner.as_deref(),
+        Some(stikk_core::nothing_made_from_to_compare().as_str())
+    );
+    assert_ne!(
+        banner.as_deref(),
+        Some(stikk_core::NOTHING_BEFORE_IT_TO_COMPARE),
+        "a prikk that does not say is not a root"
+    );
+}
+
+/// **The parent need not be in the loaded list** (RFC 091 decision 3) -- letter 056's case 3,
+/// where the row below Z3 is a merge three blocks older. `d` compares the block with the block
+/// prikk says it was made from, and **no history is fetched** to find it.
+#[test]
+fn d_compares_with_a_parent_the_loaded_list_does_not_hold() {
+    let (mut app, rx) = history_loaded();
+    app.push_screen(Screen::History {
+        view: HistoryView {
+            reff: "heads/main".into(),
+            queued: 0,
+            queued_target: None,
+            // The list holds Z3 and the merge below it; Z3 was made from Z2, which is not here.
+            blocks: vec![
+                block("zzz3", 4, &["zzz2"]),
+                block_row("mmmm", 3, "Merge", &["aaaa", "bbbb"]),
+            ],
+        },
+        cursor: 0,
+        refreshing: None,
+    });
+    app.compare();
+    let req = next_request(&rx);
+    let RequestKind::Compare { comparison, opened } = &req.kind else {
+        panic!("expected a Compare request, got {:?}", req.kind)
+    };
+    assert_eq!(
+        comparison,
+        &stikk_prikk::Comparison::Points {
+            from: "zzz2".into(),
+            to: "zzz3".into()
+        },
+        "the id prikk named, not the row below"
+    );
+    assert_eq!(opened, &CompareSource::MadeFrom);
+    assert!(
+        rx.try_recv().is_err(),
+        "no second request: nothing is fetched"
+    );
+    assert_eq!(app.banner(), None);
 }
 
 /// **`m` marks, `d` compares the pair, and the order is older → newer whichever was marked first**
@@ -2363,7 +2455,8 @@ fn a_marked_pair_is_ordered_older_to_newer_whichever_was_marked_first() {
     );
 }
 
-/// `m` on the marked block clears the mark, and `d` then falls back to the previous block.
+/// `m` on the marked block clears the mark, and `d` then falls back to the block it was made
+/// from.
 #[test]
 fn marking_the_same_block_twice_clears_the_mark() {
     let (mut app, rx) = history_loaded();
@@ -2376,7 +2469,7 @@ fn marking_the_same_block_twice_clears_the_mark() {
     let RequestKind::Compare { opened, .. } = &req.kind else {
         panic!("expected a Compare request")
     };
-    assert_eq!(opened, &CompareSource::PreviousInHistory);
+    assert_eq!(opened, &CompareSource::MadeFrom);
 }
 
 /// **Marking and selecting the same row is a comparison of a block with itself**, which prikk
@@ -2421,7 +2514,7 @@ fn a_mark_from_another_ref_is_not_used_as_a_pair() {
     let RequestKind::Compare { comparison, opened } = &req.kind else {
         panic!("expected a Compare request")
     };
-    assert_eq!(opened, &CompareSource::PreviousInHistory, "not the pair");
+    assert_eq!(opened, &CompareSource::MadeFrom, "not the pair");
     assert_eq!(
         comparison,
         &stikk_prikk::Comparison::Points {

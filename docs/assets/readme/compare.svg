@@ -14,7 +14,7 @@
 <text x="8" y="47" textLength="232" lengthAdjust="spacing" fill="#97cbf0">  222222222222 → 111111111111</text>
 <rect x="636" y="34" width="1" height="17" fill="#d8dee4"/>
 <rect x="4" y="51" width="1" height="17" fill="#d8dee4"/>
-<text x="8" y="64" textLength="496" lengthAdjust="spacing" fill="#c1c5ca">  this block, against the previous block in this ref's history</text>
+<text x="8" y="64" textLength="384" lengthAdjust="spacing" fill="#c1c5ca">  this block, against the block it was made from</text>
 <rect x="636" y="51" width="1" height="17" fill="#d8dee4"/>
 <rect x="4" y="68" width="1" height="17" fill="#d8dee4"/>
 <rect x="636" y="68" width="1" height="17" fill="#d8dee4"/>

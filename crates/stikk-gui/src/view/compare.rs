@@ -47,7 +47,7 @@ pub fn view<'a>(
     let both_sides_chosen = match focus.opened {
         stikk_app::CompareSource::RefPair { .. } => true,
         stikk_app::CompareSource::MarkedPair
-        | stikk_app::CompareSource::PreviousInHistory
+        | stikk_app::CompareSource::MadeFrom
         | stikk_app::CompareSource::WorktreeAgainstBaseline => false,
     };
     match ComparedHeading::of(both_sides_chosen) {

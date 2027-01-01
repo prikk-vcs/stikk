@@ -139,7 +139,7 @@ fn compare_lines<'a>(
     let both_sides_chosen = match opened {
         stikk_app::CompareSource::RefPair { .. } => true,
         stikk_app::CompareSource::MarkedPair
-        | stikk_app::CompareSource::PreviousInHistory
+        | stikk_app::CompareSource::MadeFrom
         | stikk_app::CompareSource::WorktreeAgainstBaseline => false,
     };
     let heading = match stikk_core::ComparedHeading::of(both_sides_chosen) {

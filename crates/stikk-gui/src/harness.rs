@@ -287,26 +287,37 @@ pub fn history_view() -> stikk_core::HistoryView {
             stikk_prikk::BlockRow {
                 rollback_block: true,
                 required_attestations: 2,
-                ..block("bbbb111122223333", 2, "Normal", 3)
+                ..block_made_from("bbbb111122223333", 2, "Normal", 3, &["aaaa444455556666"])
             },
-            block("aaaa444455556666", 1, "Root", 1),
+            block_made_from("aaaa444455556666", 1, "Root", 1, &[]),
         ],
     }
 }
 
-fn block(id: &str, update_seq: u64, kind: &str, patches: u64) -> stikk_prikk::BlockRow {
+/// One row, **naming the block prikk says it was made from** (RFC 091 decision 1).
+///
+/// **The window's `d` asks this question**, so the fixtures behind every Compare screen here answer
+/// it: with `NotReported` the program would set a banner and send no request at all, and a harness
+/// that then answered a request nobody sent would be drawing a screen the program never reaches.
+fn block_made_from(
+    id: &str,
+    update_seq: u64,
+    kind: &str,
+    patches: u64,
+    made_from: &[&str],
+) -> stikk_prikk::BlockRow {
     stikk_prikk::BlockRow {
         block_id: id.to_string(),
         ref_state_id: format!("{id}-ref"),
         update_seq,
         kind: kind.to_string(),
         rollback_block: false,
-        parents: 1,
+        // The count and the list are two statements of one fact, and they agree.
+        parents: made_from.len() as u64,
         patches,
-        // **This fixture makes no claim about parentage** (RFC 091 decision 1): the window's
-        // History fixture is drawn, not walked, and asks nothing about which block a block was made
-        // from. `NotReported` is the value that makes no claim.
-        parent_block_ids: stikk_prikk::ParentsNamed::NotReported,
+        parent_block_ids: stikk_prikk::ParentsNamed::Named(
+            made_from.iter().map(|id| (*id).to_string()).collect(),
+        ),
         rollback_patches: 0,
         required_attestations: 0,
         messages: Vec::new(),
@@ -2322,7 +2333,7 @@ pub fn on_compare() -> App {
         &mut app,
         &rx,
         ResponseKind::Compare {
-            opened: stikk_app::CompareSource::PreviousInHistory,
+            opened: stikk_app::CompareSource::MadeFrom,
             result: Ok(compare_view()),
         },
     );
@@ -2340,7 +2351,7 @@ pub fn on_compare_unreported() -> App {
         &mut app,
         &rx,
         ResponseKind::Compare {
-            opened: stikk_app::CompareSource::PreviousInHistory,
+            opened: stikk_app::CompareSource::MadeFrom,
             result: Ok(stikk_core::CompareView::Unreported(37)),
         },
     );

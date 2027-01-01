@@ -227,18 +227,27 @@ fn orientation() -> stikk_core::OrientationView {
     }
 }
 
-fn block_row(tag: char, state: char, seq: u64, kind: &str, patches: u64) -> stikk_prikk::BlockRow {
+fn block_row(
+    tag: char,
+    state: char,
+    seq: u64,
+    kind: &str,
+    patches: u64,
+    made_from: &[String],
+) -> stikk_prikk::BlockRow {
     stikk_prikk::BlockRow {
         block_id: id(tag),
         ref_state_id: id(state),
         update_seq: seq,
         kind: kind.to_string(),
         rollback_block: false,
-        parents: u64::from(seq > 1),
-        // **This fixture makes no claim about parentage** (RFC 091 decision 1): a golden frame is a
-        // drawing of a view, and asks nothing about which block a block was made from.
-        // `NotReported` is the value that makes no claim.
-        parent_block_ids: stikk_prikk::ParentsNamed::NotReported,
+        // **Two statements of one fact, and they agree** (RFC 091 decision 1): the count is the
+        // length of the list, because the seam refuses a report where it is not.
+        parents: made_from.len() as u64,
+        // **The compare scene presses `d`**, which asks which block this one was made from -- so
+        // this fixture answers. The lineage it declares is a straight chain, each row made from the
+        // row below it, except a merge, which names a second side **not in this list**.
+        parent_block_ids: stikk_prikk::ParentsNamed::Named(made_from.to_vec()),
         patches,
         rollback_patches: 0,
         required_attestations: 0,
@@ -274,14 +283,24 @@ fn history() -> stikk_core::HistoryView {
         queued_target: Some(MAIN.to_string()),
         blocks: rows
             .iter()
-            .map(|(tag, state, seq, kind, patches)| block_row(*tag, *state, *seq, kind, *patches))
+            .enumerate()
+            .map(|(at, (tag, state, seq, kind, patches))| {
+                let made_from: Vec<String> = if at + 1 == rows.len() {
+                    Vec::new()
+                } else if *kind == "Merge" {
+                    vec![id(rows[at + 1].0), id('f')]
+                } else {
+                    vec![id(rows[at + 1].0)]
+                };
+                block_row(*tag, *state, *seq, kind, *patches, &made_from)
+            })
             .collect(),
     }
 }
 
 fn block_detail() -> stikk_core::BlockDetailView {
     stikk_core::BlockDetailView {
-        row: block_row('1', 'd', 14, "Merge", 4),
+        row: block_row('1', 'd', 14, "Merge", 4, &[id('2'), id('f')]),
         is_tip: true,
         state: stikk_core::BlockState::Unreported(46),
         patches: stikk_core::BlockPatches::Unreported(39),
@@ -814,9 +833,13 @@ fn scene_compare(palette: Palette) -> Staged {
     with(palette, |app, rx| {
         app.open_history();
         answer(app, rx, |_| ResponseKind::History(Ok(history())));
+        // **Down one row first** (RFC 091 decision 3): the tip of this lineage is a merge, and `d`
+        // on a merge now says prikk does not name the side this branch was on rather than comparing
+        // the row below it. The scene is of a comparison, so it stands on a block that has one.
+        app.nav_down();
         app.compare();
         answer(app, rx, |_| ResponseKind::Compare {
-            opened: stikk_app::CompareSource::PreviousInHistory,
+            opened: stikk_app::CompareSource::MadeFrom,
             result: Ok(compare()),
         });
     })

@@ -141,6 +141,26 @@ against it.
   `app.move`, `app.page` and `app.ends` — so `actions::matching` no longer offers the palette a
   row that does nothing when it is chosen; a caller building its own `Action` sets it `true`.
 
+- **`stikk_prikk::BlockRow` gained `parent_block_ids: stikk_prikk::ParentsNamed`** — the blocks
+  prikk says this one was made from, from prikk 0.57 (`stikk_prikk::PARENT_BLOCK_IDS_FROM_MINOR`),
+  and `ParentsNamed::NotReported` below it. **The band decides the read, never the key's absence**:
+  at or above it a missing `parent_block_ids` is an environment error naming the field, and a list
+  whose length disagrees with `parent_count` is refused naming both numbers. An implementor of the
+  seam writes the field; a fixture that makes no claim about parentage writes `NotReported`.
+- **`stikk_core::made_from(&BlockRow) -> stikk_core::MadeFrom`** is the one place that answers
+  *which block was this one made from*: `Root`, `One(id)`, `Merge(ids)` or `NotReported`. Every
+  caller that used to look at the row below a block in the list asks this instead.
+- **`stikk_core::DEEPER_THAN_STIKK_LOOKED` is replaced by `stikk_core::parents_not_reported()`.**
+  The old sentence was about stikk's own reading of the list; the new one is about the prikk in
+  front of the reader, and builds its version from the band constant.
+- **`stikk_app::CompareSource::PreviousInHistory` is `CompareSource::MadeFrom`**, and its heading
+  is *"this block, against the block it was made from"*. A front end matching the variant renames
+  it; nothing else changes there.
+- **`stikk_core::NOTHING_BEFORE_IT_TO_COMPARE`, `stikk_core::A_MERGE_HAS_NO_ONE_BLOCK` and
+  `stikk_core::nothing_made_from_to_compare()`** are what `d` says when there is no one block to
+  compare with — a root, a merge, or a prikk that does not name parents. They are constants in core
+  so that both front ends say the same words.
+
 ### Added
 
 - **Page Up, Page Down, Home and End, in both front ends** (RFC 082 Handoff B). A long text — a
@@ -392,6 +412,20 @@ against it.
   version tags, and `main` for the AUR — with the read-only commands that show it.)
 
 ### Fixed
+
+- **Undo put back more than the block its card named, where prikk's list leaves blocks out.**
+  stikk took the row below a block in `prikk log` to be the block it was made from. prikk's letter
+  056 shows that list can skip blocks: in its case 3 a receiver's list is `Z3, M, Y1, W`, the row
+  below Z3 is the merge three blocks older, and undoing Z3 planned `Z1.txt`, `Z2.txt` and
+  `Z3.txt` — measured against prikk 0.72. It takes the block prikk names now, so the plan is
+  `Z3.txt` alone. **Below prikk 0.57, where prikk names no parents, undo declines and says so**,
+  instead of calling the block the first on its branch.
+- **`d` compared more than its heading said, for the same reason.** With nothing marked it
+  compared the row below the block, under the words *"the previous block in this ref's history"* —
+  true of the list and not of the block. It compares the block prikk says this one was made from,
+  **whether or not that block is in the loaded list**, so the banner *"the previous block is not
+  in the loaded history"* is gone. On a root, on a merge and below the band it compares nothing and
+  says which of those three it is.
 
 - **A trust change is confirmed against the keys its card showed, and a result that changed nothing
   says so.** A card listing this repository's trusted keys could be confirmed long after it was

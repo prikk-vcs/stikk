@@ -211,13 +211,12 @@ fn parent_block_ids(block: &Json, prikk_minor: u32, parent_count: u64) -> Result
         .array_field("parent_block_ids")?
         .iter()
         .map(|id| match id {
-            Json::String(id) => {
-                ObjectId::parse(id).map(|_| id.clone()).map_err(|_| {
-                    StikkError::environment_msg(format!(
-                        "prikk's log report has an unrecognized object id in                          `parent_block_ids`: {id:?}"
-                    ))
-                })
-            }
+            Json::String(id) => ObjectId::parse(id).map(|_| id.clone()).map_err(|_| {
+                StikkError::environment_msg(format!(
+                    "prikk's log report has an unrecognized object id in \
+                         `parent_block_ids`: {id:?}"
+                ))
+            }),
             other => Err(StikkError::environment_msg(format!(
                 "prikk's log report has a `parent_block_ids` entry that is not a string: {}",
                 other.render()
@@ -226,7 +225,8 @@ fn parent_block_ids(block: &Json, prikk_minor: u32, parent_count: u64) -> Result
         .collect::<Result<Vec<_>>>()?;
     if ids.len() as u64 != parent_count {
         return Err(StikkError::environment_msg(format!(
-            "prikk's log report names {} parent id(s) for a block whose `parent_count` is              {parent_count}",
+            "prikk's log report names {} parent id(s) for a block whose `parent_count` is \
+             {parent_count}",
             ids.len()
         )));
     }

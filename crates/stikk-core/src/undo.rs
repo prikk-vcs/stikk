@@ -784,7 +784,9 @@ fn is_ignored(rules: &[String], path: &str) -> bool {
 pub struct UndoPreview {
     /// The block being undone, as prikk's `log` reported it. Repository text (`C-T2a`).
     pub block_id: String,
-    /// The parent — the row below it (F4).
+    /// **The block prikk says this one was made from** (RFC 091 decision 2), read through
+    /// [`made_from`](fn@crate::made_from) -- never the row below it in the list, which it used to
+    /// be (F4, and RFC 091 F1).
     pub parent_id: String,
     /// The branch the undo will be committed to: prikk's current branch (decision 3).
     pub reff: String,

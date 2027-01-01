@@ -4276,8 +4276,8 @@ fn merge_backend() -> stikk_prikk::NullBackend {
     let lineage = |reff: &str, tip: &str| stikk_prikk::History {
         reff: reff.to_string(),
         blocks: vec![
-            block_row(tip, 2, "Normal", 1),
-            block_row(&long_id('a'), 1, "Root", 0),
+            block_row(tip, 2, "Normal", &[&long_id('a')]),
+            block_row(&long_id('a'), 1, "Root", &[]),
         ],
     };
     writing_backend()
@@ -4301,19 +4301,23 @@ fn merge_backend() -> stikk_prikk::NullBackend {
 }
 
 /// One block of a lineage.
-fn block_row(id: &str, seq: u64, kind: &str, parents: u64) -> stikk_prikk::BlockRow {
+fn block_row(id: &str, seq: u64, kind: &str, made_from: &[&str]) -> stikk_prikk::BlockRow {
     stikk_prikk::BlockRow {
         block_id: id.to_string(),
         ref_state_id: format!("rs-{seq}"),
         update_seq: seq,
         kind: kind.to_string(),
         rollback_block: false,
-        parents,
+        // The count and the list are two statements of one fact, and they agree.
+        parents: made_from.len() as u64,
         patches: 1,
-        // **This fixture makes no claim about parentage** (RFC 091 decision 1): the window's merge
-        // fixtures resolve a ref's tip by id, and asks nothing about which block a block was made
-        // from. `NotReported` is the value that makes no claim.
-        parent_block_ids: stikk_prikk::ParentsNamed::NotReported,
+        // **These rows are acted on, not only drawn** (RFC 091 decision 2): the undo card's fixture
+        // runs `undo_preview` over this history, and this backend reports prikk 0.59 -- above the
+        // band -- so a `NotReported` here would be a report no prikk of that version writes, and
+        // the preview would decline instead of arming the card.
+        parent_block_ids: stikk_prikk::ParentsNamed::Named(
+            made_from.iter().map(|id| (*id).to_string()).collect(),
+        ),
         rollback_patches: 0,
         required_attestations: 0,
         messages: Vec::new(),
@@ -5476,8 +5480,8 @@ fn writing_backend_with_work() -> stikk_prikk::NullBackend {
         .with_history(stikk_prikk::History {
             reff: "heads/main".to_string(),
             blocks: vec![
-                block_row(&long_id('b'), 2, "Normal", 1),
-                block_row(&long_id('a'), 1, "Root", 0),
+                block_row(&long_id('b'), 2, "Normal", &[&long_id('a')]),
+                block_row(&long_id('a'), 1, "Root", &[]),
             ],
         })
 }
@@ -5547,8 +5551,8 @@ pub fn on_an_undo_confirmation() -> (App, mpsc::Receiver<Request>) {
             queued: 0,
             queued_target: None,
             blocks: vec![
-                block_row(&long_id('b'), 2, "Normal", 1),
-                block_row(&long_id('a'), 1, "Root", 0),
+                block_row(&long_id('b'), 2, "Normal", &[&long_id('a')]),
+                block_row(&long_id('a'), 1, "Root", &[]),
             ],
         })),
     );
@@ -5689,8 +5693,8 @@ fn on_a_block_with_files() -> (App, mpsc::Receiver<Request>) {
             queued: 0,
             queued_target: None,
             blocks: vec![
-                block_row(&long_id('b'), 2, "Normal", 1),
-                block_row(&long_id('a'), 1, "Root", 0),
+                block_row(&long_id('b'), 2, "Normal", &[&long_id('a')]),
+                block_row(&long_id('a'), 1, "Root", &[]),
             ],
         })),
     );

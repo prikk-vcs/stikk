@@ -23061,3 +23061,614 @@ fn rfc090_a_tracked_file_replaced_by_a_folder_is_prikks_own_verdict() {
         bin.minor, entry.kind, entry.note, entry.authoring
     );
 }
+
+// =================================================================================================
+// RFC 091 -- the block a block was made from: letter 056's case 3, at the ceiling and below the band
+// =================================================================================================
+
+/// Letter 056's case 3, in the suite's own scratch homes, built as the architect's `m56.sh` builds
+/// it: two identities, a mutual `trust maintainer add`, Bob's branch merged into Alice's, then Z1
+/// to Z3 in one delivery.
+///
+/// **What it is for: Bob's `log` leaves Z1 and Z2 out.** His list is `Z3, M, Y1, W`, so the row
+/// below Z3 is the merge -- three blocks older -- while Z3 was made from Z2. Every claim RFC 091
+/// makes is about a list shaped like this one, and no fixture can stand in for it: the gap is
+/// prikk's, made by how the history arrived, not by anything stikk does.
+struct Rfc091Case3 {
+    /// Bob's repository: the one with the gap, and the one every measurement below reads.
+    bob: Fixture,
+    /// Alice's, kept alive because dropping a `Fixture` takes its directory with it.
+    _alice: Fixture,
+    /// The root block, `W.txt`.
+    w: String,
+    /// Alice's block after the root, `X.txt` -- one side of the merge.
+    x: String,
+    /// Bob's own block, `Y1.txt` -- the other side.
+    y1: String,
+    /// Alice's merge of the two.
+    m: String,
+    /// `Z1.txt`, which is in Alice's list and not in Bob's.
+    z1: String,
+    /// `Z2.txt`, likewise -- **and the block Z3 was made from**.
+    z2: String,
+    /// `Z3.txt`, the tip of both lists.
+    z3: String,
+}
+
+/// The tip of `heads/main`, read through the seam this suite exists to drive.
+fn rfc091_tip(backend: &CliBackend, repo: &std::path::Path, bin: &PrikkBin) -> String {
+    Prikk::history(backend, repo, "heads/main", 1)
+        .unwrap_or_else(|e| panic!("0.{}: history: {e}", bin.minor))
+        .blocks
+        .first()
+        .unwrap_or_else(|| panic!("0.{}: no tip on heads/main", bin.minor))
+        .block_id
+        .clone()
+}
+
+/// This repository's maintainer key id and public key, from prikk's own list.
+///
+/// **Public material only**, and nothing is printed: `trust maintainer list` reports an id and a
+/// public key, which is exactly what the other side needs to trust a sealer. No seed is read here,
+/// and no `key` command is run (`C-I1e`).
+fn rfc091_maintainer_key(bin: &PrikkBin, repo: &std::path::Path) -> (String, String) {
+    let listed = prikk_ok(
+        bin,
+        repo,
+        &["trust", "maintainer", "list", "--format", "json"],
+    );
+    let listed = String::from_utf8_lossy(&listed.stdout).to_string();
+    let field = |name: &str| {
+        listed
+            .split(&format!("\"{name}\""))
+            .nth(1)
+            .and_then(|rest| rest.split('"').nth(1))
+            .map(str::to_string)
+            .unwrap_or_else(|| {
+                panic!(
+                    "0.{}: no {name} in `trust maintainer list`: {listed}",
+                    bin.minor
+                )
+            })
+    };
+    (field("key_id"), field("public_key"))
+}
+
+/// One person's block: write the file, commit it as the author, seal it as the maintainer.
+fn rfc091_step(bin: &PrikkBin, fixture: &Fixture, name: &str) {
+    let repo = fixture.repo().to_path_buf();
+    std::fs::write(repo.join(format!("{name}.txt")), format!("{name}\n"))
+        .unwrap_or_else(|e| panic!("0.{}: write {name}.txt: {e}", bin.minor));
+    Fixture::clear_env();
+    fixture.set_author_env();
+    prikk_ok(
+        bin,
+        &repo,
+        &[
+            "commit",
+            "--from-worktree",
+            "--ref",
+            "heads/main",
+            "-m",
+            name,
+        ],
+    );
+    Fixture::clear_env();
+    fixture.set_maintainer_env();
+    prikk_ok(bin, &repo, &["seal", "--allow-no-audit"]);
+    Fixture::clear_env();
+}
+
+/// Export `heads/main` to a bundle under the fixture's own root, and return its path.
+fn rfc091_export(bin: &PrikkBin, fixture: &Fixture, name: &str) -> std::path::PathBuf {
+    let repo = fixture.repo().to_path_buf();
+    let out = repo
+        .parent()
+        .unwrap_or_else(|| panic!("0.{}: the fixture root", bin.minor))
+        .join(format!("{name}.pbndl"));
+    Fixture::clear_env();
+    fixture.set_maintainer_env();
+    prikk_ok(
+        bin,
+        &repo,
+        &[
+            "bundle",
+            "export",
+            "--ref",
+            "heads/main",
+            "--output",
+            &out.display().to_string(),
+        ],
+    );
+    Fixture::clear_env();
+    out
+}
+
+/// Build letter 056's case 3, or `None` below the versions it needs.
+#[allow(clippy::too_many_lines)]
+fn rfc091_case_3(bin: &PrikkBin) -> Option<Rfc091Case3> {
+    if bin.minor < stikk_prikk::PARENT_BLOCK_IDS_FROM_MINOR
+        || bin.minor < stikk_core::BUNDLE_FROM_MINOR
+    {
+        eprintln!(
+            "RFC091 SKIPPED at 0.{}: case 3 needs bundles and prikk's own parent ids.",
+            bin.minor
+        );
+        return None;
+    }
+    let backend = CliBackend::with_program(&bin.path);
+    let alice = Fixture::build(bin);
+    let bob = Fixture::build(bin);
+
+    // **Each side trusts the other's sealer before anything is exchanged**, as `m56.sh` does it:
+    // Alice imports Bob's branch without adopting it and then merges from it, and prikk will not
+    // merge from history whose sealer it has no maintainer trust for.
+    let (alice_key, alice_public) = rfc091_maintainer_key(bin, alice.repo());
+    let (bob_key, bob_public) = rfc091_maintainer_key(bin, bob.repo());
+    Fixture::clear_env();
+    alice.set_maintainer_env();
+    prikk_ok(
+        bin,
+        alice.repo(),
+        &[
+            "trust",
+            "maintainer",
+            "add",
+            "--key-id",
+            &bob_key,
+            "--public-key",
+            &bob_public,
+        ],
+    );
+    Fixture::clear_env();
+    bob.set_maintainer_env();
+    prikk_ok(
+        bin,
+        bob.repo(),
+        &[
+            "trust",
+            "maintainer",
+            "add",
+            "--key-id",
+            &alice_key,
+            "--public-key",
+            &alice_public,
+        ],
+    );
+    Fixture::clear_env();
+
+    // W: the root, Alice's, delivered to Bob as his own branch.
+    rfc091_step(bin, &alice, "W");
+    let w = rfc091_tip(&backend, alice.repo(), bin);
+    let bundle = rfc091_export(bin, &alice, "w");
+    Fixture::clear_env();
+    bob.set_maintainer_env();
+    prikk_ok(
+        bin,
+        bob.repo(),
+        &[
+            "bundle",
+            "import",
+            "--input",
+            &bundle.display().to_string(),
+            "--adopt",
+        ],
+    );
+    Fixture::clear_env();
+
+    // X on Alice's side, Y1 on Bob's: the two sides of the merge.
+    rfc091_step(bin, &alice, "X");
+    let x = rfc091_tip(&backend, alice.repo(), bin);
+    rfc091_step(bin, &bob, "Y1");
+    let y1 = rfc091_tip(&backend, bob.repo(), bin);
+
+    // Bob's branch reaches Alice as a **received** ref -- imported, not adopted -- and Alice merges
+    // from it. That is what makes the merge block, and the merge is what Bob's list keeps.
+    let bundle = rfc091_export(bin, &bob, "y");
+    Fixture::clear_env();
+    alice.set_maintainer_env();
+    prikk_ok(
+        bin,
+        alice.repo(),
+        &["bundle", "import", "--input", &bundle.display().to_string()],
+    );
+    let listed = Prikk::refs(&backend, alice.repo())
+        .unwrap_or_else(|e| panic!("0.{}: refs: {e}", bin.minor));
+    let received = listed
+        .refs
+        .iter()
+        .find(|entry| entry.received)
+        .unwrap_or_else(|| {
+            panic!(
+                "0.{}: no received ref after the import: {:?}",
+                bin.minor,
+                listed.refs.iter().map(|r| &r.name).collect::<Vec<_>>()
+            )
+        })
+        .name
+        .clone();
+    prikk_ok(
+        bin,
+        alice.repo(),
+        &[
+            "merge",
+            "--allow-no-audit",
+            "--into",
+            "heads/main",
+            "--from",
+            &received,
+        ],
+    );
+    Fixture::clear_env();
+    let m = rfc091_tip(&backend, alice.repo(), bin);
+
+    // Bob adopts the merge. **`X.txt` is removed from his worktree first**, as `m56.sh` removes it:
+    // the merge carries Alice's file at a path Bob's worktree may already hold, and the import is
+    // not being measured here.
+    let bundle = rfc091_export(bin, &alice, "m");
+    let _ = std::fs::remove_file(bob.repo().join("X.txt"));
+    Fixture::clear_env();
+    bob.set_maintainer_env();
+    prikk_ok(
+        bin,
+        bob.repo(),
+        &[
+            "bundle",
+            "import",
+            "--input",
+            &bundle.display().to_string(),
+            "--adopt",
+        ],
+    );
+    Fixture::clear_env();
+
+    // Z1, Z2, Z3 on Alice's side -- **three blocks, one delivery**. That is the gap: Bob's list
+    // gets Z3 and not the two below it.
+    rfc091_step(bin, &alice, "Z1");
+    let z1 = rfc091_tip(&backend, alice.repo(), bin);
+    rfc091_step(bin, &alice, "Z2");
+    let z2 = rfc091_tip(&backend, alice.repo(), bin);
+    rfc091_step(bin, &alice, "Z3");
+    let z3 = rfc091_tip(&backend, alice.repo(), bin);
+    let bundle = rfc091_export(bin, &alice, "z");
+    Fixture::clear_env();
+    bob.set_maintainer_env();
+    prikk_ok(
+        bin,
+        bob.repo(),
+        &[
+            "bundle",
+            "import",
+            "--input",
+            &bundle.display().to_string(),
+            "--adopt",
+        ],
+    );
+    Fixture::clear_env();
+
+    Some(Rfc091Case3 {
+        bob,
+        _alice: alice,
+        w,
+        x,
+        y1,
+        m,
+        z1,
+        z2,
+        z3,
+    })
+}
+
+/// Bob's list, newest first, as the seam reports it.
+fn rfc091_bobs_list(
+    backend: &CliBackend,
+    case: &Rfc091Case3,
+    bin: &PrikkBin,
+) -> Vec<stikk_prikk::BlockRow> {
+    Prikk::history(backend, case.bob.repo(), "heads/main", 50)
+        .unwrap_or_else(|e| panic!("0.{}: history: {e}", bin.minor))
+        .blocks
+}
+
+/// One row of Bob's list, by block id.
+fn rfc091_row<'a>(
+    rows: &'a [stikk_prikk::BlockRow],
+    id: &str,
+    bin: &PrikkBin,
+) -> &'a stikk_prikk::BlockRow {
+    rows.iter()
+        .find(|row| row.block_id == id)
+        .unwrap_or_else(|| panic!("0.{}: {id} is not in Bob's list", bin.minor))
+}
+
+/// **RFC 091 F1: undo takes the block prikk says this one was made from, not the row below it.**
+///
+/// In Bob's copy the row below Z3 is the merge, and the diff from there to Z3 carries `Z1.txt`,
+/// `Z2.txt` and `Z3.txt` -- so the undo that used to be planned put back three blocks' work under
+/// a card naming one (letter 056, case 3). The preview here must name Z2 and plan `Z3.txt` alone.
+///
+/// **The run that fails it:** `fails-without.sh`'s first case, which takes the parent from the row
+/// below again; this leg then plans three files.
+#[test]
+#[ignore = "real binary"]
+fn rfc091_undo_of_z3_takes_z2_which_bobs_list_does_not_hold() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    let Some(case) = rfc091_case_3(&bin) else {
+        return;
+    };
+    let backend = CliBackend::with_program(&bin.path);
+    let rows = rfc091_bobs_list(&backend, &case, &bin);
+    let listed: Vec<&str> = rows.iter().map(|row| row.block_id.as_str()).collect();
+
+    // **The gap itself, measured rather than assumed.**
+    assert_eq!(
+        listed,
+        vec![
+            case.z3.as_str(),
+            case.m.as_str(),
+            case.y1.as_str(),
+            case.w.as_str()
+        ],
+        "0.{}: letter 056's case 3 is Z3, M, Y1, W in Bob's copy",
+        bin.minor
+    );
+    assert!(
+        !listed.contains(&case.z2.as_str()) && !listed.contains(&case.z1.as_str()),
+        "0.{}: Z1 and Z2 are the blocks the list leaves out",
+        bin.minor
+    );
+    assert_eq!(
+        stikk_core::made_from(rfc091_row(&rows, &case.z3, &bin)),
+        stikk_core::MadeFrom::One(case.z2.clone()),
+        "0.{}: prikk names Z2, and the row below is the merge",
+        bin.minor
+    );
+
+    let repo = case.bob.repo().to_path_buf();
+    let outcome = stikk_core::undo_preview(&backend, &repo, &case.z3, "Undo: Z3")
+        .unwrap_or_else(|e| panic!("0.{}: undo_preview: {e}", bin.minor));
+    let stikk_core::UndoPreviewOutcome::Ready { preview, .. } = outcome else {
+        panic!("0.{}: expected a Ready preview, got {outcome:?}", bin.minor);
+    };
+    assert_eq!(
+        preview.parent_id, case.z2,
+        "0.{}: the parent is Z2, not the row below",
+        bin.minor
+    );
+    let mut planned: Vec<String> = preview
+        .plan
+        .steps
+        .iter()
+        .map(|step| step.path.clone())
+        .collect();
+    planned.sort();
+    assert_eq!(
+        planned,
+        vec!["Z3.txt".to_string()],
+        "0.{}: the plan is the block's own file alone",
+        bin.minor
+    );
+    println!(
+        "RFC091-UNDO\t0.{}\tlist={:?}\trow below Z3={}\tmade from={}\tparent_id={}\tplan={:?}",
+        bin.minor,
+        ["Z3", "M", "Y1", "W"],
+        &case.m[..12],
+        &case.z2[..12],
+        &preview.parent_id[..12],
+        planned
+    );
+}
+
+/// **RFC 091 decision 3: `d` compares a block with the block it was made from, loaded or not.**
+///
+/// Z2 is not in Bob's list, and the comparison is still Z2 -> Z3 -- run here against the real
+/// binary, so what is recorded is prikk's own answer to it and not a request stikk assembled.
+/// The heading is read off [`stikk_app::CompareSource`] rather than spelled out.
+///
+/// **The run that fails it:** `fails-without.sh`'s second case, `d` from the row below, where the
+/// comparison carries three files.
+#[test]
+#[ignore = "real binary"]
+fn rfc091_d_on_z3_compares_z2_with_z3_and_says_which_it_is() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    let Some(case) = rfc091_case_3(&bin) else {
+        return;
+    };
+    let backend = CliBackend::with_program(&bin.path);
+    let rows = rfc091_bobs_list(&backend, &case, &bin);
+    let stikk_core::MadeFrom::One(from) = stikk_core::made_from(rfc091_row(&rows, &case.z3, &bin))
+    else {
+        panic!("0.{}: Z3 was made from one block", bin.minor);
+    };
+    assert_eq!(from, case.z2, "0.{}: and that block is Z2", bin.minor);
+
+    let view = stikk_core::compare(
+        &backend,
+        case.bob.repo(),
+        &stikk_prikk::Comparison::Points {
+            from: from.clone(),
+            to: case.z3.clone(),
+        },
+    )
+    .unwrap_or_else(|e| panic!("0.{}: compare: {e}", bin.minor));
+    let stikk_core::CompareView::Listed(compared) = &view else {
+        panic!(
+            "0.{}: expected a listed comparison, got {view:?}",
+            bin.minor
+        );
+    };
+    // **One section, and its path is in its own title** -- beside prikk's status word, each as
+    // the kind of thing it is, which is why the names below are the path *and* the word.
+    assert_eq!(
+        compared.entries.len(),
+        1,
+        "0.{}: Z2 -> Z3 is one file; the row below would be three",
+        bin.minor
+    );
+    let mut named: Vec<String> = compared
+        .entries
+        .iter()
+        .flat_map(|entry| {
+            entry.title.iter().filter_map(|piece| match piece {
+                stikk_core::Piece::Name(name) => Some(name.clone()),
+                stikk_core::Piece::Said(_) => None,
+            })
+        })
+        .collect();
+    named.sort();
+    assert!(
+        named.contains(&"Z3.txt".to_string()),
+        "0.{}: the block's own file: {named:?}",
+        bin.minor
+    );
+    for absent in ["Z1.txt", "Z2.txt"] {
+        assert!(
+            !named.contains(&absent.to_string()),
+            "0.{}: {absent} is in the comparison the row below would have made: {named:?}",
+            bin.minor
+        );
+    }
+    let paths = named;
+    let heading = stikk_app::CompareSource::MadeFrom.describe();
+    assert_eq!(
+        heading, "this block, against the block it was made from",
+        "0.{}: the heading the screen draws over it",
+        bin.minor
+    );
+    println!(
+        "RFC091-COMPARE\t0.{}\tfrom={}\tto={}\tpaths={:?}\theading={heading}",
+        bin.minor,
+        &from[..12],
+        &case.z3[..12],
+        paths
+    );
+}
+
+/// **RFC 091 decision 3: on a merge, `d` says which fact is missing and offers the mark.**
+///
+/// prikk names both parents of Bob's merge -- X and Y1 -- and does not say which side this branch
+/// was on, so there is no one block to compare it with. The sentence is `stikk-core`'s, drawn by
+/// both front ends.
+#[test]
+#[ignore = "real binary"]
+fn rfc091_d_on_the_merge_has_no_one_block_to_compare() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let bin = PrikkBin::ceiling();
+    let Some(case) = rfc091_case_3(&bin) else {
+        return;
+    };
+    let backend = CliBackend::with_program(&bin.path);
+    let rows = rfc091_bobs_list(&backend, &case, &bin);
+    let row = rfc091_row(&rows, &case.m, &bin);
+    let answer = stikk_core::made_from(row);
+    let stikk_core::MadeFrom::Merge(parents) = &answer else {
+        panic!(
+            "0.{}: the merge names two parents, got {answer:?}",
+            bin.minor
+        );
+    };
+    let mut named = parents.clone();
+    named.sort();
+    let mut expected = vec![case.x.clone(), case.y1.clone()];
+    expected.sort();
+    assert_eq!(
+        named, expected,
+        "0.{}: prikk names X and Y1, and not which side the branch was on",
+        bin.minor
+    );
+    assert_eq!(
+        row.parents, 2,
+        "0.{}: and `parent_count` agrees with the list",
+        bin.minor
+    );
+    println!(
+        "RFC091-MERGE\t0.{}\tparents={:?}\tsays={}",
+        bin.minor,
+        named.iter().map(|id| &id[..12]).collect::<Vec<_>>(),
+        stikk_core::A_MERGE_HAS_NO_ONE_BLOCK
+    );
+}
+
+/// **RFC 091 decision 1: below the band, stikk says so and asks prikk nothing more.**
+///
+/// prikk 0.56 prints no `parent_block_ids` -- measured, with 0.57 printing them and no release
+/// between the two (`evidence/band.txt`). Undo declines with the band's own sentence and `d`
+/// declines with Compare's, each carrying the version from the constant, and **neither is the
+/// first block's sentence**: a prikk that does not say is not a root.
+///
+/// The binary comes from `STIKK_TEST_PRIKK_BEFORE_PARENT_IDS_BIN`, derived from
+/// [`stikk_prikk::PARENT_BLOCK_IDS_FROM_MINOR`] minus one, so moving the band moves this leg.
+#[test]
+#[ignore = "real binary"]
+fn rfc091_below_the_band_undo_and_compare_both_decline_in_stikks_words() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Fixture::clear_env();
+    let Some(bin) = PrikkBin::before_parent_ids(stikk_prikk::PARENT_BLOCK_IDS_FROM_MINOR - 1)
+    else {
+        return;
+    };
+    let backend = CliBackend::with_program(&bin.path);
+    let fixture = Fixture::build(&bin);
+    let repo = fixture.repo().to_path_buf();
+    rfc091_step(&bin, &fixture, "one");
+    rfc091_step(&bin, &fixture, "two");
+
+    let rows = Prikk::history(&backend, &repo, "heads/main", 50)
+        .unwrap_or_else(|e| panic!("0.{}: history: {e}", bin.minor))
+        .blocks;
+    assert_eq!(rows.len(), 2, "0.{}: two sealed blocks", bin.minor);
+    let tip = rows
+        .first()
+        .unwrap_or_else(|| panic!("0.{}: the tip", bin.minor));
+    // **The row below is right here** -- and it is still not an answer, because this prikk never
+    // said it was. That is the whole of decision 1: the band decides the read.
+    assert_eq!(
+        stikk_core::made_from(tip),
+        stikk_core::MadeFrom::NotReported,
+        "0.{}: this prikk names no parents",
+        bin.minor
+    );
+
+    let outcome = stikk_core::undo_preview(&backend, &repo, &tip.block_id, "Undo: two")
+        .unwrap_or_else(|e| panic!("0.{}: undo_preview: {e}", bin.minor));
+    let stikk_core::UndoPreviewOutcome::Blocked(said) = outcome else {
+        panic!("0.{}: expected a blocked preview", bin.minor);
+    };
+    assert_eq!(said, stikk_core::parents_not_reported());
+    assert!(
+        said.contains(&format!("0.{}", stikk_prikk::PARENT_BLOCK_IDS_FROM_MINOR)),
+        "0.{}: it names the version: {said}",
+        bin.minor
+    );
+    assert_ne!(
+        said,
+        stikk_core::THE_FIRST_BLOCK,
+        "0.{}: a prikk that does not say is not a root",
+        bin.minor
+    );
+    let compare_says = stikk_core::nothing_made_from_to_compare();
+    assert_ne!(
+        compare_says,
+        stikk_core::NOTHING_BEFORE_IT_TO_COMPARE.to_string(),
+        "0.{}: nor for `d`",
+        bin.minor
+    );
+    println!(
+        "RFC091-BELOW\t0.{}\tmade_from={:?}\tundo says={said}\td says={compare_says}",
+        bin.minor,
+        stikk_core::made_from(tip)
+    );
+}

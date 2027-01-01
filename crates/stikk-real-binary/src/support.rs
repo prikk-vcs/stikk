@@ -171,6 +171,41 @@ impl PrikkBin {
         Some(Self::resolve(BEFORE_FORMAT_12_BIN, expected))
     }
 
+    /// The binary from **before prikk named a block's parents** -- prikk 0.56 while
+    /// `stikk_prikk::PARENT_BLOCK_IDS_FROM_MINOR` is 57 -- from
+    /// `STIKK_TEST_PRIKK_BEFORE_PARENT_IDS_BIN` (RFC 091 Handoff A §5).
+    ///
+    /// **An eighth binary, optional, and below the band rather than above it.** Every other
+    /// optional binary here makes or reads something the ceiling will not; this one is simply a
+    /// prikk whose `log` report has no `parent_block_ids` key, which is the only way to run the
+    /// band's own refusal against a real answer. The ceiling cannot stand in: the suite requires
+    /// the ceiling to report exactly the minor the range names.
+    ///
+    /// **0.56 is measured, not assumed**: it prints no `parent_block_ids`, and 0.57 does, with no
+    /// released version between them (`.git-exclude/reports/091-undo-takes-the-blocks-own-parent/
+    /// evidence/band.txt`).
+    ///
+    /// **`None` when the variable is unset**, with the same rule as every optional binary here:
+    /// the leg says so loudly and does nothing else, while a variable set to the wrong version
+    /// still fails.
+    ///
+    /// `expected` is derived by the caller from
+    /// [`stikk_prikk::PARENT_BLOCK_IDS_FROM_MINOR`] minus one, so a later move of the band moves
+    /// this with it.
+    #[must_use]
+    pub fn before_parent_ids(expected: u32) -> Option<Self> {
+        if env::var_os(BEFORE_PARENT_IDS_BIN).is_none() {
+            eprintln!(
+                "NOT RUN: this leg needs prikk 0.{expected} and {BEFORE_PARENT_IDS_BIN} is unset."
+            );
+            eprintln!(
+                "Install it and set {BEFORE_PARENT_IDS_BIN}=<dir>/bin/prikk to read below the band; the rest of the suite is unaffected."
+            );
+            return None;
+        }
+        Some(Self::resolve(BEFORE_PARENT_IDS_BIN, expected))
+    }
+
     /// The binary that can **seal a block whose state root its own patches do not produce** --
     /// prikk built from its published source with `prikk-store`'s `test-support` feature, from
     /// `STIKK_TEST_PRIKK_FORGE_BIN` (RFC 089 decision 4).
@@ -322,6 +357,10 @@ pub const BEFORE_SECOND_ID_BIN: &str = "STIKK_TEST_PRIKK_BEFORE_SECOND_ID_BIN";
 /// The environment variable naming the binary from **before prikk could read format 12** -- see
 /// [`PrikkBin::before_format_12`].
 pub const BEFORE_FORMAT_12_BIN: &str = "STIKK_TEST_PRIKK_BEFORE_FORMAT_12_BIN";
+
+/// The environment variable naming the binary from **before prikk named a block's parents** -- see
+/// [`PrikkBin::before_parent_ids`].
+pub const BEFORE_PARENT_IDS_BIN: &str = "STIKK_TEST_PRIKK_BEFORE_PARENT_IDS_BIN";
 
 /// The environment variable naming the forging **sender** -- a prikk built with `prikk-store`'s
 /// `test-support` feature, which is the only build whose `PRIKK_TEST_FORGE=root` hook exists. See

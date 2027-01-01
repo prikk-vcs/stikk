@@ -20,6 +20,11 @@ stikk-core = { workspace = true }
 # RFC 046: the suite drives the session store against a real repository — the `C-E2` refusal
 # especially, which has no meaning against a scratch directory.
 stikk-state = { workspace = true }
+# RFC 091 §5: a leg records the heading `d` draws over a real comparison, and that sentence lives on
+# `stikk_app::CompareSource`. Reading it from the type is the point -- a leg that spelled the words
+# out would keep passing the day the screen said something else. No new code is compiled for it:
+# `stikk-tui` below already pulls `stikk-app` in, and nothing here drives the worker thread.
+stikk-app = { workspace = true }
 # RFC 036 §8: a leg renders the names prikk really reports through the two display rules, which live
 # in `stikk_tui::text`. The renderers themselves are behind a private `mod view`, so the leg checks
 # the rules against prikk's real bytes and leaves the 80-column captures to the view's own tests.

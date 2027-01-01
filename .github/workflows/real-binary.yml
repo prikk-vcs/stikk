@@ -27,6 +27,7 @@ jobs:
       before_second_id: ${{ steps.optional.outputs.before_second_id }}
       forge: ${{ steps.optional.outputs.forge }}
       before_format_12: ${{ steps.optional.outputs.before_format_12 }}
+      before_parent_ids: ${{ steps.optional.outputs.before_parent_ids }}
       msrv: ${{ steps.msrv.outputs.v }}
     steps:
       - uses: actions/checkout@v5
@@ -58,21 +59,27 @@ jobs:
           echo "v=0.${V}.0" >> "$GITHUB_OUTPUT"
       - name: Read the optional binaries' versions from the band constants, never hardcode them here
         id: optional
-        # **The suite's four optional binaries** -- two makers, one sender and one reader. Each
+        # **The suite's five optional binaries** -- two makers, one sender and two readers. Each
         # exists because the state its leg is about cannot be reached at the ceiling alone, so
         # without them those legs print `NOT RUN:` and measure nothing. Two were carried from RFC
-        # 086's review; RFC 089 §4 added the sender, and RFC 090 §4 adds the reader.
+        # 086's review; RFC 089 §4 added the sender, RFC 090 §4 the first reader, and RFC 091 §5
+        # the second.
         #
         # Each version is **one below the band constant that names when prikk changed**, read out of
         # `version.rs` the way the MSRV is read out of `Cargo.toml` above -- derived, never restated.
         # The forging sender is **at** its constant, not below it: it is the version that writes the
         # note, built from source with the feature whose hook makes the block.
         #
-        # **The reader is the other way round.** The makers build a repository the ceiling cannot;
-        # prikk 0.71 *reads* -- or rather refuses -- a format-12 repository the ceiling built, which
-        # is the other way a reader meets a version gap: their prikk is older than the repository.
-        # Its version is one below `AUTHOR_RETIRED_FROM_MINOR`, the constant that says when format
-        # 12 and its retired author key arrived.
+        # **The readers are the other way round.** The makers build a repository the ceiling
+        # cannot; prikk 0.71 *reads* -- or rather refuses -- a format-12 repository the ceiling
+        # built, which is the other way a reader meets a version gap: their prikk is older than the
+        # repository. Its version is one below `AUTHOR_RETIRED_FROM_MINOR`, the constant that says
+        # when format 12 and its retired author key arrived.
+        #
+        # **The second reader answers less, not more** (RFC 091 §5): prikk below
+        # `PARENT_BLOCK_IDS_FROM_MINOR` prints no `parent_block_ids`, so it is the only way to run
+        # the band's own refusal against a real `log` report rather than a fixture. 0.56 prints none
+        # and 0.57 prints them, with no release between them (measured).
         #
         # A constant this cannot read leaves an empty version, which would install nothing and let
         # every leg that needs it print `NOT RUN:` in a green run -- so the step fails instead.
@@ -85,10 +92,12 @@ jobs:
           SECOND_ID=$(minor PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR)
           FORGE=$(minor NOT_REPLAYED_NOTES_FROM_MINOR)
           RETIRED=$(minor AUTHOR_RETIRED_FROM_MINOR)
+          PARENT_IDS=$(minor PARENT_BLOCK_IDS_FROM_MINOR)
           for pair in "KEY_ID_MUST_BE_THE_KEYS_FROM_MINOR=$ID_SHAPE" \
                       "PRIKK_NAMES_THE_OTHER_ID_FROM_MINOR=$SECOND_ID" \
                       "NOT_REPLAYED_NOTES_FROM_MINOR=$FORGE" \
-                      "AUTHOR_RETIRED_FROM_MINOR=$RETIRED"; do
+                      "AUTHOR_RETIRED_FROM_MINOR=$RETIRED" \
+                      "PARENT_BLOCK_IDS_FROM_MINOR=$PARENT_IDS"; do
             case "$pair" in
               *=) echo "could not read ${pair%=} from crates/stikk-prikk/src/version.rs" >&2; exit 1 ;;
             esac
@@ -97,6 +106,7 @@ jobs:
           echo "before_second_id=0.$((SECOND_ID - 1)).0" >> "$GITHUB_OUTPUT"
           echo "forge=0.${FORGE}.0" >> "$GITHUB_OUTPUT"
           echo "before_format_12=0.$((RETIRED - 1)).0" >> "$GITHUB_OUTPUT"
+          echo "before_parent_ids=0.$((PARENT_IDS - 1)).0" >> "$GITHUB_OUTPUT"
 
   real-binary:
     name: real prikk (${{ matrix.os }})
@@ -207,6 +217,22 @@ jobs:
             exit 1
           fi
           cargo install prikk --version "$VERSION" --locked --root '${{ runner.temp }}/prikk-before-format-12'
+      - name: Install prikk (before a block's parents are named — ${{ needs.determine-matrix.outputs.before_parent_ids }})
+        # **RFC 091 §5's reader.** prikk names `parent_block_ids` from 0.57; below that stikk's band
+        # decides the read, and the leg that proves it declines -- in undo and in `d` -- needs a real
+        # prikk whose `log` report has no such key. A fixture cannot stand in: the claim is about
+        # what this version of prikk does not print.
+        shell: bash
+        # The same guard the step above carries, for the same reason: an empty version reaches
+        # `cargo install` as a message about a flag.
+        run: |
+          set -euo pipefail
+          VERSION='${{ needs.determine-matrix.outputs.before_parent_ids }}'
+          if [ -z "$VERSION" ]; then
+            echo 'the before-parent-ids version is empty: determine-matrix did not pass it on' >&2
+            exit 1
+          fi
+          cargo install prikk --version "$VERSION" --locked --root '${{ runner.temp }}/prikk-before-parent-ids'
       - name: Run the real-binary integration suite
         shell: bash
         # --nocapture: every subprocess prikk invocation prints its own output, which is exactly the
@@ -218,10 +244,11 @@ jobs:
           STIKK_TEST_PRIKK_CEILING_BIN: ${{ runner.temp }}/prikk-ceiling/bin/prikk${{ matrix.os == 'windows-latest' && '.exe' || '' }}
           # RFC 074 decision 4's third slot: the band stikk's own switch guard lives in.
           STIKK_TEST_PRIKK_BELOW_SWITCH_BIN: ${{ runner.temp }}/prikk-below-switch/bin/prikk${{ matrix.os == 'windows-latest' && '.exe' || '' }}
-          # The four optional binaries. **Unset, each one's legs print `NOT RUN:` and pass**, so a
-          # green run would hide them; set, they run. RFC 089 §4 and RFC 090 §4 name which legs
-          # those are.
+          # The five optional binaries. **Unset, each one's legs print `NOT RUN:` and pass**, so a
+          # green run would hide them; set, they run. RFC 089 §4, RFC 090 §4 and RFC 091 §5 name
+          # which legs those are.
           STIKK_TEST_PRIKK_BEFORE_ID_SHAPE_BIN: ${{ runner.temp }}/prikk-before-id-shape/bin/prikk${{ matrix.os == 'windows-latest' && '.exe' || '' }}
           STIKK_TEST_PRIKK_BEFORE_SECOND_ID_BIN: ${{ runner.temp }}/prikk-before-second-id/bin/prikk${{ matrix.os == 'windows-latest' && '.exe' || '' }}
           STIKK_TEST_PRIKK_FORGE_BIN: ${{ runner.temp }}/prikk-forge/bin/prikk${{ matrix.os == 'windows-latest' && '.exe' || '' }}
           STIKK_TEST_PRIKK_BEFORE_FORMAT_12_BIN: ${{ runner.temp }}/prikk-before-format-12/bin/prikk${{ matrix.os == 'windows-latest' && '.exe' || '' }}
+          STIKK_TEST_PRIKK_BEFORE_PARENT_IDS_BIN: ${{ runner.temp }}/prikk-before-parent-ids/bin/prikk${{ matrix.os == 'windows-latest' && '.exe' || '' }}
